@@ -1,0 +1,66 @@
+.canvas-assistant-launcher {
+    position: absolute;
+    z-index: var(--z-toolbar);
+    inset-inline-start: 50%;
+    bottom: 58px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(360px, calc(100% - 32px));
+    padding: 9px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted-foreground);
+    text-align: start;
+    transform: translateX(-50%);
+    pointer-events: auto;
+}
+
+.canvas-workbench-create .canvas-assistant-launcher {
+    position: static;
+    width: 309px;
+    min-width: 0;
+    height: 52px;
+    border-color: color-mix(in srgb, var(--foreground) 20%, var(--surface));
+    transform: none;
+}
+
+.canvas-assistant-launcher > svg { flex: none; }
+.canvas-assistant-launcher > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-assistant-launcher kbd { padding: 1px 7px; border-radius: var(--r-sm); background: var(--muted); font-size: var(--fs-caption); }
+.canvas-assistant-launcher:hover { background: var(--surface-hover); color: var(--foreground); }
+
+.canvas-delivery-review {
+    position: absolute;
+    z-index: calc(var(--z-toolbar) + 1);
+    inset-block-start: calc(var(--canvas-topbar-h) + 8px);
+    inset-inline-end: 12px;
+    width: min(345px, calc(100% - 24px));
+    max-height: calc(100% - var(--canvas-topbar-h) - 28px);
+    padding: 14px 16px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    color: var(--foreground);
+    box-shadow: var(--shadow-lg);
+}
+
+.canvas-delivery-review > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.canvas-delivery-review h2 { font-size: var(--fs-body); font-weight: 600; }
+.canvas-delivery-review-title { margin: 4px 0 12px; color: var(--muted-foreground); }
+.canvas-delivery-review-close { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: var(--r-sm); color: var(--muted-foreground); }
+.canvas-delivery-review-close:hover { background: var(--surface-hover); color: var(--foreground); }
+.canvas-delivery-review-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    font-size: var(--fs-caption);
+}
+.canvas-delivery-review-link:hover { background: var(--surface-hover); color: var(--foreground); }
+:is(.canvas-assistant-launcher, .canvas-delivery-review-close, .canvas-delivery-review-link):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

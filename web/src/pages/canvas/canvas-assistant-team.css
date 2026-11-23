@@ -1,0 +1,40 @@
+.canvas-agent-mode { align-self: flex-start; flex-shrink: 0; margin: 2px 3px; }
+.canvas-team-example { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+.canvas-team-welcome { align-items: center; text-align: center; gap: 6px; }
+.canvas-team-welcome h3 { margin: 10px 0 0; font-size: 17px; font-weight: 600; }
+.canvas-team-welcome p { max-width: 245px; color: var(--muted-foreground); line-height: 1.75; font-size: 13px; margin: 0; }
+.canvas-team-example { margin: 8px 0 0; border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; }
+.canvas-team-example:hover { color: var(--foreground); background: var(--muted); }
+.canvas-team-card { min-width: 0; border-block-end: 1px solid var(--border); padding-block-end: 4px; }
+.canvas-team-header { display: flex; align-items: center; gap: 6px; padding: 3px 1px 6px; color: var(--muted-foreground); }
+.canvas-team-header strong { font-size: 12px; font-weight: 500; }
+.canvas-team-task-heading strong { font-size: 13px; font-weight: 550; }
+.canvas-team-count, .canvas-team-role, .canvas-team-status { font-size: 11px; color: var(--muted-foreground); }
+.canvas-team-count { margin-left: auto; }
+.canvas-team-tasks { padding: 0; margin: 0; list-style: none; }
+.canvas-team-round { padding-top: 8px; font-size: 11px; color: var(--muted-foreground); }
+.canvas-team-task summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-radius: var(--r-sm); cursor: pointer; }
+.canvas-team-task summary:hover { background: var(--surface-hover, var(--muted)); }
+.canvas-team-task summary::-webkit-details-marker { display: none; }
+.canvas-team-task-heading { display: grid; gap: 1px; min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.4; }
+.canvas-team-status { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.canvas-team-status[data-status="failed"], .canvas-team-error { color: var(--destructive); }
+.canvas-team-status[data-status="running"] { color: var(--foreground); }
+.canvas-team-status[data-approved="true"] { color: var(--status-success); }
+.canvas-team-chevron { color: var(--muted-foreground); flex-shrink: 0; }
+.canvas-team-task details[open] .canvas-team-chevron { transform: rotate(90deg); }
+.canvas-team-details { padding: 0 2px 12px; display: grid; gap: 7px; font-size: 12px; line-height: 1.65; }
+.canvas-team-details p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.canvas-team-dependencies { color: var(--muted-foreground); }
+.canvas-team-dependencies svg { display: inline; vertical-align: middle; margin-right: 4px; }
+.canvas-team-output { padding: 8px; border-radius: var(--radius-sm); background: var(--muted); }
+.canvas-team-output strong { font-size: 11px; }
+.canvas-team-task summary:focus-visible, .canvas-team-example:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.canvas-team-reviews { border-left: 2px solid var(--border); padding-left: 9px; }
+.canvas-team-reviews > strong, .canvas-team-rework, .canvas-team-revise { display: flex; align-items: center; gap: 5px; }
+.canvas-team-reviews ol { display: grid; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; }
+.canvas-team-reviews li span, .canvas-team-rework { color: var(--muted-foreground); }
+.canvas-team-revise { justify-self: start; border: 1px solid var(--border); padding: 4px 8px; border-radius: var(--radius-sm); }
+.canvas-team-revise:hover { background: var(--muted); }
+.canvas-team-revise:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

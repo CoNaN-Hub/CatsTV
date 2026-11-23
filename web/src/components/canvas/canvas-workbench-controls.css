@@ -1,0 +1,127 @@
+[data-workbench-controls] {
+    container: workbench-canvas / inline-size;
+}
+
+.canvas-workbench-breadcrumb {
+    color: var(--muted-foreground);
+}
+
+.canvas-workbench-breadcrumb-divider {
+    width: 1px;
+    height: 14px;
+    flex: none;
+    background: var(--border);
+}
+
+.canvas-workbench-top-actions { padding-inline-end: var(--space-1); }
+
+.canvas-workbench-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: end;
+}
+
+.canvas-workbench-create {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    max-width: calc(100cqw - var(--canvas-inset-x) * 2);
+}
+
+.canvas-workbench-utilities {
+    grid-column: 3;
+    justify-self: end;
+}
+
+.canvas-workbench-view-controls {
+    position: absolute;
+    inset-inline: var(--canvas-inset-x);
+    bottom: var(--canvas-inset-y);
+    display: flex;
+    justify-content: start;
+    pointer-events: none;
+}
+
+.canvas-workbench-asset-tray {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+}
+
+.canvas-workbench-asset-tray .canvas-asset-tray-panel {
+    max-width: calc(100cqw - var(--canvas-inset-x) * 2);
+    pointer-events: auto;
+}
+
+.canvas-workbench-utilities,
+.canvas-workbench-zoom {
+    display: inline-flex;
+    align-items: center;
+    height: 34px;
+    gap: 1px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--muted-foreground);
+    pointer-events: auto;
+}
+
+.canvas-workbench-utilities button,
+.canvas-workbench-zoom button,
+.canvas-workbench-add {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 28px;
+    border-radius: var(--r-sm);
+}
+
+.canvas-workbench-zoom button[aria-haspopup] { width: 40px; }
+.canvas-workbench-zoom .canvas-workbench-fit { margin-inline-start: 2px; }
+.canvas-workbench-zoom .canvas-workbench-fit::before {
+    position: absolute;
+    inset-block: 4px;
+    inset-inline-start: -2px;
+    width: 1px;
+    background: var(--border);
+    content: "";
+}
+.canvas-workbench-fit { position: relative; }
+
+.canvas-workbench-add {
+    width: 46px;
+    height: 46px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--muted-foreground);
+    pointer-events: auto;
+}
+
+:is(.canvas-workbench-utilities, .canvas-workbench-zoom) button:hover,
+.canvas-workbench-utilities button[aria-pressed="true"],
+.canvas-workbench-add:hover,
+.canvas-workbench-add[aria-expanded="true"] {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+:is(.canvas-workbench-utilities, .canvas-workbench-zoom) button:focus-visible,
+.canvas-workbench-add:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.canvas-workbench-view-controls .canvas-zoom-menu { pointer-events: auto; }
+.canvas-workbench-toolbar .canvas-add-node-menu { max-width: 100%; }
+
+@container workbench-canvas (max-width: 650px) {
+    .canvas-workbench-create { margin-block-end: 45px; }
+    .canvas-workbench-toolbar:has(.canvas-assistant-launcher) .canvas-add-node-menu {
+        --canvas-dock-popover-offset: 104px;
+    }
+}

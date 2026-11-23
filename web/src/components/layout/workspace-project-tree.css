@@ -1,0 +1,163 @@
+.workspace-project-tree {
+    min-width: 0;
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--user-border, var(--border));
+    color: var(--user-ink-muted, var(--foreground));
+}
+
+.workspace-project-tree-heading,
+.workspace-project-tree-heading > div,
+.workspace-project-tree-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.workspace-project-tree-heading {
+    padding-inline-start: 10px;
+    margin-block-end: var(--space-1);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.workspace-project-tree-heading button,
+.workspace-project-tree-heading a,
+.workspace-project-tree-add {
+    display: inline-grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    flex: none;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: inherit;
+}
+
+.workspace-project-tree-list,
+.workspace-project-tree-canvases {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workspace-project-tree-row {
+    gap: var(--space-1);
+    border-radius: var(--r-md);
+}
+
+.workspace-project-tree-row > button:first-child,
+.workspace-project-tree-canvases a {
+    display: flex;
+    min-width: 0;
+    min-height: 34px;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+}
+
+.workspace-project-tree svg { flex: none; }
+
+.workspace-project-tree-row > button span,
+.workspace-project-tree-canvases a span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workspace-project-tree-chevron {
+    margin-inline-start: auto;
+    transition: transform var(--motion-state) var(--ease-aceternity);
+}
+
+.workspace-project-tree-row button[aria-expanded="true"] .workspace-project-tree-chevron { transform: rotate(90deg); }
+.workspace-project-tree-add { margin-inline-end: 2px; }
+
+.workspace-project-tree-canvases {
+    margin-inline-start: 18px;
+    padding-inline-start: var(--space-1);
+    border-inline-start: 1px solid var(--user-border, var(--border));
+}
+
+.workspace-project-tree-row[data-active],
+.workspace-project-tree-row:hover,
+.workspace-project-tree a:hover,
+.workspace-project-tree button:hover,
+.workspace-project-tree-canvases a[aria-current="page"] {
+    background: var(--user-surface-hover, var(--surface-hover));
+    color: var(--user-ink, var(--foreground));
+}
+
+.workspace-project-tree :is(button, a):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.app-workspace-shell.is-canvas-workbench .app-workspace-sidebar {
+    --workspace-sidebar-width: 264px;
+    --workspace-reference-sidebar: 264px;
+    --workspace-sidebar-nav-width: 100%;
+    border-radius: 0;
+    border-inline-end: 1px solid var(--user-border, var(--border));
+    background: var(--user-surface-muted, var(--sidebar));
+}
+
+.is-canvas-workbench .app-workspace-sidebar-nav:not(.is-collapsed) {
+    --workspace-scroll-inset-top: 16px;
+}
+
+.is-canvas-workbench .app-workspace-sidebar-nav:not(.is-collapsed) .app-workspace-primary-nav {
+    --workspace-nav-row-height: 35px;
+    --workspace-nav-row-padding: 0 10px;
+    --workspace-nav-row-radius: var(--r-md);
+    gap: var(--space-1);
+}
+
+.app-workspace-shell.is-canvas-workbench:has([data-canvas-focus-mode="true"]) :is(.app-workspace-sidebar, .app-workspace-assets-dock, .app-workspace-floating-menu) {
+    display: none;
+}
+
+.app-workspace-assets-dock {
+    display: flex;
+    width: min(420px, 42vw);
+    min-width: 0;
+    min-height: 0;
+    flex: 0 0 auto;
+    flex-direction: column;
+    overflow: hidden;
+    border-inline-end: 1px solid var(--user-border, var(--border));
+    background: var(--user-surface-muted, var(--sidebar));
+}
+
+.app-workspace-assets-pending {
+    padding: var(--space-4);
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+@media (max-width: 1023px) {
+    .is-canvas-workbench .canvas-topbar,
+    .is-canvas-workbench [data-assistant-overlay] .canvas-assistant-header { padding-inline-start: 64px; }
+    .is-canvas-workbench .app-workspace-stage:has([data-assistant-overlay]) .app-workspace-floating-menu {
+        z-index: calc(var(--z-popover) + 1);
+    }
+    .app-workspace-assets-dock {
+        position: absolute;
+        z-index: 58;
+        inset: 0 auto 0 0;
+        width: min(420px, 100%);
+        box-shadow: var(--shadow-md);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-project-tree-chevron { transition: none; }
+}
