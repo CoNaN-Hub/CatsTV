@@ -82,6 +82,8 @@ export function createDurableSessionStore({
   settings = {},
   skills = null,
   readCanvas = null,
+  readGoalMedia = null,
+  checkGoalRender = null,
   legacy = null,
   maxPlanContinuations = 6,
   thinkingLevel = agentThinkingLevel(),
@@ -122,7 +124,14 @@ export function createDurableSessionStore({
     locks.set(canvasId, next);
     try { return await next; } finally { if (locks.get(canvasId) === next) locks.delete(canvasId); }
   }
-  async function state(entry) { return entry.harness.snapshot(STATE, CTX); }
+  async function state(entry, { goalTurnId } = {}) {
+    const snapshot = await entry.harness.snapshot(STATE, CTX);
+    if (!goalTurnId || !snapshot?.turns?.length) return snapshot;
+    const authority = await authorizeTurn({ canvasId: entry.canvasId, turnId: goalTurnId, includeUndoneTurns: true });
+    if (!authority?.undoneTurnIds?.length) return snapshot;
+    const ids = new Set(authority.undoneTurnIds);
+    return { ...snapshot, turns: snapshot.turns.map(turn => ids.has(turn.turnId) ? { ...turn, undone: true } : turn) };
+  }
   async function update(entry, mutate) {
     return entry.harness.commit(async (tx) => mutate(await tx.doc(STATE)), CTX);
   }
@@ -193,10 +202,10 @@ export function createDurableSessionStore({
     }
     return modelRef;
   }
-  function hydrate(entry, active) {
+  function hydrate(entry, active, { restoreEffects = true } = {}) {
     entry.busy = Boolean(active);
     if (!active) return;
-    Object.assign(entry.turn, active.effects ? JSON.parse(JSON.stringify(active.effects)) : {});
+    if (restoreEffects && active.effects) Object.assign(entry.turn, JSON.parse(JSON.stringify(active.effects)));
     entry.turn.turnId = active.turnId;
     entry.input = active;
     entry.superAgent = active.agentMode === 'super';
@@ -250,6 +259,8 @@ export function createDurableSessionStore({
     skills,
     skillController,
     readCanvas,
+    readGoalMedia,
+    checkGoalRender,
     maxPlanContinuations,
     runWithBudget,
     extensions,

@@ -1,13 +1,33 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/operations"
 
 	"gorm.io/gorm"
 )
+
+func (s *Service) AssistantGoalRenderQuality(ctx context.Context, userID, turnID string, input operations.GoalRenderQualityInput) (operations.ProductionTargetStatus, error) {
+	outputs, err := s.AssistantTurnOutputs(userID, input.CanvasID, turnID)
+	if err != nil {
+		return operations.ProductionTargetStatus{}, err
+	}
+	for _, output := range outputs {
+		if output.Kind == "video" && output.TaskID == input.TaskID && input.TaskID != "" {
+			task, err := s.Task(userID, input.TaskID)
+			if err != nil {
+				return operations.ProductionTargetStatus{}, err
+			}
+			db := s.repo.DB().WithContext(ctx)
+			return s.productionRun(db).CheckGoalRender(ctx, db, userID, input, *task)
+		}
+	}
+	return operations.ProductionTargetStatus{}, operations.NotFound("render_receipt_missing", "本轮没有这项渲染回执")
+}
 
 // AssistantOutput identifies an admitted local render. Ready/failed state and
 // playable resources still come from the existing owned task API.

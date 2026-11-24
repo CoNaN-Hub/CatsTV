@@ -104,8 +104,9 @@ type Scope struct {
 // HistoryState supplements pi conversation history with business receipts.
 // Reading it never settles or cancels an active round.
 type HistoryState struct {
+	SpecialistWrites        []SpecialistWrite
 	ContinuationInvalidated bool
-	PermissionMode          string
+	PermissionMode          string `json:"permissionMode"`
 	Change                  *Change
 	Undone                  bool
 	SkillPins               []skills.Pin

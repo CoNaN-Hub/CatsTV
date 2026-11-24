@@ -15,6 +15,8 @@ import type { GoalTask } from "@/services/api/assistant-goal-team";
 import { GoalTeamProgress } from "./canvas-assistant-team";
 import { CanvasAssistantOutputs } from "./canvas-assistant-outputs";
 import { CanvasAssistantMediaFacts } from "./canvas-assistant-media-facts";
+import { CanvasAssistantProductionRetry } from "./canvas-assistant-production-retry";
+import type { RetryAssistantProductionTarget } from "./use-canvas-assistant-proposal";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
@@ -31,7 +33,10 @@ type Props = {
     generationDisabled?: boolean;
     onLocate: (nodeIds: string[]) => void;
     onUndo: (turnId: string) => void;
+    undoDisabled?: boolean;
+    onUndoSpecialist?: (turnId: string, taskId: string, revision: number) => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
+    onRetryProductionTarget?: RetryAssistantProductionTarget;
     onRunScriptProposal?: (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession: boolean) => void;
     runningScriptProposalIds?: ReadonlySet<string>;
     scriptProposalFeedback?: Record<string, string>;
@@ -75,7 +80,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     );
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, onRunProposal, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
@@ -95,14 +100,17 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     };
 
     return (
-        <div className="canvas-assistant-turn">
+        <div className="canvas-assistant-turn" data-goal-discussion-turn={turn.goalTeam ? turn.turnId : undefined}>
             <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} />
             <CanvasAssistantAttachments attachments={turn.attachments || []} />
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             {/* 思考过程默认折叠，与下面的正文分开；工具活动和改动卡片仍在正文之后。 */}
             <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
             {turn.reply ? <CanvasAssistantReply text={turn.reply} agentLabel={turn.agentMode === "super" ? "Super Agent" : undefined} /> : null}
-            {turn.agentMode === "super" && !turn.goalTeam ? <p className="canvas-assistant-meta">本轮未发起专员协作。</p> : <GoalTeamProgress team={turn.goalTeam} onReviseTask={undone || turn.proposalsInvalidated ? undefined : onReviseTask} />}
+            {turn.agentMode === "super" && !turn.goalTeam ? <p className="canvas-assistant-meta">本轮未发起专员协作。</p> : <GoalTeamProgress team={turn.goalTeam}
+                onReviseTask={undone || turn.proposalsInvalidated ? undefined : onReviseTask}
+                specialistWrites={turn.specialistWrites} undoStatus={status?.specialistUndo} undoDisabled={undoDisabled}
+                onUndoSpecialist={!undone && onUndoSpecialist ? (taskId, revision) => onUndoSpecialist(turn.turnId, taskId, revision) : undefined} />}
             {turn.supplementInputs?.length ? turn.supplementInputs.map((input, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement">
                 <CanvasAssistantUserMessage text={input.message} selectedCount={0} /><CanvasAssistantAttachments attachments={input.attachments || []} />
                 {(input.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
@@ -173,7 +181,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                         在画布上查看
                                     </Button>
                                 ) : null}
-                                <Button type="text" size="small" icon={<Undo2 className="size-3.5" />} loading={status?.undoing} onClick={() => onUndo(turn.turnId)}>
+                                <Button type="text" size="small" icon={<Undo2 className="size-3.5" />} loading={status?.undoing} disabled={undoDisabled} onClick={() => onUndo(turn.turnId)}>
                                     撤销这一轮
                                 </Button>
                             </div>
@@ -186,14 +194,15 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             {(turn.proposals || []).map((proposal) => {
                 const prefix = `proposal:${proposal.proposalId}:`;
                 const admittedOnCanvas = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
-                const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;
+                const submittedSpecialist = Boolean(proposal.specialist && (proposal.order?.status ?? proposal.status) === "submitted");
+                const started = submittedSpecialist || handledProposals.has(proposal.proposalId) || admittedOnCanvas;
                 const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId));
                 const selectedModel = proposal.modelKey || proposal.model;
                 const channelProfile = resolveModelChannel(config, selectedModel).modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
                 const profile = proposal.kind === "video" ? channelProfile : undefined;
                 const configuredModelLabel = channelProfile?.displayName?.trim();
                 const running = Boolean(runningProposalIds?.has(proposal.proposalId));
-                const progress = started && nodes ? assistantProposalProgress(proposal, nodes) : null;
+                const progress = started && nodes && (!submittedSpecialist || admittedOnCanvas) ? assistantProposalProgress(proposal, nodes) : null;
                 const awaitingConfirmation = !started && !skipped && !undone && !turn.proposalsInvalidated;
                 const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation);
                 const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation);
@@ -251,6 +260,10 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         {started ? (
                             <>
                                 <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
+                                {submittedSpecialist && canvasId && !undone && !turn.proposalsInvalidated && onRetryProductionTarget ? (
+                                    <CanvasAssistantProductionRetry key={canvasId} canvasId={canvasId} turnId={turn.turnId}
+                                        proposal={proposal} disabled={generationDisabled} onRetry={onRetryProductionTarget} />
+                                ) : null}
                                 {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
                                     <Button size="small" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
                                     <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>

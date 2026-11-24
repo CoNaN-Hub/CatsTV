@@ -125,10 +125,27 @@ export function createDurableTurnAdmission({
     }
     return lock(entry.canvasId, async () => {
       if (input.continuationId && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
-      const existing = await state(entry);
       if (!requestId || !input.turnId || !input.content) throw fail('invalid_request');
+      const existing = await state(entry, input.agentMode === 'super' && input.goalRevision !== undefined ? { goalTurnId: input.turnId } : undefined);
       if (fromRecovery && (!existing.active || existing.active.requestId !== requestId)) {
         return null;
+      }
+      // Only the Go background submitter supplies a continuation receipt and its source turn.
+      // Restore the mode from the same session's authoritative history.
+      if (Object.hasOwn(input, 'goalSourceTurnId')) {
+        input = { ...input };
+        delete input.goalSourceTurnId;
+      }
+      if (input.continuationId) {
+        const source = existing.turns.find(turn => turn.turnId === input.sourceTurnId);
+        input = { ...input };
+        delete input.goalRevision;
+        delete input.agentMode;
+        if (source?.agentMode === 'super') {
+          input.agentMode = 'super';
+          input.goalSourceTurnId = source.goalTeam?.tasks?.length
+            ? source.turnId : source.goalSourceTurnId || source.goalRevision?.sourceTurnId || source.turnId;
+        }
       }
       const finished = existing.turns.find((turn) => turn.requestId === requestId);
       if (finished) {
@@ -141,7 +158,7 @@ export function createDurableTurnAdmission({
       if (existing.active && existing.active.requestId !== requestId) {
         throw fail('session_busy');
       }
-      if (input.goalRevision !== undefined && (input.agentMode !== 'super' || !validGoalRevision(input.goalRevision, existing.turns))) throw fail('invalid_goal_revision');
+      if (input.goalRevision !== undefined && (input.agentMode !== 'super' || !validGoalRevision(input.goalRevision, existing.turns, entry.goalTeamLimits))) throw fail('invalid_goal_revision');
       if (!fromRecovery) entry.submittingRequest = requestId;
       try {
         if (stopIntended(entry, existing, requestId)) {
@@ -165,6 +182,7 @@ export function createDurableTurnAdmission({
         delete admittedInput.goalReviewRound;
         delete admittedInput.goalDispatches;
         delete admittedInput.goalInterrupted;
+        delete admittedInput.goalStoryboardWrites;
         if (stopIntended(entry, await state(entry), requestId)) {
           return existing.active ? stoppedRequest(entry, existing.active)
             : stopBeforeSubmit(entry, { ...admittedInput, requestId, createdAt: new Date().toISOString() });
@@ -204,8 +222,18 @@ export function createDurableTurnAdmission({
           if (admittedInput.goalRevision) {
             const source = goalRevisionSource(existing.turns, admittedInput.goalRevision.sourceTurnId);
             const brief = JSON.stringify({ goal: source.goalTeam.goal, sourceTurnId: source.turnId, reviseTaskIds: admittedInput.goalRevision.taskIds,
-              tasks: source.goalTeam.tasks.map(({ id, title, role, instruction, dependsOn }) => ({ id, title, role, instruction, dependsOn })) });
-            const direction = `用户选择了历史任务返工。针对本次修改要求调用 goal_team_run，用 reviseTaskIds 指定选中任务；下游会自动重审。已有分工：\n${brief}`;
+              tasks: source.goalTeam.tasks.map(({ id, title, role, instruction, dependsOn, deliveryRef, acceptance }) =>
+                ({ id, title, role, instruction, dependsOn, deliveryRef, acceptance })) });
+            const instruction = admittedInput.goalRevision.editedNode
+              ? '用户已保存手工稿。调用 goal_team_run 独立复检该节点的现稿。通过后更新受影响的下游交付；退回时留下意见，等待用户修改。'
+              : '用户选择了历史任务返工。针对本次修改要求调用 goal_team_run，用 reviseTaskIds 指定选中任务；下游会自动重审。';
+            const direction = `${instruction}已有分工：\n${brief}`;
+            submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
+          } else if (admittedInput.goalSourceTurnId) {
+            const source = goalRevisionSource(existing.turns, admittedInput.goalSourceTurnId);
+            const direction = source?.goalTeam.mediaSourceTurnId
+              ? '本轮是媒体生产续跑。先调用 goal_media_sync 核对原生成单的回填和验收。返回 pendingAfterMedia 时调用 goal_team_run 继续等待媒体的非媒体任务。输入全部通过后才能剪辑本地成片，交付后再次同步。'
+              : '本轮是生成完成后的自动续跑，请继续原协作目标。调用 goal_team_run 可以读取原目标的已验收交付，也可以继续派发缺少的任务。';
             submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
           }
           await update(entry, (doc) => {
@@ -220,7 +248,7 @@ export function createDurableTurnAdmission({
               intentEpoch: 0,
               modelEpoch: 0,
               ...(publicPlan(doc.plan) ? { plan: publicPlan(doc.plan) } : {}),
-              ...((expansion.records.length || studioDiff || admittedInput.goalRevision) ? { submittedContent } : {}),
+              ...((expansion.records.length || studioDiff || admittedInput.goalRevision || admittedInput.goalSourceTurnId) ? { submittedContent } : {}),
             };
             if (expansion.records.length) doc.loadedSkills = [...(doc.loadedSkills || []), ...expansion.records];
           });
@@ -358,7 +386,7 @@ export function createDurableTurnAdmission({
         }
       });
       entry.turn.supplements = (await state(entry)).active?.supplements || [];
-      hydrate(entry, (await state(entry)).active);
+      hydrate(entry, (await state(entry)).active, { restoreEffects: false });
       try {
         if (entry.generation.aborted || entry.pendingCompleteRetry) throw fail('session_not_running');
         return await submitSteer(expansion.content);
@@ -370,7 +398,7 @@ export function createDurableTurnAdmission({
           entry.generation.intentEpoch = prevIntentEpoch;
           const reverted = (await state(entry).catch(() => null))?.active;
           entry.turn.supplements = reverted?.supplements || [];
-          if (reverted) hydrate(entry, reverted);
+          if (reverted) hydrate(entry, reverted, { restoreEffects: false });
         }
         throw error;
       }

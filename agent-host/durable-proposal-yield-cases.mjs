@@ -16,13 +16,15 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 
 // Real official provider adapter, Durable SQLite/scheduler and operation bridge.
 // Only the model and Go HTTP business boundary are local, synthetic stand-ins.
-async function fixture(t, { calls = [propose], reject = false, isError = false, beforeProposal, completeTurn, onRequest } = {}) {
+async function fixture(t, { calls = [propose], reject = false, isError = false, beforeProposal, completeTurn, onRequest, mixedGoal = false } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-proposal-yield-'));
   const state = { posts: [], issued: 0, revision: 1, completions: [], models: [] };
+  const draftNode = { id: 'draft', type: 'text', metadata: { content: '' } };
   const server = createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/ops') {
-      res.end(JSON.stringify({ code: 0, data: { ops: ['canvas.generation.propose', 'canvas.node.configure'].map(id => ({
+      const ids = ['canvas.generation.propose', 'canvas.node.configure', ...(mixedGoal ? ['canvas.node.update'] : [])];
+      res.end(JSON.stringify({ code: 0, data: { ops: ids.map(id => ({
         id, summary: id, assistantModes: ['canvas', 'full-access'], readOnly: id.endsWith('propose'), replay: 'safe',
         params: { type: 'object', properties: { canvasId: { type: 'string' }, nodeIds: { type: 'array', items: { type: 'string' } },
           nodeId: { type: 'string' }, kind: { type: 'string' }, expectedRevision: { type: 'integer' }, patch: { type: 'object' } } },
@@ -35,7 +37,13 @@ async function fixture(t, { calls = [propose], reject = false, isError = false, 
       if (reject) { res.writeHead(412); res.end(JSON.stringify({ code: 412, reason: 'generation_dependencies_not_ready', msg: 'Reference is not ready' })); return; }
       res.end(JSON.stringify({ code: 0, data: { result: { proposalId: `gp-${++state.issued}`, kind: 'image', nodeIds: body.params.nodeIds,
         model: 'fixture', modelKey: 'beeftv::fixture', note: 'Confirm the next batch',
+        ...(body.specialist ? { order: { actor: body.specialist } } : {}),
         source: { canvasId: 'canvas', canvasRevision: state.revision, modelConfigRevision: 1 } } } })); return;
+    }
+    if (mixedGoal && req.url === '/ops/canvas.node.update') {
+      draftNode.metadata.content = body.params.patch.content;
+      res.end(JSON.stringify({ code: 0, data: { result: { canvasId: 'canvas', revision: ++state.revision, nodeId: 'draft', node: draftNode } } }));
+      return;
     }
     assert.equal(req.url, '/ops/canvas.node.configure');
     res.end(JSON.stringify({ code: 0, data: { result: { canvasId: 'canvas', revision: ++state.revision, nodeId: 'shot',
@@ -53,6 +61,7 @@ async function fixture(t, { calls = [propose], reject = false, isError = false, 
       buildTools: (...args) => bridge.buildTools(...args).map(tool => !isError || tool.label !== 'canvas.generation.propose' ? tool : {
         ...tool, execute: async (...args) => ({ ...await tool.execute(...args), isError: true }),
       }),
+      ...(mixedGoal ? { readCanvas: async () => ({ id: 'canvas', revision: state.revision, nodes: [draftNode], connections: [] }) } : {}),
       completeTurn: async data => { await completeTurn?.(data, recovering); state.completions.push(data); },
     });
     return active;
@@ -132,6 +141,48 @@ test('a mixed proposal and write round executes the remaining tool and keeps the
   assert.equal(f.state.models.length, 2); assert.equal(f.state.posts.length, 2);
   assert.equal(record.proposals.length, 1); assert.equal(record.change.revisionAfter, 2);
   assert.deepEqual(record.change.updatedNodeIds, ['shot']); assert.equal(record.error, null);
+});
+
+test('a completed direct Super Agent answer does not require a specialist', { timeout: 30000 }, async t => {
+  const reply = '当前画布为空，没有节点。';
+  const f = await fixture(t, { onRequest: async () => ({ reply }) });
+  const { store } = f.current, entry = await store.createSession('canvas');
+  const content = '只在对话里告诉我当前画布有几个节点。';
+  const record = await store.wait(entry, await store.submit(entry, { ...input, agentMode: 'super', content, userText: content }));
+  assert.equal(record.reply, reply);
+  assert.equal(record.error, null);
+  assert.equal(record.goalTeam, undefined);
+  assert.equal(f.state.models.length, 1);
+  assert.deepEqual(f.state.posts, []);
+});
+
+test('a specialist proposal leaves the coordinator able to save and bind the accepted text in the same turn', { timeout: 30000 }, async t => {
+  const output = '港口雾中响起潮铃。';
+  const tasks = [{ id: 'writer', role: 'writer', instruction: '写一句文稿', deliveryKind: 'text' },
+    { id: 'visual', role: 'visual', instruction: '给画面提交待确认单' }];
+  const f = await fixture(t, { mixedGoal: true, onRequest(body) {
+    const brief = body.messages.filter(message => message.role === 'user').map(message => {
+      try { return JSON.parse(message.content); } catch { return null; }
+    }).find(item => item?.deliverable?.phase);
+    const repliedTo = id => body.messages.some(message => message.role === 'tool' && message.tool_call_id === id);
+    if (brief) {
+      if (brief.deliverable.phase === 'review') return { reply: '{"pass":true,"reasons":[],"unchecked":[]}' };
+      if (brief.deliverable.role === 'visual' && !repliedTo(propose.id)) return { toolCalls: [propose] };
+      return { reply: JSON.stringify({ output: brief.deliverable.role === 'visual' ? '生成单待确认。' : output, artifactRefs: [], selfCheck: [] }) };
+    }
+    if (!repliedTo('team')) return { toolCalls: [{ id: 'team', name: 'goal_team_run', args: { tasks } }] };
+    if (!repliedTo('write')) return { toolCalls: [{ id: 'write', name: 'canvas_node_update', args: { nodeId: 'draft', expectedRevision: 1, patch: { content: output } } }] };
+    if (!repliedTo('bind')) return { toolCalls: [{ id: 'bind', name: 'goal_delivery_bind', args: { deliveries: [{ taskId: 'writer', nodeId: 'draft', revision: 1, kind: 'text' }] } }] };
+    return { reply: '文稿已写入画布，生成单待确认。' };
+  } });
+  const { store } = f.current;
+  const entry = await store.createSession('canvas');
+  const record = await store.wait(entry, await store.submit(entry, { ...input, agentMode: 'super', userText: '交付文稿并提交画面生成单。' }));
+  assert.equal(record.error, null);
+  assert.equal(record.proposals[0].specialist.taskId, 'visual');
+  assert.deepEqual(record.goalTeam.tasks[0].deliveryRef, { nodeId: 'draft', kind: 'text', revision: 1 });
+  assert.deepEqual(record.goalTeam.tasks[1].artifactRefs, [{ kind: 'proposal', id: record.proposals[0].proposalId }]);
+  assert.deepEqual(f.state.posts.map(post => post.url), ['/ops/canvas.generation.propose', '/ops/canvas.node.update']);
 });
 
 test('an accepted supplement at the proposal boundary completes before the host settles', { timeout: 30000 }, async t => {

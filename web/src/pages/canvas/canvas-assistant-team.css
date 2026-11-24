@@ -36,5 +36,6 @@
 .canvas-team-reviews ol { display: grid; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; }
 .canvas-team-reviews li span, .canvas-team-rework { color: var(--muted-foreground); }
 .canvas-team-revise { justify-self: start; border: 1px solid var(--border); padding: 4px 8px; border-radius: var(--radius-sm); }
-.canvas-team-revise:hover { background: var(--muted); }
+.canvas-team-revise:enabled:hover { background: var(--muted); }
+.canvas-team-revise:disabled { cursor: default; color: var(--user-ink-muted); }
 .canvas-team-revise:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

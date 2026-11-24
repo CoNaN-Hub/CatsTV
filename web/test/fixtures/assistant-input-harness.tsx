@@ -19,7 +19,7 @@ import "@/pages/canvas/canvas-assistant-sidebar.css";
 configureApiRuntime(location.origin + "/api", "synthetic-desktop-preview");
 await hydrateModelConfig();
 const initialAssetQuery = assetLibraryQueryKey("fixture");
-const changedCanvases: string[] = [], locatedNodes: string[][] = [];
+const changedCanvases: string[] = [], changedNodes: string[][] = [], locatedNodes: string[][] = [];
 appQueryClient.setQueryData(initialAssetQuery, { total: 0 });
 Object.assign(window, { assistantInputFixture: {
     assets: () => useAssetStore.getState().assets.map(asset => ({ id: asset.id, title: asset.title, kind: asset.kind, data: asset.data })),
@@ -27,15 +27,17 @@ Object.assign(window, { assistantInputFixture: {
     nativeLocal: isNativeDesktopRuntime,
     libraryInvalidated: () => appQueryClient.getQueryState(initialAssetQuery)?.isInvalidated,
     changedCanvases: () => [...changedCanvases],
+    changedNodes: () => [...changedNodes],
     locatedNodes: () => [...locatedNodes],
 } });
 function Harness() {
     const [externalOpen, setExternalOpen] = useState(false);
-    const assistant = useCanvasAssistant({ canvasId: "input-canvas", onCanvasChanged: canvasId => { changedCanvases.push(canvasId); } });
+    const assistant = useCanvasAssistant({ canvasId: "input-canvas", onCanvasChanged: (canvasId, nodeIds) => { changedCanvases.push(canvasId); changedNodes.push(nodeIds); } });
+    const { send, reloadHistory } = assistant;
     useEffect(() => {
-        Object.assign((window as any).assistantInputFixture, { sendIfIdle: (sessionId: string) =>
-            assistant.send("核对已绑定节点", [], [], { agentMode: "super" }, { onlyWhenIdleInSession: sessionId }) });
-    }, [assistant.send]);
+        Object.assign((window as any).assistantInputFixture, { reloadHistory, sendIfIdle: (sessionId: string) =>
+            send("核对已绑定节点", [], [], { agentMode: "super" }, { onlyWhenIdleInSession: sessionId }) });
+    }, [reloadHistory, send]);
     if (new URLSearchParams(location.search).has("externalAgent")) {
         return <App>
             <button type="button" onClick={() => setExternalOpen(true)}>连接外部 Agent</button>

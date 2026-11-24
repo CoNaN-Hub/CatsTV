@@ -63,4 +63,30 @@
     font-size: var(--fs-caption);
 }
 .canvas-delivery-review-link:hover { background: var(--surface-hover); color: var(--foreground); }
-:is(.canvas-assistant-launcher, .canvas-delivery-review-close, .canvas-delivery-review-link):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.canvas-node-external-header .canvas-goal-progress-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 22px;
+    padding-inline: var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 550;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.canvas-goal-progress-badge[data-goal-progress="running"] { --goal-progress-accent: var(--status-loading); }
+.canvas-goal-progress-badge:is([data-goal-progress="blocked"], [data-goal-progress="review-failed"]) { --goal-progress-accent: var(--status-error); }
+.canvas-goal-progress-badge[data-goal-progress="unchecked"] { --goal-progress-accent: var(--status-warning); }
+.canvas-goal-progress-badge[data-goal-progress="review-passed"] { --goal-progress-accent: var(--status-success); }
+.canvas-goal-progress-badge > svg { color: color-mix(in srgb, var(--goal-progress-accent) 56%, var(--foreground)); }
+.canvas-node-external-header .canvas-goal-progress-badge:hover {
+    background: color-mix(in srgb, var(--goal-progress-accent) 10%, var(--surface));
+}
+:is(.canvas-assistant-launcher, .canvas-delivery-review-close, .canvas-delivery-review-link, .canvas-goal-progress-badge):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

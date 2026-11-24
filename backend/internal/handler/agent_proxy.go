@@ -31,6 +31,7 @@ type agentProxyService interface {
 	assistantContinuationIntentService
 	assistantSkillScriptService
 	assistantReferenceService
+	assistantProductionMediaService
 	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
 	ApproveGenerationOrder(userID, proposalID, approvedBy string) (any, error)
@@ -264,7 +265,12 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				for _, value := range turns {
 					if turn, ok := value.(map[string]any); ok {
 						delete(turn, "proposalsInvalidated")
+						delete(turn, "specialistWrites")
 						turnID, _ := turn["turnId"].(string)
+						if err := overlaySpecialistProposals(turn, svc, c.GetString("agentUserId"), strings.TrimSpace(c.Query("canvasId")), turnID); err != nil {
+							failService(c, err)
+							return
+						}
 						outputs, err := svc.AssistantTurnOutputs(c.GetString("agentUserId"), strings.TrimSpace(c.Query("canvasId")), turnID)
 						if err != nil {
 							failService(c, err)
@@ -279,6 +285,9 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 						var pins []skills.Pin
 						if state != nil {
 							turn["proposalsInvalidated"] = state.ContinuationInvalidated
+							if len(state.SpecialistWrites) > 0 {
+								turn["specialistWrites"] = state.SpecialistWrites
+							}
 							turn["undone"] = state.Undone
 							turn["change"] = state.Change
 							turn["permissionMode"] = state.PermissionMode

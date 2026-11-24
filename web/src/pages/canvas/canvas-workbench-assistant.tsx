@@ -3,7 +3,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { TaskReviews } from "./canvas-assistant-team";
-import { reviewForDelivery, type DeliveryReview } from "./canvas-delivery-reviews";
+import { reviewForDeliveryNode, type DeliveryReview } from "./canvas-delivery-reviews";
+import type { GoalTaskLocation } from "./canvas-goal-progress";
 import { useCanvasDeliveryReviews } from "./use-canvas-delivery-reviews";
 import type { CanvasAssistantController } from "./use-canvas-assistant";
 import "./canvas-workbench-assistant.css";
@@ -41,15 +42,42 @@ export function CanvasAssistantLauncher({ onOpen }: { onOpen: () => void }) {
     </button>;
 }
 
-export function useCanvasDeliveryReviewPanel(canvasId: string, assistant: CanvasAssistantController, nodes: CanvasNodeData[], enabled: boolean) {
-    const hasTextDeliveries = nodes.some(node => (node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Markdown) && node.metadata?.content);
-    const reviews = useCanvasDeliveryReviews(canvasId, assistant, enabled && hasTextDeliveries);
+export function useCanvasDeliveryReviewPanel(canvasId: string, assistant: CanvasAssistantController, nodes: CanvasNodeData[],
+    enabled: boolean, openAssistant: () => void) {
+    const hasDeliveries = nodes.some(node => node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Markdown ||
+        node.type === CanvasNodeType.Script || Boolean(node.metadata?.taskId));
+    const { reviews, progress } = useCanvasDeliveryReviews(canvasId, assistant, nodes, enabled && hasDeliveries);
+    const [request, setRequest] = useState<{ canvasId: string; location: GoalTaskLocation }>();
+    const attempted = useRef<typeof request>(undefined);
+    const taskDiscussion = request?.canvasId === canvasId ? request.location : undefined;
+    const { activateSession, awaitingReceipt, historyLoaded, open, sessionBusy, sessionId, streaming } = assistant;
+    const canSwitchSession = !sessionBusy && !streaming && !awaitingReceipt;
+    const getGoalProgress = useCallback((id: string) => {
+        const badge = progress.get(id);
+        return enabled && badge && (badge.sessionId === sessionId || canSwitchSession) ? badge : undefined;
+    }, [canSwitchSession, enabled, progress, sessionId]);
+    const openGoalProgress = useCallback((id: string) => {
+        const location = getGoalProgress(id);
+        if (!location) return;
+        setRequest({ canvasId, location: { ...location } });
+        openAssistant();
+    }, [canvasId, getGoalProgress, openAssistant]);
+    const onGoalTaskLocated = useCallback((location: GoalTaskLocation) => {
+        setRequest(current => current?.location === location ? undefined : current);
+    }, []);
+    useEffect(() => {
+        if (request && (!taskDiscussion || !enabled || !open)) { setRequest(undefined); return; }
+        if (!taskDiscussion || taskDiscussion.sessionId === sessionId || !historyLoaded || !canSwitchSession || attempted.current === request) return;
+        attempted.current = request;
+        void activateSession(taskDiscussion.sessionId);
+    }, [activateSession, canSwitchSession, enabled, historyLoaded, open, request, sessionId, taskDiscussion]);
+
     const [selection, setSelection] = useState<{ canvasId: string; nodeId: string; trigger: HTMLButtonElement }>();
     const openDeliveryReview = useCallback((nodeId: string, trigger: HTMLButtonElement) => {
         setSelection({ canvasId, nodeId, trigger });
     }, [canvasId]);
     const node = selection?.canvasId === canvasId ? nodes.find(item => item.id === selection.nodeId) : undefined;
-    const review = node ? reviewForDelivery(reviews, node.id, node.metadata?.content) : undefined;
+    const review = node ? reviewForDeliveryNode(reviews, node) : undefined;
     const close = () => {
         setSelection(undefined);
         if (selection?.trigger.isConnected) selection.trigger.focus({ preventScroll: true });
@@ -58,7 +86,11 @@ export function useCanvasDeliveryReviewPanel(canvasId: string, assistant: Canvas
         if (selection && (!review || selection.canvasId !== canvasId)) setSelection(undefined);
     }, [canvasId, review, selection]);
     return {
-        canOpenDeliveryReview: useCallback((delivery: CanvasNodeData) => enabled && Boolean(reviewForDelivery(reviews, delivery.id, delivery.metadata?.content)), [enabled, reviews]),
+        getGoalProgress,
+        openGoalProgress,
+        taskDiscussion,
+        onGoalTaskLocated,
+        canOpenDeliveryReview: useCallback((delivery: CanvasNodeData) => enabled && Boolean(reviewForDeliveryNode(reviews, delivery)), [enabled, reviews]),
         openDeliveryReview,
         panel: node && review ? <CanvasDeliveryReviewPanel key={node.id} review={review} onClose={close} /> : null,
     };

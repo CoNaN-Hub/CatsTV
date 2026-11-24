@@ -292,15 +292,18 @@ function InfiniteCanvasPage() {
         if (next) { workflowsRef.current?.closeLibrary(); versions.close(); }
         assistant.setOpen(next);
     }, [assistant, versions]);
+    const { setOpen: setAssistantOpen } = assistant;
+    const { close: closeVersions } = versions;
     const openAssistant = useCallback(() => {
         exitFocusMode();
         workflowsRef.current?.closeLibrary();
-        versions.close();
-        assistant.setOpen(true);
-    }, [assistant, exitFocusMode, versions]);
+        closeVersions();
+        setAssistantOpen(true);
+    }, [closeVersions, exitFocusMode, setAssistantOpen]);
     const assistantLauncherEnabled = internalAssistantEnabled && !readOnly && !versions.preview;
     const assistantLaunch = useCanvasAssistantLauncher(canvasMainRef, assistantLauncherEnabled, openAssistant);
-    const { panel: deliveryReviewPanel, canOpenDeliveryReview, openDeliveryReview } = useCanvasDeliveryReviewPanel(projectId, assistant, nodes, projectLoaded && internalAssistantEnabled);
+    const { panel: deliveryReviewPanel, canOpenDeliveryReview, openDeliveryReview, getGoalProgress, openGoalProgress, taskDiscussion, onGoalTaskLocated } =
+        useCanvasDeliveryReviewPanel(projectId, assistant, nodes, projectLoaded && internalAssistantEnabled, openAssistant);
     // 修复素材关联并重新核对画布媒体绑定。
     const confirmForceSaveCanvas = useCallback(() => {
         modal.confirm({
@@ -417,7 +420,7 @@ function InfiniteCanvasPage() {
     });
 
     const assistantContinuation = useCanvasAssistantContinuation(assistant, !readOnly && internalAssistantEnabled);
-    const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
+    const { runAssistantProposal, retryAssistantProductionTarget, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
         projectId,
         addedSkills,
         nodesRef,
@@ -484,8 +487,8 @@ function InfiniteCanvasPage() {
         message,
     });
     editGenerationInputRef.current = mediaSelection.canvasNodeActions.editGenerationInput;
-    const nodeActions = useMemo(() => ({ ...mediaSelection.canvasNodeActions, onTextSaved: onGoalTextSaved, canOpenDeliveryReview, openDeliveryReview }),
-        [canOpenDeliveryReview, mediaSelection.canvasNodeActions, onGoalTextSaved, openDeliveryReview]);
+    const nodeActions = useMemo(() => ({ ...mediaSelection.canvasNodeActions, onTextSaved: onGoalTextSaved, canOpenDeliveryReview, openDeliveryReview, getGoalProgress, openGoalProgress }),
+        [canOpenDeliveryReview, getGoalProgress, mediaSelection.canvasNodeActions, onGoalTextSaved, openDeliveryReview, openGoalProgress]);
 
     const actions = useCanvasProjectActions({
         pageUi,
@@ -575,6 +578,8 @@ function InfiniteCanvasPage() {
                         dockable={assistantDockable}
                         readOnly={readOnly}
                         focusInputRequest={assistantLaunch.focusInputRequest}
+                        taskDiscussion={taskDiscussion}
+                        onGoalTaskLocated={onGoalTaskLocated}
                         proposalFeedback={assistantProposalFeedback}
                         runningProposalIds={runningProposalIds}
                         continuation={assistantContinuation}
@@ -583,6 +588,7 @@ function InfiniteCanvasPage() {
                         references={assistantMentionReferences}
                         onLocateNodes={locateAssistantNodes}
                         onRunProposal={runAssistantProposal}
+                        onRetryProductionTarget={retryAssistantProductionTarget}
                         onOpenModelSettings={() => navigate("/settings?section=models")}
                     />
                 ) : null}

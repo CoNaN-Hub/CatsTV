@@ -65,7 +65,11 @@ func progressTask(t *testing.T, svc *Service, nodeID string) model.Task {
 
 func completeProgressMaterial(t *testing.T, svc *Service, canvasID, nodeID string) {
 	t.Helper()
-	task := progressTask(t, svc, nodeID)
+	completeProgressTaskMaterial(t, svc, canvasID, nodeID, progressTask(t, svc, nodeID))
+}
+
+func completeProgressTaskMaterial(t *testing.T, svc *Service, canvasID, nodeID string, task model.Task) {
+	t.Helper()
 	if err := svc.Database().Model(&task).Update("status", model.TaskStatusSucceeded).Error; err != nil {
 		t.Fatal(err)
 	}

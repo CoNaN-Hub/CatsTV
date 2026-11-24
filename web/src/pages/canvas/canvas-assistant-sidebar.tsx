@@ -17,12 +17,14 @@ import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, ASSISTANT_STARTER_PROMPTS, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import type { AssistantMode, GoalTask } from "@/services/api/assistant-goal-team";
 import { AgentModePicker, GoalTeamWelcome, GoalTeamProgress } from "./canvas-assistant-team";
+import type { GoalTaskLocation } from "./canvas-goal-progress";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { ASSISTANT_LIVE_TURN_KEY, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
 import { isAssistantProviderUnreadyReason } from "./canvas-assistant-recovery";
+import type { RetryAssistantProductionTarget } from "./use-canvas-assistant-proposal";
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-team.css";
 
@@ -35,11 +37,14 @@ type Props = {
     references: CanvasResourceReference[];
     onLocateNodes: (nodeIds: string[]) => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
+    onRetryProductionTarget?: RetryAssistantProductionTarget;
     onOpenModelSettings: () => void;
     proposalFeedback?: Record<string, string>;
     runningProposalIds?: ReadonlySet<string>;
     nodes?: CanvasNodeData[];
     focusInputRequest?: number;
+    taskDiscussion?: GoalTaskLocation;
+    onGoalTaskLocated?: (location: GoalTaskLocation) => void;
     continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
 };
 
@@ -92,6 +97,9 @@ export function CanvasAssistantSidebar(props: Props) {
     const logRef = useRef<HTMLDivElement | null>(null);
     const sidebarRef = useRef<HTMLDivElement | null>(null);
     const followLatestRef = useRef(true);
+    const sidePanelEntries = usePluginSlot("canvas.sidePanel");
+    const [activeSidePanelId, setActiveSidePanelId] = useState("assistant");
+    const activePluginPanel = sidePanelEntries.find((entry) => entry.payload.id === activeSidePanelId);
     const mediaReferences = references.filter(item => ["image", "video", "audio"].includes(item.kind));
 
     useEffect(() => {
@@ -165,9 +173,29 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const turnCount = assistant.turns.length;
     useLayoutEffect(() => {
-        const node = logRef.current;
-        if (node && followLatestRef.current) node.scrollTop = node.scrollHeight;
-    }, [turnCount, assistant.streamed, assistant.reasoning, assistant.goalTeam, assistant.pendingUserText, assistant.lifecycleNotice, props.proposalFeedback]);
+        if (props.taskDiscussion) setActiveSidePanelId("assistant");
+    }, [props.taskDiscussion]);
+    useLayoutEffect(() => {
+        const log = logRef.current;
+        if (!log) return;
+        const location = props.taskDiscussion;
+        if (location?.sessionId === assistant.sessionId) {
+            const turn = CSS.escape(location.turnId ?? ASSISTANT_LIVE_TURN_KEY);
+            const task = CSS.escape(location.taskId);
+            const details = log.querySelector<HTMLDetailsElement>(`[data-goal-discussion-turn="${turn}"] details[data-goal-discussion-task="${task}"]`);
+            const summary = details?.querySelector("summary");
+            if (details && summary) {
+                followLatestRef.current = false;
+                details.open = true;
+                summary.focus({ preventScroll: true });
+                log.scrollTop += summary.getBoundingClientRect().top - log.getBoundingClientRect().top - 12;
+                props.onGoalTaskLocated?.(location);
+                return;
+            }
+        }
+        if (followLatestRef.current) log.scrollTop = log.scrollHeight;
+    }, [activePluginPanel, assistant.turns, assistant.sessionId, assistant.streamed, assistant.reasoning, assistant.goalTeam, assistant.pendingUserText,
+        assistant.lifecycleNotice, props.onGoalTaskLocated, props.proposalFeedback, props.taskDiscussion]);
 
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
     const inputReady = draftLoaded && loadedDraftIdentity === draftIdentity;
@@ -253,9 +281,6 @@ export function CanvasAssistantSidebar(props: Props) {
           })
         : [{ key: "empty", label: "还没有别的对话", disabled: true }];
 
-    const sidePanelEntries = usePluginSlot("canvas.sidePanel");
-    const [activeSidePanelId, setActiveSidePanelId] = useState<string>("assistant");
-    const activePluginPanel = sidePanelEntries.find((entry) => entry.payload.id === activeSidePanelId);
     useEffect(() => {
         const request = props.focusInputRequest;
         if (!request || request === focusedRequest.current || !inputReady || readOnly) return;
@@ -371,7 +396,10 @@ export function CanvasAssistantSidebar(props: Props) {
                         generationDisabled={assistant.streaming || assistant.sessionBusy || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError)}
                         onLocate={onLocateNodes}
                         onUndo={(turnId) => void assistant.undoTurn(turnId)}
+                        undoDisabled={readOnly || activeRun || assistant.sessionBusy || !assistant.historyLoaded || Boolean(assistant.historyError)}
+                        onUndoSpecialist={readOnly ? undefined : assistant.undoSpecialist}
                         onRunProposal={onRunProposal}
+                        onRetryProductionTarget={readOnly ? undefined : props.onRetryProductionTarget}
                         onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}
                         runningScriptProposalIds={assistant.runningScriptProposalIds}
                         scriptProposalFeedback={assistant.scriptProposalFeedback}
@@ -395,7 +423,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 </div> : assistant.plan?.items.some(item => item.status !== "done") ? <p className="canvas-assistant-meta">确认过的素材会自动制作并继续原计划；需要新增素材时，会先向你确认。</p> : null}
 
                 {assistant.pendingUserText || assistant.pendingAttachments.length ? (
-                    <div className="canvas-assistant-turn">
+                    <div className="canvas-assistant-turn" data-goal-discussion-turn={ASSISTANT_LIVE_TURN_KEY}>
                         <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} />
                         <CanvasAssistantAttachments attachments={assistant.pendingAttachments} />
                         {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
@@ -463,7 +491,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 canSupplement={assistant.canSupplement}
                 supplementBusy={assistant.supplementBusy}
                 hasAttachments={inputReady && attachments.length > 0}
-                inputBusy={revisionSessionMismatch || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
+                inputBusy={revisionSessionMismatch || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || assistant.sessionBusy || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
                 onOpenSkills={() => { setSkillsOpen(value => !value); setReferencePickerOpen(false); void loadSkills(); }}

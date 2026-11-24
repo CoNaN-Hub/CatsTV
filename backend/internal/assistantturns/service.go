@@ -398,7 +398,18 @@ func (s *Service) History(userID, canvasID, turnID string) (*HistoryState, error
 			return nil, err
 		}
 	}
-	return &HistoryState{Change: change, Undone: rec.Undone, ContinuationInvalidated: rec.ContinuationInvalidated, PermissionMode: Mode(rec.PermissionMode), SkillPins: SortedSkillPins(rec.SkillPins)}, nil
+	state := &HistoryState{
+		Change: change, Undone: rec.Undone, ContinuationInvalidated: rec.ContinuationInvalidated,
+		PermissionMode: Mode(rec.PermissionMode), SkillPins: SortedSkillPins(rec.SkillPins),
+	}
+	if s.storeReady() {
+		entries, err := specialistJournals(s.store.DB(), userID, canvasID, rec.TurnID)
+		if err != nil {
+			return nil, err
+		}
+		state.SpecialistWrites = specialistWriteViews(entries, rec.Undone)
+	}
+	return state, nil
 }
 
 // CheckProposalRunnable is the server gate before a generation the round

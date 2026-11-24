@@ -108,6 +108,7 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         deleteSession: async () => true,
         handleDeleteSession: async () => true,
         undoTurn: asyncNoop,
+        undoSpecialist: asyncNoop,
         restartHost: asyncNoop,
     };
 }

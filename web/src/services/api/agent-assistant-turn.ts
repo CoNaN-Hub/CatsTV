@@ -1,4 +1,4 @@
-import type { GoalRevision, GoalTeam } from "./assistant-goal-team";
+import type { GoalRevision, GoalTeam, SpecialistWrite } from "./assistant-goal-team";
 import type { AgentChatReference, AgentToolCall, AssistantAttachment, AssistantGenerationProposal, AssistantPermissionMode, AssistantPlan, AssistantReasoningSegment, AssistantScriptProposal, AssistantSkillSelection, AssistantSupplementInput, AssistantTurnChange } from "./agent-assistant";
 
 export type AgentTurnEnd = {
@@ -13,6 +13,7 @@ export type AgentTurnEnd = {
     agentMode?: "super";
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
+    specialistWrites?: SpecialistWrite[];
     permissionMode?: AssistantPermissionMode;
     reply: string;
     toolCalls: AgentToolCall[];
@@ -41,6 +42,7 @@ export type AssistantTurn = {
     agentMode?: "super";
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
+    specialistWrites?: SpecialistWrite[];
     permissionMode?: AssistantPermissionMode;
     userText: string;
     selectedNodeIds: string[];

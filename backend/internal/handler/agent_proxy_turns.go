@@ -31,6 +31,8 @@ func registerAgentProxyTurnRoutes(
 	hostJSON func(*gin.Context, string, string, []byte),
 	requireOwnedCanvas func(*gin.Context, string) (json.RawMessage, bool),
 ) {
+	registerSpecialistUndo(r, svc, guard, requireOwnedCanvas)
+	registerAssistantProductionMediaRoutes(r, svc, guard, requireOwnedCanvas)
 	r.POST("/assistant/turns/:turnId/undo", func(c *gin.Context) {
 		if !guard(c, true) {
 			return

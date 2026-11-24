@@ -12,6 +12,7 @@ const chats: Record<string, any>[] = [], supplements: Record<string, any>[] = []
 const externalConnections: Record<string, any>[] = [];
 const undoRequests: Record<string, any>[] = [];
 let rejectNextUndo = false;
+let onSpecialistUndo: ((path: string, body: unknown) => Promise<Response>) | undefined;
 let onGoalChat: ((goal: string) => Response) | undefined;
 let running = false, cancelled = false, nextId = 0, failNextAsset = false;
 let activePermissionMode: string | undefined;
@@ -122,6 +123,9 @@ beforeAll(async () => {
         }
         if (pathname.endsWith("/assistant/steer")) { supplements.push(await req.json()); return ok({ accepted: true }); }
         if (pathname.endsWith("/assistant/cancel")) { cancelled = true; running = false; return ok({ accepted: true }); }
+        if (pathname.includes("/specialists/") && pathname.endsWith("/undo") && onSpecialistUndo) {
+            return onSpecialistUndo(pathname, await req.json());
+        }
         if (pathname.includes("/assistant/turns/") && pathname.endsWith("/undo")) {
             undoRequests.push(await req.json());
             if (rejectNextUndo) { rejectNextUndo = false; return Response.json({ code: 409, reason: "canvas_changed_since_turn" }, { status: 409 }); }
@@ -410,6 +414,90 @@ test("cross-canvas receipts report every target and one atomic undo refreshes al
     expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas", "input-canvas", "other-canvas"]);
     await page.screenshot({ path: "/tmp/beeftv-assistant-cross-canvas-undo.png" });
     await page.close();
+}, 15000);
+
+test("a specialist undo targets only the chosen draft and prevents another write while pending", async () => {
+    turns.length = 0;
+    running = false;
+    const first = { id: "layout-first", role: "layout", title: "摆好开场镜头", instruction: "对齐开场", dependsOn: [], status: "completed", version: 2,
+        reviewHistory: [{ version: 1, approved: false, feedback: "重新对齐" }] };
+    const second = { ...first, id: "layout-two", title: "安排结尾镜头" };
+    const reader = { ...first, id: "read-only", role: "writer", title: "核对开场文本" };
+    const write = (taskId: string, revision: number, nodeId: string) => ({
+        opId: nodeId, actor: { taskId, role: "layout", revision, dependencyVersions: {} }, nodeIds: [nodeId], undone: false, revisionAfter: revision + 30,
+    });
+    const writes = [write(first.id, 1, "old"), write(first.id, 2, "new"), write(second.id, 2, "other")];
+    const requests: { path: string; body: unknown }[] = [];
+    let releaseUndo!: () => void;
+    const held = new Promise<void>(resolve => { releaseUndo = resolve; });
+    let releaseHistory!: () => void;
+    const heldHistory = new Promise<void>(resolve => { releaseHistory = resolve; });
+    let capturedHistory!: () => void;
+    const oldHistoryCaptured = new Promise<void>(resolve => { capturedHistory = resolve; });
+    onSpecialistUndo = async (path, body) => {
+        requests.push({ path, body });
+        await held;
+        const specialistWrites = [{ ...writes[0], undone: true }, ...writes.slice(1)];
+        turns[0].specialistWrites = specialistWrites;
+        return Response.json({ code: 0, data: { revision: 36, restoredNodeIds: ["old"], specialistWrites } });
+    };
+    onGoalChat = goal => {
+        const turn = { turnId: "scoped-layout", userText: goal, agentMode: "super", selectedNodeIds: [], reply: "开场和结尾已整理。",
+            goalTeam: { goal, status: "completed", tasks: [first, second, reader] }, specialistWrites: writes,
+            toolCalls: [], proposals: [], change: null, error: null, cancelled: false, createdAt: "2026-10-08" };
+        turns.push(turn);
+        return new Response(JSON.stringify({ type: "turn_end", ...turn }) + "\n", { headers: { "content-type": "application/x-ndjson" } });
+    };
+    const page = await browser.newPage();
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        await page.getByRole("textbox", { name: "给助手的消息" }).fill("整理开场和结尾");
+        await page.getByRole("button", { name: "发送", exact: true }).click();
+        const task = (title: string) => page.locator("details").filter({ has: page.locator("summary").getByText(title, { exact: true }) });
+        const openTask = (title: string) => task(title).locator("summary").click();
+        for (const item of [first, second, reader]) await openTask(item.title);
+        const undo = (title: string, revision: number) => task(title).getByRole("button", { name: `撤销第 ${revision} 稿的画布改动`, exact: true });
+        expect(await task(reader.title).getByRole("button", { name: /撤销第/ }).count()).toBe(0);
+        const sent = page.waitForRequest(request => request.url().includes("/specialists/"), { timeout: 5000 });
+        await Promise.all([undo(first.title, 1).click({ timeout: 5000 }), sent]);
+        expect(await undo(first.title, 1).isDisabled()).toBe(true);
+        expect(await undo(first.title, 2).isDisabled()).toBe(true);
+        expect(await undo(second.title, 2).isDisabled()).toBe(true);
+        const draft = page.getByRole("textbox", { name: "给助手的消息" });
+        await draft.fill("这一句先留在草稿中");
+        expect(await page.getByRole("button", { name: "发送", exact: true }).isDisabled()).toBe(true);
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.sendIfIdle("s1"))).toBe(false);
+        await page.route("**/assistant/history?**", async route => {
+            const response = await route.fetch();
+            capturedHistory();
+            await heldHistory;
+            await route.fulfill({ response });
+        }, { times: 1 });
+        const stale = page.evaluate(() => (window as any).assistantInputFixture.reloadHistory());
+        await oldHistoryCaptured;
+        releaseUndo();
+        await task(first.title).getByText("第 1 稿的画布改动已撤销", { exact: true }).waitFor();
+        releaseHistory();
+        expect(await stale).toBe(false);
+        expect(await undo(first.title, 1).count()).toBe(0);
+        expect(await undo(first.title, 2).isEnabled()).toBe(true);
+        expect(await undo(second.title, 2).isEnabled()).toBe(true);
+        expect(await draft.innerText()).toBe("这一句先留在草稿中");
+        expect(await page.getByText("开场和结尾已整理。", { exact: true }).isVisible()).toBe(true);
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "input-canvas"]);
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.changedNodes())).toEqual([[], ["old"]]);
+        expect(requests).toEqual([{ path: "/api/assistant/turns/scoped-layout/specialists/layout-first/undo", body: { canvasId: "input-canvas", revision: 1 } }]);
+        await page.reload();
+        await openTask(first.title);
+        await task(first.title).getByText("第 1 稿的画布改动已撤销", { exact: true }).waitFor();
+    } finally {
+        releaseUndo();
+        releaseHistory();
+        onGoalChat = undefined;
+        onSpecialistUndo = undefined;
+        turns.length = 0;
+        await page.close();
+    }
 }, 15000);
 
 for (const mode of ["markdown", "zip"] as const) {
@@ -758,3 +846,25 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await page.close();
     }
 }, 40000);
+
+test("verified media displays its rules as passed and has no text revision action", async () => {
+    turns.push({ turnId: "verified-media-turn", userText: "完成港口短片", selectedNodeIds: [], reply: "成片已交付。",
+        toolCalls: [], change: null, proposals: [], error: null, cancelled: false, agentMode: "super",
+        goalTeam: { goal: "完成港口短片", status: "completed", tasks: [{
+            id: "verified-media", role: "editor", title: "十五秒港口成片", instruction: "验收已回填成片", dependsOn: [],
+            version: 1, status: "completed", taskId: "render-task", media: { kind: "video", final: true },
+            reviewHistory: [{ version: 1, source: "rules", verification: "verified", approved: true, feedback: "时长与音轨符合要求。" }],
+        }] },
+    });
+    const page = await browser.newPage();
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        await page.getByText("十五秒港口成片", { exact: true }).click();
+        const details = page.locator(".canvas-team-task").filter({ hasText: "十五秒港口成片" });
+        await details.getByRole("region", { name: "十五秒港口成片的媒体验收记录" }).getByText("第 1 稿 · 通过").waitFor();
+        expect(await details.getByRole("button", { name: "修改并复检" }).count()).toBe(0);
+    } finally {
+        turns.splice(turns.findIndex(turn => turn.turnId === "verified-media-turn"), 1);
+        await page.close();
+    }
+}, 20000);

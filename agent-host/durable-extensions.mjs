@@ -13,7 +13,13 @@ import { missingSkillResources, restoredSkillMessage } from './active-skills.mjs
 import { PLAN_UPDATE_PARAMETERS, applyPlanUpdate, emptyPlan, planContinuation, publicPlan, renderPlanSection } from './plan.mjs';
 import { withCurrentStudio } from './studio-digest.mjs';
 import { normalizeModelTransportError } from './model-transport-error.mjs';
-import { createGoalTeamTool, GOAL_COORDINATOR_PROMPT, GOAL_TEAM_TOOL, updateGoalTextBindings } from './goal-team-tool.mjs';
+import { awaitsStandaloneApproval } from './canvas-turn.mjs';
+import { createGoalDeliveryTool, GOAL_DELIVERY_TOOL, pendingCanvasDeliveries } from './goal-delivery.mjs';
+import { createGoalTeamTool, goalRevisionSource, GOAL_COORDINATOR_PROMPT, GOAL_TEAM_TOOL } from './goal-team-tool.mjs';
+import { createGoalMediaTool, GOAL_MEDIA_TOOL, requireGoalRenderInputs } from './goal-media.mjs';
+import { GOAL_WORKER_ROLES } from './goal-workers.mjs';
+import { assertReviewedStoryboardCall, finishedStoryboardRequest, requireBoundStoryboards, reviewedStoryboardRequest, saveReviewedStoryboards,
+  storyboardDispatchPrompt, storyboardPrerequisites } from './goal-storyboard.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
@@ -189,6 +195,8 @@ export async function installDurableExtensions({
   skills,
   skillController,
   readCanvas,
+  readGoalMedia,
+  checkGoalRender,
   maxPlanContinuations,
   authorization,
   refreshStudioDigest,
@@ -200,13 +208,64 @@ export async function installDurableExtensions({
   extensions,
 }) {
   const { readSkillContext, resolveActiveSkills, prepareSkillContext } = skillController;
-  entry.generation.recordGoalTextWrite = async (operation, params, result) => {
-    if (!entry.superAgent || result?.canvasId !== entry.canvasId) return;
-    await update(entry, doc => {
-      if (doc.active?.turnId === entry.turn.turnId) updateGoalTextBindings(doc.active.goalTeam, operation, params, result);
-    });
-  };
+  let models = await getModels(entry);
   const skillHashPattern = /^[a-f0-9]{64}$/;
+
+  async function beforeCanvasWrite(operation, args, signal, specialist) {
+    if (!entry.superAgent || (args?.canvasId && args.canvasId !== canvasId)) return;
+    const mediaProposal = operation === 'canvas.generation.propose';
+    const prepareMedia = operation === 'canvas.script.prepare' && (args?.image || args?.video);
+    if (!mediaProposal && !prepareMedia && !reviewedStoryboardRequest(entry.input)) return;
+    const doc = await state(entry, mediaProposal ? { goalTurnId: entry.turn.turnId } : undefined);
+    const { active } = doc;
+    const guided = reviewedStoryboardRequest(active);
+    if (guided) assertReviewedStoryboardCall(operation, args);
+    if (!mediaProposal && !(guided && prepareMedia)) return;
+    const sourceId = active?.goalRevision?.sourceTurnId || active?.goalSourceTurnId;
+    const tasks = (active?.goalTeam || goalRevisionSource(doc.turns, sourceId)?.goalTeam)?.tasks || [];
+    const scope = guided ? undefined : {
+      mediaNodeIds: args?.productionNodeIds?.length ? args.productionNodeIds : args?.nodeIds || [], taskId: specialist?.taskId,
+    };
+    if (scope && !storyboardPrerequisites(tasks, scope).length) return;
+    const canvas = await readCanvas?.(entry, signal, entry.turn.turnId);
+    requireBoundStoryboards(tasks, canvas?.nodes, scope);
+    if (guided && prepareMedia && !tasks.some(task => task.deliveryRef?.kind === 'script' && task.deliveryRef.nodeId === args?.nodeId)) {
+      throw new Error('本轮媒体草稿须关联已验收并绑定的分镜节点。');
+    }
+    if (mediaProposal) {
+      if (!Number.isSafeInteger(canvas.revision) || canvas.revision < 1) throw new Error('无法核实当前画布版本，暂不能提交媒体提案。');
+      return canvas.revision;
+    }
+  }
+
+  async function persistReviewedStoryboards(signal, reportProgress) {
+    const turnId = entry.turn.turnId;
+    const { active } = await state(entry);
+    if (!reviewedStoryboardRequest(active) || !readCanvas || active?.stopped) return [];
+    const prepareTool = buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId)
+      .find(tool => tool.name === 'canvas_script_prepare');
+    if (!prepareTool) return [];
+    const deliveryTool = createGoalDeliveryTool({ entry, state, update, authorization, readCanvas });
+    const record = (key, write) => update(entry, doc => {
+      signal?.throwIfAborted();
+      if (doc.active?.turnId !== turnId || doc.active.stopped) throw fail('turn_not_open');
+      (doc.active.goalStoryboardWrites ||= {})[key] = write;
+    });
+    return saveReviewedStoryboards({ active, readCanvas: () => readCanvas(entry, signal, turnId), record,
+      prepare: async (key, args) => {
+        await authorization(entry, turnId);
+        try {
+          const result = await prepareTool.execute(`${turnId}:reviewed-storyboard:${key}:${args.expectedRevision}`, args, signal);
+          return JSON.parse(result.content[0].text).result?.nodeId;
+        } catch (error) {
+          if (['stale_revision', 'revision_conflict'].includes(error.reason)) await record(key, null);
+          throw error;
+        }
+      },
+      bind: delivery => deliveryTool.execute(`${turnId}:bind-storyboard:${delivery.taskId}:${delivery.revision}`,
+        { deliveries: [delivery] }, signal, { reportProgress }),
+    });
+  }
 
   async function resolveSkillPinById(skillId, signal) {
     const id = String(skillId || '').trim();
@@ -268,7 +327,13 @@ export async function installDurableExtensions({
         }
       },
     }];
-    items.push(createGoalTeamTool({ entry, getModels: () => models, state, update, authorization, readCanvas }));
+    items.push(createGoalTeamTool({ entry, getModels: () => models, state, update, authorization, readCanvas,
+      specialistTools: (specialist, onReceipt, intentEpoch) => buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId,
+        { specialist, onReceipt, intentEpoch, toolNames: GOAL_WORKER_ROLES[specialist.role].tools,
+          preserveNodeId: entry.input?.goalRevision?.editedNode?.nodeId, beforeCanvasWrite }),
+      runModel: fn => runWithBudget(entry, fn, 'goal') }));
+    items.push(createGoalDeliveryTool({ entry, state, update, authorization, readCanvas }));
+    if (readGoalMedia && checkGoalRender) items.push(createGoalMediaTool({ entry, state, update, readGoalMedia, checkGoalRender, goalRevisionSource }));
     if (skills) {
       items.push({
         name: 'skill_load', label: 'skill.load', readOnly: false, replay: 'safe',
@@ -291,7 +356,7 @@ export async function installDurableExtensions({
     return items;
   }
 
-  const baseHostTools = [...buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId), ...hostTools()];
+  const baseHostTools = [...buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId, { beforeCanvasWrite }), ...hostTools()];
   entry.readOnlyToolNames = new Set(
     baseHostTools.filter((tool) => tool.readOnly === true && tool.label !== 'canvas.generation.propose' && tool.label !== 'skill.script.run').map((tool) => tool.name),
   );
@@ -315,15 +380,47 @@ export async function installDurableExtensions({
       if (entry.generation.pendingInput?.state === 'pending') throw fail('supplement_preparation_pending');
       await authorization(entry, entry.turn.turnId);
       try {
+        const editedNodeId = entry.input?.goalRevision?.editedNode?.nodeId;
+        const targetCanvasId = typeof args?.canvasId === 'string' ? args.canvasId.trim() : '';
+        if (editedNodeId && !tool.readOnly && (!targetCanvasId || targetCanvasId === entry.canvasId) &&
+          (args?.nodeId === editedNodeId || (tool.label === 'canvas.nodes.align' && args?.nodeIds?.includes(editedNodeId)) || tool.label === 'canvas.document.commit')) {
+          throw new Error('当前回合只复检用户手工保存的节点，请保留该节点，反馈需要人工修改的内容。');
+        }
         const proposalCount = entry.turn.proposals.length;
+        if (entry.superAgent && tool.label === 'canvas.timeline.deliver') {
+          const doc = await state(entry, { goalTurnId: entry.turn.turnId });
+          const sourceId = doc.active?.goalSourceTurnId;
+          requireGoalRenderInputs(doc.active?.goalTeam || (sourceId && goalRevisionSource(doc.turns, sourceId)?.goalTeam));
+        }
+        const revisionBeforeTool = entry.turn.revisionAfter;
         const pendingScriptProposalCount = (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length;
         const resolvedArgs = await resolveSkillToolArgs(tool.label, args, String(api.taskId), context.abortSignal);
+        if (tool.name === GOAL_TEAM_TOOL && reviewedStoryboardRequest(entry.input) && resolvedArgs.tasks?.some(task => task.media)) {
+          const { active } = await state(entry);
+          const canvas = await readCanvas?.(entry, context.abortSignal, entry.turn.turnId);
+          requireBoundStoryboards(active?.goalTeam?.tasks || [], canvas?.nodes);
+        }
         // Bridge tools return {content}; Durable's ToolExecutionResult names it output.
         const { content, ...result } = await runWithBudget(entry, () => tool.execute(String(api.taskId), resolvedArgs, context.abortSignal,
           { executeTool: (name, params, options) => api.executeTool(name, params, context, options),
             reportProgress: (progress) => api.details({ beeftvProgress: progress }, context) }));
+        if (entry.superAgent && tool.label === 'canvas.timeline.deliver' && !result.isError) {
+          const receipt = JSON.parse(content[0].text).result;
+          if (receipt.status === 'delivered' && receipt.canvasId === entry.canvasId) {
+            entry.turn.goalRender = { nodeId: receipt.nodeId, taskId: receipt.taskId };
+          }
+        }
+        if (tool.name === GOAL_TEAM_TOOL && entry.superAgent) {
+          const saved = await runWithBudget(entry, () => persistReviewedStoryboards(context.abortSignal,
+            progress => api.details({ beeftvProgress: progress }, context)));
+          if (saved.length) {
+            const team = JSON.parse(content[0].text);
+            for (const { taskId, ...ref } of saved) team.tasks.find(task => task.id === taskId).deliveryRef = ref;
+            content[0].text = JSON.stringify(team);
+          }
+        }
         entry.generation.toolCalledSinceYield = true;
-        if (!tool.readOnly && typeof readCanvas === 'function') {
+        if ((!tool.readOnly || entry.turn.revisionAfter !== revisionBeforeTool) && typeof readCanvas === 'function') {
           await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: false, signal: context.abortSignal });
         }
         // Official Durable ends only when every call in this response requests
@@ -341,9 +438,12 @@ export async function installDurableExtensions({
   entry.pluginExtensions = [];
   entry.pluginTools = [];
   entry.goalConfiguration = () => {
-    const activeTools = [...selectedHostTools.filter(tool => tool.name !== GOAL_TEAM_TOOL || entry.superAgent), ...entry.pluginTools];
+    const activeTools = [...selectedHostTools.filter(tool => {
+      if (tool.name === GOAL_DELIVERY_TOOL) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
+      return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;
+    }), ...entry.pluginTools];
     entry.toolNames = activeTools.map(tool => tool.name);
-    return { tools: activeTools, instructions: entry.superAgent ? `${SYSTEM_PROMPT}\n\n${GOAL_COORDINATOR_PROMPT}` : SYSTEM_PROMPT };
+    return { tools: activeTools, instructions: entry.superAgent ? `${GOAL_COORDINATOR_PROMPT}\n\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT };
   };
 
   function wrapPluginExtensionForEntry(rawExtension) {
@@ -523,10 +623,13 @@ export async function installDurableExtensions({
             typeof readCanvas === 'function'
               ? [nativeDoc.studioDigestText, studioDiff].filter(Boolean).join('\n')
               : '';
+          const firstStoryboardDispatch = reviewedStoryboardRequest(active) && !active.goalTeam && !active.goalReminderSent;
+          const storyboardInstruction = firstStoryboardDispatch ? storyboardDispatchPrompt(active) : finishedStoryboardRequest(active)
+            ? '验收和画布绑定均已完成。最终回复只用一两句确认保存和验收结果，引导用户查看画布上的分镜。' : '';
           const messages = withCurrentStudio(baseMessages, studioDigest, {
             includeStudio: typeof readCanvas === 'function',
             planText: renderPlanSection(nativeDoc?.plan) || '',
-            restoredSkillsText,
+            restoredSkillsText: [restoredSkillsText, storyboardInstruction].filter(Boolean).join('\n\n'),
           });
           entry.generation.modelEpoch = active?.intentEpoch || 0;
           await persistEffects(entry);
@@ -536,24 +639,49 @@ export async function installDurableExtensions({
           // Identify generation requests without treating the SDK's separate
           // compaction summarizer request as a user-generation prompt.
           entry.generation.preparedRequests ||= new Set();
-          entry.generation.preparedRequests.add(requestSignature(messages));
+          const signature = requestSignature(messages);
+          entry.generation.preparedRequests.add(signature);
           if (messages !== request.messages) return { messages };
           return;
         }
       },
+      beforeProviderRequest: async ({ model, payload }) => {
+        if (!entry.superAgent || model.api !== 'openai-completions' || !Array.isArray(payload?.tools)) return;
+        const { active } = await state(entry);
+        if (finishedStoryboardRequest(active)) {
+          const { tools: _tools, tool_choice: _choice, parallel_tool_calls: _parallel, ...summaryPayload } = payload;
+          return { payload: summaryPayload };
+        }
+        if (!reviewedStoryboardRequest(active) || active.goalTeam || active.goalReminderSent) return;
+        const dispatch = payload.tools.find(tool => tool.function?.name === GOAL_TEAM_TOOL);
+        if (!dispatch) return;
+        return { payload: { ...payload, tools: [dispatch], tool_choice: { type: 'function', function: { name: GOAL_TEAM_TOOL } } } };
+      },
       onYield: async () => {
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
-        if (entry.turn.proposals?.length || (entry.turn.scriptProposals || []).some((item) => item?.status === 'pending')) return;
+        if (awaitsStandaloneApproval(entry.turn)) return;
         const doc = await state(entry);
         if (doc?.active?.stopped) return;
-        if (doc.active?.agentMode === 'super' && !doc.active.goalTeam && !doc.active.goalReminderSent) {
+        if (finishedStoryboardRequest(doc.active)) return;
+        if (entry.turn.proposals?.length && !pendingCanvasDeliveries(doc?.active).length) return;
+        if (reviewedStoryboardRequest(doc.active) && !doc.active.goalTeam && !doc.active.goalReminderSent) {
           await update(entry, draft => { draft.active.goalReminderSent = true; });
-          return { continue: '目标协作还没有发起。若目标明确，现在调用 goal_team_run 执行真实分工；若有关键输入缺失，只向用户询问缺少的内容。' };
+          return { continue: storyboardDispatchPrompt(doc.active) };
         }
         const batches = doc.active?.goalDispatches?.length || 0;
         if (doc.active?.agentMode === 'super' && batches > (doc.active.goalReviewRound || 0)) {
           await update(entry, draft => { draft.active.goalReviewRound = batches; });
-          return { continue: '逐项复核用户最初的交付要求及修改意见、各任务当前版本的独立审核结果和实际画布回执。有遗漏时继续补派，需返工时调用 goal_team_run 的 reviseTaskIds，有未落实的授权操作时执行并核实。确已满足目标时简短交付，存在阻塞时明确指出，不能将未验收的草稿当作完成。' };
+          if (doc.active.goalRevision?.editedNode && doc.active.goalTeam?.tasks.some(task => task.manualDraftNeedsReview)) {
+            return { continue: '手工稿尚未验收。向用户说明质检意见或失败原因，等待用户保存下一稿。' };
+          }
+          const pending = pendingCanvasDeliveries(doc.active).map(task => task.id);
+          const reminder = pending.length ? `以下已验收稿仍缺画布绑定：${pending.join('、')}。${reviewedStoryboardRequest(doc.active)
+            ? '结构化分镜可调用 goal_team_run（参数为空对象）恢复保存，再核对真实节点。其他交付用 goal_delivery_bind。'
+            : '请确认节点已保存，再调用 goal_delivery_bind。'}` : '';
+          if (doc.active.goalTeam?.tasks.some(task => task.draftRuleReworkStopped)) {
+            return { continue: '分镜未通过规则且已停止自动返工。保留并交付已验收的独立成果，向用户说明分镜未通过的具体原因及受影响的后续交付。' + reminder };
+          }
+          return { continue: '逐项复核用户最初的交付要求及修改意见、当前版本的独立审核结果和实际画布回执。有遗漏时继续补派，需返工时调用 goal_team_run 的 reviseTaskIds。有阻塞时指出具体原因。' + reminder };
         }
         if ((doc?.active?.supplementIds?.length || 0) > 0) return;
         if (!entry.generation.unboundReminderSent && entry.turn.createdNodeIds?.length > 0 && typeof readCanvas === 'function') {
@@ -646,7 +774,6 @@ export async function installDurableExtensions({
   }
   applyPluginExtensionsToRegistry(await extensions(entry));
 
-  let models = await getModels(entry);
   // 渠道缓存亲和性：把 Durable 会话 ID 作为上游缓存路由键。
   // Anthropic 走 metadata.user_id；OpenAI 兼容网关走 prompt_cache_key（仅在模型 compat 开启时）。
   if (models && typeof models.getProviders === 'function') {

@@ -1,4 +1,4 @@
-import type { GoalRevision, GoalTeam } from "@/services/api/assistant-goal-team";
+import type { GoalRevision, GoalTeam, SpecialistWrite } from "@/services/api/assistant-goal-team";
 import {
     agentAssistantFailureText,
     type AgentTurnEnd,
@@ -30,6 +30,7 @@ export type AssistantTurnStatus = {
     undoing?: boolean;
     undone?: boolean;
     undoFailure?: AssistantUndoFailure;
+    specialistUndo?: { taskId: string; revision: number; pending?: boolean; error?: string };
 };
 
 export type CanvasRun = {
@@ -48,6 +49,7 @@ export type CanvasRun = {
     pausedTurnReason: string | null;
     pausedStatusKey: string | null;
     sessionBusy: boolean;
+    undoBusy: boolean;
     dispatched: boolean;
     backgroundActive: boolean;
     recovery: PendingAssistantRecovery | null;
@@ -103,6 +105,7 @@ export const createCanvasRun = (): CanvasRun => ({
     pausedTurnReason: null,
     pausedStatusKey: null,
     sessionBusy: false,
+    undoBusy: false,
     dispatched: false,
     backgroundActive: false,
     recovery: null,
@@ -140,7 +143,7 @@ export function isAssistantProviderUnreadyReason(reason: string | undefined): bo
 }
 
 export function shouldAutoLoadHistory(run: CanvasRun, currentStatus: AgentHostStatus | null): boolean {
-    if (run.streaming || run.sessionBusy) return false;
+    if (run.streaming || run.sessionBusy || run.undoBusy) return false;
     const hostCanServeHistory = Boolean(currentStatus?.available) || isAssistantProviderUnreadyReason(currentStatus?.reason);
     if (!run.historyLoaded) {
         return !run.historyError || hostCanServeHistory;
@@ -209,12 +212,23 @@ export function findRecoveredAssistantTurn(pending: PendingAssistantRecovery | n
     return turn;
 }
 
+export function specialistLayoutRevisions(writes: SpecialistWrite[] | undefined, taskId: string) {
+    const revisions = new Map<number, boolean>();
+    for (const write of writes ?? []) {
+        const { actor } = write;
+        if (actor.role !== "layout" || actor.taskId !== taskId || !write.nodeIds.length) continue;
+        revisions.set(actor.revision, (revisions.get(actor.revision) ?? true) && write.undone);
+    }
+    return revisions;
+}
+
 export function settledAssistantTurn(end: AgentTurnEnd, turnId: string, run: CanvasRun, message: string, selectedSnapshot: string[], attachments: AssistantAttachment[], skills: AssistantSkillSelection[]): AssistantTurn {
     return {
         turnId,
         agentMode: end.agentMode ?? run.pendingAgentMode,
         goalTeam: end.goalTeam,
         goalRevision: end.goalRevision,
+        specialistWrites: end.specialistWrites,
         continuationId: end.continuationId,
         permissionMode: assistantPermissionMode(end.permissionMode),
         userText: message,
