@@ -13,7 +13,7 @@ import (
 func (s *Service) StopContinuationsForIntent(userID, canvasID, sessionID, handoffNodeID string) ([]ContinuationView, error) {
 	var rows []model.AssistantContinuation
 	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
-		preserved, err := pendingHandoffsOnOtherNodes(tx, userID, canvasID, sessionID, handoffNodeID)
+		preserved, err := independentHandoffSources(tx, userID, canvasID, sessionID, handoffNodeID)
 		if err != nil {
 			return err
 		}
@@ -23,6 +23,9 @@ func (s *Service) StopContinuationsForIntent(userID, canvasID, sessionID, handof
 		query := tx.Model(&model.AssistantContinuation{}).Where("user_id = ? AND canvas_id = ? AND state = ?", userID, canvasID, "running")
 		if sessionID != "" {
 			query = query.Where("session_id = ?", sessionID)
+		}
+		if len(preserved) > 0 {
+			query = query.Where("source_turn_id NOT IN ?", preserved)
 		}
 		if err := query.Updates(map[string]any{"state": "stopping", "revision": gorm.Expr("revision + 1"), "updated_at": s.now()}).Error; err != nil {
 			return err
@@ -43,18 +46,21 @@ func (s *Service) StopContinuationsForIntent(userID, canvasID, sessionID, handof
 	return views, nil
 }
 
-// Only a settled, unapproved single-card quote can survive a new handoff to a
-// different card. A generic message or an already armed continuation uses the
-// original session-wide fence. Existing spend and input checks still run at approval.
-func pendingHandoffsOnOtherNodes(tx *gorm.DB, userID, canvasID, sessionID, nodeID string) ([]string, error) {
+// A node handoff supersedes work on that node. Other nodes keep their
+// independent single-card proposals and any confirmed continuations.
+// Everything else uses the session-wide fence.
+func independentHandoffSources(tx *gorm.DB, userID, canvasID, sessionID, nodeID string) ([]string, error) {
 	if sessionID == "" || nodeID == "" {
 		return nil, nil
 	}
-	var turns []model.AssistantTurn
-	if err := tx.Select("turn_id", "handoff_node_id", "generation_authorization_json").
+	var turns []struct {
+		TurnID, HandoffNodeID, GenerationAuthorizationJSON string
+		HasContinuation                                    bool
+	}
+	if err := tx.Model(&model.AssistantTurn{}).
+		Select("turn_id, handoff_node_id, generation_authorization_json, EXISTS (SELECT 1 FROM assistant_continuations AS c WHERE c.user_id = assistant_turns.user_id AND c.source_turn_id = assistant_turns.turn_id) AS has_continuation").
 		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND state = ? AND NOT undone AND NOT continuation_invalidated", userID, canvasID, sessionID, StateSettled).
 		Where("handoff_node_id <> '' AND handoff_node_id <> ? AND generation_authorization_json <> ''", nodeID).
-		Where("NOT EXISTS (SELECT 1 FROM assistant_continuations AS c WHERE c.user_id = assistant_turns.user_id AND c.source_turn_id = assistant_turns.turn_id)").
 		Find(&turns).Error; err != nil {
 		return nil, err
 	}
@@ -68,9 +74,12 @@ func pendingHandoffsOnOtherNodes(tx *gorm.DB, userID, canvasID, sessionID, nodeI
 				NodeID string `json:"nodeId"`
 			} `json:"targets"`
 		}
-		if json.Unmarshal([]byte(turn.GenerationAuthorizationJSON), &quote) == nil && quote.SourceTurnID == "" && quote.ProposalID != "" &&
-			quote.Actor != nil && quote.Actor.Valid() && quote.Actor.CanCall("canvas.generation.propose") &&
-			len(quote.Targets) == 1 && quote.Targets[0].NodeID == turn.HandoffNodeID {
+		if json.Unmarshal([]byte(turn.GenerationAuthorizationJSON), &quote) != nil || quote.ProposalID == "" ||
+			quote.Actor == nil || !quote.Actor.Valid() || !quote.Actor.CanCall("canvas.generation.propose") ||
+			len(quote.Targets) != 1 || quote.Targets[0].NodeID != turn.HandoffNodeID {
+			continue
+		}
+		if quote.SourceTurnID == turn.TurnID || (quote.SourceTurnID == "" && !turn.HasContinuation) {
 			preserved = append(preserved, turn.TurnID)
 		}
 	}

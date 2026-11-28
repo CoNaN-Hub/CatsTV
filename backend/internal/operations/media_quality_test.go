@@ -1,7 +1,6 @@
 package operations
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -38,15 +37,15 @@ func TestMediaQualityUsesActualMetadataAndTreatsMissingFactsAsUnchecked(t *testi
 	}
 }
 
-func TestMediaQualityExplainsSeedanceNativeFrameAndKeepsExactAspectCheck(t *testing.T) {
+func TestMediaQualityAcceptsOnlyMatchingSeedanceNativeFrame(t *testing.T) {
 	target := GenerationTarget{Kind: "video", ModelKey: "beeftv::seedance-2.0-mini",
 		Parameters: map[string]string{"size": "16:9", "vquality": "480p"}}
 	rules := MediaAcceptance{AspectRatio: "16:9", DurationMs: pointer(int64(5000)),
 		DurationToleranceMs: pointer(int64(50)), HasAudio: pointer(false)}
 	actual := MediaFacts{Width: 864, Height: 496, DurationMs: 5041, HasAudio: pointer(false)}
 	quality := checkMediaQuality(rules, actual, nativeProductionFrame(target))
-	if quality.Verification != "failed" || len(quality.Reasons) != 1 || !strings.Contains(quality.Reasons[0], "原生输出 864×496") {
-		t.Fatalf("native frame should explain the strict ratio failure: %+v", quality)
+	if quality.Verification != "verified" {
+		t.Fatalf("native frame should satisfy the advertised ratio: %+v", quality)
 	}
 	corrected := actual
 	corrected.Height = 486
@@ -58,8 +57,8 @@ func TestMediaQualityExplainsSeedanceNativeFrameAndKeepsExactAspectCheck(t *test
 		{Kind: "video", ModelKey: target.ModelKey, Parameters: map[string]string{"size": "16:9", "vquality": "720p"}},
 		{Kind: "video", ModelKey: target.ModelKey, Parameters: map[string]string{"size": "9:16", "vquality": "480p"}},
 	} {
-		if q := checkMediaQuality(rules, actual, nativeProductionFrame(other)); q.Verification != "failed" || len(q.Reasons) != 1 || strings.Contains(q.Reasons[0], "原生输出") {
-			t.Fatalf("different model, resolution or aspect gained a misleading explanation: %+v", q)
+		if q := checkMediaQuality(rules, actual, nativeProductionFrame(other)); q.Verification != "failed" || len(q.Reasons) != 1 {
+			t.Fatalf("different model, resolution or aspect passed the native exception: %+v", q)
 		}
 	}
 }

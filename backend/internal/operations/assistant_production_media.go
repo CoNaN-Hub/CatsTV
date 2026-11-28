@@ -316,6 +316,10 @@ type ProductionTargetStatus struct {
 }
 
 func (run ProductionRun) Status(tx *gorm.DB, userID, canvasID, sourceID, currentTurnID string) (ProductionStatus, error) {
+	return run.status(tx, userID, canvasID, sourceID, currentTurnID, false)
+}
+
+func (run ProductionRun) status(tx *gorm.DB, userID, canvasID, sourceID, currentTurnID string, continuationSnapshot bool) (ProductionStatus, error) {
 	status := ProductionStatus{Proposals: []ProductionProposalStatus{}}
 	source, err := productionSource(tx, userID, canvasID, sourceID)
 	if err != nil {
@@ -333,10 +337,6 @@ func (run ProductionRun) Status(tx *gorm.DB, userID, canvasID, sourceID, current
 			return status, PermissionDenied("production_scope_mismatch", "此轮无法读取该制作记录")
 		}
 	}
-	doc, nodes, err := run.canvas(userID, canvasID)
-	if err != nil {
-		return status, err
-	}
 	var plan GenerationAuthorization
 	if source.GenerationAuthorizationJSON == "" {
 		return status, nil
@@ -344,13 +344,20 @@ func (run ProductionRun) Status(tx *gorm.DB, userID, canvasID, sourceID, current
 	if err := json.Unmarshal([]byte(source.GenerationAuthorizationJSON), &plan); err != nil {
 		return status, err
 	}
+	if continuationSnapshot && (plan.Actor == nil || plan.SourceTurnID != sourceID || source.Undone || source.ContinuationInvalidated) {
+		return status, nil
+	}
 	order, err := LookupGenerationOrderInTx(tx, userID, plan.ProposalID)
 	if err != nil || order == nil || order.SourceTurnID != sourceID || order.CanvasID != canvasID {
 		return status, err
 	}
+	doc, nodes, err := run.canvas(userID, canvasID)
+	if err != nil {
+		return status, err
+	}
 	proposal := ProductionProposalStatus{ProposalID: order.ProposalID, Status: order.Status, Targets: []ProductionTargetStatus{}}
 	hasWaitingContinuation := false
-	if order.Status == GenerationOrderSubmitted && order.ContinuationID != "" && !source.Undone && !source.ContinuationInvalidated {
+	if !continuationSnapshot && order.Status == GenerationOrderSubmitted && order.ContinuationID != "" && !source.Undone && !source.ContinuationInvalidated {
 		var count int64
 		if err := tx.Model(&model.AssistantContinuation{}).
 			Where("id = ? AND user_id = ? AND canvas_id = ? AND source_turn_id = ? AND proposal_id = ? AND state = ?", order.ContinuationID, userID, canvasID, sourceID, order.ProposalID, "waiting").
@@ -359,7 +366,7 @@ func (run ProductionRun) Status(tx *gorm.DB, userID, canvasID, sourceID, current
 		}
 		hasWaitingContinuation = count == 1
 	}
-	mayRetry := productionRetryAuthorized(order, source, plan) &&
+	mayRetry := !continuationSnapshot && productionRetryAuthorized(order, source, plan) &&
 		(order.ContinuationID == "" || hasWaitingContinuation) && checkProductionTargets(run.Domain, doc, plan.Targets) == nil
 	for _, target := range order.Targets {
 		item := ProductionTargetStatus{NodeID: target.NodeID, Kind: target.Kind}
@@ -380,24 +387,25 @@ func (run ProductionRun) Status(tx *gorm.DB, userID, canvasID, sourceID, current
 					return status, err
 				}
 				item.BindingState = inspection.State
-				if inspection.Projection.Outcome.Phase != "" {
-					item.Outcome = &inspection.Projection.Outcome
-				} else {
-					proj, _, _, err := assistantturns.ProjectTaskInTx(tx, userID, *task)
-					if err != nil {
-						return status, err
-					}
-					item.Outcome = &proj.Outcome
-				}
-				meta := productionNodeMeta(nodes, target.NodeID)
-				item.RetryAllowed = mayRetry && inspection.State == assistantturns.TargetBindingFailed &&
-					run.checkProductionRetry(userID, target, nodes, task, *item.Outcome, order.ModelConfigRevision) == nil
 				if inspection.State == assistantturns.TargetBindingReady {
-					item.resource = run.productionResource(userID, meta, target.Kind)
+					item.resource = run.productionResource(userID, productionNodeMeta(nodes, target.NodeID), target.Kind)
 					if rules, ok := order.MediaChecks[target.NodeID]; ok {
 						item.rules = &rules
 						item.nativeFrame = nativeProductionFrame(target)
 					}
+				}
+				if !continuationSnapshot {
+					if inspection.Projection.Outcome.Phase != "" {
+						item.Outcome = &inspection.Projection.Outcome
+					} else {
+						proj, _, _, err := assistantturns.ProjectTaskInTx(tx, userID, *task)
+						if err != nil {
+							return status, err
+						}
+						item.Outcome = &proj.Outcome
+					}
+					item.RetryAllowed = mayRetry && inspection.State == assistantturns.TargetBindingFailed &&
+						run.checkProductionRetry(userID, target, nodes, task, *item.Outcome, order.ModelConfigRevision) == nil
 				}
 			}
 		}
@@ -419,7 +427,7 @@ func (status *ProductionStatus) ObserveMedia(ctx context.Context, dataDir string
 	for i := range status.Proposals {
 		for j := range status.Proposals[i].Targets {
 			target := &status.Proposals[i].Targets[j]
-			target.Media = probeProductionResource(ctx, dataDir, target.Kind, target.resource, true)
+			target.Media = probeProductionResource(ctx, dataDir, target.Kind, target.resource)
 			if target.BindingState == assistantturns.TargetBindingReady && target.Media == nil {
 				target.BindingState = assistantturns.TargetBindingTargetChanged
 			}
@@ -438,7 +446,7 @@ func (status *ProductionStatus) ObserveMedia(ctx context.Context, dataDir string
 
 // MediaFacts inspects a ready owned resource after the caller verifies its task and node binding.
 func (run ProductionRun) MediaFacts(ctx context.Context, userID string, meta map[string]any, kind string) *MediaFacts {
-	return probeProductionResource(ctx, run.DataDir, kind, run.productionResource(userID, meta, kind), true)
+	return probeProductionResource(ctx, run.DataDir, kind, run.productionResource(userID, meta, kind))
 }
 
 func (run ProductionRun) productionResource(userID string, meta map[string]any, kind string) *model.Resource {
@@ -454,14 +462,14 @@ func (run ProductionRun) productionResource(userID string, meta map[string]any, 
 	return resource
 }
 
-func probeProductionResource(ctx context.Context, dataDir, kind string, resource *model.Resource, checkAudio bool) *MediaFacts {
+func probeProductionResource(ctx context.Context, dataDir, kind string, resource *model.Resource) *MediaFacts {
 	file := openProductionAsset(dataDir, resource)
 	if file == nil {
 		return nil
 	}
 	defer file.Close()
 	facts := &MediaFacts{DurationMs: resource.DurationMs, Width: resource.Width, Height: resource.Height}
-	if kind == "image" || (!checkAudio && facts.DurationMs > 0 && (kind == "audio" || (facts.Width > 0 && facts.Height > 0))) {
+	if kind == "image" {
 		return facts
 	}
 	observed, err := mediatools.ProbeLocal(ctx, file.Name())
