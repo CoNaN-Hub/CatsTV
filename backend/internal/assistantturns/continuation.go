@@ -475,8 +475,8 @@ func (s *Service) cancelContinuations(tx *gorm.DB, userID, canvasID, sessionID, 
 	if sourceTurnID != "" {
 		sources = sources.Where("turn_id = ?", sourceTurnID)
 	}
-	if len(exceptSource) > 0 && exceptSource[0] != "" {
-		sources = sources.Where("turn_id <> ?", exceptSource[0])
+	if preserved := uniqueSorted(exceptSource); len(preserved) > 0 {
+		sources = sources.Where("turn_id NOT IN ?", preserved)
 	}
 	if err := sources.Update("continuation_invalidated", true).Error; err != nil {
 		return err
