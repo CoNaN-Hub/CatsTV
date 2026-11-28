@@ -28,7 +28,7 @@ async function readPalette({ dark, home, width = 1440 }: { dark: boolean; home: 
             <div class="app-workspace-shell">
                 <aside class="app-workspace-sidebar"><div class="app-workspace-sidebar-nav"></div><div class="app-workspace-sidebar-footer"></div></aside>
                 <div class="app-workspace-stage"><main class="beeftv-home">
-                    <div class="beeftv-home-hero"></div><div class="beeftv-capability-icon"></div><div class="beeftv-recent-card"></div>
+                    <div class="beeftv-home-scene"><div class="beeftv-home-hero"></div></div>
                     <div class="project-library-card"></div><div class="libtv-create-project-card"></div><div class="libtv-folder-card-cover"></div>
                     <div class="assets-library-page"><div class="canvas-library-frame"></div><div class="workspace-expandable-search-input"></div></div>
                     <div class="settings-page"><div class="settings-library-frame"><div class="settings-channel"></div></div></div>
@@ -44,8 +44,7 @@ async function readPalette({ dark, home, width = 1440 }: { dark: boolean; home: 
             sidebarNav: background(".app-workspace-sidebar-nav"),
             sidebarFooter: background(".app-workspace-sidebar-footer"),
             hero: background(".beeftv-home-hero"),
-            capability: background(".beeftv-capability-icon"),
-            recent: background(".beeftv-recent-card"),
+            scene: background(".beeftv-home-scene"),
             projectCard: background(".project-library-card"),
             projectCreateCard: background(".libtv-create-project-card"),
             assetFrame: background(".assets-library-page .canvas-library-frame"),
@@ -61,9 +60,8 @@ test("dark workspace keeps home, projects, assets and model settings on one near
         sidebar: "rgb(22, 22, 22)",
         sidebarNav: "rgb(22, 22, 22)",
         sidebarFooter: "rgb(22, 22, 22)",
-        hero: "rgb(32, 32, 32)",
-        capability: "rgb(32, 32, 32)",
-        recent: "rgb(22, 22, 22)",
+        hero: "rgb(21, 22, 22)",
+        scene: "rgb(17, 17, 18)",
         projectCard: "rgb(23, 23, 23)",
         projectCreateCard: "rgb(32, 32, 32)",
         assetFrame: "rgb(22, 22, 22)",

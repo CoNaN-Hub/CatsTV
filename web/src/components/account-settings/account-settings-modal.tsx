@@ -28,12 +28,11 @@ const sections = [
     { id: "account", label: "账号与余额", icon: UserRound },
     { id: "general", label: "通用设置", icon: Settings2 },
     { id: "models", label: "模型", icon: Database },
-    { id: "storage", label: "存储设置", icon: HardDrive },
-    { id: "prompts", label: "提示词与反推指令", icon: TextCursorInput },
     { id: "plugins", label: "内置插件", icon: Plug },
+    { id: "storage", label: "存储设置", icon: HardDrive },
     { id: "diagnostics", label: "问题诊断", icon: Bug },
 ] as const;
-export type AccountSettingsSection = typeof sections[number]["id"];
+export type AccountSettingsSection = typeof sections[number]["id"] | "prompts";
 
 export function AccountSettingsModal({ open, onClose, onManageChannels, initialSection = "account", diagnosticContext }: {
     open: boolean;
@@ -63,16 +62,19 @@ export function AccountSettingsModal({ open, onClose, onManageChannels, initialS
     useEffect(() => { contentRef.current?.scrollTo({ top: 0 }); }, [active]);
     const goTo = (path: string) => { onClose(); navigate(path); };
     const manageChannels = onManageChannels ?? (() => goTo("/settings?section=channels"));
-    return <AppModal flush open={open} title={<span className="sr-only">账户设置</span>} styles={{ header: { margin: 0, padding: 0 } }}
+    const activeCategory = active === "prompts" ? "general" : active;
+    const title = active === "prompts" ? "提示词与反推指令" : sections.find((section) => section.id === activeCategory)?.label;
+    return <AppModal flush open={open} title={<span className="sr-only">账户设置</span>}
+        styles={{ header: { margin: 0, padding: 0, position: "absolute" }, mask: { background: "rgb(0 0 0 / 55%)", backdropFilter: "none" } }}
         closable={{ "aria-label": "关闭账户设置" }} width="min(960px, calc(100vw - 32px))" className="account-settings-modal" footer={null} onCancel={onClose}>
         <div className="account-settings-layout">
             <nav className="account-settings-nav" aria-label="账户设置分类">
-                {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={active === id ? "page" : undefined} onClick={() => setActive(id)}>
+                {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={activeCategory === id ? "page" : undefined} onClick={() => setActive(id)}>
                     <Icon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span>
                 </button>)}
             </nav>
-            <section ref={contentRef} className="account-settings-content" aria-label={sections.find((section) => section.id === active)?.label} tabIndex={0}>
-                <h2>{sections.find((section) => section.id === active)?.label}</h2>
+            <section ref={contentRef} className="account-settings-content" aria-label={title} tabIndex={0}>
+                <h2>{title}</h2>
                 {active === "account" ? <AccountBalancePane /> : null}
                 {active === "general" ? <>
                     <div className="account-setting-row"><h3>外观</h3><Segmented className="account-appearance-control" aria-label="外观模式" value={theme} options={[{ label: "浅色", value: "light" }, { label: "深色", value: "dark" }, { label: "跟随系统", value: "system" }]} onChange={(value) => setTheme(value)} /></div>
@@ -89,6 +91,7 @@ export function AccountSettingsModal({ open, onClose, onManageChannels, initialS
                         />
                     </div>
                     <div className="account-setting-row"><div><h3>版本与更新日志</h3><p>{installedVersion ? `当前版本 ${installedVersion}，查看版本记录与第三方许可` : "查看版本记录与第三方许可"}</p></div><AppChangelogButton appearance="button" version={installedVersion} label="查看" /></div>
+                    <div className="account-setting-row"><h3>提示词与反推指令</h3><Button icon={<TextCursorInput size={16} aria-hidden />} onClick={() => setActive("prompts")}>编辑</Button></div>
                 </> : null}
                 {active === "models" ? <>
                     <div className="account-setting-row account-model-connection"><div><h3>BeefTV 官方渠道</h3><p role="status">{syncing ? "正在同步模型…" : catalogSyncFailed ? "模型同步失败" : connection?.state === "connected" ? "已连接，模型已同步到本地" : "登录后自动连接官方模型"}</p></div>

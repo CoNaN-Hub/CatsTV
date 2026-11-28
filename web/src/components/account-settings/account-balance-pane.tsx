@@ -1,5 +1,5 @@
 import { App, Button, InputNumber } from "antd";
-import { AlipayCircleOutlined, CreditCardOutlined, WechatOutlined } from "@ant-design/icons";
+import { CircleDollarSign, CreditCard, MessageCircle, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
@@ -15,16 +15,18 @@ import {
     type BeefTVTopUpInfo,
 } from "@/services/api/beeftv-connection";
 
+import { formatBeefTVBalance, useBeefTVAccountActions } from "./beeftv-account-actions";
+
 type PaymentMethodKey = "wxpay" | "alipay" | "card";
-type PaymentOption = { key: PaymentMethodKey; label: string; icon: typeof WechatOutlined };
+type PaymentOption = { key: PaymentMethodKey; label: string; icon: LucideIcon };
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
 const DEFAULT_CNY_PRESETS = [50, 100, 200, 500];
 const DEFAULT_USD_PRESETS = [5, 10, 20, 50];
 const ALL_PAYMENT_OPTIONS: readonly PaymentOption[] = [
-    { key: "wxpay", label: "微信支付", icon: WechatOutlined },
-    { key: "alipay", label: "支付宝", icon: AlipayCircleOutlined },
-    { key: "card", label: "国际银行卡", icon: CreditCardOutlined },
+    { key: "wxpay", label: "微信支付", icon: MessageCircle },
+    { key: "alipay", label: "支付宝", icon: CircleDollarSign },
+    { key: "card", label: "国际银行卡", icon: CreditCard },
 ];
 
 const formatMoney = (value: number) => value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -66,18 +68,9 @@ function writeStoredPendingOrder(accountId: string | undefined, order: BeefTVTop
     } catch { /* ignore storage quota or privacy mode */ }
 }
 
-function formatBalanceDisplay(connected: boolean, balance?: string, balanceCny?: string) {
-    if (!connected) return "—";
-    if (balanceCny && /^\d+(?:\.\d{2})?$/.test(balanceCny)) {
-        const parsed = Number(balanceCny);
-        if (Number.isFinite(parsed)) return `¥ ${formatMoney(parsed)}`;
-    }
-    if (balance === "zero") return "¥ 0.00";
-    return "—";
-}
-
 export function AccountBalancePane() {
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
+    const { actionBusy, switchAccount, logout } = useBeefTVAccountActions();
     const account = useBeefTVConnection();
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
@@ -104,7 +97,6 @@ export function AccountBalancePane() {
     const [modalMode, setModalMode] = useState<"confirm" | "waiting">("confirm");
     const [submitting, setSubmitting] = useState(false);
     const [checkingOrder, setCheckingOrder] = useState(false);
-    const [accountActionBusy, setAccountActionBusy] = useState(false);
     const [pendingOrder, setPendingOrder] = useState<BeefTVTopUpCheckoutResult | null>(null);
     const [orderHint, setOrderHint] = useState("");
     const reconcileBusy = useRef(false);
@@ -367,39 +359,6 @@ export function AccountBalancePane() {
     const activeMethodKey = showingWaitingOrder ? pendingOrder.paymentMethod : method;
     const currentMethodLabel = ALL_PAYMENT_OPTIONS.find((item) => item.key === activeMethodKey)?.label || "在线支付";
     const displayedBalanceCny = connection?.balanceCny;
-    const actionBusy = busy || accountActionBusy;
-
-    const handleSwitchAccount = async () => {
-        if (actionBusy) return;
-        setAccountActionBusy(true);
-        try {
-            await account.disconnect();
-            await account.connect();
-        } finally {
-            setAccountActionBusy(false);
-        }
-    };
-
-    const handleLogout = () => {
-        if (actionBusy) return;
-        const identity = connection?.account?.email || name;
-        modal.confirm({
-            title: "确认退出登录？",
-            content: `退出当前账号（${identity}）后将断开 BeefTV 官方算力连接，本地画布与素材仍保留在本机。`,
-            okText: "退出登录",
-            cancelText: "取消",
-            okButtonProps: { danger: true },
-            onOk: async () => {
-                setAccountActionBusy(true);
-                try {
-                    await account.disconnect();
-                } finally {
-                    setAccountActionBusy(false);
-                }
-            },
-        });
-    };
-
     return <>
         <div className="account-balance-identity">
             <div className="account-balance-identity-meta"><h3>{connected ? name : "登录 BeefTV"}</h3>
@@ -408,11 +367,11 @@ export function AccountBalancePane() {
             </div>
             {connected ? (
                 <div className="account-balance-identity-actions">
-                    <Button disabled={actionBusy} onClick={() => void handleSwitchAccount()}>切换账号</Button>
-                    <Button disabled={actionBusy} onClick={handleLogout}>退出登录</Button>
+                    <Button disabled={actionBusy} onClick={() => void switchAccount()}>切换账号</Button>
+                    <Button disabled={actionBusy} onClick={logout}>退出登录</Button>
                 </div>
             ) : (
-                <Button loading={busy} disabled={pending} onClick={() => void account.connect()}>{pending ? "等待授权" : "登录"}</Button>
+                <Button type="primary" loading={busy} disabled={pending} onClick={() => void account.connect()}>{pending ? "等待授权" : "登录"}</Button>
             )}
         </div>
         {pending ? <div className="account-login-actions">
@@ -420,7 +379,7 @@ export function AccountBalancePane() {
             <Button loading={busy} onClick={() => void account.cancel()}>取消本次登录</Button>
         </div> : null}
         <div className="account-balance-overview">
-            <div><span className="account-balance-label">可用余额</span><div className="account-balance-value">{formatBalanceDisplay(connected, connection?.balance, displayedBalanceCny)}</div>
+            <div><span className="account-balance-label">可用余额</span><div className="account-balance-value">{connected ? formatBeefTVBalance(connection?.balance, displayedBalanceCny) : "—"}</div>
                 {!connected ? <p>登录后查看账户余额</p> : balanceRefreshFailed && topUpState !== "ready" ? <p role="status">余额同步失败，当前展示上次记录</p> : connection?.balance === "zero" || displayedBalanceCny === "0.00" ? <p>充值后即可使用</p> : null}
             </div>
             <Button disabled={!connected || busy} onClick={() => void account.openAccount()}>余额与用量</Button>
@@ -428,7 +387,7 @@ export function AccountBalancePane() {
         <section className="account-recharge" aria-labelledby="account-recharge-title">
             <div className="account-recharge-heading">
                 <h3 id="account-recharge-title">账户充值</h3>
-                {connected && topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>维护中</span> : bonusTiers.length > 0 ? <span>充值满赠活动进行中</span> : null}
+                {connected && topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>维护中</span> : null}
             </div>
             {connected && topUpState === "error" ? (
                 <div className="account-topup-status" role="alert">
@@ -560,7 +519,7 @@ function PaymentMethodPicker({ options, value, onChange }: { options: readonly P
     return <div className="account-payment-methods" role="group" aria-label="支付方式">
         {options.map(({ key, label, icon: Icon }) => (
             <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)}>
-                <Icon aria-hidden="true" /><span>{label}</span>
+                <Icon size={17} strokeWidth={1.65} aria-hidden="true" /><span>{label}</span>
             </button>
         ))}
     </div>;

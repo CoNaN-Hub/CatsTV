@@ -1,9 +1,11 @@
 import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App, Button, ConfigProvider, Select } from "antd";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
+import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
 import { WorkspaceSidebarSocialLinks } from "@/components/layout/workspace-sidebar-social-links";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -12,6 +14,7 @@ import { applySkinTheme, DEFAULT_CLASSIC_SKIN, duplicateSkinDefinition, type Ski
 import { PluginCard } from "@/pages/plugins/plugin-card";
 import { normalizePublicAppearance, useAppearanceStore } from "@/stores/use-appearance-store";
 import { useThemeStore } from "@/stores/use-theme-store";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import rawGlobalsCss from "@/styles/globals.css?raw";
 import rawTokensCss from "@/styles/theme-tokens.css?raw";
 import rawTailwindThemeCss from "@/styles/tailwind-theme.css?raw";
@@ -66,6 +69,8 @@ function Harness() {
     const appearance = useAppearanceStore((state) => state.appearance);
     const dark = activeTheme === "dark";
     const showFullSidebar = new URLSearchParams(location.search).has("utility");
+    const showWorkspaceShell = new URLSearchParams(location.search).has("shell");
+    const showProjectTree = new URLSearchParams(location.search).has("tree");
     const showMarket = location.pathname === "/market";
 
     useLayoutEffect(() => {
@@ -77,6 +82,14 @@ function Harness() {
             document.body.classList.remove("app-user-overlays", "app-product-overlays");
         };
     }, [activeTheme, appearance.activeSkin, dark]);
+
+    useLayoutEffect(() => {
+        if (!showProjectTree) return;
+        const canvasStore = useCanvasStore.getState();
+        const parentId = canvasStore.createProject("当前项目");
+        canvasStore.createProject("已有画布", undefined, parentId);
+        canvasStore.createProject("名称非常长以至于需要截断并留出项目新建画布按钮的项目");
+    }, [showProjectTree]);
 
     return (
         <ConfigProvider theme={getAntThemeConfig(dark, appearance.activeSkin)}>
@@ -95,9 +108,11 @@ function Harness() {
                                         RegistrySelect={Select}
                                         installedPlugins={[]}
                                     />
+                                ) : showWorkspaceShell || showProjectTree ? (
+                                    <AppWorkspaceShell><span>工作区内容</span></AppWorkspaceShell>
                                 ) : showFullSidebar ? (
                                     <div style={{ width: 240, height: 680, display: "flex" }}>
-                                        <WorkspaceSidebarNav collapsed={collapsed} onNavigate={() => {}} onOpenSearch={() => {}} onExpand={() => setCollapsed(false)} onCollapse={() => setCollapsed(true)} />
+                                        <WorkspaceSidebarNav collapsed={collapsed} assetsOpen={false} onNavigate={() => {}} onOpenSearch={() => {}} onOpenAssets={() => {}} onExpand={() => setCollapsed(false)} onCollapse={() => setCollapsed(true)} />
                                     </div>
                                 ) : (
                                     <>
@@ -117,4 +132,7 @@ function Harness() {
     );
 }
 
-createRoot(document.getElementById("root")!).render(<Harness />);
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+createRoot(document.getElementById("root")!).render(
+    <QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>,
+);

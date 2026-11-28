@@ -136,10 +136,6 @@
     padding: 1px 2px 2px 0;
     text-overflow: clip !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"],
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"] :is(.app-workspace-nav-title, .app-workspace-nav-icon, svg) {
-    color: var(--user-action-foreground) !important;
-}
 .app-user-workspace.app-product-workspace .app-workspace-sidebar-footer {
     border-top-color: var(--user-border) !important;
     background: var(--user-surface-muted) !important;
@@ -153,32 +149,11 @@
 .app-user-workspace.app-product-workspace .app-workspace-brand-tagline {
     color: var(--user-ink-soft) !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link:not([data-nav-id="new"]) {
-    min-height: 50px !important;
-    color: var(--user-ink-muted) !important;
-    font-size: 16px !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"] {
-    min-height: 50px !important;
-    font-size: 16px !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-nav-link.is-active:not([data-nav-id="new"]) {
-    background: var(--user-surface-hover) !important;
-    color: var(--user-ink) !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-nav-link:hover:not(.is-active):not([data-nav-id="new"]) {
-    background: var(--user-surface-hover) !important;
-    color: var(--user-ink) !important;
-}
 .app-user-workspace.app-product-workspace .app-workspace-nav-group-toggle {
     color: var(--user-ink-soft) !important;
 }
 .app-user-workspace.app-product-workspace .app-workspace-sidebar-profile {
     color: var(--user-ink-muted) !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-sidebar-scroll-area {
-    gap: 6px !important;
-    padding: 0 19px 18px !important;
 }
 @media (max-width: 1500px) {
     .app-user-workspace.app-product-workspace .app-workspace-topbar {
@@ -187,57 +162,73 @@
     }
 }
 
-/* LibTV desktop baseline: 1470x716 CSS px, DPR 2, zoom 1. */
-.app-user-workspace.app-product-workspace .app-workspace-sidebar-brand-row {
-    height: 64px !important;
-    min-height: 64px !important;
-    padding: 12px 14px 8px !important;
+/* 主导航与收起轨道共享 Figma 的尺寸，页面内容不覆盖侧栏。 */
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar {
+    --workspace-reference-sidebar: 264px;
+    --workspace-reference-collapsed: 56px;
+    --workspace-sidebar-collapsed-width: 56px;
+    --workspace-sidebar-nav-width: 100%;
+    border-radius: 0;
 }
-.app-user-workspace.app-product-workspace .app-workspace-sidebar-brand-button {
-    min-height: 44px !important;
-    padding: 0 7px !important;
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-brand-row {
+    height: 70px;
+    min-height: 70px;
+    padding: 10px 12px 10px 12px;
 }
-.app-user-workspace.app-product-workspace .app-workspace-sidebar-scroll-area {
-    gap: 6px !important;
-    padding: 0 14px 18px !important;
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-brand-button {
+    min-height: 46px;
+    padding: 0 8px;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-group[data-nav-group-heading=""] > div {
+.app-user-workspace .app-workspace-shell .app-workspace-brand-mark { display: grid; place-items: center; width: 32px; height: 28px; box-shadow: none; }
+.app-user-workspace .app-workspace-shell .app-workspace-brand-mark img { width: 32px; height: 22px; }
+.app-user-workspace .app-workspace-shell .app-workspace-brand-wordmark { font-size: 23px; font-weight: 750; letter-spacing: -.02em; }
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-scroll-area {
+    gap: 23px !important;
+    padding: 0 8px 12px !important;
+}
+.app-user-workspace .app-workspace-shell .app-workspace-nav-group[data-nav-group-heading=""] > div {
     gap: 4px !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-group + .app-workspace-nav-group {
+.app-user-workspace .app-workspace-shell .app-workspace-nav-group + .app-workspace-nav-group {
     padding-top: 11px !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link,
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"],
-.app-user-workspace.app-product-workspace .app-workspace-nav-link:not([data-nav-id="new"]) {
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link {
     height: 36px !important;
     min-height: 36px !important;
-    padding: 0 10px !important;
-    border-radius: 6px !important;
-    font-size: 14px !important;
+    padding: 0 12px !important;
+    border-radius: 8px !important;
+    font-size: 15px !important;
     line-height: 22px !important;
-    font-weight: 400 !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"] {
-    margin-bottom: 0 !important;
-    background: var(--user-action-bg) !important;
-    color: var(--user-action-foreground) !important;
-    font-weight: 400 !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"]:hover {
-    background: var(--user-action-bg-hover) !important;
-}
-.app-user-workspace.app-product-workspace .app-workspace-nav-link.is-active:not([data-nav-id="new"]) {
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link[data-nav-id="new"] { margin-block-end: 3px; }
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link.is-active {
     background: var(--user-surface-hover) !important;
-    font-weight: 400 !important;
+    color: var(--user-ink) !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link .app-workspace-nav-icon {
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link:hover:not(.is-active) {
+    background: var(--user-surface-hover) !important;
+    color: var(--user-ink) !important;
+}
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-link {
+    width: 40px !important;
+    padding-inline: 0 !important;
+    margin-inline: auto;
+}
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-rail-header { height: 70px; }
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-expand { align-self: center; margin-block-start: 42px; }
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-footer {
+    margin-inline: 12px;
+    padding: 2px 0 0 !important;
+    box-shadow: inset 0 1px var(--user-border);
+}
+.app-user-workspace .app-workspace-shell .app-workspace-sidebar-footer:has(.app-workspace-sidebar-utility-row.is-collapsed) { margin-inline: 8px; }
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link .app-workspace-nav-icon {
     width: 20px !important;
     height: 20px !important;
     flex-basis: 20px !important;
     border-radius: 0 !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link .app-workspace-nav-icon svg {
+.app-user-workspace .app-workspace-shell .app-workspace-nav-link .app-workspace-nav-icon svg {
     width: 20px !important;
     height: 20px !important;
 }

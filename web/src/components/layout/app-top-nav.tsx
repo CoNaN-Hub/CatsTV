@@ -67,7 +67,9 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         writeWorkspaceSidebarCollapsed(false);
     };
 
-    const collapseDesktopSidebar = () => {
+    const collapseSidebar = () => {
+        setMobileSidebarExpanded(false);
+        if (isMobileViewport()) return;
         setDesktopSidebarCollapsed(true);
         writeWorkspaceSidebarCollapsed(true);
     };
@@ -139,7 +141,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 onOpenSearch={() => setPaletteOpen(true)}
                                 onOpenAssets={toggleAssets}
                                 onExpand={expandDesktopSidebar}
-                                onCollapse={collapseDesktopSidebar}
+                                onCollapse={collapseSidebar}
                             />
                         </aside>
                     ) : null}

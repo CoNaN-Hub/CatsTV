@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { readAppGlobalsSource } from "./helpers/app-styles";
 
@@ -263,6 +263,11 @@ afterAll(async () => {
     await browser?.close();
 }, 30000);
 
+async function openAccountSettings(page: Page, triggerName: string) {
+    await page.getByRole("button", { name: triggerName, exact: true }).click();
+    await page.getByRole("region", { name: "账户快捷菜单" }).getByRole("button", { name: "账号与余额", exact: true }).click();
+}
+
 test("account settings opens problem diagnostics as its own section without leaving the dialog", async () => {
     const page = await browser.newPage({ viewport: { width: 960, height: 760 }, reducedMotion: "reduce" });
     try {
@@ -270,7 +275,7 @@ test("account settings opens problem diagnostics as its own section without leav
             json: { code: 0, data: { taskCount: 3, apiCallCount: 5 } },
         }));
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
+        await openAccountSettings(page, "登录 BeefTV");
         const modal = page.locator(".account-settings-modal");
         const diagnostics = modal.getByRole("button", { name: "问题诊断", exact: true });
         const url = page.url();
@@ -299,6 +304,7 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
         expect(connectionReads).toBe(1);
 
         await trigger.click();
+        await page.getByRole("region", { name: "账户快捷菜单" }).getByRole("button", { name: "账号与余额", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         expect(startCalls).toBe(0);
@@ -329,6 +335,77 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
     }
 }, 30000);
 
+test("the account trigger opens a summary menu before opening settings", async () => {
+    connectionState = "connected";
+    const page = await browser.newPage({ viewport: { width: 1160, height: 800 } });
+    try {
+        await page.goto(server.url.toString());
+        await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        const summary = page.getByRole("region", { name: "账户快捷菜单" });
+        await summary.getByText("可用余额", { exact: true }).waitFor({ timeout: 2500 });
+        expect(await page.locator(".account-settings-modal").isVisible()).toBe(false);
+        await summary.getByRole("button", { name: "存储设置" }).click();
+        await page.locator(".account-settings-content").getByRole("heading", { name: "存储设置" }).waitFor();
+    } finally {
+        await page.close();
+    }
+});
+
+test("the sidebar header closes the narrow-screen overlay", async () => {
+    const page = await browser.newPage({ viewport: { width: 820, height: 760 } });
+    try {
+        await page.goto(new URL("?shell", server.url).toString());
+        await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
+        const close = page.locator("aside").getByRole("button", { name: "收起侧栏", exact: true });
+        await close.click();
+        await close.waitFor({ state: "hidden", timeout: 2500 });
+    } finally {
+        await page.close();
+    }
+});
+
+test("a project keeps its plus button visible and creates the canvas under that project", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    page.setDefaultTimeout(4000);
+    try {
+        await page.route("**/api/canvas-projects/*", (route) => {
+            if (route.request().method() !== "PUT") return route.fallback();
+            const { project } = route.request().postDataJSON();
+            return route.fulfill({ json: { code: 0, data: { project: { ...project, revision: 1 } } } });
+        });
+        await page.goto(new URL("?tree", server.url).toString());
+        const tree = page.getByRole("region", { name: "项目", exact: true });
+        const project = tree.getByRole("button", { name: "当前项目", exact: true });
+        const longNamePlus = tree.getByRole("button", { name: /在名称非常长.*中新建画布/ });
+        await longNamePlus.waitFor();
+        const isInsideSidebar = await longNamePlus.evaluate(button =>
+            button.getBoundingClientRect().right <= button.closest("aside")!.getBoundingClientRect().right);
+        expect(isInsideSidebar).toBe(true);
+
+        await project.click();
+        const parentCanvasPath = await tree.getByRole("link", { name: "画布 1", exact: true }).getAttribute("href");
+        const existing = tree.getByRole("link", { name: "已有画布", exact: true });
+        await existing.click();
+        await page.waitForFunction(() => document.querySelector('.workspace-project-tree-canvases a[aria-current="page"]')?.textContent === "已有画布");
+        expect(await existing.getAttribute("aria-current")).toBe("page");
+        expect(await project.getAttribute("aria-current")).toBeNull();
+        await page.mouse.move(500, 500);
+        expect(await project.evaluate(button => getComputedStyle(button.parentElement!).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+
+        const commit = page.waitForRequest(request => request.method() === "PUT" && new URL(request.url()).pathname.startsWith("/api/canvas-projects/"));
+        await tree.getByRole("button", { name: "在当前项目中新建画布", exact: true }).click();
+        const { project: saved } = (await commit).postDataJSON();
+        const newCanvasLink = tree.getByRole("link", { name: "未命名画布", exact: true });
+        await newCanvasLink.waitFor();
+        await page.waitForFunction(() => document.querySelector('.workspace-project-tree-canvases a[aria-current="page"]')?.textContent === "未命名画布");
+        expect(await newCanvasLink.getAttribute("href")).toBe(`/canvas/${saved.id}`);
+        expect(await newCanvasLink.evaluate(link => link.closest(".workspace-project-tree-list > li")?.querySelector("button")?.textContent)).toBe("当前项目");
+        expect(`/canvas/${saved.workspaceProjectId}`).toBe(parentCanvasPath);
+    } finally {
+        await page.close();
+    }
+}, 20000);
+
 test("catalog_failed keeps authenticated account identity/wallet and retries backend catalog finalize", async () => {
     connectionState = "catalog_failed";
     const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
@@ -338,6 +415,7 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
         const trigger = page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true });
         await trigger.waitFor();
         await trigger.click();
+        await page.getByRole("region", { name: "账户快捷菜单" }).getByRole("button", { name: "账号与余额", exact: true }).click();
 
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
@@ -361,7 +439,7 @@ test("connection_error with catalogFailed=true retries backend finalize from mod
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
+        await openAccountSettings(page, "登录 BeefTV");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("button", { name: "模型", exact: true }).click();
@@ -383,6 +461,7 @@ test("stale background poll cannot overwrite a newer connection action result", 
         const trigger = page.getByRole("button", { name: "等待登录确认", exact: true });
         await trigger.waitFor();
         await trigger.click();
+        await page.getByRole("region", { name: "账户快捷菜单" }).getByRole("button", { name: "账号与余额", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
 
@@ -426,7 +505,8 @@ test("social links show matching tooltips above the icons without changing their
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(new URL("?utility", server.url).toString());
-        await page.getByRole("button", { name: "联系我们" }).click();
+        await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
+        await page.getByRole("region", { name: "账户快捷菜单" }).getByRole("button", { name: "联系我们", exact: true }).click();
 
         const website = page.getByRole("link", { name: "打开 BeefTV 官网" });
         const officialX = page.getByRole("link", { name: "打开官方X账号" });
@@ -531,7 +611,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await openAccountSettings(page, "BeefTV 账户：测试账号");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByText("¥ 28.50").waitFor();
@@ -592,7 +672,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         expect(darkCta.labelColor).toBe(darkCta.mutedColor);
         expect(darkCta.hintColor).toBe(darkCta.mutedColor);
         expect(darkCta.labelColor).not.toBe(darkCta.amountColor);
-        expect(darkCta.height).toBe("40px");
+        expect(darkCta.height).toBe("43px");
 
         const moveOffButtonInsideModal = async () => {
             const box = await modal.locator(".account-balance-value").boundingBox();
@@ -620,7 +700,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         expect(lightCta.labelColor).toBe(lightCta.mutedColor);
         expect(lightCta.hintColor).toBe(lightCta.mutedColor);
         expect(lightCta.labelColor).not.toBe(lightCta.amountColor);
-        expect(lightCta.height).toBe("40px");
+        expect(lightCta.height).toBe("43px");
 
         await rechargeButton.hover();
         await waitRechargeButtonBg("rgb(48, 48, 48)");
@@ -721,7 +801,7 @@ test("topup info failure blocks unverified payment submission until retried; car
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await openAccountSettings(page, "BeefTV 账户：测试账号");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
 
@@ -815,7 +895,7 @@ test("slow topup/info response cannot overwrite a newer reconciled balance from 
             }));
         });
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await openAccountSettings(page, "BeefTV 账户：测试账号");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
 
@@ -844,7 +924,7 @@ test("connected account balance pane supports direct switch-account, logout, and
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
-        await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await openAccountSettings(page, "BeefTV 账户：测试账号");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByText("¥ 28.50").waitFor();

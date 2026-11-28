@@ -7,7 +7,6 @@ import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 import { WorkspaceSidebarUpdate } from "@/components/layout/workspace-sidebar-update";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
-import { WorkspaceSidebarSocialLinks } from "@/components/layout/workspace-sidebar-social-links";
 import { Kbd } from "@/components/ui/base/kbd";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import "@/lib/plugins/builtin";
@@ -19,7 +18,6 @@ import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
-import { OnboardingEntry } from "@/components/onboarding/first-creation-guide";
 import { WorkspaceProjectTree } from "./workspace-project-tree";
 
 export type WorkspaceNavItem = {
@@ -41,7 +39,7 @@ type WorkspaceNavGroup = {
 
 const workspaceNavGroups: WorkspaceNavGroup[] = [{
     items: [
-        { id: "new", title: "新建", icon: Plus, to: "/canvas?mode=new" },
+        { id: "new", title: "新建", icon: Plus, to: "/" },
         { id: "search", title: "搜索", icon: Search, action: "search", shortcut: "⌘K" },
         { id: "assets", title: "资产", icon: Images, action: "assets" },
         { id: "applications", title: "应用与模板", icon: Blocks, to: "/applications" },
@@ -49,15 +47,15 @@ const workspaceNavGroups: WorkspaceNavGroup[] = [{
     ],
 }];
 
-function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onExpand: () => void; onCollapse: () => void }) {
+function WorkspaceSwitcher({ collapsed, onNavigate, onCollapse }: { collapsed: boolean; onNavigate: () => void; onCollapse: () => void }) {
     const appearance = useAppearanceStore((state) => state.appearance);
 
     if (collapsed) {
         return (
             <div className="app-workspace-sidebar-rail-header shrink-0">
-                <button type="button" className="app-workspace-sidebar-rail-button" aria-label="展开侧栏菜单" title="展开侧栏菜单" onClick={onExpand}>
-                    <ChevronRight className="size-4" strokeWidth={1.7} />
-                </button>
+                <Link className="app-workspace-sidebar-rail-button" to="/" onClick={onNavigate} aria-label={`${appearance.brandName}首页`}>
+                    <BrandLogoFrame className="app-workspace-brand-mark" logoClassName="object-contain" fallback={<span aria-hidden>B</span>} />
+                </Link>
             </div>
         );
     }
@@ -266,7 +264,7 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
 
     const rawSlug = pathname.split("/").filter(Boolean)[0] || "home";
     const matchedPluginNav = pluginSidebarEntries.find((entry) => pathname === entry.payload.path || pathname.startsWith(`${entry.payload.path}/`));
-    const activeId = assetsOpen ? "assets" : matchedPluginNav?.payload.id ?? rawSlug;
+    const activeId = assetsOpen ? "assets" : matchedPluginNav?.payload.id ?? (pathname === "/" ? "new" : rawSlug);
     const onAction = (action: NonNullable<WorkspaceNavItem["action"]>) => {
         if (action === "search") onOpenSearch();
         else onOpenAssets();
@@ -289,7 +287,7 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
 
     return (
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
-            <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} onCollapse={onCollapse} />
+            <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onCollapse={onCollapse} />
 
             <LayoutGroup id="workspace-sidebar-nav">
             <div
@@ -301,12 +299,13 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
                     <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onAction={onAction} collapsed={collapsed} primary={index === 0} />
                 ))}
                 {!collapsed ? <WorkspaceProjectTree onNavigate={onNavigate} /> : null}
+                {collapsed ? <button type="button" className="app-workspace-sidebar-rail-button app-workspace-sidebar-expand" aria-label="展开侧栏菜单" title="展开侧栏菜单" onClick={onExpand}>
+                    <ChevronRight size={15} strokeWidth={1.7} />
+                </button> : null}
             </div>
             </LayoutGroup>
 
             <div className="app-workspace-sidebar-footer shrink-0 px-3 py-3">
-                <OnboardingEntry compact={collapsed} />
-                <WorkspaceSidebarSocialLinks collapsed={collapsed} onExpand={onExpand} />
                 <div className={cn("app-workspace-sidebar-utility-row", collapsed && "is-collapsed")}>
                     <WorkspaceSidebarUpdate collapsed={collapsed} leading={<WorkspaceSidebarAccount collapsed={collapsed} />} />
                     <WorkspaceSidebarTooltip title={themeActionLabel}>

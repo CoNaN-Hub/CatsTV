@@ -76,6 +76,7 @@ BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优�
 
 ## 5. 画布、UI 与排版硬约束
 
+- **产品 UI 基线**：本地 `codex/beeftv-ui-baseline` 是后续 BeefTV 改动的起点，初始验收快照钉在 `beeftv-ui-baseline-18744`。从当前基线开新分支，交付前检查该标签仍在提交历史中，并在实际构建的版本里检查首页 `Canvas` /「创作工作区」、「接着做」和进入画布后的布局；后端改动同样保留这条验证。用户明确确认新的 UI 基线后再更新基线记录。
 - 画布组件、状态、算法分别放在 `web/src/components/canvas/`、`stores/canvas/`、`lib/canvas/`；事件忽略选择器须覆盖 modal/popover/dropdown 等浮层，拖拽/连线/缩放/快捷键须处理 pointer capture、滚轮冒泡、焦点与 `data-canvas-no-zoom` / `data-canvas-wheel-scroll`。节点和对象名称保留可发现的铅笔入口并支持单击编辑（双击/右键不能是唯一入口）；图片节点保持原始比例，面板不长期遮挡主要画布空间。
 - 画布上的编辑弹窗统一使用 `AppModal` / `AppDrawer`。自绘模态窗口声明 `role="dialog"` 和 `aria-modal="true"`，自绘临时编辑面板在打开时挂载的根元素标记 `data-canvas-keyboard-scope`。画布删除统一经过 `useCanvasKeyboard`，由 `canvas-keyboard-scope.ts` 判断可见浮层。验收新编辑器时，先选中画布节点，再在输入框、按钮和空白处测试 Backspace / Delete，同时验证关闭后画布快捷键恢复。
 - Ant Design 共性主题集中在 `web/src/lib/app-theme.ts` / `AppProviders`，遵循 `web/src/components/ui/README.md` 三层 token（Primitive → Semantic → Component，inline style 优先引用 `var(--token-name)`，禁散写字面颜色/圆角/阴影/`z-index`）。产品弹窗用 `AppModal flush`（内容壳仍为 `.ant-modal-container`，不复制 `padding: 0` Modal styles），侧栏用 `AppDrawer`。第三方覆盖限定在具体组件（新增 CSS 前先搜同名选择器改单一真源），禁止新增全局 `.ant-modal-*`、`.dark .ant-switch-*`、`.ant-checkbox-*` 或 Segmented 补丁；主操作、普通选中、Checkbox/Radio、Switch 区分颜色角色，持久切换用 `aria-pressed`，`type="primary"` 只表当前主命令，保留 `:focus-visible` 与 `prefers-reduced-motion`。

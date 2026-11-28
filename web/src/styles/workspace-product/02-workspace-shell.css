@@ -24,11 +24,9 @@
 .app-user-workspace.app-product-workspace .app-workspace-nav-group { gap: 5px; }
 .app-user-workspace.app-product-workspace .app-workspace-nav-group + .app-workspace-nav-group { padding-top: 8px; border-top: 1px solid var(--user-border); }
 .app-user-workspace.app-product-workspace .app-workspace-nav-link { min-height: 50px; padding: 0 16px; border-radius: 10px; color: var(--user-ink-muted); font-size: 16px; }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"] { min-height: 52px; margin-bottom: 2px; background: var(--user-action-bg); color: var(--user-action-foreground); font-weight: 650; }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="new"]:hover { background: var(--user-action-bg-hover); }
 .app-user-workspace.app-product-workspace .app-workspace-nav-link[data-nav-id="create"] { color:var(--user-ink-muted); }
 .app-user-workspace.app-product-workspace .app-workspace-nav-link.is-active { background: var(--user-surface-hover); color: var(--user-ink); }
-.app-user-workspace.app-product-workspace .app-workspace-nav-link:hover:not(.is-active):not([data-nav-id="new"]) { background:var(--user-surface-hover);color:var(--user-ink); }
+.app-user-workspace.app-product-workspace .app-workspace-nav-link:hover:not(.is-active) { background:var(--user-surface-hover);color:var(--user-ink); }
 .app-user-workspace.app-product-workspace .app-workspace-nav-link .app-workspace-nav-icon { width: 30px; height: 30px; }
 .app-user-workspace.app-product-workspace .app-workspace-nav-link .app-workspace-nav-icon svg { width: 22px; height: 22px; }
 .app-user-workspace.app-product-workspace .app-workspace-nav-group-toggle { color:var(--user-ink-soft); }
@@ -486,13 +484,15 @@
 
 /* 窄屏时侧栏是浮层，关闭状态不能继续占用主内容的 flex 空间。 */
 @media (max-width: 1023px) {
-    .app-user-workspace.app-product-workspace .app-workspace-sidebar:not(.is-mobile-expanded) {
+    .app-user-workspace .app-workspace-shell .app-workspace-sidebar:not(.is-mobile-expanded) {
+        visibility: hidden;
         flex-basis: 0 !important;
         width: 0 !important;
         transform: none !important;
     }
-    .app-user-workspace.app-product-workspace .app-workspace-sidebar.is-mobile-expanded {
+    .app-user-workspace .app-workspace-shell .app-workspace-sidebar.is-mobile-expanded {
         flex-basis: min(264px, calc(100vw - 58px)) !important;
+        width: min(264px, calc(100vw - 58px)) !important;
     }
 }
 
