@@ -9,11 +9,17 @@ import (
 	"infinite-canvas/backend/internal/operations"
 )
 
-func (s *Service) prepareAssistantProduction(tx *gorm.DB, receipt *model.AssistantContinuation) (bool, error) {
-	domain := s.BindDomain(tx).(*operationSession)
-	return s.productionRun(tx).Prepare(tx, receipt, func(plan operations.GenerationAuthorization, targets []operations.GenerationTarget) (any, error) {
-		return domain.admitProductionTargets(receipt.UserID, receipt.CanvasID, plan, targets)
-	})
+func (s *Service) prepareAssistantProduction(receipt *model.AssistantContinuation) (assistantturns.ContinuationPreparation, error) {
+	media, err := operations.ObserveContinuationMedia(s.repo.DB(), s.productionRun, receipt)
+	if err != nil {
+		return nil, err
+	}
+	return func(tx *gorm.DB, current *model.AssistantContinuation) (bool, error) {
+		domain := s.BindDomain(tx).(*operationSession)
+		return s.productionRun(tx).Prepare(tx, current, media, func(plan operations.GenerationAuthorization, targets []operations.GenerationTarget) (any, error) {
+			return domain.admitProductionTargets(current.UserID, current.CanvasID, plan, targets)
+		})
+	}, nil
 }
 
 func (s *Service) productionRun(tx *gorm.DB) operations.ProductionRun {

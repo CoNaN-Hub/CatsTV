@@ -12,10 +12,57 @@ import (
 	localtask "infinite-canvas/backend/internal/task"
 )
 
+type ContinuationMedia map[string]continuationMediaObservation
+
+type continuationMediaObservation struct {
+	taskID   string
+	resource *model.Resource
+	facts    *MediaFacts
+}
+
+// ObserveContinuationMedia reads the canonical task and file references in one
+// snapshot, then releases SQLite before inspecting any file.
+func ObserveContinuationMedia(db *gorm.DB, run func(*gorm.DB) ProductionRun, receipt *model.AssistantContinuation) (ContinuationMedia, error) {
+	var status ProductionStatus
+	var dataDir string
+	err := db.Transaction(func(tx *gorm.DB) error {
+		snapshot := run(tx)
+		dataDir = snapshot.DataDir
+		var err error
+		status, err = snapshot.status(tx, receipt.UserID, receipt.CanvasID, receipt.SourceTurnID, "", true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	media := ContinuationMedia{}
+	for _, proposal := range status.Proposals {
+		if proposal.ProposalID != receipt.ProposalID {
+			continue
+		}
+		for _, target := range proposal.Targets {
+			if target.BindingState == assistantturns.TargetBindingReady {
+				facts := probeProductionResource(context.Background(), dataDir, target.Kind, target.resource)
+				media[target.NodeID] = continuationMediaObservation{taskID: target.TaskID, resource: target.resource, facts: facts}
+			}
+		}
+	}
+	return media, nil
+}
+
+func sameProductionResource(observed, current *model.Resource) bool {
+	if observed == nil || current == nil {
+		return observed == current
+	}
+	return observed.ID == current.ID && observed.ObjectKey == current.ObjectKey && observed.ETag == current.ETag &&
+		observed.Width == current.Width && observed.Height == current.Height && observed.DurationMs == current.DurationMs &&
+		observed.UpdatedAt.Equal(current.UpdatedAt)
+}
+
 // The existing continuation receipt advances the exact confirmed inputs. Model
 // admission waits until their files are saved; this does not create a new queue
 // or retry failed/unknown purchases. Called under the claim's scope transaction.
-func (run ProductionRun) Prepare(tx *gorm.DB, receipt *model.AssistantContinuation, admit func(GenerationAuthorization, []GenerationTarget) (any, error)) (bool, error) {
+func (run ProductionRun) Prepare(tx *gorm.DB, receipt *model.AssistantContinuation, media ContinuationMedia, admit func(GenerationAuthorization, []GenerationTarget) (any, error)) (bool, error) {
 	var source model.AssistantTurn
 	if err := tx.First(&source, "turn_id = ? AND user_id = ?", receipt.SourceTurnID, receipt.UserID).Error; err != nil {
 		return false, err
@@ -128,9 +175,15 @@ func (run ProductionRun) Prepare(tx *gorm.DB, receipt *model.AssistantContinuati
 			}
 		case assistantturns.TargetBindingReady:
 			if plan.Actor != nil {
+				observed, ok := media[target.NodeID]
+				resource := run.productionResource(receipt.UserID, meta, target.Kind)
+				if !ok || observed.taskID != task.ID || !sameProductionResource(observed.resource, resource) {
+					// Delivery or retry changed the file after the snapshot.
+					// Leave the receipt waiting for a fresh observation.
+					return false, nil
+				}
 				rules := plan.MediaChecks[target.NodeID]
-				media := probeProductionResource(context.Background(), run.DataDir, target.Kind, run.productionResource(receipt.UserID, meta, target.Kind), rules.HasAudio != nil)
-				if media == nil || CheckMediaQuality(rules, *media).Verification != "verified" {
+				if observed.facts == nil || checkMediaQuality(rules, *observed.facts, nativeProductionFrame(target)).Verification != "verified" {
 					failed, allSaved = true, false
 					continue
 				}

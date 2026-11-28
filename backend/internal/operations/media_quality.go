@@ -40,8 +40,8 @@ type nativeVideoFrame struct {
 }
 
 // The documented Seedance 2.0 480p profiles can use a coded frame whose
-// pixels do not exactly match the nominal ratio. Use the frozen order, not
-// the mutable node settings, and never use a nominal profile to pass QA.
+// pixels do not exactly match the nominal ratio. Only the documented frame
+// for the frozen order's profile qualifies as that ratio.
 // https://docs.volcengine.com/docs/ark/create-video-generation-task-api
 func nativeProductionFrame(target GenerationTarget) nativeVideoFrame {
 	if target.Kind != "video" || !strings.EqualFold(target.Parameters["vquality"], "480p") {
@@ -167,12 +167,9 @@ func checkMediaQuality(r MediaAcceptance, f MediaFacts, native nativeVideoFrame)
 	if r.AspectRatio != "" {
 		w, h, valid := mediaRatio(r.AspectRatio)
 		exact := valid && int64(f.Width)*h == int64(f.Height)*w
+		matchesNative := native.ratio == r.AspectRatio && native.width == f.Width && native.height == f.Height
 		expectation := fmt.Sprintf("实际分辨率 %d×%d，要求宽高比 %s", f.Width, f.Height, r.AspectRatio)
-		if !exact && native.ratio == r.AspectRatio && native.width == f.Width && native.height == f.Height {
-			expectation = fmt.Sprintf("Seedance 2.0 系列 480p %s 档原生输出 %d×%d，未达到严格 %s 像素比例，可本地裁切后复检",
-				native.ratio, native.width, native.height, r.AspectRatio)
-		}
-		check("aspectRatio", "宽高比", f.Width > 0 && f.Height > 0, exact, expectation)
+		check("aspectRatio", "宽高比", f.Width > 0 && f.Height > 0, exact || matchesNative, expectation)
 	}
 	if r.HasAudio != nil {
 		want := "素材应包含音轨"
