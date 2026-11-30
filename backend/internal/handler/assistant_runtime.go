@@ -18,10 +18,12 @@ type assistantRuntimeRouteService interface {
 	RevalidateAssistantNativeSource(ctx context.Context, userID, currentTurnID, originTurnID, sessionID string, source operations.MediaSource) (any, error)
 	BeginAssistantTurn(userID, canvasID, turnID string, input app.AssistantTurnInput) (int64, error)
 	AssistantGoalRenderQuality(context.Context, string, string, operations.GoalRenderQualityInput) (operations.ProductionTargetStatus, error)
+	assistantGoalImageRuntimeService
 }
 
 // Runtime lifecycle is a host capability, never a model-discoverable operation.
 func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService) {
+	registerAssistantGoalRuntime(r, svc)
 	registerAssistantRuntimeSkillContextRoutes(r, svc)
 	registerAssistantGoalRenderQuality(r, svc)
 	handle := func(c *gin.Context) {

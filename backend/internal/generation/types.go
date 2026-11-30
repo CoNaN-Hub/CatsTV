@@ -75,6 +75,7 @@ type TextMessage struct {
 }
 
 type Config struct {
+	GoalMockImage            bool                      `json:"goalMockImage,omitempty"`
 	ChannelID                string                    `json:"channelId"`
 	CredentialRef            string                    `json:"credentialRef,omitempty"`
 	MediaProtocolVersion     string                    `json:"mediaProtocolVersion,omitempty"`

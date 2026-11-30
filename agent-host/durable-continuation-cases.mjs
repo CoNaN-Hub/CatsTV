@@ -9,6 +9,45 @@ const input = { continuationId: 'receipt', turnId: 'fixed-turn', requestId: 'gen
 const failure = reason => Object.assign(new Error(reason), { reason });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return {promise,resolve}; };
 
+test('an automatic review can open the current image directly when its card contains older results', { timeout: 30000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-auto-media-review-'));
+  let fixture;
+  const inspections = [];
+  try {
+    fixture = await modelFixture(directory, 'fixture', ['fixture'], body => {
+      if (inspections.length) return { reply: '已读到这次的图片。' };
+      const context = JSON.stringify(body.messages);
+      const resourceId = context.includes('resourceId=current-image') ? 'current-image' : undefined;
+      return { toolCalls: [{ id: 'inspect', name: 'media_overview', args: {
+        canvasId: 'canvas', nodeId: 'actual-result', ...(resourceId ? { resourceId } : {}),
+      } }] };
+    }, {
+      authorizeContinuation: async () => {},
+      readCanvas: async () => ({ revision: 3, connections: [], nodes: [
+        { id: 'actual-result', type: 'image', title: '主形象', metadata: {
+          status: 'success', taskStatus: 'succeeded', taskId: 'new-generation-task', storageKey: 'resource:current-image',
+          imageHistory: [{ resourceId: 'old-image' }],
+        } },
+        { id: 'unrelated', type: 'image', title: '别的图', metadata: { status: 'success', storageKey: 'resource:other-image' } },
+      ] }),
+      buildTools: () => [{ name: 'media_overview', label: 'media.overview', readOnly: true, description: 'read image',
+        parameters: { type: 'object', properties: { canvasId: { type: 'string' }, nodeId: { type: 'string' }, resourceId: { type: 'string' } } },
+        async execute(_id, args) {
+          inspections.push(args);
+          return { isError: args.resourceId !== 'current-image', content: [{ type: 'text', text: args.resourceId ? 'image ready' : 'media_resource_required' }] };
+        } }],
+    });
+    const entry = await fixture.store.createSession('canvas');
+    await fixture.store.wait(entry, await fixture.store.submit(entry, input));
+    assert.deepEqual(inspections, [{ canvasId: 'canvas', nodeId: 'actual-result', resourceId: 'current-image' }]);
+    assert.equal(fixture.requests.length, 2);
+    assert.doesNotMatch(JSON.stringify(fixture.payloads[0].messages), /resourceId=(old-image|other-image)/);
+  } finally {
+    await fixture?.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('automatic continuation keeps one official request across duplicate observers and restart', {timeout:30000}, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-auto-dedupe-'));
   let fixture;

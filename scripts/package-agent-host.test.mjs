@@ -114,6 +114,9 @@ test('bundled runtime, locked dependencies, and paths with spaces', () => {
     expect(existsSync(path.join(destination, 'goal-extensions.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'goal-storyboard.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'goal-text-review.mjs'))).toBe(true);
+    expect(existsSync(path.join(destination, 'goal-project-tool.mjs'))).toBe(true);
+    expect(existsSync(path.join(destination, 'goal-project-worker.mjs'))).toBe(true);
+    expect(existsSync(path.join(destination, 'goal-project-image.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'plugin-packages.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'business-progress.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'canvas-write-view.mjs'))).toBe(true);
@@ -144,6 +147,10 @@ test('packaged server starts with local imports and makes zero model requests', 
     response.setHeader('Content-Type', 'application/json');
     if (request.method === 'GET' && request.url === '/api/plugins/packages/enabled' && request.headers['x-beeftv-agent-token'] === 'test-host') {
       response.end(JSON.stringify({ code: 0, data: { packages: [] } }));
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/api/assistant/runtime/goals/claim' && request.headers['x-beeftv-agent-token'] === 'test-host') {
+      response.end(JSON.stringify({ code: 0, data: [] }));
       return;
     }
     if (request.method !== 'GET' || request.url !== '/api/ops' || request.headers['x-beeftv-agent-token'] !== 'test-host') {
@@ -208,7 +215,7 @@ test('packaged server starts with local imports and makes zero model requests', 
       perTurnGoalRequests: 108, perTurnGoalToolSteps: 216, lifetimeBudget: 0, lifetimeUsed: 0,
     });
     expect(modelRequests).toBe(0);
-    expect(requests).toEqual([
+    expect(requests.filter(request => request.method === 'GET')).toEqual([
       { method: 'GET', path: '/api/ops', host: 'test-host' },
       { method: 'GET', path: '/api/plugins/packages/enabled', host: 'test-host' },
     ]);

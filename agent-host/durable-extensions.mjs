@@ -191,6 +191,7 @@ export async function installDurableExtensions({
   readCanvas,
   readGoalMedia,
   checkGoalRender,
+  goalProjects,
   maxPlanContinuations,
   authorization,
   refreshStudioDigest,
@@ -206,7 +207,7 @@ export async function installDurableExtensions({
   const skillHashPattern = /^[a-f0-9]{64}$/;
 
   const goal = createGoalExtensions({ entry, state, update, canvasId, sessionId, buildTools, authorization,
-    readCanvas, readGoalMedia, checkGoalRender, getModels: () => models, runWithBudget });
+    readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels: () => models, runWithBudget });
   const { beforeCanvasWrite } = goal;
 
   async function resolveSkillPinById(skillId, signal) {

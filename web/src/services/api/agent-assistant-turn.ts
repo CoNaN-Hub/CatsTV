@@ -12,6 +12,7 @@ export type AgentTurnEnd = {
     sessionId?: string;
     agentMode?: "super";
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
+    goalProjectId?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];
@@ -42,6 +43,7 @@ export type AssistantTurn = {
     continuationId?: string;
     agentMode?: "super";
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
+    goalProjectId?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];

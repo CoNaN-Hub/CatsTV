@@ -40,6 +40,7 @@ import { CanvasWorkflowWorkspace, type CanvasWorkflowsHandle } from "./canvas-wo
 import { CanvasAssistantLauncher, useCanvasAssistantLauncher, useCanvasDeliveryReviewPanel } from "./canvas-workbench-assistant";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
+import { useCanvasGoalProjects } from "./use-canvas-goal-projects";
 import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
 import { useCanvasGoalTextEdit } from "./use-canvas-goal-text-edit";
 import { useCanvasAssistantProposal } from "./use-canvas-assistant-proposal";
@@ -293,6 +294,12 @@ function InfiniteCanvasPage() {
         openVersions, toggleVersions, openAssistant, toggleAssistant } = useCanvasWorkbenchPanels({
         projectId, conversationRoute, focusMode, exitFocusMode, setSearchParams, versions, workflowsRef, setVersionCompareRootId,
     });
+    const latestGoalTurn = assistant.turns.findLast(turn => Boolean(turn.goalProjectId))?.turnId;
+    const goalProjects = useCanvasGoalProjects(projectId,
+        projectLoaded && internalAssistantEnabled,
+        latestGoalTurn, nodeIds => {
+            if (projectId) void refreshLocalCanvasProjectIfChanged(projectId).then(() => highlightAssistantNodes(containerRef.current, nodeIds));
+        });
     const assistantLauncherEnabled = internalAssistantEnabled && !readOnly && !versions.preview;
     const assistantLaunch = useCanvasAssistantLauncher(canvasMainRef, assistantLauncherEnabled, openAssistant, projectId, selectedNodeIds);
     const handoffNode = useCanvasNodeHandoff(assistant, openAssistant, () => void message.info("Agent 正在处理另一项任务，完成后可以再交接这张卡。"));
@@ -586,6 +593,7 @@ function InfiniteCanvasPage() {
                 {assistantVisible ? (
                     <CanvasAssistantSidebar
                         assistant={assistant}
+                        goalProjects={goalProjects}
                         canvasTitle={workspaceProject?.title || "未命名工作区"}
                         dockable={assistantDockable}
                         readOnly={readOnly}
@@ -605,7 +613,7 @@ function InfiniteCanvasPage() {
                     />
                 ) : null}
                 {dispatchVisible && dispatchRoute ? <CanvasDispatchPanel
-                    key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} dockable={assistantDockable}
+                    key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalProjects={goalProjects} dockable={assistantDockable}
                     readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch} onMain={openAssistant} onLocateNodes={locateAssistantNodes}
                 /> : null}
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (

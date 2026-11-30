@@ -38,6 +38,9 @@ func Execute(ctx context.Context, input Input) (map[string]any, error) {
 		return nil, errors.New("prompt is required")
 	}
 
+	if input.Config.GoalMockImage {
+		return runGoalMockImage(ctx, input)
+	}
 	if runtime.Config != nil {
 		config, err := runtime.Config.Resolve(input.Config)
 		if err != nil {

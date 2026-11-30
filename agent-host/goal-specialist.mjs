@@ -96,7 +96,7 @@ export function createSpecialistArtifacts(upstreamRefs) {
 
 // Each invocation starts a new Pi context containing one TaskBrief. Pi owns
 // the tool-call loop, argument validation and unknown-tool rejection.
-export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens }) {
+export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens, image }) {
   let toolSteps = 0, denied;
   const responseFormat = localStoryboardDraftFormat(model, brief, tools);
   const scopedTools = tools.map(tool => ({ ...tool,
@@ -117,7 +117,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
   };
   const messages = await runAgentLoop([
     { role: 'system', content: prompt, timestamp: Date.now() },
-    { role: 'user', content: JSON.stringify(brief), timestamp: Date.now() },
+    { role: 'user', content: image ? [{ type: 'text', text: JSON.stringify(brief) }, image] : JSON.stringify(brief), timestamp: Date.now() },
   ], { messages: [], tools: scopedTools }, config, event => {
     if (event.type !== 'tool_execution_start' || denied) return;
     const step = spendToolStep(budget);

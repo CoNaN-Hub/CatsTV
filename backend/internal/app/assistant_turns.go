@@ -126,6 +126,14 @@ func (f assistantCanvasFactory) BoundTo(tx *gorm.DB) assistantturns.CanvasSessio
 
 type assistantCanvasSession struct{ canvas *canvas.Service }
 
+func (s assistantCanvasSession) CreateUserCanvasNodes(userID, canvasID string, drafts []canvas.NodeDraft, revision int64) (canvas.UserDataSummary, []canvas.CreatedNode, error) {
+	return s.canvas.CreateUserCanvasNodes(userID, canvasID, drafts, revision)
+}
+
+func (s assistantCanvasSession) UpdateUserCanvasNodeFields(userID, canvasID, nodeID string, fields map[string]any, revision int64) (canvas.UserDataSummary, error) {
+	return s.canvas.UpdateUserCanvasNodeFields(userID, canvasID, nodeID, fields, revision)
+}
+
 func (s assistantCanvasSession) UserCanvasProject(userID, canvasID string) (json.RawMessage, error) {
 	return s.canvas.UserCanvasProject(userID, canvasID)
 }

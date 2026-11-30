@@ -32,6 +32,7 @@ type agentProxyService interface {
 	assistantSkillScriptService
 	assistantReferenceService
 	assistantProductionMediaService
+	assistantGoalImageUIService
 	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
 	ApproveGenerationOrder(userID, proposalID, approvedBy string) (any, error)
@@ -196,6 +197,21 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	}
 	r.GET("/assistant/status", guardedStatus)
 	r.GET("/assistant/health", guardedStatus)
+	registerAssistantGoalImageUI(r, svc, guard)
+	r.GET("/assistant/goals/:goalId", func(c *gin.Context) {
+		if !guard(c, false) {
+			return
+		}
+		goal, err := svc.AssistantTurns().GoalProject(c.GetString("agentUserId"), c.Param("goalId"))
+		goalRuntimeReply(c, goal, err)
+	})
+	r.GET("/assistant/canvases/:canvasId/goals", func(c *gin.Context) {
+		if !guard(c, false) {
+			return
+		}
+		goals, err := svc.AssistantTurns().ListGoalProjects(c.GetString("agentUserId"), c.Param("canvasId"))
+		goalRuntimeReply(c, goals, err)
+	})
 
 	r.POST("/assistant/host/restart", func(c *gin.Context) {
 		if !guard(c, true) {

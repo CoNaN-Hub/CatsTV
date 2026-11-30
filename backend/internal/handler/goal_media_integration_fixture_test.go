@@ -55,6 +55,20 @@ func startHarborAgent(t *testing.T, ctx context.Context, env *assistantTestEnv, 
 		t.Fatal(err)
 	}
 	modelURL := strings.TrimSpace(address)
+	startAssistantIntegrationHost(t, ctx, env, backendURL, modelURL)
+}
+
+func startAssistantIntegrationHost(t *testing.T, ctx context.Context, env *assistantTestEnv, backendURL, modelURL string) {
+	t.Helper()
+	launchAssistantIntegrationHost(t, ctx, env, backendURL, modelURL, t.TempDir())
+}
+
+func launchAssistantIntegrationHost(t *testing.T, ctx context.Context, env *assistantTestEnv, backendURL, modelURL, dataDir string) func() {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -65,10 +79,11 @@ func startHarborAgent(t *testing.T, ctx context.Context, env *assistantTestEnv, 
 	}
 	hostURL := "http://" + hostAddr.String()
 	env.assistantHost.TestingUseOwnedEndpoint(hostURL, assistantTestNonce, "")
-	host := exec.CommandContext(ctx, "node", filepath.Join(root, "agent-host/server.mjs"))
+	hostCtx, stop := context.WithCancel(ctx)
+	host := exec.CommandContext(hostCtx, "node", filepath.Join(root, "agent-host/server.mjs"))
 	host.Env = append(os.Environ(),
 		"BEEFTV_AGENT_PORT="+fmt.Sprint(hostAddr.Port), "BEEFTV_AGENT_INSTANCE_NONCE="+assistantTestNonce,
-		"BEEFTV_AGENT_DATA_DIR="+t.TempDir(), "BEEFTV_OPS_URL="+backendURL+"/api", "BEEFTV_AGENT_BASE_URL="+modelURL+"/v1",
+		"BEEFTV_AGENT_DATA_DIR="+dataDir, "BEEFTV_OPS_URL="+backendURL+"/api", "BEEFTV_AGENT_BASE_URL="+modelURL+"/v1",
 		"BEEFTV_AGENT_MODEL=synthetic", "BEEFTV_AGENT_GOAL_REVIEWER_MODEL=synthetic-review",
 		"BEEFTV_AGENT_API=openai-completions", "BEEFTV_AGENT_API_KEY=fixture-only",
 		"BEEFTV_AGENT_TOTAL_REQUEST_BUDGET=0", "BEEFTV_AGENT_MAX_REQUESTS_PER_TURN=40")
@@ -77,12 +92,14 @@ func startHarborAgent(t *testing.T, ctx context.Context, env *assistantTestEnv, 
 	if err := host.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	wait := sync.OnceFunc(func() {
+		stop()
 		_ = host.Wait()
 		if t.Failed() {
 			t.Log(logs.String())
 		}
 	})
+	t.Cleanup(wait)
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, hostURL+"/health", nil)
@@ -96,7 +113,7 @@ func startHarborAgent(t *testing.T, ctx context.Context, env *assistantTestEnv, 
 		if err == nil {
 			response.Body.Close()
 			if response.StatusCode == http.StatusOK {
-				return
+				return wait
 			}
 		}
 		select {

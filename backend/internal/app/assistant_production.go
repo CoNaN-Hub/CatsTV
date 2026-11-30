@@ -211,6 +211,10 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 }
 
 func (s *operationSession) admitProduction(userID, canvasID string, plan operations.GenerationAuthorization, targets []operations.GenerationTarget, retryKey string) (map[string]any, error) {
+	return s.admitProductionUsing(userID, canvasID, plan, targets, retryKey, s.service.assistantGenerationConfig)
+}
+
+func (s *operationSession) admitProductionUsing(userID, canvasID string, plan operations.GenerationAuthorization, targets []operations.GenerationTarget, retryKey string, config func(operations.GenerationTarget) (map[string]any, error)) (map[string]any, error) {
 	raw, err := s.canvas.UserCanvasProject(userID, canvasID)
 	if err != nil {
 		return nil, err
@@ -304,7 +308,11 @@ func (s *operationSession) admitProduction(userID, canvasID string, plan operati
 		if retryKey == "" && (meta["status"] == "loading" || meta["taskStatus"] == "queued" || meta["taskStatus"] == "running" || meta["generationSubmissionState"] == "submitting") {
 			return nil, operations.Conflict("production_node_changed", "素材节点已使用其他任务，请先检查当前结果", nil)
 		}
-		input, err := s.productionTaskInput(userID, target, nodes)
+		settings, err := config(target)
+		if err != nil {
+			return nil, err
+		}
+		input, err := s.productionTaskInput(userID, target, nodes, settings)
 		if err != nil {
 			return nil, err
 		}
@@ -333,11 +341,7 @@ func (s *operationSession) admitProduction(userID, canvasID string, plan operati
 	return map[string]any{"canvasId": canvasID, "taskIds": taskIDs, "nodeIds": nodeIDs, "status": "submitted", "revision": revision, "authorized": true}, nil
 }
 
-func (s *operationSession) productionTaskInput(userID string, target operations.GenerationTarget, nodes map[string]map[string]any) (map[string]any, error) {
-	config, err := s.service.assistantGenerationConfig(target)
-	if err != nil {
-		return nil, err
-	}
+func (s *operationSession) productionTaskInput(userID string, target operations.GenerationTarget, nodes map[string]map[string]any, config map[string]any) (map[string]any, error) {
 	input := map[string]any{"mode": target.Kind, "prompt": target.Prompt, "config": config, "metadata": map[string]any{"nodeId": target.NodeID, "sourceNodeId": target.NodeID, "outputNodeIds": []string{target.NodeID}, "source": "assistant-production"}}
 	for key, value := range target.Metadata {
 		input["metadata"].(map[string]any)[key] = value

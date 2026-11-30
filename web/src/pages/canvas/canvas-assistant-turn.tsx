@@ -1,10 +1,11 @@
 import { App, Button } from "antd";
+import { useQuery } from "@tanstack/react-query";
 import copy from "copy-to-clipboard";
 import { Crosshair, Undo2 } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantFailureText, type AgentToolCall, type AssistantGenerationProposal, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
+import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantFailureText, readAssistantGoalProject, type AgentToolCall, type AssistantGenerationProposal, type AssistantGoalProject, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
 import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantSkillLabel, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantUndoFailureText, assistantVisibleReply } from "./canvas-assistant-copy";
 import type { CanvasNodeData } from "@/types/canvas";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
@@ -27,6 +28,7 @@ type Props = {
     canvasId?: string;
     sessionId?: string | null;
     turn: AssistantTurn;
+    goalProject?: AssistantGoalProject;
     separateDispatch?: boolean;
     sourceGoalTeam?: GoalTeam;
     status?: AssistantTurnStatus;
@@ -89,8 +91,16 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
+    const historicalGoal = useQuery({
+        queryKey: ["assistant-goal", turn.goalProjectId],
+        queryFn: ({ signal }) => readAssistantGoalProject(turn.goalProjectId!, signal),
+        enabled: Boolean(turn.goalProjectId && !currentGoal),
+        staleTime: 30_000,
+        refetchInterval: ({ state }) => state.data?.status === "running" ? 1800 : false,
+    });
+    const goalProject = currentGoal ?? historicalGoal.data;
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
     const summary = assistantChangeSummary(turn.change);
@@ -101,7 +111,9 @@ export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam
     const textTargetId = resultView && (turn.nodeHandoff === "text" || turn.nodeHandoff === "markdown") ? turn.selectedNodeIds?.[0] : undefined;
     const goalResult = resultView ? canvasAssistantGoalResult(turn.goalTeam, sourceGoalTeam, textTargetId) : undefined;
     const decision = resultView && turn.reply ? assistantPublicDecision(turn.reply) : "";
-    const reply = decision || (!goalResult && !automaticFollowup ? turn.reply : "");
+    const hasGoalProject = Boolean(goalProject || turn.goalProjectId);
+    const ownsGoalResult = !goalProject?.latestTurnId || goalProject.latestTurnId === turn.turnId;
+    const reply = decision || (!goalResult && !hasGoalProject && !automaticFollowup ? turn.reply : "");
     const taskFollowup = resultView && Boolean(turn.goalRevision && !turn.goalRevision.editedNode);
     const failedActions = resultView ? [] : assistantUnresolvedFailures(turn.toolCalls);
     const undone = Boolean(status?.undone);
@@ -134,6 +146,15 @@ export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam
             {deliveryNodes.length ? <Button type="text" size="small" icon={<Crosshair className="size-3.5" />}
                 onClick={() => onLocate(deliveryNodes)}>在画布上查看交付</Button> : null}
             {reply ? <CanvasAssistantReply text={reply} agentLabel={turn.agentMode === "super" && !goalResult?.text.length ? "Super Agent" : undefined} /> : null}
+            {!goalProject && historicalGoal.isError ? <p role="status" className="canvas-assistant-meta">暂时无法读取目标工程。</p> : null}
+            {hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <p role="status" className="canvas-assistant-meta">目标工程进行中。</p> : null}
+            {goalProject && ownsGoalResult && goalProject.status !== "running" ? <>
+                {goalProject.tasks.filter(task => task.status === "completed" && (task.output?.text || task.output?.resourceId)).map(task => <div key={task.id}>
+                    {task.output?.resourceId ? <p>{task.title}已交付。</p> : <CanvasAssistantReply text={task.output?.text ?? ""} />}
+                    {task.output?.nodeId ? <Button type="text" size="small" onClick={() => onLocate([task.output!.nodeId!])}>在画布上查看交付</Button> : null}
+                </div>)}
+                {goalProject.status === "failed" ? <p role="status" className="canvas-assistant-meta">部分任务未交付，请在调度总台查看原因。</p> : null}
+            </> : null}
             {!resultView ? <GoalDispatchDetails team={turn.goalTeam}
                 onReviseTask={undone || turn.proposalsInvalidated ? undefined : onReviseTask}
                 specialistWrites={turn.specialistWrites} undoStatus={status?.specialistUndo} undoDisabled={undoDisabled}

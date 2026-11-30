@@ -224,6 +224,7 @@ export function settledAssistantTurn(end: AgentTurnEnd, turnId: string, run: Can
         turnId,
         agentMode: end.agentMode ?? run.pendingAgentMode,
         nodeHandoff: end.nodeHandoff ?? run.lastSent?.nodeHandoff,
+        goalProjectId: end.goalProjectId,
         goalTeam: end.goalTeam,
         goalRevision: end.goalRevision ?? run.pendingGoalRevision,
         specialistWrites: end.specialistWrites,

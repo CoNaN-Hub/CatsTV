@@ -84,6 +84,7 @@ export function createDurableSessionStore({
   readCanvas = null,
   readGoalMedia = null,
   checkGoalRender = null,
+  goalProjects = null,
   legacy = null,
   maxPlanContinuations = 6,
   thinkingLevel = agentThinkingLevel(),
@@ -157,7 +158,8 @@ export function createDurableSessionStore({
     }
     return result;
   }
-  async function refreshStudioDigest(entry, turnId = entry.turn.turnId, { selectedNodeIds = [], textHandoff, computeDiff = false, signal } = {}) {
+  async function refreshStudioDigest(entry, turnId = entry.turn.turnId,
+    { selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, computeDiff = false, signal } = {}) {
     if (typeof readCanvas !== 'function') return '';
     try {
       const canvas = await readCanvas(entry, signal, turnId);
@@ -168,7 +170,7 @@ export function createDurableSessionStore({
         entry.turn.textHandoffReferences = materials.references;
         textHandoff.captureSnapshot(canvas);
       }
-      const digest = buildStudioDigest(canvas, { selectedNodeIds });
+      const digest = buildStudioDigest(canvas, { selectedNodeIds, continuation });
       entry.turn.studioReadAvailable = true;
       let diffText = '';
       await update(entry, (doc) => {
@@ -267,6 +269,7 @@ export function createDurableSessionStore({
     readCanvas,
     readGoalMedia,
     checkGoalRender,
+    goalProjects,
     maxPlanContinuations,
     runWithBudget,
     extensions,

@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 32
+const CurrentSchemaVersion int64 = 34
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -60,6 +60,7 @@ func LocalModels() []any {
 		&model.CanvasProject{}, &model.CanvasSnapshot{}, &model.CanvasSnapshotResource{}, &model.AgentOpRecord{},
 		&model.AssistantTurn{}, &model.MCPCall{}, &model.TaskEffect{},
 		&model.AssistantContinuation{},
+		&model.AssistantGoal{}, &model.AssistantGoalTask{},
 		&model.AssistantSkillContext{}, &model.AssistantSkillContextMutation{},
 		&model.CreationConversation{},
 		&model.CanvasLibraryFolder{}, &model.CanvasDrawing{},
@@ -209,6 +210,8 @@ func canonicalLocalMigrations() []localMigration {
 		{version: 32, name: "assistant-node-handoff-scope", apply: func(tx *gorm.DB) error {
 			return ensureSQLiteColumn(tx, "assistant_turns", "handoff_node_id", "TEXT")
 		}},
+		{version: 33, name: "assistant-goal-projects", apply: migrateAssistantGoals},
+		{version: 34, name: "assistant-goal-images", apply: migrateAssistantGoalImages},
 	}
 }
 
@@ -652,6 +655,16 @@ func requireReconciledSchema(db *gorm.DB) error {
 		}
 		if !has {
 			return fmt.Errorf("本地助手业务回合表缺失列 handoff_node_id")
+		}
+	}
+	if version >= 33 {
+		if err := requireAssistantGoals(db); err != nil {
+			return err
+		}
+	}
+	if version >= 34 {
+		if err := requireAssistantGoalImages(db); err != nil {
+			return err
 		}
 	}
 	if version >= 21 {

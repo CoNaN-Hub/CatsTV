@@ -19,6 +19,8 @@ import { createPluginPackageController } from './plugin-packages.mjs';
 import { GOAL_DELIVERY_TOOL } from './goal-delivery.mjs';
 import { GOAL_TEAM_TOOL } from './goal-team-tool.mjs';
 import { GOAL_MEDIA_TOOL } from './goal-media.mjs';
+import { GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE } from './goal-project-tool.mjs';
+import { createGoalProjectWorker, runGoalProjectTask } from './goal-project-worker.mjs';
 import { readJsonBody, respond, respondStoreError } from './host-http.mjs';
 
 // SDK imports install npm undici's direct dispatcher. Restore Node's public env
@@ -71,11 +73,44 @@ const ops = createOperationBridge({
 
 const modelDispatch = createModelDispatch({ dataDir: DATA_DIR, runId: RUN_ID, modelId: MODEL_ID, api: MODEL_API,
   ops, nativePartStore, turnBudgetContext });
+const goalBudgetDirectory = path.join(DATA_DIR, 'goal-task-budgets');
+if (!READ_ONLY_MODE) fs.mkdirSync(goalBudgetDirectory, { recursive: true, mode: 0o700 });
+
+function goalRuntime(action, body, signal) {
+  const deadline = AbortSignal.timeout(8000);
+  return ops.opsRequest('POST', `/assistant/runtime/goals/${action}`, body, signal ? AbortSignal.any([signal, deadline]) : deadline);
+}
+
+let lastGoalWorkerLog = 0;
+const goalWorker = READ_ONLY_MODE ? null : createGoalProjectWorker({
+  claim: limit => modelDispatch.reason ? [] : goalRuntime('claim', { limit }),
+  renew: (lease, signal) => goalRuntime('renew', lease, signal),
+  saveCheckpoint: (lease, checkpoint, signal) => goalRuntime('checkpoint', { lease, checkpoint }, signal),
+  finish: (lease, output, failure, signal) => goalRuntime('finish', { lease, output, failure }, signal),
+  execute(job, signal, save) {
+    const taskEntry = { canvasId: job.canvasId, sessionId: job.sessionId, turn: { turnId: job.runId }, budgetDirectory: goalBudgetDirectory,
+      input: { requestId: job.runId }, generation: { durable: true } };
+    const models = modelDispatch.getModels(taskEntry);
+    const ref = modelDispatch.getModelRef();
+    const reviewRef = taskEntry.reviewerModelRef || ref;
+    return modelDispatch.runWithBudget(taskEntry, () => runGoalProjectTask(job, {
+      models, signal, save, budget: taskEntry.budget.goal,
+      author: models.getModel(ref.provider, ref.modelId),
+      reviewer: models.getModel(reviewRef.provider, reviewRef.modelId),
+      imageRuntime: (action, payload, requestSignal) => goalRuntime(`image/${action}`, payload, requestSignal),
+    }), 'goal');
+  },
+  report(error) {
+    if (error?.reason === 'http_404' || Date.now() - lastGoalWorkerLog < 30000) return;
+    lastGoalWorkerLog = Date.now();
+    console.error('agent-host: 目标工程后台操作遇到问题', error?.reason || error?.name || 'unknown');
+  },
+});
 
 const legacy = createLegacyHistory({ sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT });
 
 const pluginController = createPluginPackageController({
-  getReservedToolNames: () => new Set([...ops.descriptors.keys(), 'plan_update', 'skill_load', 'canvas_timeline_deliver', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL, GOAL_MEDIA_TOOL]),
+  getReservedToolNames: () => new Set([...ops.descriptors.keys(), 'plan_update', 'skill_load', 'canvas_timeline_deliver', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL, GOAL_MEDIA_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE]),
   fetchEnabledPackages: async () => {
     const data = await ops.opsRequest('GET', '/plugins/packages/enabled');
     return Array.isArray(data?.packages) ? data.packages : Array.isArray(data) ? data : [];
@@ -93,6 +128,22 @@ const durable = createDurableSessionStore({
   extensions: () => pluginController.getExtensions(),
   getModels: modelDispatch.getModels,
   getModelRef: modelDispatch.getModelRef,
+  goalProjects: goalWorker && {
+    async start(entry, spec, signal) {
+      const project = await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(entry.turn.turnId)}/goals`, {
+        ...spec, tasks: spec.tasks.map(task => ({ ...task, deliverToCanvas: task.kind !== 'analysis' })),
+      }, signal, entry.turn.turnId);
+      goalWorker.wake();
+      return project;
+    },
+    ...(process.env.BEEFTV_GOAL_MOCK_IMAGE_URL && process.env.BEEFTV_GOAL_MOCK_IMAGE_MODEL ? {
+      async reviseImage(entry, spec, signal) {
+        const project = await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(entry.turn.turnId)}/goals/revise-image`, spec, signal, entry.turn.turnId);
+        goalWorker.revise(project);
+        return project;
+      },
+    } : {}),
+  },
   authorizeContinuation: ({id,turnId,sessionId}) => ops.opsRequest('POST',`/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`,{turnId,sessionId}),
   readGoalMedia: ({ turnId, sourceTurnId, canvasId, signal }) => ops.opsRequest('GET',
     `/assistant/runtime/turns/${encodeURIComponent(turnId)}/production-status?${new URLSearchParams({ sourceTurnId, canvasId })}`, undefined, signal, turnId),
@@ -701,6 +752,7 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  goalWorker?.stop();
   try {
     const released = await durable.disposeAll();
     console.error(`agent-host: 关闭，释放 ${released} 个会话`);
@@ -727,6 +779,7 @@ try {
 }
 catch (error) { console.error(`agent-host: 能力发现失败（稍后可重试）：${error?.message || error}`); }
 function onListen() {
+  goalWorker?.wake();
   const bound = server.address();
   const endpoint = typeof bound === 'string'
     ? 'local-pipe'

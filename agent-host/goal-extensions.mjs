@@ -2,6 +2,7 @@ import { awaitsStandaloneApproval } from './canvas-turn.mjs';
 import { approvedGoalTask, createGoalDeliveryTool, createGoalScriptSaveTool, deliverScopedGoalText,
   goalTaskBindings, GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, guardScopedGoalTextWrite, pendingCanvasDeliveries, verifyDelivery } from './goal-delivery.mjs';
 import { createGoalMediaTool, finalRenderReceipt, GOAL_MEDIA_TOOL, pendingGoalProposalHandoff, requireGoalRenderInputs } from './goal-media.mjs';
+import { GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE, goalProjectInstruction, goalProjectTool, goalProjectImageRevisionTool } from './goal-project-tool.mjs';
 import { isTextGoalNode, retryTextConfirmation, textClarificationRule, verifyGoalNodeWrite } from './goal-node-scope.mjs';
 import { pendingStoryboardBindings, requireBoundStoryboards, storyboardPrerequisites } from './goal-storyboard.mjs';
 import { createGoalTeamTool, goalRevisionSource, GOAL_COORDINATOR_PROMPT, GOAL_TEAM_TOOL, scopedTextTeamTool } from './goal-team-tool.mjs';
@@ -12,7 +13,7 @@ import { SYSTEM_PROMPT } from './system-prompt.mjs';
 const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 BeefTV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
 
 export function createGoalExtensions({ entry, state, update, canvasId, sessionId, buildTools, authorization,
-  readCanvas, readGoalMedia, checkGoalRender, getModels, runWithBudget }) {
+  readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels, runWithBudget }) {
   async function beforeCanvasWrite(operation, args, signal, specialist) {
     const nodeScope = entry.input?.goalNodeScope;
     verifyGoalNodeWrite(nodeScope, canvasId, operation, args);
@@ -84,6 +85,8 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
 
   function tools() {
     const items = [];
+    if (goalProjects) items.push(goalProjectTool({ entry, state, update, projects: goalProjects }));
+    if (goalProjects?.reviseImage) items.push(goalProjectImageRevisionTool({ entry, state, update, projects: goalProjects }));
     items.push(createGoalTeamTool({ entry, getModels, state, update, authorization, readCanvas,
       specialistTools: (specialist, onReceipt, intentEpoch) => buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId,
         { specialist, onReceipt, intentEpoch, toolNames: GOAL_WORKER_ROLES[specialist.role].tools,
@@ -165,6 +168,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   async function onYield(answer, active) {
+    if (active?.goalProjectId) return null;
     const pending = pendingCanvasDeliveries(active);
     const batches = active?.goalDispatches?.length || 0;
     const team = active?.goalTeam;
@@ -214,12 +218,13 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     const textTools = ['canvas_get', 'canvas_node_update', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL];
     const allowedTools = [...selectedHostTools.filter(tool => {
       if (textOnly && !textTools.includes(tool.name)) return false;
-      if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
+      if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
       return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;
     }), ...(textOnly ? [] : entry.pluginTools)];
     entry.toolNames = allowedTools.map(tool => tool.name);
-    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT
-      : entry.superAgent ? `${GOAL_COORDINATOR_PROMPT}\n\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT;
+    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : entry.superAgent
+      ? [goalProjects ? goalProjectInstruction(Boolean(goalProjects.reviseImage)) : '', GOAL_COORDINATOR_PROMPT, SYSTEM_PROMPT].filter(Boolean).join('\n\n')
+      : SYSTEM_PROMPT;
     return { tools: allowedTools, instructions };
   }
 

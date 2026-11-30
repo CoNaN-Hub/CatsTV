@@ -316,10 +316,21 @@ export function buildTextHandoffMaterials(canvas, targetId, explicitIds = []) {
   return { context, references };
 }
 
-export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [] } = {}) {
+function boundGenerationResult(node) {
+  if (!MEDIA.has(node.type) || nodeState(node) !== 'done' || node.metadata?.taskStatus !== 'succeeded') return null;
+  const { taskId, resourceId, storageKey } = node.metadata;
+  const storedId = /^resource:([\w-]{1,80})$/u.exec(storageKey ?? '')?.[1];
+  if (storedId && resourceId && storedId !== resourceId) return null;
+  const id = storedId || resourceId;
+  if (typeof id !== 'string' || !/^[\w-]{1,80}$/u.test(id) || typeof taskId !== 'string' || !/^[\w-]{1,80}$/u.test(taskId)) return null;
+  return `nodeId=${node.id} resourceId=${id} taskId=${taskId}`;
+}
+
+export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [], continuation = false } = {}) {
   const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : [];
   const connections = Array.isArray(canvas?.connections) ? canvas.connections : [];
   const byId = new Map(nodes.map((node) => [node.id, node]));
+  const selected = selectedNodeIds.map((id) => byId.get(id)).filter(Boolean);
   const counts = {};
   for (const node of nodes) {
     const kind = TYPE_LABEL[node.type] ? node.type : 'other';
@@ -336,6 +347,10 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
   });
   lines.push(`[制作现场｜画布版本 ${canvas?.revision ?? '?'}｜本轮请求前的实际状态]`);
   lines.push(nodes.length ? `概况：${summary.join('｜')}｜连线 ${connections.length}` : '概况：画布是空的。');
+  if (continuation) {
+    const results = selected.slice(0, 8).map(boundGenerationResult).filter(Boolean);
+    if (results.length) lines.push(`目标卡当前绑定的产物（按 taskId 核对本次任务；检查时直接给 media_overview 传 nodeId 和 resourceId）：${results.join('；')}`);
+  }
   const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script');
   if (documents.length) {
     lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => {
@@ -369,7 +384,6 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
   } else if (loose.length) {
     lines.push(`不在分镜行里的媒体节点 ${loose.length} 个：${loose.slice(0, 8).map((node) => `${node.id}「${clip(node.title, 14)}」${TYPE_LABEL[node.type]}${formatMediaStatus(node)}`).join('、')}${loose.length > 8 ? `…共 ${loose.length}` : ''}（如需关联分镜行请用 canvas_script_row_update 绑定 imageNodeId/videoNodeId）`);
   }
-  const selected = selectedNodeIds.map((id) => byId.get(id)).filter(Boolean);
   if (selected.length) lines.push(`用户选中：${selected.slice(0, 8).map((node) => `${node.id}「${clip(node.title, 14)}」`).join('、')}`);
 
   let text = lines.join('\n');

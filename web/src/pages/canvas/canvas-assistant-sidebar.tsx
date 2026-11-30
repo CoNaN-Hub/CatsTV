@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
 import { canvasResourceMentionToken, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { AssistantAttachment, AssistantGenerationProposal, AssistantSkillSelection, AssistantPlan } from "@/services/api/agent-assistant";
+import type { AssistantAttachment, AssistantGenerationProposal, AssistantGoalProject, AssistantSkillSelection, AssistantPlan } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
@@ -31,6 +31,7 @@ import "./canvas-assistant-team.css";
 
 type Props = {
     assistant: CanvasAssistantController;
+    goalProjects?: AssistantGoalProject[];
     canvasTitle: string;
     dockable: boolean;
     hidden?: boolean;
@@ -399,6 +400,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     <CanvasAssistantTurnView
                         key={turn.turnId}
                         turn={turn}
+                        goalProject={props.goalProjects?.find(project => project.id === turn.goalProjectId || project.sourceTurnId === turn.turnId || project.latestTurnId === turn.turnId)}
                         separateDispatch={separateDispatch}
                         sourceGoalTeam={goalReceipts.get(turn.goalTeam?.sourceTurnId ?? turn.goalRevision?.sourceTurnId ?? "")}
                         onReviseTask={inputReady && !readOnly && !activeRun && !assistant.sessionBusy && assistant.sessionId ? task => prepareRevision(turn.turnId, task) : undefined}

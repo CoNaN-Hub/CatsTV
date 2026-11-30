@@ -392,6 +392,60 @@ async function assistantReadConfig() {
     return { ...(await uiSessionConfig()), timeout: ASSISTANT_READ_TIMEOUT_MS };
 }
 
+export type AssistantGoalProject = {
+    id: string;
+    canvasId: string;
+    sessionId: string;
+    sourceTurnId: string;
+    latestTurnId?: string;
+    goal: string;
+    status: "running" | "completed" | "failed";
+    tasks: Array<{
+        id: string;
+        kind: string;
+        revision?: number;
+        title: string;
+        instruction: string;
+        status: "queued" | "running" | "completed" | "failed" | "blocked";
+        dependsOn?: string[];
+        failure?: string;
+        output?: { text?: string; nodeId?: string; canvasRevision?: number; resourceId?: string; review?: { feedback?: string; draftNumber?: number } };
+    }>;
+};
+
+export const assistantGoalProjectsKey = (canvasId: string | null | undefined) => ["assistant-goal-projects", canvasId] as const;
+
+export async function listAssistantGoalProjects(canvasId: string, signal?: AbortSignal) {
+    return http.get<AssistantGoalProject[]>(`/assistant/canvases/${encodeURIComponent(canvasId)}/goals`, {
+        ...(await assistantReadConfig()), signal,
+    });
+}
+
+export async function readAssistantGoalProject(goalId: string, signal?: AbortSignal) {
+    return http.get<AssistantGoalProject>(`/assistant/goals/${encodeURIComponent(goalId)}`, {
+        ...(await assistantReadConfig()), signal,
+    });
+}
+
+export type CanvasGoalImageGrant = { modelKey: string; limit: number; remaining: number; expiresAt: string };
+export type CanvasGoalImageAuthorization = { mockModel: string; grant: CanvasGoalImageGrant | null };
+
+function canvasGoalImageGrantPath(canvasId: string) {
+    return `/assistant/canvases/${encodeURIComponent(canvasId)}/goal-image-authorization`;
+}
+
+export async function readCanvasGoalImageGrant(canvasId: string, signal?: AbortSignal) {
+    return http.get<CanvasGoalImageAuthorization>(canvasGoalImageGrantPath(canvasId), { ...(await assistantReadConfig()), signal });
+}
+
+export async function grantCanvasGoalImages(canvasId: string, count: number, minutes: number) {
+    return http.put<CanvasGoalImageGrant>(canvasGoalImageGrantPath(canvasId), { count, minutes }, await assistantMutationConfig());
+}
+
+export async function revokeCanvasGoalImages(canvasId: string) {
+    return http.delete(canvasGoalImageGrantPath(canvasId), await assistantMutationConfig());
+}
+
 async function assistantMutationConfig() {
     return { ...(await uiSessionConfig()), timeout: ASSISTANT_MUTATION_TIMEOUT_MS };
 }

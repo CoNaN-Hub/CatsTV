@@ -240,7 +240,7 @@ export function createDurableTurnAdmission({
           delete entry.turn.textHandoffContext;
           delete entry.turn.textHandoffReferences;
           const studioDiff = await refreshStudioDigest(entry, admittedInput.turnId,
-            { selectedNodeIds: admittedInput.selectedNodeIds || [], textHandoff, computeDiff: true });
+            { selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, computeDiff: true });
           const textHandoffContext = entry.turn.textHandoffContext;
           let submittedContent = prependStudioChanges(expansion.content, studioDiff);
           if (scope) {
