@@ -53,7 +53,7 @@ function Harness() {
     const params = new URLSearchParams(location.search);
     const inline = params.has("inline");
     const workbench = params.has("workbench");
-    const assistant = useCanvasAssistant({ canvasId: "input-canvas", initialOpen: !inline, onCanvasChanged: (canvasId, nodeIds) => { changedCanvases.push(canvasId); changedNodes.push(nodeIds); } });
+    const assistant = useCanvasAssistant({ canvasId: params.has("otherCanvas") ? "other-canvas" : "input-canvas", initialOpen: !inline, onCanvasChanged: (canvasId, nodeIds) => { changedCanvases.push(canvasId); changedNodes.push(nodeIds); } });
     const surface = useRef<HTMLDivElement>(null);
     const open = () => assistant.setOpen(true);
     const handoff = useCanvasNodeHandoff(assistant, open, () => {});

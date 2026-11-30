@@ -21,7 +21,7 @@ describe("自动继续消息只按已确认身份简短展示", () => {
     const internal = "【自动继续】这次生成已结束。不要改动或发送我的未发送草稿。";
     test("运行中与恢复后的回合显示自动标记，保留原始提示词数据", () => {
         const turn: AssistantTurn = { ...interrupted, continuationId: "trusted-receipt", userText: internal };
-        const pending = renderToStaticMarkup(<CanvasAssistantUserMessage text={internal} selectedCount={2} continuationId={turn.continuationId} />);
+        const pending = renderToStaticMarkup(<CanvasAssistantUserMessage text={internal} continuationId={turn.continuationId} />);
         const recovered = render(JSON.parse(JSON.stringify(turn)));
         for (const html of [pending, recovered]) {
             expect(html).toContain("自动继续");
@@ -64,7 +64,7 @@ describe("处理未完成仍保留可检查的结果", () => {
     });
     test("运行中保留输入和停止，并有明确补充入口，不新增素材附件", () => {
         const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CanvasAssistantComposer value="只改结尾" onChange={() => {}} onSend={() => {}} onStop={() => {}}
-            streaming disabled={false} canSupplement supplementBusy={false} references={[]} selectedCount={3} selectionAttached onDetachSelection={() => {}} /></QueryClientProvider>);
+            streaming disabled={false} canSupplement supplementBusy={false} references={[]} /></QueryClientProvider>);
         expect(html).toMatch(/补\s*充/);
         expect(html).toContain("停止");
         const input = html.match(/<textarea\b[^>]*>/)?.[0] || html.match(/<div\b[^>]*contentEditable="true"[^>]*>/)?.[0];
@@ -92,10 +92,11 @@ test("a successful scoped text edit shows the result without a full change repor
 
 test("a canvas node reference in the chat uses its visible name", () => {
     const html = renderToStaticMarkup(<CanvasAssistantUserMessage text="阅读 @[node:reference-id] 的前情。"
-        selectedCount={1} nodeTitle="原文字卡" nodes={[{ id: "reference-id", title: "雾灯前情" }]} />);
+        nodes={[{ id: "reference-id", title: "雾灯前情" }]} />);
     expect(html).toContain("雾灯前情");
-    expect(html).toContain("原文字卡");
     expect(html).not.toContain("@[node:reference-id]");
+    const withImplicitContext = render({ ...interrupted, selectedNodeIds: ["implicit-reference"] });
+    expect(withImplicitContext).not.toContain("关联了");
 });
 
 describe("停下的回合按实际结果给出下一步", () => {

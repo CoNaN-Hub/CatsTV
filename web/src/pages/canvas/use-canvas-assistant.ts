@@ -63,6 +63,7 @@ export const ASSISTANT_DOCK_MIN_SHELL_WIDTH = 860;
 const OPEN_STORAGE_KEY = "canvas:assistant-open";
 const WIDTH_STORAGE_KEY = "canvas:assistant-width";
 const PERMISSION_STORAGE_KEY = "canvas:assistant-permission";
+const canvasPermissionKey = (id: string) => `${PERMISSION_STORAGE_KEY}:${id}`;
 export type CanvasRightPanel = "assistant" | "versions" | null;
 
 /**
@@ -109,7 +110,6 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
     const namespace = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, () => "guest");
     const namespaceRef = useRef(namespace);
     namespaceRef.current = namespace;
-    const [preferredPermissionMode, setPreferredPermissionMode] = useState(() => assistantPermissionMode(scopedLocalStorage.getItem(PERMISSION_STORAGE_KEY)));
     const runsRef = useRef<Map<string, CanvasRun>>(new Map());
     const observedInterruptions = useRef(new Set<string>());
     const observing = open || observeHistory;
@@ -133,7 +133,6 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         }
         setOpenState(readStoredOpen(embedded, initialOpen));
         setWidthState(readStoredWidth());
-        setPreferredPermissionMode(assistantPermissionMode(scopedLocalStorage.getItem(PERMISSION_STORAGE_KEY)));
     }, [embedded, initialOpen, namespace]);
 
     const runFor = useCallback((id: string): CanvasRun => {
@@ -141,6 +140,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         const existing = runsRef.current.get(key);
         if (existing) return existing;
         const created = createCanvasRun();
+        created.preferredPermissionMode = assistantPermissionMode(scopedLocalStorage.getItem(canvasPermissionKey(id)));
         runsRef.current.set(key, created);
         return created;
     }, [namespace]);
@@ -153,12 +153,14 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
     }, []);
 
     const setPermissionMode = useCallback((mode: AssistantPermissionMode) => {
-        const run = runFor(activeCanvasRef.current);
+        const id = activeCanvasRef.current;
+        const run = runFor(id);
         if (run.streaming || run.recovery || run.sessionBusy || run.undoBusy) return;
         const selected = assistantPermissionMode(mode);
-        scopedLocalStorage.setItem(PERMISSION_STORAGE_KEY, selected);
-        setPreferredPermissionMode(selected);
-    }, [runFor]);
+        scopedLocalStorage.setItem(canvasPermissionKey(id), selected);
+        run.preferredPermissionMode = selected;
+        rerenderIfActive(id);
+    }, [rerenderIfActive, runFor]);
 
     useEffect(() => {
         return () => {
@@ -343,7 +345,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         }
         if (run.recovery) return;
         if (run.sessionBusy || run.supplementBusy) return;
-        const permissionMode = assistantPermissionMode(input.permissionMode ?? preferredPermissionMode);
+        const permissionMode = assistantPermissionMode(input.permissionMode ?? run.preferredPermissionMode);
         const controller = new AbortController();
         run.pendingUserText = message;
         run.pendingAgentMode = input.agentMode;
@@ -509,7 +511,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
                 await loadHistory(targetCanvas, run.sessionId ?? undefined);
             }
         }
-    }, [isLiveRun, loadHistory, rerenderIfActive, runFor, preferredPermissionMode]);
+    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
 
     // 停止只作用于当前正在查看的画布，不会取消别的画布。
     const stop = useCallback(async () => {
@@ -730,7 +732,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         pendingSelectedNodeIds: run.pendingSelectedNodeIds,
         pendingAttachments: run.pendingAttachments,
         pendingSkills: run.pendingSkills,
-        permissionMode: run.streaming || run.recovery ? run.pendingPermissionMode ?? "canvas" : preferredPermissionMode,
+        permissionMode: run.streaming || run.recovery ? run.pendingPermissionMode ?? "canvas" : run.preferredPermissionMode,
         permissionLocked: run.streaming || Boolean(run.recovery) || run.sessionBusy || run.undoBusy,
         setPermissionMode,
         streamed: run.streamed,

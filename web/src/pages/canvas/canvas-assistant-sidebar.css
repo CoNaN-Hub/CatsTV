@@ -404,21 +404,6 @@
     padding: 20px 0;
 }
 .canvas-assistant-empty h3 { margin: 0 0 8px; font-size: 15px; font-weight: 500; line-height: 1.6; }
-.canvas-assistant-starter {
-    width: 100%;
-    text-align: left;
-    padding: 8px 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    border: 0;
-    border-radius: var(--radius-md);
-    line-height: 1.7;
-}
-.canvas-assistant-starter:hover {
-    background: var(--muted);
-}
 .canvas-assistant-composer {
     flex-shrink: 0;
     display: flex;
@@ -432,11 +417,6 @@
 }
 .canvas-assistant-composer:focus-within { border-color: color-mix(in srgb, var(--foreground) 24%, var(--border)); }
 .canvas-assistant-send.ant-btn { width: 32px; height: 32px; }
-.canvas-assistant-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
 .canvas-assistant-chip {
     display: inline-flex;
     align-items: center;

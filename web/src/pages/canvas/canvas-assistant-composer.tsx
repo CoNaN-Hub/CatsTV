@@ -1,11 +1,10 @@
 import { Button, Select, Tooltip } from "antd";
-import { ArrowUp, Images, Plus, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Images, Plus, Sparkles, Square } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantPermissionMode } from "@/services/api/agent-assistant";
-import type { AssistantMode } from "@/services/api/assistant-goal-team";
 import { CanvasAssistantModelPicker } from "./canvas-assistant-model-picker";
 
 const LINE_HEIGHT = 21;
@@ -13,7 +12,6 @@ const MIN_LINES = 2;
 const MAX_LINES = 8;
 
 type Props = {
-    mode?: AssistantMode;
     revisionTitle?: string;
     value: string;
     onChange: (value: string) => void;
@@ -23,10 +21,6 @@ type Props = {
     disabled: boolean;
     disabledReason?: string;
     references: CanvasResourceReference[];
-    selectedCount: number;
-    selectionLabel?: string;
-    selectionAttached: boolean;
-    onDetachSelection: () => void;
     modelBusy?: boolean;
     canSupplement?: boolean;
     supplementBusy?: boolean;
@@ -42,7 +36,6 @@ type Props = {
 };
 
 export function CanvasAssistantComposer({
-    mode = "chat",
     revisionTitle,
     value,
     onChange,
@@ -52,10 +45,6 @@ export function CanvasAssistantComposer({
     disabled,
     disabledReason,
     references,
-    selectedCount,
-    selectionLabel,
-    selectionAttached,
-    onDetachSelection,
     modelBusy,
     canSupplement,
     supplementBusy,
@@ -72,21 +61,13 @@ export function CanvasAssistantComposer({
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
     const fileInput = useRef<HTMLInputElement>(null);
     const height = Math.min(MAX_LINES * LINE_HEIGHT, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
-    const canSend = !disabled && (!streaming || canSupplement) && !supplementBusy && !inputBusy && (Boolean(value.trim()) || (Boolean(hasAttachments) && (streaming || mode === "chat")));
+    const canSend = !disabled && (!streaming || canSupplement) && !supplementBusy && !inputBusy && Boolean(value.trim() || hasAttachments);
 
     return (
         <footer className="canvas-assistant-composer" onDragOver={event => { if (onFiles && !disabled && event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.stopPropagation(); } }}
             onDrop={event => { if (onFiles && !disabled && event.dataTransfer.files.length) { event.preventDefault(); event.stopPropagation(); onFiles([...event.dataTransfer.files]); } }}
             onPasteCapture={event => { const files = [...event.clipboardData.files]; if (onFiles && !disabled && files.length) { event.preventDefault(); event.stopPropagation(); onFiles(files); const text = event.clipboardData.getData("text/plain"); if (text) onChange(value + text); } }}>
             <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" multiple hidden aria-label="添加参考素材文件" onChange={event => { onFiles?.([...event.target.files || []]); event.target.value = ""; }} />
-            {!streaming && selectionAttached && selectedCount > 0 ? <div className="canvas-assistant-chips">
-                    <span className="canvas-assistant-chip">
-                        {selectionLabel ?? `已选 ${selectedCount} 个节点`}
-                        <button type="button" aria-label="这条消息不带已选节点" onClick={onDetachSelection}>
-                            <X className="size-3" />
-                        </button>
-                    </span>
-            </div> : null}
 
             {inputContent}
 

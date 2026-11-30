@@ -35,6 +35,7 @@ export type AssistantTurnStatus = {
 };
 
 export type CanvasRun = {
+    preferredPermissionMode: AssistantPermissionMode;
     sessionId: string | null;
     viewingArchivedSession?: boolean;
     /** 当前这次发送的标识：停止只指向它。 */
@@ -94,6 +95,7 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
 }
 
 export const createCanvasRun = (): CanvasRun => ({
+    preferredPermissionMode: "canvas",
     sessionId: null,
     requestId: null,
     sessions: [],

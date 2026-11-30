@@ -200,7 +200,7 @@ test("node handoff sends a typed goal for exactly that card without submitting t
     for (const { label, kind, nodeId, action } of [
         { label: "图片", kind: "image", nodeId: "n1", action: "图片提示词" },
         { label: "视频", kind: "video", nodeId: "n2", action: "视频提示词" },
-        { label: "文字", kind: "text", nodeId: "n3", action: "写进这张文字卡" },
+        { label: "文字", kind: "text", nodeId: "n3", action: "写这张文字卡" },
         { label: "音频", kind: "audio", nodeId: "n4", action: "配音、音乐或音效" },
     ]) {
         const page = await browser.newPage();
@@ -217,6 +217,7 @@ test("node handoff sends a typed goal for exactly that card without submitting t
             expect(chats.at(-1)?.message).not.toContain("单独保留的草稿");
             const main = page.getByRole("complementary", { name: "BeefTV Agent" });
             await main.getByText("已读取提供的参考素材。").waitFor();
+            expect(await main.getByText(/关联了.*画布节点/).count()).toBe(0);
             await main.getByRole("button", { name: "关闭 Agent" }).click();
             expect(await page.getByRole("textbox", { name: "输入创作目标", exact: true }).innerText()).toBe("单独保留的草稿");
         } finally {
@@ -242,9 +243,10 @@ test("answering a clarification keeps the original node bound in the main conver
         await page.goto(new URL("?inline&handoff", server.url.toString().replace("localhost", "127.0.0.1")).toString());
         await page.getByRole("group", { name: "文字" }).getByRole("button", { name: "交给 Agent" }).click();
         const main = page.getByRole("complementary", { name: "BeefTV Agent" });
-        await main.getByText("继续处理「文字」").waitFor();
         await main.getByText("这张卡想写给谁？").waitFor();
         expect(await main.getByText("很长的内部说明。", { exact: false }).count()).toBe(0);
+        expect(await main.getByText("继续处理「文字」").count()).toBe(0);
+        expect(await main.getByText(/关联了.*画布节点/).count()).toBe(0);
         await main.getByRole("textbox").fill("写港口迎客语");
         await main.getByRole("textbox").press("Enter");
         await main.getByText("雾灯亮着。", { exact: true }).waitFor();
@@ -484,10 +486,6 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
 
 test("real Sidebar handles file, paste, drop, attachment-only, purpose/range, draft restore and busy supplement", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } }); await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-    const sessionMenu = page.getByRole("button", { name: "历史对话", exact: true });
-    await sessionMenu.click();
-    await page.getByRole("radio", { name: "普通对话", exact: true }).click();
-    await sessionMenu.click();
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('button[aria-label="添加参考素材"]')?.disabled);
     await page.locator('input[type="file"]').setInputFiles({ name: "portrait.jpg", mimeType: "image/jpeg", buffer: jpeg });
     await page.getByRole("combobox", { name: "portrait.jpg 的用途" }).waitFor();
@@ -646,7 +644,7 @@ test("missing resource duration is recovered from a real twelve-second WAV for r
     await page.close();
 }, 15000);
 
-test("permission choices persist; trusted active mode locks the turn and supplements cannot elevate it", async () => {
+test("permission choices stay on their canvas and cannot elevate an active turn", async () => {
     running = false; cancelled = false;
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
@@ -663,6 +661,10 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await page.reload();
     await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('input[aria-label="助手权限"]')?.disabled);
     expect(await selectedText()).toBe("完全访问");
+    await page.goto(new URL("?otherCanvas", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+    await selector.waitFor();
+    expect(await selectedText()).toBe("当前画布");
+    await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     activePermissionMode = "read-only"; running = true;
     await page.reload(); await page.getByRole("button", { name: "停止", exact: true }).waitFor();
     expect(await selector.isDisabled()).toBe(true);
@@ -1052,12 +1054,10 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
         const sessionMenu = page.getByRole("button", { name: "历史对话", exact: true });
-        const chat = page.getByRole("radio", { name: "普通对话", exact: true });
-        const superAgent = page.getByRole("radio", { name: "Super Agent", exact: true });
         const input = page.getByRole("textbox", { name: "给助手的消息" });
         const send = page.getByRole("button", { name: "发送", exact: true });
         await sessionMenu.click();
-        expect(await superAgent.getAttribute("aria-checked")).toBe("true");
+        expect(await page.getByRole("radio", { name: /普通对话|Super Agent/ }).count()).toBe(0);
         await sessionMenu.click();
         const example = page.getByRole("button", { name: "试试 30 秒短片方案" });
         await example.waitFor();
@@ -1074,7 +1074,7 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.agentMode === "super");
         await page.reload();
         await sessionMenu.click();
-        expect(await superAgent.getAttribute("aria-checked")).toBe("true");
+        expect(await page.getByRole("radio", { name: /普通对话|Super Agent/ }).count()).toBe(0);
         await sessionMenu.click();
         await send.click();
         const liveCard = page.getByRole("region", { name: "专员协作进度" });
@@ -1102,7 +1102,7 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         expect(await page.evaluate(() => (window as any).assistantInputFixture.sendIfIdle("s1"))).toBe(false);
         expect(supplements.length).toBe(beforeSupplements);
         await sessionMenu.click();
-        expect(await superAgent.isDisabled()).toBe(true);
+        expect(await page.getByRole("radio", { name: /普通对话|Super Agent/ }).count()).toBe(0);
         await sessionMenu.click();
         await liveCard.getByText("审读剧本").click();
         await liveCard.getByText("依赖任务 · 写开场").waitFor();
@@ -1153,15 +1153,12 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await page.getByText("已读取提供的参考素材。", { exact: true }).waitFor();
         expect(chats.at(-1)?.goalRevision).toEqual({ sourceTurnId: "goal-turn", taskIds: ["draft"] });
         expect(chats.at(-1)?.agentMode).toBe("super");
-        await sessionMenu.click();
-        await chat.click();
-        await sessionMenu.click();
         await input.fill("继续讨论片名");
         await send.click();
         await page.getByText("已读取提供的参考素材。", { exact: true }).nth(1).waitFor();
         expect(chats.at(-1)?.goalRevision).toBeUndefined();
         expect(chats.at(-1)?.message).toBe("继续讨论片名");
-        expect(chats.at(-1)?.agentMode).toBeUndefined();
+        expect(chats.at(-1)?.agentMode).toBe("super");
     } finally {
         onGoalChat = undefined;
         await page.close();

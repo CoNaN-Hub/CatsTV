@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-    ASSISTANT_STARTER_PROMPTS,
     ASSISTANT_UNAVAILABLE_FALLBACK,
     assistantActionLabel,
     assistantChangeSummary,
@@ -373,16 +372,6 @@ describe("停靠宽度", () => {
         expect(clampAssistantWidth(9999)).toBe(ASSISTANT_MAX_WIDTH);
         expect(clampAssistantWidth(Number.NaN)).toBe(ASSISTANT_DEFAULT_WIDTH);
         expect(clampAssistantWidth(420)).toBe(420);
-    });
-});
-
-describe("空态起步提示", () => {
-    test("四条都是短剧创作能直接用的一句话", () => {
-        expect(ASSISTANT_STARTER_PROMPTS).toHaveLength(4);
-        for (const prompt of ASSISTANT_STARTER_PROMPTS) {
-            expect(prompt.length).toBeGreaterThan(5);
-            expect(prompt.length).toBeLessThan(20);
-        }
     });
 });
 

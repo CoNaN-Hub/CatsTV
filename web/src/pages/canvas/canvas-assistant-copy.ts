@@ -334,13 +334,6 @@ export function appendAssistantDraft(draft: string, prompt: string) {
     return draft.trim() ? `${draft}\n\n${prompt}` : prompt;
 }
 
-export const ASSISTANT_STARTER_PROMPTS = [
-    "把剧本拆成分镜草案",
-    "给选中的镜头补充景别和情绪",
-    "整理画布并按顺序连线",
-    "检查哪些镜头还缺参考图",
-];
-
 const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     media_overview: ["正在读取素材概要。", "已读取素材概要"],
     media_inspect: ["正在检查选定素材。", "已读取选定素材"],

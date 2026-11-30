@@ -72,10 +72,10 @@ export function CanvasAssistantReply({ text, agentLabel }: { text: string; agent
     );
 }
 
-export function CanvasAssistantUserMessage({ text, selectedCount, continuationId, nodeTitle, nodes }: {
-    text: string; selectedCount: number; continuationId?: string | null; nodeTitle?: string; nodes?: ReadonlyArray<Pick<CanvasNodeData, "id" | "title">>;
+export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
+    text: string; continuationId?: string | null; nodes?: ReadonlyArray<Pick<CanvasNodeData, "id" | "title">>;
 }) {
-    if (!text && !selectedCount) return null;
+    if (!text && !continuationId) return null;
     const automatic = Boolean(continuationId);
     const message = extractCanvasAssistantMark(text);
     const displayText = nodes ? message.text.replace(/@\[node:([^\]\n]+)\]/g, (_, id: string) =>
@@ -85,7 +85,6 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
             {automatic ? <span className="canvas-assistant-chip">自动继续</span> : null}
             <span style={{ whiteSpace: "pre-wrap" }}>{automatic ? "生成已结束，继续检查结果和制作。" : displayText}</span>
             {!automatic && message.hasMark ? <span className="canvas-assistant-meta">已附画布标记</span> : null}
-            {selectedCount > 0 ? <span className="canvas-assistant-meta">{nodeTitle || (automatic ? `关联了本次生成的 ${selectedCount} 个节点` : `关联了 ${selectedCount} 个画布节点`)}</span> : null}
         </div>
     );
 }
@@ -100,7 +99,6 @@ export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam
     const resultView = separateDispatch && (turn.agentMode === "super" || Boolean(turn.goalTeam));
     const automaticFollowup = resultView && Boolean(turn.continuationId);
     const textTargetId = resultView && (turn.nodeHandoff === "text" || turn.nodeHandoff === "markdown") ? turn.selectedNodeIds?.[0] : undefined;
-    const textTargetTitle = textTargetId ? nodes?.find(node => node.id === textTargetId)?.title : undefined;
     const goalResult = resultView ? canvasAssistantGoalResult(turn.goalTeam, sourceGoalTeam, textTargetId) : undefined;
     const decision = resultView && turn.reply ? assistantPublicDecision(turn.reply) : "";
     const reply = decision || (!goalResult && !automaticFollowup ? turn.reply : "");
@@ -122,7 +120,7 @@ export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam
 
     return (
         <div className="canvas-assistant-turn" data-goal-discussion-turn={turn.goalTeam ? turn.turnId : undefined}>
-            {!taskFollowup && !automaticFollowup ? <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} nodeTitle={textTargetTitle} nodes={nodes} /> : null}
+            {!taskFollowup && !automaticFollowup ? <CanvasAssistantUserMessage text={turn.userText} continuationId={turn.continuationId} nodes={nodes} /> : null}
             {turn.attachments?.length ? <CanvasAssistantAttachments attachments={turn.attachments} /> : null}
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             {turn.agentMode !== "super" && !resultView ? <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} /> : null}
@@ -141,9 +139,9 @@ export function CanvasAssistantTurnView({ turn, separateDispatch, sourceGoalTeam
                 specialistWrites={turn.specialistWrites} undoStatus={status?.specialistUndo} undoDisabled={undoDisabled}
                 onUndoSpecialist={!undone && onUndoSpecialist ? (taskId, revision) => onUndoSpecialist(turn.turnId, taskId, revision) : undefined} /> : null}
             {turn.supplementInputs?.length ? turn.supplementInputs.map((input, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement">
-                <CanvasAssistantUserMessage text={input.message} selectedCount={0} /><CanvasAssistantAttachments attachments={input.attachments || []} />
+                <CanvasAssistantUserMessage text={input.message} nodes={nodes} /><CanvasAssistantAttachments attachments={input.attachments || []} />
                 {(input.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
-            </div>) : (turn.supplements || []).map((text, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement"><CanvasAssistantUserMessage text={text} selectedCount={0} /></div>)}
+            </div>) : (turn.supplements || []).map((text, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement"><CanvasAssistantUserMessage text={text} nodes={nodes} /></div>)}
             {!resultView ? <CanvasAssistantMediaFacts calls={turn.toolCalls || []} nodes={nodes} /> : null}
             {!resultView && (turn.toolCalls || []).map((call: AgentToolCall, idx: number) => {
                 const match = toolCardEntries.find((entry) => entry.payload.toolName === call.tool);

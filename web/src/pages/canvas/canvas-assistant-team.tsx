@@ -1,6 +1,5 @@
-import { Check, ChevronRight, CircleAlert, Clock3, GitBranch, LoaderCircle, MessageSquare, RotateCcw, ScanEye, Square, Undo2, Workflow } from "lucide-react";
-import { SegmentedControl } from "@/components/ui/base/segmented-control";
-import type { AssistantMode, GoalTask, GoalTaskStatus, GoalTeam, SpecialistWrite } from "@/services/api/assistant-goal-team";
+import { Check, ChevronRight, CircleAlert, Clock3, GitBranch, LoaderCircle, RotateCcw, ScanEye, Square, Undo2, Workflow } from "lucide-react";
+import type { GoalTask, GoalTaskStatus, GoalTeam, SpecialistWrite } from "@/services/api/assistant-goal-team";
 import { specialistLayoutRevisions } from "@/lib/canvas/canvas-dispatch";
 import { AgentAvatar } from "@/components/canvas/canvas-agent-avatar";
 import type { AssistantTurnStatus } from "./canvas-assistant-recovery";
@@ -31,23 +30,13 @@ const TEAM_STATUS: Record<GoalTeam["status"], string> = {
     running: "专员协作中", completed: "专员交付记录", failed: "有分工未完成", cancelled: "协作已停止",
 };
 
-export function AgentModePicker({ mode, onChange, disabled }: { mode: AssistantMode; onChange: (mode: AssistantMode) => void; disabled: boolean }) {
-    return <SegmentedControl<AssistantMode>
-        ariaLabel="助手模式" size="sm" className="canvas-agent-mode" value={mode} onChange={onChange}
-        options={[
-            { value: "chat", label: "普通对话", icon: <MessageSquare size={14} aria-hidden="true" />, disabled },
-            { value: "super", label: "Super Agent", icon: <Workflow size={14} aria-hidden="true" />, disabled },
-        ]}
-    />;
-}
-
 export function GoalTeamWelcome({ onExample }: { onExample: (goal: string) => void }) {
     return <div className="canvas-assistant-empty canvas-team-welcome">
         <div className="canvas-team-illustration">
             <AgentAvatar role="generalist" state="idle" />
         </div>
-        <h3>这次创作要达成什么目标？</h3>
-        <p>Super Agent 会按你的目标安排任务、核对交付，需要时再请你决定。</p>
+        <h3>这次想做什么？</h3>
+        <p>直接说你的需求，Super Agent 会接着对话和画布里的内容做下去。</p>
         <button type="button" className="canvas-team-example" onClick={() => onExample("把我的创意整理成 30 秒短片方案，交付剧本、分镜和声音设计。")}>
             试试 30 秒短片方案 <ChevronRight size={13} aria-hidden="true" />
         </button>
