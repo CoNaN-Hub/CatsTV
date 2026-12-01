@@ -25,6 +25,11 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 	var result any
 	err := s.repo.DB().Transaction(func(tx *gorm.DB) error {
 		domain := s.BindDomain(tx).(*operationSession)
+		if stored, err := operations.LookupGenerationOrderInTx(tx, userID, input.ProposalID); err != nil {
+			return err
+		} else if stored != nil && stored.GoalMedia != nil {
+			return operations.PermissionDenied("generation_approval_required", "目标工程的生成单须在调度总台确认")
+		}
 		raw, err := domain.UserCanvasProject(userID, input.CanvasID)
 		if err != nil {
 			return err
@@ -144,6 +149,12 @@ func (s *Service) ApproveGenerationOrder(userID, proposalID, approvedBy string) 
 	existing, err := operations.LookupOrderForApprovalInDB(s.repo.DB(), userID, proposalID)
 	if err != nil {
 		return nil, err
+	}
+	if existing.GoalMedia != nil {
+		if approvedBy != "ui" {
+			return nil, operations.PermissionDenied("generation_approval_required", "目标工程的生成单须在调度总台确认")
+		}
+		return s.approveAssistantGoalMedia(userID, proposalID)
 	}
 	if existing.Status == operations.GenerationOrderSubmitted {
 		return operations.SubmittedOrderResponse(existing), nil

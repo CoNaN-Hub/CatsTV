@@ -2,10 +2,10 @@ import { awaitsStandaloneApproval } from './canvas-turn.mjs';
 import { approvedGoalTask, createGoalDeliveryTool, createGoalScriptSaveTool, deliverScopedGoalText,
   goalTaskBindings, GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, guardScopedGoalTextWrite, pendingCanvasDeliveries, verifyDelivery } from './goal-delivery.mjs';
 import { createGoalMediaTool, finalRenderReceipt, GOAL_MEDIA_TOOL, pendingGoalProposalHandoff, requireGoalRenderInputs } from './goal-media.mjs';
-import { GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE, goalProjectInstruction, goalProjectTool, goalProjectImageRevisionTool } from './goal-project-tool.mjs';
+import { GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE, goalProjectInstruction, goalProjectTool, goalProjectMutationTool, goalProjectImageRevisionTool } from './goal-project-tool.mjs';
 import { isTextGoalNode, retryTextConfirmation, textClarificationRule, verifyGoalNodeWrite } from './goal-node-scope.mjs';
 import { pendingStoryboardBindings, requireBoundStoryboards, storyboardPrerequisites } from './goal-storyboard.mjs';
-import { createGoalTeamTool, goalRevisionSource, GOAL_COORDINATOR_PROMPT, GOAL_TEAM_TOOL, scopedTextTeamTool } from './goal-team-tool.mjs';
+import { createGoalTeamTool, goalRevisionSource, goalCoordinatorPrompt, GOAL_TEAM_TOOL, scopedTextTeamTool } from './goal-team-tool.mjs';
 import { textTaskReviewPaused } from './goal-text-review.mjs';
 import { GOAL_WORKER_ROLES } from './goal-workers.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
@@ -86,6 +86,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   function tools() {
     const items = [];
     if (goalProjects) items.push(goalProjectTool({ entry, state, update, projects: goalProjects }));
+    if (goalProjects?.mutate) items.push(goalProjectMutationTool({ entry, state, update, projects: goalProjects }));
     if (goalProjects?.reviseImage) items.push(goalProjectImageRevisionTool({ entry, state, update, projects: goalProjects }));
     items.push(createGoalTeamTool({ entry, getModels, state, update, authorization, readCanvas,
       specialistTools: (specialist, onReceipt, intentEpoch) => buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId,
@@ -107,6 +108,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   async function beforeTool(tool, args) {
+    if (entry.input?.goalAdjustment && tool.name !== GOAL_PROJECT_MUTATE) throw new Error('本轮只调整用户选中的现有工程');
     const editedNodeId = entry.input?.goalRevision?.editedNode?.nodeId;
     const targetCanvasId = typeof args?.canvasId === 'string' ? args.canvasId.trim() : '';
     if (editedNodeId && !tool.readOnly && (!targetCanvasId || targetCanvasId === entry.canvasId) &&
@@ -213,17 +215,27 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     }
   }
 
-  function configuration(scope, selectedHostTools) {
+  function configuration(scope, selectedHostTools, summary, adjustment) {
+    if (summary) {
+      entry.toolNames = [];
+      return { tools: [], instructions: '在当前会话显示已持久化的目标工程回执。' };
+    }
+    if (adjustment) {
+      const tools = entry.generation.permissionMode === 'read-only' ? [] : selectedHostTools.filter(tool => tool.name === GOAL_PROJECT_MUTATE);
+      entry.toolNames = tools.map(tool => tool.name);
+      return { tools, instructions: '你是 BeefTV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
+    }
     const textOnly = isTextGoalNode(scope);
     const textTools = ['canvas_get', 'canvas_node_update', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL];
     const allowedTools = [...selectedHostTools.filter(tool => {
       if (textOnly && !textTools.includes(tool.name)) return false;
-      if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_REVISE_IMAGE].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
+      if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
       return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;
     }), ...(textOnly ? [] : entry.pluginTools)];
     entry.toolNames = allowedTools.map(tool => tool.name);
+    const persistent = Boolean(goalProjects && entry.generation.permissionMode !== 'read-only');
     const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : entry.superAgent
-      ? [goalProjects ? goalProjectInstruction(Boolean(goalProjects.reviseImage)) : '', GOAL_COORDINATOR_PROMPT, SYSTEM_PROMPT].filter(Boolean).join('\n\n')
+      ? [persistent ? goalProjectInstruction(Boolean(goalProjects.reviseImage)) : '', goalCoordinatorPrompt(persistent), SYSTEM_PROMPT].filter(Boolean).join('\n\n')
       : SYSTEM_PROMPT;
     return { tools: allowedTools, instructions };
   }

@@ -86,19 +86,37 @@ func TestGoalImageGrantReplayAndTargetedRevision(t *testing.T) {
 	if err := fx.turns.FinishGoalTask(fx.userID, voice, voiceResult, ""); err != nil {
 		t.Fatal(err)
 	}
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, err := fx.turns.CancelGoalTask(fx.userID, goal.ID, "image")
+	if err != nil || cancelled.Tasks[0].CanRetry || cancelled.SummaryStatus != "pending" {
+		t.Fatalf("an admitted image must require explicit revision: %#v, %v", cancelled, err)
+	}
+	if _, err := fx.turns.RetryGoalTask(fx.userID, goal.ID, "image"); err == nil {
+		t.Fatal("retry could start a second order for an admitted image")
+	}
+	summaries, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(summaries) != 1 {
+		t.Fatalf("cancelled image summary: %#v %v", summaries, err)
+	}
+	old := summaries[0]
 	spec := assistantturns.GoalImageRevision{GoalID: goal.ID, TaskID: "image", Request: "围巾改绿色，口播保留"}
 	for i := 0; i < 2; i++ {
 		revised, err := fx.turns.ReviseGoalImage(fx.userID, followup, spec)
-		if err != nil || revised.Tasks[0].Revision != 2 || revised.Tasks[1].Revision != 1 ||
+		if err != nil || revised.Tasks[0].Revision != 3 || revised.SummaryTurnID != "" || revised.Tasks[1].Revision != 1 ||
 			revised.Tasks[1].Status != "completed" || string(revised.Tasks[1].Output) != string(voiceResult) {
 			t.Fatalf("only image forks and replay is stable: %#v %v", revised, err)
 		}
+	}
+	if err := fx.turns.CompleteGoalSummary(fx.userID, goal.ID, old.SummaryTurnID, *old.SummaryClaimedAt, false, false); err == nil {
+		t.Fatal("image revision allowed completion of the old summary")
 	}
 	if err := fx.turns.FinishGoalTask(fx.userID, image, nil, "expired"); err == nil {
 		t.Fatal("the original image worker could settle a revised goal")
 	}
 	next, err := fx.turns.ClaimGoalTasks(fx.userID, 2)
-	if err != nil || len(next) != 1 || next[0].Task.ID != "image" || next[0].Task.Revision != 2 {
+	if err != nil || len(next) != 1 || next[0].Task.ID != "image" || next[0].Task.Revision != 3 {
 		t.Fatalf("revision claims: %#v %v", next, err)
 	}
 	second, err := fx.turns.SubmitGoalImage(fx.userID, next[0].Lease, "绿色围巾", admit)
@@ -108,6 +126,19 @@ func TestGoalImageGrantReplayAndTargetedRevision(t *testing.T) {
 	grant, err := fx.turns.GoalImageAuthorization(fx.userID, fx.canvasID)
 	if err != nil || grant == nil || grant.Remaining != 0 {
 		t.Fatalf("two admissions must exhaust one grant: %#v %v", grant, err)
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, next[0].Lease, nil, "审片失败"); err != nil {
+		t.Fatal(err)
+	}
+	if summaries, err := fx.turns.ClaimGoalSummaries(fx.userID, 1); err != nil || len(summaries) != 0 {
+		t.Fatalf("claimed summary while the image follow-up was open: %#v %v", summaries, err)
+	}
+	if err := fx.turns.Finalize(followup); err != nil {
+		t.Fatal(err)
+	}
+	summaries, err = fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(summaries) != 1 || summaries[0].SummaryTurnID == old.SummaryTurnID || summaries[0].LatestTurnID != followup {
+		t.Fatalf("new image summary did not track the settled revision turn: %#v %v", summaries, err)
 	}
 	const thirdTurn = "bcdff1aabbccddee"
 	openGoalSource(t, fx, thirdTurn, assistantturns.PermissionCanvas)

@@ -441,7 +441,7 @@ func TestAssistantTurnsMigrationFromPreviewV9(t *testing.T) {
 	if err := db.Order("version").Find(&ledger).Error; err != nil {
 		t.Fatal(err)
 	}
-	if ledger[len(ledger)-1].Version != CurrentSchemaVersion || ledger[len(ledger)-1].Name != "assistant-goal-images" {
+	if ledger[len(ledger)-1].Version != CurrentSchemaVersion || ledger[len(ledger)-1].Name != "assistant-goal-mutations" {
 		t.Fatalf("current identity: %+v", ledger[len(ledger)-1])
 	}
 	if !db.Migrator().HasColumn("assistant_turns", "handoff_node_id") {

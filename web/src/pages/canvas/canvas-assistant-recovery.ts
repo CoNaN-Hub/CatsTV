@@ -20,6 +20,7 @@ import { scopedLocalStorage } from "@/lib/user-scope";
 
 export type PendingAssistantRecovery = {
     agentMode?: "super";
+    goalAdjustmentId?: string;
     sessionId: string | null;
     knownTurnIds: string[];
     text: string;
@@ -76,7 +77,7 @@ export type CanvasRun = {
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
     controller: AbortController | null;
     error: string | null;
-    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[] } & Pick<AgentChatRequest, "agentMode" | "goalRevision" | "nodeHandoff" | "attachments" | "skills" | "permissionMode"> | null;
+    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[] } & Pick<AgentChatRequest, "agentMode" | "goalRevision" | "goalAdjustmentId" | "nodeHandoff" | "attachments" | "skills" | "permissionMode"> | null;
     turnStatus: Record<string, AssistantTurnStatus>;
 };
 
@@ -174,7 +175,8 @@ export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory
     if (!run.controller && typeof active.streamed === "string") run.streamed = active.streamed;
     if (!run.controller && Array.isArray(active.reasoning)) run.reasoning = active.reasoning;
     run.supplements = active.supplementInputs?.length ? active.supplementInputs.map(input => ({ text: input.message, attachments: input.attachments, skills: input.skills, status: "accepted" })) : (active.supplements || []).map(text => ({ text, status: "accepted" }));
-    run.recovery = { sessionId: nextSession, agentMode: active.agentMode, turnId: active.turnId, knownTurnIds: history.turns.map(turn => turn.turnId), text: active.userText, selectedNodeIds: active.selectedNodeIds || [] };
+    run.recovery = { sessionId: nextSession, agentMode: active.agentMode, goalAdjustmentId: active.goalAdjustmentId,
+        turnId: active.turnId, knownTurnIds: history.turns.map(turn => turn.turnId), text: active.userText, selectedNodeIds: active.selectedNodeIds || [] };
     run.requestId = active.requestId ?? null;
     run.error = null;
 }
@@ -212,9 +214,10 @@ export function shouldReloadPausedAssistantTurn(
 export function findRecoveredAssistantTurn(pending: PendingAssistantRecovery | null, history: AssistantHistory) {
     if (!pending?.sessionId || pending.sessionId !== history.sessionId) return undefined;
     const known = new Set(pending.knownTurnIds);
-    const fresh = history.turns.filter((turn) => !known.has(turn.turnId) && (!pending.turnId || turn.turnId === pending.turnId));
+    const fresh = history.turns.filter((turn) => !turn.goalSummaryId && !known.has(turn.turnId) && (!pending.turnId || turn.turnId === pending.turnId));
     if (fresh.length !== 1) return undefined;
     const turn = fresh[0];
+    if (pending.goalAdjustmentId && turn.goalAdjustmentId !== pending.goalAdjustmentId) return undefined;
     if (turn.agentMode !== pending.agentMode || turn.userText !== pending.text || JSON.stringify([...(turn.selectedNodeIds || [])].sort()) !== JSON.stringify([...pending.selectedNodeIds].sort())) return undefined;
     return turn;
 }
@@ -225,6 +228,8 @@ export function settledAssistantTurn(end: AgentTurnEnd, turnId: string, run: Can
         agentMode: end.agentMode ?? run.pendingAgentMode,
         nodeHandoff: end.nodeHandoff ?? run.lastSent?.nodeHandoff,
         goalProjectId: end.goalProjectId,
+        goalAdjustmentId: end.goalAdjustmentId ?? run.lastSent?.goalAdjustmentId,
+        goalSummaryId: end.goalSummaryId,
         goalTeam: end.goalTeam,
         goalRevision: end.goalRevision ?? run.pendingGoalRevision,
         specialistWrites: end.specialistWrites,

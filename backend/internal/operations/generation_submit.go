@@ -13,6 +13,7 @@ import (
 
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/pricing"
 	"infinite-canvas/backend/internal/providerpreset"
 )
 
@@ -98,6 +99,10 @@ type GenerationOrderTargetView struct {
 // GenerationOrder 是所有入口（内置助手、外部 MCP/CLI、确定性脚本）统一的生成单。
 // 遵循「开单 → 批准 → 凭单执行」，任何付费生成都留有可核对的生成单记录。
 type GenerationOrder struct {
+	GoalMedia               *assistantturns.GoalMediaRef    `json:"goalMedia,omitempty"`
+	GoalMediaQuote          *pricing.Estimate               `json:"goalMediaQuote,omitempty"`
+	GoalMediaQuantity       int                             `json:"goalMediaQuantity,omitempty"`
+	GoalMediaCanApprove     bool                            `json:"goalMediaCanApprove,omitempty"`
 	MediaChecks             map[string]MediaAcceptance      `json:"mediaChecks,omitempty"`
 	RetryTaskIDs            map[string]string               `json:"retryTaskIds,omitempty"`
 	FirstBatchReferenceHash string                          `json:"firstBatchReferenceHash,omitempty"`
@@ -264,6 +269,9 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 			}
 			if order == nil || order.CanvasID != args.CanvasID {
 				return nil, NotFound("generation_order_not_found", "生成单不存在")
+			}
+			if order.GoalMedia != nil {
+				return nil, PermissionDenied("generation_approval_required", "目标工程的生成单须在调度总台确认")
 			}
 			if order.Actor != nil {
 				return nil, PermissionDenied("generation_approval_required", "专员生成单须在工作区确认")

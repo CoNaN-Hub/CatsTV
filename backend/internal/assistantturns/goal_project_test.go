@@ -135,23 +135,26 @@ func TestGoalTextReceiptAndOriginalCardWriteCommitTogether(t *testing.T) {
 		return project
 	}
 	first := start(continuationSource)
+	initial, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+	if err != nil || len(initial) != 1 || initial[0].Lease.GoalID != first.ID {
+		t.Fatalf("first claim: %#v, %v", initial, err)
+	}
 	second := start("abcde0aabbccddee")
 	claims, err := fx.turns.ClaimGoalTasks(fx.userID, 2)
-	if err != nil || len(claims) != 2 {
-		t.Fatalf("claims: %#v, %v", claims, err)
+	if err != nil || len(claims) != 1 || claims[0].Lease.GoalID != second.ID {
+		t.Fatalf("only the current project should be claimed: %#v, %v", claims, err)
 	}
-	byGoal := map[string]assistantturns.GoalTaskLease{claims[0].Lease.GoalID: claims[0].Lease, claims[1].Lease.GoalID: claims[1].Lease}
 	raw := json.RawMessage(`{"text":"钥匙在窗台。热汤在厨房。","review":{"approved":true}}`)
-	if err := fx.turns.FinishGoalTask(fx.userID, byGoal[second.ID], raw, ""); err != nil {
+	if err := fx.turns.FinishGoalTask(fx.userID, claims[0].Lease, raw, ""); err != nil {
 		t.Fatal(err)
 	}
 	after := fx.readCanvas(t)
-	if err := fx.turns.FinishGoalTask(fx.userID, byGoal[second.ID], raw, ""); err != nil {
+	if err := fx.turns.FinishGoalTask(fx.userID, claims[0].Lease, raw, ""); err != nil {
 		t.Fatalf("receipt replay: %v", err)
 	}
 	late := json.RawMessage(`{"text":"迟到稿。不要覆盖。","review":{"approved":true}}`)
-	if err := fx.turns.FinishGoalTask(fx.userID, byGoal[first.ID], late, ""); err != nil {
-		t.Fatal(err)
+	if err := fx.turns.FinishGoalTask(fx.userID, initial[0].Lease, late, ""); err == nil {
+		t.Fatal("superseded lease still accepted a result")
 	}
 	if doc := fx.readCanvas(t); !reflect.DeepEqual(doc, after) {
 		t.Fatalf("duplicate or late delivery changed the card: %#v", doc)
@@ -165,7 +168,7 @@ func TestGoalTextReceiptAndOriginalCardWriteCommitTogether(t *testing.T) {
 		t.Fatalf("missing durable original-card receipt: %#v, %v", saved, err)
 	}
 	stale, err := fx.turns.GoalProject(fx.userID, first.ID)
-	if err != nil || stale.Status != "failed" || stale.Tasks[0].Failure == "" {
+	if err != nil || stale.Status != "failed" || stale.Tasks[0].Failure == "" || stale.SummaryStatus != "pending" {
 		t.Fatalf("stale result was not visibly fenced: %#v, %v", stale, err)
 	}
 }

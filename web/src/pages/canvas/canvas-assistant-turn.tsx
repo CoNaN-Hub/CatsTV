@@ -5,7 +5,7 @@ import { Crosshair, Undo2 } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantFailureText, readAssistantGoalProject, type AgentToolCall, type AssistantGenerationProposal, type AssistantGoalProject, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
+import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantFailureText, assistantGoalProjectKey, isAssistantGoalProjectActive, readAssistantGoalProject, type AgentToolCall, type AssistantGenerationProposal, type AssistantGoalProject, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
 import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantSkillLabel, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantUndoFailureText, assistantVisibleReply } from "./canvas-assistant-copy";
 import type { CanvasNodeData } from "@/types/canvas";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
@@ -29,6 +29,7 @@ type Props = {
     sessionId?: string | null;
     turn: AssistantTurn;
     goalProject?: AssistantGoalProject;
+    isGoalSummary?: boolean;
     separateDispatch?: boolean;
     sourceGoalTeam?: GoalTeam;
     status?: AssistantTurnStatus;
@@ -91,18 +92,29 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
+    const automaticSummary = Boolean(turn.goalSummaryId || isGoalSummary);
+    const relatedGoalId = turn.goalProjectId ?? turn.goalAdjustmentId;
     const historicalGoal = useQuery({
-        queryKey: ["assistant-goal", turn.goalProjectId],
-        queryFn: ({ signal }) => readAssistantGoalProject(turn.goalProjectId!, signal),
-        enabled: Boolean(turn.goalProjectId && !currentGoal),
+        queryKey: assistantGoalProjectKey(relatedGoalId),
+        queryFn: ({ signal }) => readAssistantGoalProject(relatedGoalId!, signal),
+        enabled: Boolean(relatedGoalId && !currentGoal && !automaticSummary),
         staleTime: 30_000,
-        refetchInterval: ({ state }) => state.data?.status === "running" ? 1800 : false,
+        refetchInterval: ({ state }) => state.data && isAssistantGoalProjectActive(state.data) ? 1800 : false,
     });
-    const goalProject = currentGoal ?? historicalGoal.data;
+    const fetchedGoal = historicalGoal.data;
+    const goalProject = currentGoal ?? (fetchedGoal?.canvasId === canvasId && fetchedGoal?.sessionId === sessionId ? fetchedGoal : undefined);
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
+    if (automaticSummary || goalProject?.summaryTurnId === turn.turnId) return (
+        <div className="canvas-assistant-turn">
+            <span className="canvas-assistant-meta">自动总结</span>
+            {turn.reply ? <CanvasAssistantReply text={turn.reply} agentLabel="Super Agent" /> : null}
+            {turn.error ? <p role="status" className="canvas-assistant-meta">{turn.error}</p> : null}
+        </div>
+    );
+
     const summary = assistantChangeSummary(turn.change);
     const changedNodeIds = assistantChangedNodeIds(turn.change);
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
@@ -113,7 +125,10 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, separa
     const decision = resultView && turn.reply ? assistantPublicDecision(turn.reply) : "";
     const hasGoalProject = Boolean(goalProject || turn.goalProjectId);
     const ownsGoalResult = !goalProject?.latestTurnId || goalProject.latestTurnId === turn.turnId;
-    const reply = decision || (!goalResult && !hasGoalProject && !automaticFollowup ? turn.reply : "");
+    const awaitingSummary = goalProject?.summaryStatus === "pending" || goalProject?.summaryStatus === "running";
+    const showProjectReceipts = !goalProject?.summaryStatus || goalProject.summaryStatus === "failed";
+    const appliedAdjustment = turn.goalAdjustmentId && goalProject?.mutations.find(mutation => mutation.turnId === turn.turnId);
+    const reply = !appliedAdjustment && (decision || (!goalResult && (!hasGoalProject || turn.goalAdjustmentId) && !automaticFollowup ? turn.reply : ""));
     const taskFollowup = resultView && Boolean(turn.goalRevision && !turn.goalRevision.editedNode);
     const failedActions = resultView ? [] : assistantUnresolvedFailures(turn.toolCalls);
     const undone = Boolean(status?.undone);
@@ -146,11 +161,17 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, separa
             {deliveryNodes.length ? <Button type="text" size="small" icon={<Crosshair className="size-3.5" />}
                 onClick={() => onLocate(deliveryNodes)}>在画布上查看交付</Button> : null}
             {reply ? <CanvasAssistantReply text={reply} agentLabel={turn.agentMode === "super" && !goalResult?.text.length ? "Super Agent" : undefined} /> : null}
+            {appliedAdjustment ? <div className="canvas-assistant-card" role="status">
+                <p>已调整工程 · 第 {appliedAdjustment.planVersion} 版</p>
+                <p>{appliedAdjustment.reason}</p>
+            </div> : null}
             {!goalProject && historicalGoal.isError ? <p role="status" className="canvas-assistant-meta">暂时无法读取目标工程。</p> : null}
             {hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <p role="status" className="canvas-assistant-meta">目标工程进行中。</p> : null}
-            {goalProject && ownsGoalResult && goalProject.status !== "running" ? <>
-                {goalProject.tasks.filter(task => task.status === "completed" && (task.output?.text || task.output?.resourceId)).map(task => <div key={task.id}>
-                    {task.output?.resourceId ? <p>{task.title}已交付。</p> : <CanvasAssistantReply text={task.output?.text ?? ""} />}
+            {goalProject && ownsGoalResult && goalProject.status !== "running" && awaitingSummary
+                ? <p role="status" className="canvas-assistant-meta">正在整理交付总结。</p> : null}
+            {goalProject && ownsGoalResult && goalProject.status !== "running" && showProjectReceipts ? <>
+                {goalProject.tasks.filter(task => task.status === "completed" && (task.output?.text || task.output?.resourceId || task.output?.rows?.length)).map(task => <div key={task.id}>
+                    {task.output?.resourceId || task.output?.rows?.length ? <p>{task.title}已交付。</p> : <CanvasAssistantReply text={task.output?.text ?? ""} />}
                     {task.output?.nodeId ? <Button type="text" size="small" onClick={() => onLocate([task.output!.nodeId!])}>在画布上查看交付</Button> : null}
                 </div>)}
                 {goalProject.status === "failed" ? <p role="status" className="canvas-assistant-meta">部分任务未交付，请在调度总台查看原因。</p> : null}

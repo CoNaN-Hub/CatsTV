@@ -40,10 +40,20 @@ func goalTextFingerprint(doc goalCanvasDocument, nodeID, kind string) string {
 			continue
 		}
 		body, _ := json.Marshal([]json.RawMessage{node.Metadata["content"], node.Metadata["composerContent"]})
-		if kind == "image" {
+		if kind == "script" {
+			var storyboard struct{ Rows json.RawMessage }
+			_ = json.Unmarshal(node.Metadata["storyboard"], &storyboard)
+			body, _ = json.Marshal(storyboard.Rows)
+		}
+		if goalMediaKind(kind) {
 			config := map[string]json.RawMessage{}
 			for _, field := range []string{"prompt", "composerContent", "model", "modelKey", "generationModel", "size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamMaxImages", "providerOptions"} {
 				config[field] = node.Metadata[field]
+			}
+			if kind != "image" {
+				for _, field := range []string{"seconds", "vquality", "generateAudio", "watermark", "videoStartFrameNodeId", "videoMiddleFrameNodeId", "videoEndFrameNodeId", "audioVoice", "audioFormat", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions"} {
+					config[field] = node.Metadata[field]
+				}
 			}
 			var references []string
 			for _, edge := range doc.Connections {
@@ -59,9 +69,11 @@ func goalTextFingerprint(doc goalCanvasDocument, nodeID, kind string) string {
 	return ""
 }
 
-func (s *Service) captureGoalTargets(source Record, tasks []GoalTaskSpec) (map[string]string, error) {
+func (s *Service) captureGoalTargets(tx *gorm.DB, source Record, tasks []GoalTaskSpec) (map[string]string, error) {
 	targets := map[string]string{}
 	var doc goalCanvasDocument
+	var created map[string]bool
+	var current goalCanvasDocument
 	for _, task := range tasks {
 		if !task.DeliverToCanvas {
 			continue
@@ -82,12 +94,64 @@ func (s *Service) captureGoalTargets(source Record, tasks []GoalTaskSpec) (map[s
 			}
 		}
 		hash := goalTextFingerprint(doc, task.TargetNodeID, task.Kind)
+		if hash == "" && task.MediaMode == GoalMediaConfirm {
+			if created == nil {
+				var err error
+				created, err = s.goalCreatedMediaNodes(tx, source)
+				if err != nil {
+					return nil, err
+				}
+				raw, err := s.canvas.BoundTo(tx).UserCanvasProject(source.UserID, source.CanvasID)
+				if err != nil {
+					return nil, err
+				}
+				if err := json.Unmarshal(raw, &current); err != nil {
+					return nil, err
+				}
+			}
+			if created[task.TargetNodeID] {
+				hash = goalTextFingerprint(current, task.TargetNodeID, task.Kind)
+			}
+		}
 		if hash == "" {
 			return nil, goalError("goal_target_out_of_scope", "原卡不在当前画布或类型有变")
 		}
 		targets[task.ID] = hash
 	}
 	return targets, nil
+}
+
+// A node created by this planning turn is absent from the initial snapshot.
+// Only its committed creation receipt allows the project to use the live node.
+func (s *Service) goalCreatedMediaNodes(tx *gorm.DB, source Record) (map[string]bool, error) {
+	receipts, err := s.store.SucceededByTurn(tx, source.UserID, source.TurnID)
+	if err != nil {
+		return nil, err
+	}
+	created := map[string]bool{}
+	for _, receipt := range receipts {
+		if receipt.Op != "canvas.nodes.create" {
+			continue
+		}
+		var result struct {
+			CanvasID string `json:"canvasId"`
+			Created  []struct {
+				ID   string `json:"id"`
+				Type string `json:"type"`
+			} `json:"created"`
+		}
+		if err := json.Unmarshal([]byte(receipt.ResultJSON), &result); err != nil {
+			return nil, err
+		}
+		if result.CanvasID == source.CanvasID {
+			for _, node := range result.Created {
+				if goalMediaKind(node.Type) {
+					created[node.ID] = true
+				}
+			}
+		}
+	}
+	return created, nil
 }
 
 func availableGoalTitle(doc goalCanvasDocument, title string) string {
@@ -103,10 +167,12 @@ func availableGoalTitle(doc goalCanvasDocument, title string) string {
 	return candidate
 }
 
-func (s *Service) deliverGoalText(tx *gorm.DB, project model.AssistantGoal, row model.AssistantGoalTask, output json.RawMessage) (json.RawMessage, string, error) {
-	task, err := goalTaskView(row)
-	if err != nil || !task.DeliverToCanvas {
-		return output, "", err
+func (s *Service) deliverGoalDraft(tx *gorm.DB, project model.AssistantGoal, row model.AssistantGoalTask, task GoalTaskView, output json.RawMessage) (json.RawMessage, string, error) {
+	if task.Kind == "script" {
+		return s.deliverGoalScript(tx, project, row, task, output)
+	}
+	if !task.DeliverToCanvas {
+		return output, "", nil
 	}
 	var result struct {
 		Text   string          `json:"text"`

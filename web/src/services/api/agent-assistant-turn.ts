@@ -13,6 +13,8 @@ export type AgentTurnEnd = {
     agentMode?: "super";
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
     goalProjectId?: string;
+    goalAdjustmentId?: string;
+    goalSummaryId?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];
@@ -44,6 +46,8 @@ export type AssistantTurn = {
     agentMode?: "super";
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
     goalProjectId?: string;
+    goalAdjustmentId?: string;
+    goalSummaryId?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];
@@ -90,7 +94,7 @@ export type AssistantHistory = {
     plan?: AssistantPlan | null;
     pausedTurnReason?: string | null;
     turns: (AssistantTurn & { undone?: boolean })[];
-    active?: { agentMode?: "super"; goalTeam?: GoalTeam; goalRevision?: GoalRevision; turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];
+    active?: { agentMode?: "super"; goalSummaryId?: string; goalTeam?: GoalTeam; goalRevision?: GoalRevision; goalAdjustmentId?: string; turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];
         references?: AgentChatReference[]; supplements?: string[]; supplementInputs?: AssistantSupplementInput[]; permissionMode?: AssistantPermissionMode; createdAt: string; status: "running";
         /** 正在进行的回合此刻的进度（例如模型重试），只用于展示，结束后不再返回。 */
         lifecycle?: AgentLifecycleEvent | null; plan?: AssistantPlan | null; streamed?: string;

@@ -34,11 +34,16 @@ export function serveEmptySkillContext(req,res) {
   return true;
 }
 
-// Fake Go servers answer every host-state read the agent host makes per turn:
-// the empty skill context above and an empty list of enabled plugin packages.
+// Fake Go servers have no installed plugin packages or queued goal work.
 export function serveEmptyHostState(req,res) {
   if(serveEmptySkillContext(req,res))return true;
-  if(req.method!=='GET' || new URL(req.url,'http://fixture.local').pathname!=='/api/plugins/packages/enabled')return false;
-  res.end(JSON.stringify({code:0,data:{packages:[]}}));
+  const path = new URL(req.url, 'http://fixture.local').pathname;
+  if (req.method === 'GET' && path === '/api/plugins/packages/enabled') {
+    res.end(JSON.stringify({ code: 0, data: { packages: [] } }));
+  } else if (req.method === 'POST' && ['/api/assistant/runtime/goals/claim', '/api/assistant/runtime/goals/summary/claim'].includes(path)) {
+    res.end(JSON.stringify({ code: 0, data: [] }));
+  } else {
+    return false;
+  }
   return true;
 }

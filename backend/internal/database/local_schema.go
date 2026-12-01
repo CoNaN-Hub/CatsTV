@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 34
+const CurrentSchemaVersion int64 = 37
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -60,7 +60,7 @@ func LocalModels() []any {
 		&model.CanvasProject{}, &model.CanvasSnapshot{}, &model.CanvasSnapshotResource{}, &model.AgentOpRecord{},
 		&model.AssistantTurn{}, &model.MCPCall{}, &model.TaskEffect{},
 		&model.AssistantContinuation{},
-		&model.AssistantGoal{}, &model.AssistantGoalTask{},
+		&model.AssistantGoal{}, &model.AssistantGoalTask{}, &model.AssistantGoalMutation{},
 		&model.AssistantSkillContext{}, &model.AssistantSkillContextMutation{},
 		&model.CreationConversation{},
 		&model.CanvasLibraryFolder{}, &model.CanvasDrawing{},
@@ -212,6 +212,9 @@ func canonicalLocalMigrations() []localMigration {
 		}},
 		{version: 33, name: "assistant-goal-projects", apply: migrateAssistantGoals},
 		{version: 34, name: "assistant-goal-images", apply: migrateAssistantGoalImages},
+		{version: 35, name: "assistant-goal-summaries", apply: migrateAssistantGoalSummaries},
+		{version: 36, name: "assistant-goal-mutations", apply: migrateAssistantGoalMutations},
+		{version: 37, name: "assistant-goal-media-targets", apply: migrateAssistantGoalMediaTargets},
 	}
 }
 
@@ -664,6 +667,11 @@ func requireReconciledSchema(db *gorm.DB) error {
 	}
 	if version >= 34 {
 		if err := requireAssistantGoalImages(db); err != nil {
+			return err
+		}
+	}
+	if version >= 36 {
+		if err := requireAssistantGoalMutations(db); err != nil {
 			return err
 		}
 	}

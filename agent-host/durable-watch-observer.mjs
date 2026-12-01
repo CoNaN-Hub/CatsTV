@@ -79,7 +79,10 @@ export function createDurableTurnLifecycle({
 
   async function settleLocal(entry, active, record) {
     await update(entry, (doc) => {
-      if (doc.active?.requestId === active.requestId) { doc.turns = [...doc.turns, record]; doc.active = null; }
+      if (doc.active?.requestId === active.requestId) {
+        if (!record.goalSummaryDiscarded) doc.turns = [...doc.turns, record];
+        doc.active = null;
+      }
       if (doc.stopRequests?.includes(active.requestId)) doc.stopRequests = doc.stopRequests.filter((id) => id !== active.requestId);
     });
     forgetStop(entry.canvasId, entry.sessionId, active.requestId);
@@ -339,7 +342,7 @@ export function createDurableTurnLifecycle({
       hydrate(entry, currentActive);
       // Completion is already committed: confirm with Go via unified two-phase confirmation, never re-run.
       if (currentActive.result) {
-        if (auth?.open === false) {
+        if (auth?.open === false && !currentActive.goalSummaryId) {
           await settleLocal(entry, currentActive, currentActive.result);
           return currentActive.submissionId == null ? null : entry.harness.submission(currentActive.submissionId, CTX);
         }
@@ -359,6 +362,7 @@ export function createDurableTurnLifecycle({
         // No submit/resume: a closed turn may only reconstruct committed history.
         const record = currentActive.result || await completionRecord(entry, currentActive, settled);
         if (!currentActive.result) await compensateFailedSkillSelection(entry, currentActive, record);
+        if (currentActive.goalSummaryId) await completeTurn({ canvasId: entry.canvasId, turnId: currentActive.turnId, sessionId: entry.sessionId, record });
         await settleLocal(entry, currentActive, record);
         return submission;
       }

@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { goalResultObject, runGoalSpecialist } from './goal-specialist.mjs';
+import { goalPrerequisiteInstruction, goalResumeContext } from './goal-project-tool.mjs';
 
 const fail = goalFeedback => Object.assign(new Error('goal_image_unverified'), { goalFeedback });
 const terminalSubmit = {
@@ -8,18 +9,19 @@ const terminalSubmit = {
   goal_image_mock_unavailable: '这张原卡没有使用已授权的本机模拟图片模型。',
 };
 
-export async function runGoalProjectImage(job, { models, author, reviewer, signal, budget, save, imageRuntime }) {
+export async function runGoalProjectImage(job, { models, author, reviewer, signal, budget, save, imageRuntime, authorTools = [], reviewerTools = [] }) {
   if (!author || !reviewer?.input?.includes('image')) throw fail('缺少可读取实际图片的独立审稿模型');
   const { task, lease } = job;
   const run = (stage, model, prompt, data, image) => runGoalSpecialist({
-    model, models, signal, budget, prompt, image, maxOutputTokens: 1500, tools: [],
+    model, models, signal, budget, prompt, image, maxOutputTokens: 1500,
+    tools: stage === 'image_prompt' ? authorTools : reviewerTools,
     guard: () => signal.throwIfAborted(), identity: [job.runId, stage],
-    brief: { goal: job.userRequest || job.goal, context: job.context, upstream: job.inputs,
-      deliverable: { phase: stage, title: task.title, instruction: task.instruction, ...data }, acceptance: task.acceptance },
+    brief: { goal: job.userRequest || job.goal, context: job.context, upstreamRefs: job.inputs, resumeContext: goalResumeContext(job.checkpoint),
+      deliverable: { phase: stage, title: task.title, instruction: task.instruction, targetNodeId: task.targetNodeId, ...data }, acceptance: task.acceptance },
   });
   const drafted = job.checkpoint?.imagePrompt;
   const prompt = drafted ?? await run('image_prompt', author,
-    '按这项图片任务写可直接用于生图的提示词。遵照最新改动，保留其余角色设定和原卡构图用途。只输出完整提示词。');
+    `按这项图片任务写可直接用于生图的提示词。遵照最新改动，保留其余角色设定和原卡构图用途。只输出完整提示词。${goalPrerequisiteInstruction}`);
   if (!prompt?.trim()) throw fail('图片专员没有交付提示词');
   if (!drafted) await save({ imagePrompt: prompt });
   const deadline = Date.now() + 180_000;

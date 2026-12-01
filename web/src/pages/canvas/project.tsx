@@ -27,7 +27,7 @@ import { getCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { CanvasDispatchPanel } from "./canvas-dispatch-panel";
 import { useCanvasWorkbenchPanels } from "./use-canvas-workbench-panels";
 import { useCanvasNodeHandoff } from "./use-canvas-node-handoff";
-import { CanvasAssistantSidebar } from "./canvas-assistant-sidebar";
+import { CanvasAssistantSidebar, type GoalAdjustmentTarget } from "./canvas-assistant-sidebar";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { CanvasProjectStage } from "./canvas-project-stage";
 import { CanvasAssistantNodeGeneration } from "./canvas-assistant-node-generation";
@@ -294,12 +294,12 @@ function InfiniteCanvasPage() {
         openVersions, toggleVersions, openAssistant, toggleAssistant } = useCanvasWorkbenchPanels({
         projectId, conversationRoute, focusMode, exitFocusMode, setSearchParams, versions, workflowsRef, setVersionCompareRootId,
     });
-    const latestGoalTurn = assistant.turns.findLast(turn => Boolean(turn.goalProjectId))?.turnId;
-    const goalProjects = useCanvasGoalProjects(projectId,
+    const goalData = useCanvasGoalProjects(projectId,
         projectLoaded && internalAssistantEnabled,
-        latestGoalTurn, nodeIds => {
+        assistant, nodeIds => {
             if (projectId) void refreshLocalCanvasProjectIfChanged(projectId).then(() => highlightAssistantNodes(containerRef.current, nodeIds));
-        });
+        }, dispatchRoute?.kind === "project-task" ? dispatchRoute.goalId : undefined);
+    const [goalAdjustment, setGoalAdjustment] = useState<GoalAdjustmentTarget>();
     const assistantLauncherEnabled = internalAssistantEnabled && !readOnly && !versions.preview;
     const assistantLaunch = useCanvasAssistantLauncher(canvasMainRef, assistantLauncherEnabled, openAssistant, projectId, selectedNodeIds);
     const handoffNode = useCanvasNodeHandoff(assistant, openAssistant, () => void message.info("Agent 正在处理另一项任务，完成后可以再交接这张卡。"));
@@ -593,7 +593,9 @@ function InfiniteCanvasPage() {
                 {assistantVisible ? (
                     <CanvasAssistantSidebar
                         assistant={assistant}
-                        goalProjects={goalProjects}
+                        goalProjects={goalData.projects}
+                        goalAdjustment={goalAdjustment}
+                        onClearGoalAdjustment={() => setGoalAdjustment(undefined)}
                         canvasTitle={workspaceProject?.title || "未命名工作区"}
                         dockable={assistantDockable}
                         readOnly={readOnly}
@@ -613,8 +615,9 @@ function InfiniteCanvasPage() {
                     />
                 ) : null}
                 {dispatchVisible && dispatchRoute ? <CanvasDispatchPanel
-                    key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalProjects={goalProjects} dockable={assistantDockable}
-                    readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch} onMain={openAssistant} onLocateNodes={locateAssistantNodes}
+                    key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalData={goalData} dockable={assistantDockable}
+                    readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch}
+                    onMain={adjustment => { setGoalAdjustment(adjustment); openAssistant(); }} onLocateNodes={locateAssistantNodes}
                 /> : null}
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
                     <CanvasProjectSidebar projectId={currentProject.projectId} detail={linkedProjectQuery.data} onAddChapter={uploads.handleProjectChapterInsert} onLocateStyle={locateProjectStyleNode} onOpenAssets={() => timelineAssetInsert.openProjectAssets()} />

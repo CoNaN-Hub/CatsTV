@@ -1,5 +1,4 @@
 import { ArrowLeft, ArrowUp, ChevronRight, Crosshair, MessageSquare, PanelLeftClose, Undo2, Workflow } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import type { CanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -9,20 +8,22 @@ import { CanvasAssistantReply } from "./canvas-assistant-turn";
 import { findDispatchTask, type DispatchGoal, type DispatchThread } from "@/lib/canvas/canvas-dispatch";
 import type { CanvasAssistantController } from "./use-canvas-assistant";
 import { isAssistantProductionTargetSaved, useAssistantProductionStatus } from "./use-assistant-production-status";
-import { readAssistantGoalProject, type AssistantGoalProject } from "@/services/api/agent-assistant";
+import type { useCanvasGoalProjects } from "./use-canvas-goal-projects";
+import { CanvasDispatchGoalProject, CanvasDispatchGoalTask } from "./canvas-dispatch-goal-project";
 import { CanvasGoalImageGrantControl } from "./canvas-goal-image-grant";
+import type { GoalAdjustmentTarget } from "./canvas-assistant-sidebar";
 import "./canvas-dispatch-panel.css";
 
 type Props = {
     route: CanvasDispatchRoute;
     data: { goals: DispatchGoal[]; loading: boolean; error: boolean; reload: () => void };
     assistant: CanvasAssistantController;
-    goalProjects?: AssistantGoalProject[];
+    goalData: ReturnType<typeof useCanvasGoalProjects>;
     dockable: boolean;
     readOnly: boolean;
     nodes: CanvasNodeData[];
     onNavigate: (route?: CanvasDispatchRoute) => void;
-    onMain: () => void;
+    onMain: (adjustment?: GoalAdjustmentTarget) => void;
     onLocateNodes: (ids: string[]) => void;
 };
 
@@ -37,21 +38,11 @@ function DispatchTaskStatus({ canvasId, thread, announce }: { canvasId?: string 
     </small>;
 }
 
-const projectTaskStatus = { queued: "待执行", running: "进行中", completed: "已完成", failed: "未交付", blocked: "等依赖处理" } as const;
-
-export function CanvasDispatchPanel({ route, data, assistant, goalProjects = [], dockable, readOnly, nodes, onNavigate, onMain, onLocateNodes }: Props) {
+export function CanvasDispatchPanel({ route, data, assistant, goalData, dockable, readOnly, nodes, onNavigate, onMain, onLocateNodes }: Props) {
     const headingId = useId();
     const heading = useRef<HTMLHeadingElement>(null);
     const active = route.kind === "task" ? findDispatchTask(data.goals, route) : undefined;
-    const requestedGoal = route.kind === "project-task" ? route.goalId : undefined;
-    const listed = goalProjects.find(goal => goal.id === requestedGoal);
-    const olderGoal = useQuery({
-        queryKey: ["assistant-goal", requestedGoal],
-        enabled: Boolean(requestedGoal && !listed),
-        queryFn: ({ signal }) => readAssistantGoalProject(requestedGoal!, signal),
-        refetchInterval: ({ state }) => state.data?.status === "running" ? 1800 : false,
-    });
-    const project = listed ?? (olderGoal.data?.canvasId === assistant.canvasId ? olderGoal.data : undefined);
+    const { projects: goalProjects, detailProject: project, detailLoading, detailError, reloadDetail, listLoading, listError, reloadList } = goalData;
     const selectedTask = route.kind === "project-task" ? project?.tasks.find(task => task.id === route.taskId) : undefined;
     const busy = assistant.streaming || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy;
     const [mainError, setMainError] = useState("");
@@ -60,14 +51,14 @@ export function CanvasDispatchPanel({ route, data, assistant, goalProjects = [],
     const displayedRoute = useRef(routeKey);
     displayedRoute.current = routeKey;
     useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [routeKey]);
-    const openMain = async () => {
+    const openMain = async (adjustment?: GoalAdjustmentTarget) => {
         if (mainRequest.current) return;
-        const sessionId = active?.goal.sessionId ?? project?.sessionId;
+        const sessionId = adjustment?.sessionId ?? active?.goal.sessionId ?? project?.sessionId;
         if (sessionId && sessionId !== assistant.sessionId) {
             mainRequest.current = true;
             setMainError("");
             try {
-                if (!await assistant.viewSession(sessionId)) {
+                if (!await (adjustment ? assistant.activateSession(sessionId) : assistant.viewSession(sessionId))) {
                     setMainError("暂时无法打开这项任务的主对话，请稍后重试。");
                     return;
                 }
@@ -75,7 +66,7 @@ export function CanvasDispatchPanel({ route, data, assistant, goalProjects = [],
                 mainRequest.current = false;
             }
         }
-        if (displayedRoute.current === routeKey) onMain();
+        if (displayedRoute.current === routeKey) onMain(adjustment);
     };
 
     return <aside className="canvas-assistant-sidebar canvas-dispatch" data-assistant-overlay={!dockable || undefined}
@@ -93,33 +84,21 @@ export function CanvasDispatchPanel({ route, data, assistant, goalProjects = [],
                 </button>
             </header>
             {mainError ? <p className="canvas-dispatch-message" role="status">{mainError}</p> : null}
+            {route.kind === "hub" && listError ? <div className="canvas-dispatch-message" role="status">
+                暂时无法读取目标工程。 <button type="button" onClick={() => void reloadList()}>重新读取目标工程</button>
+            </div> : null}
             {data.error ? <div className="canvas-dispatch-message" role="status">
                 部分任务记录暂时无法读取。 <button type="button" onClick={data.reload}>重新读取</button>
             </div> : null}
             {active ? <SpecialistConversation key={JSON.stringify([active.goal.sessionId, active.goal.turnId, active.thread.latest.id])}
                 {...active} {...{ assistant, busy, readOnly, nodes, onLocateNodes }} /> :
                 <div className="canvas-assistant-log canvas-dispatch-log" aria-labelledby={headingId} data-canvas-wheel-scroll>
-                    {selectedTask ? <section className="canvas-dispatch-goal" role="log" aria-label={`${selectedTask.title}的会话记录`}>
-                        <p>{selectedTask.instruction}</p>
-                        <p role="status">{projectTaskStatus[selectedTask.status]}{selectedTask.kind === "image" ? ` · 第 ${selectedTask.revision ?? 1} 版` : ""}</p>
-                        {selectedTask.output?.text ? <CanvasAssistantReply text={selectedTask.output.text} /> : null}
-                        {selectedTask.output?.review?.feedback ? <details>
-                            <summary>独立审稿记录{selectedTask.output.review.draftNumber ? ` · 第 ${selectedTask.output.review.draftNumber} 稿` : ""}</summary>
-                            <CanvasAssistantReply text={selectedTask.output.review.feedback} />
-                        </details> : null}
-                        {selectedTask.output?.nodeId ? <button type="button" className="canvas-assistant-header-action"
-                            onClick={() => selectedTask.output?.nodeId && onLocateNodes([selectedTask.output.nodeId])}>在画布上查看交付</button> : null}
-                        {selectedTask.failure ? <p role="status">{selectedTask.failure}</p> : null}
-                    </section> : null}
+                    {project && selectedTask ? <CanvasDispatchGoalTask key={routeKey}
+                        project={project} task={selectedTask} readOnly={readOnly} onLocateNodes={onLocateNodes} /> : null}
                     {route.kind === "hub" && assistant.canvasId && !readOnly ? <CanvasGoalImageGrantControl canvasId={assistant.canvasId} /> : null}
-                    {route.kind === "hub" ? goalProjects.map(goal => <section className="canvas-dispatch-goal" key={goal.id}>
-                        <h3>{goal.goal}</h3>
-                        <ul>{goal.tasks.map(task => <li key={task.id}>
-                            <button type="button" className="canvas-dispatch-task" onClick={() => onNavigate({ kind: "project-task", goalId: goal.id, taskId: task.id })}>
-                                <strong>{task.title}</strong><small>{projectTaskStatus[task.status]}</small><ChevronRight size={14} aria-hidden />
-                            </button>
-                        </li>)}</ul>
-                    </section>) : null}
+                    {route.kind === "hub" ? goalProjects.map(goal => <CanvasDispatchGoalProject key={goal.id} project={goal}
+                        onAdjust={!readOnly && !busy && goal.status === "running" ? () => void openMain({ id: goal.id, canvasId: goal.canvasId, sessionId: goal.sessionId, goal: goal.goal }) : undefined}
+                        onTask={taskId => onNavigate({ kind: "project-task", goalId: goal.id, taskId })} />) : null}
                     {route.kind === "hub" ? data.goals.map(goal => <section className="canvas-dispatch-goal" key={JSON.stringify([goal.sessionId, goal.turnId])}>
                         <h3>{goal.prompt || "创作目标"}</h3>
                         <ul>
@@ -134,11 +113,15 @@ export function CanvasDispatchPanel({ route, data, assistant, goalProjects = [],
                             </li>)}
                         </ul>
                     </section>) : null}
-                    {data.loading && (route.kind === "task" || (!data.goals.length && !goalProjects.length)) ? <p role="status">正在读取任务记录…</p> : null}
-                    {!data.loading && !data.error && route.kind === "hub" && !data.goals.length && !goalProjects.length ? <p role="status">这张画布还没有分派任务。</p> : null}
+                    {(route.kind === "task" && data.loading) || (route.kind === "hub" && (data.loading || listLoading) && !data.goals.length && !goalProjects.length)
+                        ? <p role="status">正在读取任务记录…</p> : null}
+                    {!data.loading && !listLoading && !data.error && !listError && route.kind === "hub" && !data.goals.length && !goalProjects.length ? <p role="status">这张画布还没有分派任务。</p> : null}
                     {!data.loading && !data.error && route.kind === "task" ? <p role="status">这项任务已撤销或会话不可用。</p> : null}
                     {route.kind === "project-task" && !selectedTask ?
-                        <p role="status">{olderGoal.isPending ? "正在读取任务记录…" : "这项任务暂时无法读取。"}</p> : null}
+                        <div role="status" className="canvas-dispatch-message">
+                            {detailLoading ? "正在读取任务记录…" : "这项任务暂时无法读取。"}
+                            {detailError ? <button type="button" onClick={() => void reloadDetail()}>重新读取</button> : null}
+                        </div> : null}
                 </div>}
         </div>
     </aside>;

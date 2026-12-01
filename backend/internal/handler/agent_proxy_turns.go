@@ -194,18 +194,19 @@ func registerAgentProxyTurnRoutes(
 			return
 		}
 		var payload struct {
-			PermissionMode  string                    `json:"permissionMode"`
-			CanvasID        string                    `json:"canvasId"`
-			Message         string                    `json:"message"`
-			AgentMode       string                    `json:"agentMode"`
-			NodeHandoff     json.RawMessage           `json:"nodeHandoff"`
-			GoalRevision    *json.RawMessage          `json:"goalRevision"`
-			SelectedNodeIDs []string                  `json:"selectedNodeIds"`
-			SessionID       string                    `json:"sessionId"`
-			RequestID       *string                   `json:"requestId"`
-			References      []assistantReference      `json:"references"`
-			Attachments     []app.AssistantAttachment `json:"attachments"`
-			Skills          []skills.Pin              `json:"skills"`
+			PermissionMode   string                    `json:"permissionMode"`
+			CanvasID         string                    `json:"canvasId"`
+			Message          string                    `json:"message"`
+			AgentMode        string                    `json:"agentMode"`
+			NodeHandoff      json.RawMessage           `json:"nodeHandoff"`
+			GoalRevision     *json.RawMessage          `json:"goalRevision"`
+			GoalAdjustmentID string                    `json:"goalAdjustmentId"`
+			SelectedNodeIDs  []string                  `json:"selectedNodeIds"`
+			SessionID        string                    `json:"sessionId"`
+			RequestID        *string                   `json:"requestId"`
+			References       []assistantReference      `json:"references"`
+			Attachments      []app.AssistantAttachment `json:"attachments"`
+			Skills           []skills.Pin              `json:"skills"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil || strings.TrimSpace(payload.CanvasID) == "" || (strings.TrimSpace(payload.Message) == "" && len(payload.Attachments) == 0) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 message 必填"))
@@ -223,6 +224,20 @@ func registerAgentProxyTurnRoutes(
 		if !assistantturns.ValidMode(payload.PermissionMode) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("助手权限无效"))
 			return
+		}
+		var goalAdjustment *assistantturns.GoalAdjustmentView
+		if payload.GoalAdjustmentID != "" {
+			if payload.AgentMode != "super" || payload.PermissionMode == string(assistantturns.PermissionReadOnly) ||
+				strings.TrimSpace(payload.Message) == "" || len(payload.NodeHandoff) != 0 || payload.GoalRevision != nil {
+				fail(c, http.StatusBadRequest, app.BadAuthRequest("工程调整需要在原对话发送明确的修改要求"))
+				return
+			}
+			selected, err := svc.AssistantTurns().GoalProjectForAdjustment(c.GetString("agentUserId"), payload.CanvasID, payload.SessionID, payload.GoalAdjustmentID)
+			if err != nil {
+				goalRuntimeReply(c, nil, err)
+				return
+			}
+			goalAdjustment = &selected
 		}
 		if err := svc.ValidateAssistantAttachments(c.GetString("agentUserId"), payload.CanvasID, payload.Attachments); err != nil {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest(err.Error()))
@@ -317,6 +332,12 @@ func registerAgentProxyTurnRoutes(
 			// Display identity comes only from the backend worker's claimed receipt;
 			// never forward a client key ignored by struct decoding.
 			delete(trusted, "continuationId")
+			delete(trusted, "goalAdjustment")
+			delete(trusted, "goalAdjustmentId")
+			delete(trusted, "goalProjectId")
+			if goalAdjustment != nil {
+				trusted["goalAdjustment"] = goalAdjustment
+			}
 			forwarded, err = json.Marshal(trusted)
 		}
 		if err != nil {

@@ -149,7 +149,8 @@ test('packaged server starts with local imports and makes zero model requests', 
       response.end(JSON.stringify({ code: 0, data: { packages: [] } }));
       return;
     }
-    if (request.method === 'POST' && request.url === '/api/assistant/runtime/goals/claim' && request.headers['x-beeftv-agent-token'] === 'test-host') {
+    if (request.method === 'POST' && ['/api/assistant/runtime/goals/claim', '/api/assistant/runtime/goals/summary/claim'].includes(request.url) &&
+        request.headers['x-beeftv-agent-token'] === 'test-host') {
       response.end(JSON.stringify({ code: 0, data: [] }));
       return;
     }

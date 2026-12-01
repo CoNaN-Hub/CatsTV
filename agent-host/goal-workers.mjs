@@ -38,7 +38,8 @@ const safeWorkerFailure = Symbol('safeWorkerFailure');
 
 // Only the host's sanitized, user-facing reasons may appear in a durable progress snapshot.
 export function goalWorkerError(message) {
-  return Object.assign(new Error(message.slice(0, 200)), { [safeWorkerFailure]: true });
+  const feedback = message.slice(0, 200);
+  return Object.assign(new Error(feedback), { [safeWorkerFailure]: true, goalFeedback: feedback });
 }
 
 function requiredText(value, maxLength, name) {
@@ -226,14 +227,15 @@ function startTask(task, ctx, parents) {
   }
 }
 
-function precheckDraft(task, output) {
+export function precheckGoalDraft(task, output) {
   let rows;
   if (task.deliveryKind === 'script') {
     try { rows = parseScriptGoalDraft(output); }
-    catch (error) { return { issues: [error.message] }; }
+    catch (error) { return { issues: [error.message], invalidFormat: true }; }
   }
   const issues = checkGoalDraft(output, task.acceptance, { rows });
-  return { issues, reviewDraft: rows && !issues.length ? JSON.stringify({ rows: completeGoalScriptRows(rows) }) : output };
+  const preparedRows = rows && !issues.length ? completeGoalScriptRows(rows) : undefined;
+  return { issues, rows: preparedRows, reviewDraft: preparedRows ? JSON.stringify({ rows: preparedRows }) : output };
 }
 
 async function executeStage({ goal, task, ctx, parents, runWorker, runReviewer, signal, limits }) {
@@ -252,7 +254,7 @@ async function executeStage({ goal, task, ctx, parents, runWorker, runReviewer, 
       if (ctx.suppliedDraft !== undefined && ctx.draft.length > limits.outputChars) {
         throw goalWorkerError(`手工稿超过 ${limits.outputChars} 字符，请缩短后再次保存。`);
       }
-      const { issues, reviewDraft } = precheckDraft(task, ctx.draft);
+      const { issues, reviewDraft } = precheckGoalDraft(task, ctx.draft);
       if (issues.length) return { id, review: { version, approved: false, verification: 'failed', source: 'rules',
         reasons: issues.slice(0, 12), feedback: issues.join('\n').slice(0, GOAL_TEAM_LIMITS.feedbackChars) } };
       const verdict = await runReviewer({ ...args, output: reviewDraft, draftResult: ctx.draftResult });

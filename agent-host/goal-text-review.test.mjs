@@ -1,6 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reviewTextDraft, sourceTextChecks } from './goal-text-review.mjs';
+import { requestedSentenceCount, reviewTextDraft, sourceTextChecks } from './goal-text-review.mjs';
+
+test('quoted prose does not override the requested sentence count', () => {
+  assert.equal(requestedSentenceCount('保留原稿里的「全文一句话」，输出三句说明。'), 3);
+});
+
+test('long drafts use a source excerpt without preventing deterministic checks on the full draft', async () => {
+  const first = '雨'.repeat(180) + '。';
+  const output = first + '灯'.repeat(180) + '。';
+  const checklist = [{ id: 'sentence-count', required: true, sentenceCount: 2, instruction: '完整正文恰好 2 句。' }];
+  const ask = async () => JSON.stringify({ checks: [{ id: 'sentence-count', status: 'pass', evidence: first }] });
+  assert.equal((await reviewTextDraft({ output, facts: [], checklist, ask, feedbackLimit: 1000 })).approved, true);
+  assert.equal((await reviewTextDraft({ output: output + '店门开了。', facts: [], checklist, ask, feedbackLimit: 1000 })).approved, false);
+});
+
+test('long exact excerpts from an artifact verdict are verified before shortening the recorded feedback', async () => {
+  const output = '# 巷口场景走位\n\n' + '积水在角色脚前，屋檐在角色上方。\n'.repeat(26).trim();
+  const checklist = [{ id: 'artifact-only', required: true, instruction: '仅交付卡片正文' }];
+  const verdict = evidence => reviewTextDraft({ checklist, output, facts: [], feedbackLimit: 1000, ask: async () =>
+    JSON.stringify({ checks: [{ id: 'artifact-only', status: 'pass', evidence }] }) });
+  const reviewed = await verdict(output);
+  assert.equal(reviewed.approved, true);
+  assert.ok(reviewed.feedback.length <= 340);
+  assert.equal((await verdict(output + '\n不存在的补充')).approved, false);
+});
+
+test('media review can cite a numbered verbatim line without copying its punctuation', async () => {
+  const output = '{\n  "图片": "黄昏的港灯在水面投下倒影。",\n  "配音": "港灯亮了。"\n}';
+  const checklist = [{ id: 'requirements', required: true, instruction: '按原素材核对三项' }];
+  const review = (evidenceLine, useLineCitations = true) => reviewTextDraft({ output, checklist, facts: [], feedbackLimit: 1000,
+    useLineCitations, ask: async prompt => {
+      if (useLineCitations) assert.match(prompt, /1[^\n]+港灯在水面投下倒影/u);
+      return JSON.stringify({ checks: [{ id: 'requirements', status: 'pass', evidenceLine }] });
+    } });
+  const checked = await review(1);
+  assert.equal(checked.approved, true);
+  assert.match(checked.feedback, /"图片": "黄昏的港灯在水面投下倒影。",/u);
+  assert.equal((await review(99)).approved, false);
+  assert.equal((await review(1, false)).approved, false);
+});
 
 test('a paragraph length limit is not enforced on the entire draft', () => {
   const partial = sourceTextChecks('第一段最多30字，第二段展开原因。写进原卡。');

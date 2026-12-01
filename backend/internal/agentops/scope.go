@@ -17,6 +17,7 @@ import (
 type AssistantScope struct {
 	PermissionMode string
 	CanvasID       string
+	GoalTaskRead   bool
 	AssetIDs       map[string]bool
 	CanvasIDs      map[string]bool
 	TaskIDs        map[string]bool
@@ -35,6 +36,9 @@ func (s *AssistantScope) CurrentCanvasID() string { return s.CanvasID }
 func (s *AssistantScope) Visible(op *operations.Op) bool {
 	if s == nil {
 		return true
+	}
+	if s.GoalTaskRead {
+		return op != nil && op.GoalTaskReadable(s.PermissionMode)
 	}
 	return op != nil && op.AssistantVisible(assistantturns.Mode(s.PermissionMode))
 }
@@ -60,6 +64,23 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 	}
 	if len(params) > 0 {
 		_ = json.Unmarshal(params, &args)
+	}
+	if s.GoalTaskRead {
+		switch op.ID {
+		case "canvas.get":
+			if !s.canvasAllowed(args.CanvasID) && !s.projectReferenceAllowed("canvas", args.CanvasID) {
+				return denied("只能读取当前画布或本轮引用的画布")
+			}
+			return nil
+		case "canvas.nodes.get", "media.overview", "media.inspect":
+			if args.CanvasID != s.CanvasID {
+				return denied("只能读取当前画布上的节点和媒体")
+			}
+			if args.AssetID != "" && s.PermissionMode != "full-access" && !s.AssetIDs[args.AssetID] && !s.projectReferenceAllowed("asset", args.AssetID) {
+				return denied("只能检查当前画布或本轮引用的素材")
+			}
+			return nil
+		}
 	}
 	// Broad modes rely on each shared domain handler's current ownership check.
 	// Skills remain pinned rather than discovering filesystem instructions.

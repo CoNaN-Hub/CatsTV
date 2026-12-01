@@ -131,13 +131,14 @@ export function createOperationBridge({
     finally { if (canvasWrites.get(canvasId) === pending) canvasWrites.delete(canvasId); }
   }
 
-  async function opsRequest(method, apiPath, body, signal, turnId) {
+  async function opsRequest(method, apiPath, body, signal, turnId, goalLease) {
     const timeoutMs = apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const headers = {
       'Content-Type': 'application/json',
       'X-Beeftv-Agent-Token': hostToken,
       ...(turnId ? { 'X-Beeftv-Agent-Turn': turnId } : {}),
+      ...(goalLease ? { 'X-Beeftv-Goal-Lease': JSON.stringify(goalLease) } : {}),
       ...(desktopToken ? { 'X-Desktop-Token': desktopToken } : {}),
     };
     const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -159,28 +160,33 @@ export function createOperationBridge({
 
   async function loadDescriptors() {
     const data = await opsRequest('GET', '/ops');
-    const ops = (data.ops || []).filter((descriptor) => !readOnly || descriptor.readOnly);
+    const ops = [...(data.ops || []), ...(data.goalTaskOps || [])].filter((descriptor) => !readOnly || descriptor.readOnly);
     descriptors.clear();
     for (const descriptor of ops) descriptors.set(descriptor.id.replace(/\./g, '_'), descriptor);
     return descriptors.size;
   }
 
-  function buildTools(canvasId, log, generation, turn, identityPrefix, { specialist, toolNames, onReceipt, intentEpoch, preserveNodeId, beforeCanvasWrite } = {}) {
+  function buildTools(canvasId, log, generation, turn, identityPrefix, {
+    specialist, toolNames, onReceipt, intentEpoch, preserveNodeId, beforeCanvasWrite, goalLease, mediaModel: toolMediaModel = mediaModel,
+  } = {}) {
     const mode = generation.permissionMode || 'canvas';
     const tools = [...descriptors.entries()].filter(([name,d]) =>
-      d.id !== 'skill.get' &&
-      (specialist || !d.specialistOnly) &&
-      (!specialist || toolNames?.includes(name)) &&
-      Array.isArray(d.assistantModes) &&
-      d.assistantModes.includes(mode) &&
-      (mode !== 'read-only' || !specialist || !canvasMutation(d))
+      goalLease ? d.readOnly && d.goalTaskModes?.includes(mode) && toolNames?.includes(name) :
+        d.id !== 'skill.get' &&
+        (specialist || !d.specialistOnly) &&
+        (!specialist || toolNames?.includes(name)) &&
+        d.assistantModes?.includes(mode) &&
+        (mode !== 'read-only' || !specialist || !canvasMutation(d))
     ).map(([toolName, descriptor]) => ({
       name: toolName,
       label: descriptor.id,
       readOnly: descriptor.readOnly === true,
       replay: descriptor.replay === 'safe' ? 'safe' : 'unsafe',
       description: descriptor.summary + canvasWriteViewDescription(descriptor.id),
-      parameters: scopedSchema(descriptor.params, !specialist && (mode !== 'canvas' || descriptor.id === 'canvas.get'), descriptor.id),
+      parameters: scopedSchema(descriptor.params, {
+        descriptorId: descriptor.id, keepSkillIdentity: Boolean(goalLease),
+        allowReferencedCanvasRead: !specialist && (descriptor.id === 'canvas.get' || (!goalLease && mode !== 'canvas')),
+      }),
       ...(descriptor.readOnly ? {} : { executionMode: 'sequential' }),
       execute: async (toolCallId, args, signal, api = {}) => {
         const assertCurrent = () => {
@@ -204,7 +210,7 @@ export function createOperationBridge({
         const budget = turnBudgetContext.getStore();
         // The specialist loop counts every attempted call, including names
         // and arguments that Pi refuses before reaching the bridge.
-        const step = spendToolStep(specialist ? undefined : budget);
+        const step = spendToolStep(specialist || goalLease ? undefined : budget);
         if (!step.allowed) {
           if (budget) budget.failure = step;
           log.push({ toolCallId: toolCallId || null, tool: descriptor.id, args: args || {}, isError: true, error: step.message });
@@ -294,7 +300,7 @@ export function createOperationBridge({
           // tool must reuse that revision, even after this turn's chain advances.
           if (chainWrite && generation.persistEffects) await generation.persistEffects();
           assertCurrent();
-          const request = () => opsRequest('POST', `/ops/${descriptor.id}`, { opId, params, ...(specialist ? { specialist } : {}) }, signal, turn.turnId);
+          const request = () => opsRequest('POST', `/ops/${descriptor.id}`, { opId, params, ...(specialist ? { specialist } : {}) }, signal, goalLease ? undefined : turn.turnId, goalLease);
           let data;
           try { data = await request(); }
           catch (error) {
@@ -364,7 +370,7 @@ export function createOperationBridge({
           }
           if (specialist && opId) await generation.persistEffects?.();
           onReceipt?.(descriptor.id, data?.result);
-          const converted = mediaToolResult(descriptor.id === 'canvas.get' ? canvasReadView(data, readView) : canvasWriteView(data, descriptor.id, params), descriptor.id, { ...mediaModel, originTurnId:turn.turnId,
+          const converted = mediaToolResult(descriptor.id === 'canvas.get' ? canvasReadView(data, readView) : canvasWriteView(data, descriptor.id, params), descriptor.id, { ...toolMediaModel, originTurnId:turn.turnId,
             ...(generation.durable ? {nativePartStore} : {}) });
           const evidence = mediaEvidence(data?.result, descriptor.id);
           const facts = evidence ? undefined : mediaFacts(data?.result, descriptor.id);
@@ -397,7 +403,7 @@ export function createOperationBridge({
         return serializeCanvasWrite(target, () => execute(callId, args, signal, api));
       } };
     });
-    const delivery = specialist ? undefined : timelineDeliveryTool(tools);
+    const delivery = specialist || goalLease ? undefined : timelineDeliveryTool(tools);
     return delivery ? [...tools, delivery] : tools;
   }
 
@@ -405,9 +411,11 @@ export function createOperationBridge({
 }
 
 export function scopedSchema(params, allowReferencedCanvasRead = false, descriptorId = '') {
+  let keepSkillIdentity = false;
   if (allowReferencedCanvasRead && typeof allowReferencedCanvasRead === 'object' && !Array.isArray(allowReferencedCanvasRead)) {
     const options = allowReferencedCanvasRead;
     descriptorId = options.descriptorId || descriptorId;
+    keepSkillIdentity = options.keepSkillIdentity === true;
     allowReferencedCanvasRead = options.allowReferencedCanvasRead === true;
   }
   if (!params || typeof params !== 'object') return params;
@@ -430,12 +438,14 @@ export function scopedSchema(params, allowReferencedCanvasRead = false, descript
   }
   if (descriptorId === 'skill.file') {
     clone.properties ||= {};
-    delete clone.properties.versionId;
-    delete clone.properties.contentHash;
+    if (!keepSkillIdentity) {
+      delete clone.properties.versionId;
+      delete clone.properties.contentHash;
+    }
     delete clone.properties.byteOffset;
     clone.properties.offset = { type: 'integer', minimum: 1, description: '起始行号（从 1 开始）', ...(clone.properties.offset || {}) };
     clone.properties.limit = { type: 'integer', minimum: 1, maximum: SKILL_PAGE_MAX_LINES, description: '读取行数（单次最多 2000 行、50KB）', ...(clone.properties.limit || {}) };
-    clone.required = ['skillId', 'path'];
+    clone.required = keepSkillIdentity ? ['skillId', 'versionId', 'contentHash', 'path'] : ['skillId', 'path'];
   }
   if (descriptorId === 'skill.script.run') {
     if (clone.properties) {

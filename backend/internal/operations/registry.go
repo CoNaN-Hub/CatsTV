@@ -64,6 +64,7 @@ type Descriptor struct {
 	Scope             Scope           `json:"scope"`
 	Params            json.RawMessage `json:"params"`
 	AssistantModes    []string        `json:"assistantModes"`
+	GoalTaskModes     []string        `json:"goalTaskModes,omitempty"`
 	Replay            string          `json:"replay"`
 	SubmitsGeneration bool            `json:"submitsGeneration,omitempty"`
 	SpecialistOnly    bool            `json:"specialistOnly,omitempty"`
@@ -118,6 +119,23 @@ func (r *Registry) List(caller Caller) []Descriptor {
 	return out
 }
 
+func (r *Registry) GoalTaskDescriptors() []Descriptor {
+	var out []Descriptor
+	for _, op := range r.ops {
+		if op.GoalTaskReadable("full-access") {
+			descriptor := op.Descriptor()
+			for _, mode := range []string{"canvas", "full-access", "read-only"} {
+				if op.GoalTaskReadable(mode) {
+					descriptor.GoalTaskModes = append(descriptor.GoalTaskModes, mode)
+				}
+			}
+			out = append(out, descriptor)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 func (r *Registry) Descriptor(id string) (Descriptor, bool) {
 	op, ok := r.ops[id]
 	if !ok {
@@ -131,7 +149,23 @@ func (op *Op) Descriptor() Descriptor {
 	if (op.ReadOnly || op.ReplaySafe) && !op.ReplayUnsafe {
 		replay = "safe"
 	}
-	return Descriptor{ID: op.ID, Summary: op.Summary, ReadOnly: op.ReadOnly, Scope: op.Scope, Params: op.writeAwareParams(), AssistantModes: op.assistantModes(), Replay: replay, SubmitsGeneration: op.SubmitsGeneration, SpecialistOnly: op.SpecialistOnly}
+	return Descriptor{ID: op.ID, Summary: op.Summary, ReadOnly: op.ReadOnly, Scope: op.Scope, Params: op.writeAwareParams(),
+		AssistantModes: op.assistantModes(), Replay: replay, SubmitsGeneration: op.SubmitsGeneration, SpecialistOnly: op.SpecialistOnly}
+}
+
+// GoalTaskReadable is the generation-free allowlist for active Goal Project leases.
+func (op *Op) GoalTaskReadable(mode string) bool {
+	if !op.ReadOnly || op.AssistantProposal || op.SubmitsGeneration || op.ReplayUnsafe {
+		return false
+	}
+	switch op.ID {
+	case "canvas.get", "canvas.nodes.get", "media.overview", "media.inspect", "skill.catalog", "skill.get", "skill.file":
+		return mode == "canvas" || mode == "full-access" || mode == "read-only"
+	case "asset.list", "asset.get":
+		return mode == "full-access"
+	default:
+		return false
+	}
 }
 
 func (op *Op) assistantModes() []string {
@@ -210,7 +244,9 @@ func (r *Registry) Execute(req Request) (Result, error) {
 	if caller.assistantWithoutScope() {
 		return Result{}, PermissionDenied("missing_assistant_scope", "内置助手缺少可信范围，不能执行操作")
 	}
-	if op.ExternalOnly && caller.Kind == CallerAssistant {
+	// A validated goal scope authorizes the bounded batch read without
+	// exposing this external operation to ordinary assistant turns.
+	if op.ExternalOnly && caller.Kind == CallerAssistant && !(caller.ReadOnly && op.GoalTaskReadable("canvas") && caller.Scope.Visible(op)) {
 		return Result{}, PermissionDenied("scope_denied", "本轮助手权限不允许该操作")
 	}
 	if op.SpecialistOnly && caller.Specialist == nil {

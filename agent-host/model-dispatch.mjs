@@ -6,7 +6,9 @@ import { parseHostBaseUrlEnv, providerRegistration, providerUnavailableReason, r
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 import { budgetError, spendModelRequest } from './request-budget.mjs';
-import { adaptMediaRequest, trustedMediaSources } from './media-content.mjs';
+import { adaptMediaRequest, needsVegaMediaCompletion, trustedMediaSources } from './media-content.mjs';
+import { loadGoalMediaEvidence } from './goal-media-evidence.mjs';
+import { fetchVegaMediaCompletion } from './vega-media-completion.mjs';
 import { nativeSourceKey } from './native-history.mjs';
 import { fetchModelWithProgressIdle } from './model-stream-idle.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
@@ -76,6 +78,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const goal = scope === 'goal' || turnBudgetContext.getStore() === budget.goal;
     const active = goal ? budget.goal : budget;
     Object.assign(active, { sessionId: entry.sessionId, nativeHistory: entry.nativeHistory, generation: entry.generation,
+      goalLease: goal ? entry.goalLease : undefined, goalMediaReceipts: goal ? entry.goalMediaReceipts : undefined,
       turnId: entry.turn.turnId, canvasId: entry.canvasId, requestId: entry.input?.requestId });
     if (goal) active.unpinnedSignatures = budget.unpinnedSignatures;
     return turnBudgetContext.run(active, fn);
@@ -93,8 +96,17 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     return models;
   }
 
-  async function authorizeMedia(source, budget) {
+  async function authorizeMedia(source, budget, signal) {
     if (!budget?.turnId || !budget.canvasId) throw new Error('media_authorization_missing');
+    if (budget.goalLease) {
+      if (source.canvasId !== budget.canvasId || (source.originTurnId && source.originTurnId !== budget.turnId)) {
+        throw new Error('media_source_outside_goal');
+      }
+      const { result } = await ops.opsRequest('POST', '/ops/media.overview', { params: { canvasId: source.canvasId,
+        ...(source.nodeId ? { nodeId: source.nodeId } : { assetId: source.assetId }), resourceId: source.resourceId } },
+      signal, undefined, budget.goalLease);
+      return result;
+    }
     if (!budget.sessionId) {
       const { result } = await ops.opsRequest('POST', '/ops/media.overview', { params: { canvasId: source.canvasId,
         ...(source.nodeId ? { nodeId: source.nodeId } : { assetId: source.assetId }), resourceId: source.resourceId } }, undefined, budget.turnId);
@@ -120,21 +132,33 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const budget = turnBudgetContext.getStore();
     let mediaKind = '素材';
     let requestModel = null;
+    const goalMediaReview = Boolean(budget?.goalMediaReceipts?.length);
+    let completeVegaMedia = false;
     try {
       if (options.body) {
         const payload = JSON.parse(options.body);
-        const mediaOptions = { api, modelId, nativePartStore, unpinnedSignatures: budget?.unpinnedSignatures };
+        const mediaOptions = { api, modelId: payload.model || modelId, nativePartStore, unpinnedSignatures: budget?.unpinnedSignatures };
         for (const source of trustedMediaSources(payload, mediaOptions)) {
           mediaKind = source.mediaKind;
-          const actual = await authorizeMedia(source, budget);
-          if (actual.source.version !== source.version) throw new Error('media_content_changed');
+          const actual = await authorizeMedia(source, budget, options.signal);
+          if (actual?.source?.version !== source.version || actual.source.resourceId !== source.resourceId) {
+            throw new Error('media_content_changed');
+          }
         }
         const adapted = adaptMediaRequest(payload, mediaOptions);
+        if (goalMediaReview) {
+          const content = await loadGoalMediaEvidence(ops, budget, options.signal, mediaOptions);
+          adapted.messages = [...adapted.messages, { role: 'user', content }];
+          completeVegaMedia = adapted.stream === true && needsVegaMediaCompletion(mediaOptions);
+        }
         requestModel = adapted?.model || null;
         options = { ...options, body: JSON.stringify(adapted) };
       }
     } catch (error) {
-      const failure = { reason: error.reason || 'native_history_unavailable', message: `历史${mediaKind}已不可用，请在新对话重新添加这份素材后再试。` };
+      const failure = { reason: error.reason || (budget?.goalLease ? 'goal_media_unavailable' : 'native_history_unavailable'),
+        message: goalMediaReview ? '部分上游原卡已变更或无法读取，未提交媒体核对。请检查原卡的素材和交付状态。'
+          : budget?.goalLease ? `当前原卡的${mediaKind}已变更或任务读取权限失效，请重新读取原卡再核对。`
+          : `历史${mediaKind}已不可用，请在新对话重新添加这份素材后再试。` };
       if (budget) budget.failure = failure;
       return new Response(JSON.stringify({ error: { message: failure.message, type: 'invalid_request_error', code: failure.reason } }),
         { status: 400, headers: { 'Content-Type': 'application/json' } });
@@ -154,6 +178,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     lastOutbound = { at: new Date().toISOString(), dispatchIndex: ++dispatched, origin: parsed.origin, path: parsed.pathname,
       model: requestModel, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId, requestId: budget?.requestId };
     diagnostics.record(lastOutbound);
+    if (completeVegaMedia) return fetchVegaMediaCompletion(input, options, realFetch);
     return fetchModelWithProgressIdle(input, options, { fetch: realFetch });
   };
 

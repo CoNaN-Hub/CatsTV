@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import crypto from 'node:crypto';
-import { mediaToolResult, adaptMediaRequest, mediaCapabilityContext, attachmentContent } from './media-content.mjs';
+import { mediaToolResult, adaptMediaRequest, mediaCapabilityContext, attachmentContent, trustedMediaSources } from './media-content.mjs';
 
 const model = { api: 'openai-completions', modelId: 'gemini-3.8-flash' };
 function part(mimeType = 'audio/wav') {
@@ -66,6 +66,24 @@ test('turn guidance matches the actual native media transport gate', () => {
       expect(mediaToolResult({ result: { content: [part()] } }, 'media.inspect', route).content.length).toBeGreaterThan(1);
     }
   }
+});
+
+test('Vega Flash receives verified video and audio in the managed channel formats', () => {
+  const vega = { ...model, modelId: 'wand-vega-vl-1.0-flash' };
+  const source = { canvasId: 'canvas', nodeId: 'original' };
+  const parts = ['video/mp4', 'audio/wav'].map(mimeType => {
+    const evidence = part(mimeType);
+    return { ...evidence, source: { ...evidence.source, ...source } };
+  });
+  const result = mediaToolResult({ result: { content: parts } }, 'media.inspect', vega);
+  const request = transcript(result.content.map(item => item.text).join('\n'));
+  expect(trustedMediaSources(request, vega)).toEqual(parts.map(item => item.source));
+  expect(mediaCapabilityContext(vega, { allowDelegate: false })).toContain('audio 音频');
+  expect(adaptMediaRequest(request, vega).messages[3].content.filter(item => item.type !== 'text')).toEqual([
+    { type: 'video_url', video_url: { url: `data:video/mp4;base64,${parts[0].data}` } },
+    { type: 'input_audio', input_audio: { data: parts[1].data, format: 'wav' } },
+  ]);
+  expect(() => trustedMediaSources(request, { ...vega, modelId: 'wand-vega-vl-1.0-lite' })).toThrow('media_source_not_trusted');
 });
 
 test('one overview tool preserves image, video and audio payload bytes in its next request', () => {

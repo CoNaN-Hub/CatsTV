@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
@@ -704,7 +705,7 @@ test('server.mjs loads enabled plugins from Go on startup, reports load-error, a
   const hostPort = reservation.address().port;
   await new Promise((resolve) => reservation.close(resolve));
 
-  const serverEntry = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../server.mjs');
+  const serverEntry = fileURLToPath(new URL('../server.mjs', import.meta.url));
   const hostToken = 'plugin-server-test-token';
   const child = spawn(process.execPath, [serverEntry], {
     stdio: ['ignore', 'pipe', 'pipe'],

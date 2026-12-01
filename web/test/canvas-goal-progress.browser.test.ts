@@ -34,6 +34,36 @@ let followupReceipt: Record<string, unknown> | undefined;
 let otherCanvasReads = 0;
 let finishGoalProgress: ((tasks?: GoalTask[]) => void) | undefined;
 
+const projectTask = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
+    id, title, instruction: `请交付${title}`, kind: "text", revision: 1, status: "queued", spawnDepth: 0, canRetry: false, canCancel: false, ...fields,
+});
+const makeEngineProject = () => ({
+    id: "goal", canvasId: "engine", sessionId: "stream-session", sourceTurnId: "goal-source", latestTurnId: "goal-source",
+    goal: "交付短片方案", status: "running", summaryStatus: "", summaryTurnId: "",
+    planVersion: 1, mutationCount: 0, mutations: [] as { id: string; planVersion: number; actor: string; actorTitle?: string; reason: string;
+        createdAt: string; turnId?: string; addedTaskIds: string[]; addedTasks: { id: string; title: string }[] }[],
+    tasks: [
+        projectTask("script", "开场分镜", { kind: "script", canCancel: true }),
+        projectTask("voice", "口播文案", { status: "running" }),
+        projectTask("edit", "合成分镜与文案", { dependsOn: ["script", "voice"] }),
+        projectTask("look", "色彩核对", { status: "failed", canRetry: true, failure: "需要重新取回参考图" }),
+    ],
+});
+let engineProject = makeEngineProject();
+let engineHistoryReads = 0;
+let engineListHidden = false;
+let engineActiveSummary: Record<string, unknown> | undefined;
+let engineHistoryPlan: Record<string, unknown> | undefined;
+let omitSummaryFromNextHistory = false;
+let engineHistory: Record<string, unknown>[] = [];
+let engineMutations: string[] = [];
+let engineAdjustment: Record<string, unknown> | undefined;
+let mediaOrder: Record<string, unknown> | undefined;
+let laterMediaOrder: Record<string, unknown> | undefined;
+let mediaApprovals = 0;
+let finishEngineStream: (() => void) | undefined;
+let releasedRetry: (() => void) | undefined;
+
 beforeAll(async () => {
     const build = await Bun.build({
         entrypoints: [import.meta.dir + "/fixtures/canvas-goal-progress-harness.tsx"], target: "browser",
@@ -53,6 +83,34 @@ beforeAll(async () => {
     const sessions = ["main-session", "archive-session"].map(sessionId => ({ sessionId, title: sessionId, turnCount: 1, updatedAt: when }));
     server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
         const url = new URL(request.url);
+        const engine = url.searchParams.get("canvasId") === "engine";
+        if (/^\/api\/assistant\/canvases\/[^/]+\/goals$/.test(url.pathname)) {
+            return ok(url.pathname.includes("/engine/") && !engineListHidden ? [engineProject] : []);
+        }
+        if (url.pathname === "/api/assistant/goals/goal") return ok(engineProject);
+        if (url.pathname === "/api/assistant/generation-orders" && engine) return ok({orders: [mediaOrder, laterMediaOrder].filter(Boolean)});
+        if (url.pathname === "/api/assistant/generation-orders/goal-media-test/approve" && request.method === "POST") {
+            mediaApprovals++;
+            mediaOrder = { ...mediaOrder, status: "submitted", taskIds: ["local-media"] };
+            engineProject = { ...engineProject, tasks: engineProject.tasks.map(item => item.id === "media" ? { ...item, mediaStatus: "submitted" } : item) };
+            return ok({ order: mediaOrder, taskIds: ["local-media"] });
+        }
+        const action = url.pathname.match(/^\/api\/assistant\/goals\/goal\/tasks\/([^/]+)\/(retry|cancel)$/);
+        if (action && request.method === "POST") {
+            const [, id, operation] = action;
+            engineMutations.push(`${id}/${operation}`);
+            if (engineMutations.length === 1) {
+                await new Promise<void>(resolve => { releasedRetry = resolve; });
+                return Response.json({ code: 409, reason: "goal_task_busy", msg: "上一稿仍在收尾" }, { status: 409 });
+            }
+            engineProject = { ...engineProject, tasks: engineProject.tasks.map(item => item.id === id
+                ? { ...item, status: operation === "retry" ? "queued" : "failed", canRetry: operation === "cancel", canCancel: operation === "retry",
+                    failure: operation === "cancel" ? "任务已取消" : undefined }
+                : item.id === "script" ? { ...item, status: "completed", canCancel: false, output: {
+                    rows: [{ durationSeconds: 5, plotDescription: "灯光穿过雨幕", dialogue: "准备开机。", camera: "固定机位" }], nodeId: "script", canvasRevision: 2,
+                } } : item) };
+            return ok(engineProject);
+        }
         const live = url.searchParams.get("canvasId") === "live";
         const stream = url.searchParams.get("canvasId") === "stream";
         const media = url.searchParams.get("canvasId") === "media";
@@ -60,7 +118,7 @@ beforeAll(async () => {
         if (url.pathname === "/harness.css") return new Response(css, { headers: { "content-type": "text/css" } });
         if (url.pathname.endsWith("/assistant/ui-session")) return ok({ token: "fixture", expiresAt: new Date(Date.now() + 600_000).toISOString() });
         if (url.pathname.endsWith("/assistant/status")) return ok({ available: true });
-        const isolatedSession = media ? "media-session" : live ? "live-session" : stream ? "stream-session" : null;
+        const isolatedSession = media ? "media-session" : live ? "live-session" : stream || engine ? "stream-session" : null;
         if (url.pathname.endsWith("/assistant/sessions") && url.searchParams.get("canvasId") === "other") {
             otherCanvasReads++;
             return ok({ currentSessionId: null, sessions: [] });
@@ -74,6 +132,12 @@ beforeAll(async () => {
         }
         if (url.pathname.endsWith("/assistant/history")) {
             const sessionId = url.searchParams.get("sessionId") ?? isolatedSession ?? selectedSession;
+            if (engine) {
+                engineHistoryReads++;
+                const turns = omitSummaryFromNextHistory ? engineHistory.filter(turn => turn.turnId !== "auto-summary") : engineHistory;
+                omitSummaryFromNextHistory = false;
+                return ok({ sessionId, turns, active: engineActiveSummary, plan: engineHistoryPlan });
+            }
             if (live) return ok({ sessionId, turns: [], active: { turnId: "running-turn", agentMode: "super", goalTeam: team([running]),
                 userText: "生成港口图", selectedNodeIds: [], createdAt: when, status: "running" } });
             if (media) return ok({ sessionId, turns: [...mediaHistory, ...(followupReceipt ? [followupReceipt] : [])] });
@@ -83,7 +147,34 @@ beforeAll(async () => {
                     reply: "内部制作流程", proposals: [pending] }] });
         }
         if (url.pathname.endsWith("/assistant/chat")) {
-            const body = await request.json() as (typeof dispatchRequests)[number];
+            const body = await request.json() as (typeof dispatchRequests)[number] & {goalAdjustmentId?: string};
+            if (body.canvasId === "engine") {
+                if (body.goalAdjustmentId) {
+                    engineAdjustment = body;
+                    engineProject = { ...engineProject, planVersion: 2, mutationCount: 1, latestTurnId: "adjust-turn",
+                        mutations: [{ id: "saved-adjustment", turnId: "adjust-turn", planVersion: 2, actor: "super_agent", reason: "开场分镜改为每镜 6 秒",
+                            createdAt: when, addedTaskIds: [], addedTasks: [] }] };
+                    const receipt = { ...settlement("adjust-turn", []), goalTeam: undefined, userText: body.message,
+                        goalAdjustmentId: body.goalAdjustmentId };
+                    engineHistory.push(receipt);
+                    return new Response(JSON.stringify({ type: "session", sessionId: body.sessionId, turnId: "adjust-turn" }) + "\n" +
+                        JSON.stringify({ type: "turn_end", ...receipt }) + "\n", { headers: { "content-type": "application/x-ndjson" } });
+                }
+                return new Response(new ReadableStream({
+                    start(controller) {
+                        const emit = (event: unknown) => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + "\n"));
+                        emit({ type: "session", sessionId: "stream-session", turnId: "ordinary-turn" });
+                        emit({ type: "text_snapshot", text: "新问题正在处理" });
+                        finishEngineStream = () => {
+                            const receipt = { ...settlement("ordinary-turn", []), goalTeam: undefined, userText: body.message, reply: "新问题已回答" };
+                            engineHistory.push(receipt);
+                            omitSummaryFromNextHistory = true;
+                            emit({ type: "turn_end", ...receipt });
+                            controller.close();
+                        };
+                    },
+                }), { headers: { "content-type": "application/x-ndjson" } });
+            }
             if (body.goalRevision) {
                 if (body.message === "模拟失效的任务") return Response.json({ reason: "invalid_goal_revision" }, {
                     status: 400, headers: { "X-Beeftv-Turn-Admission": "admitted" },
@@ -405,3 +496,203 @@ test("each canvas exposes its own stable conversations directly from the project
         expect(await color.getAttribute("aria-current")).toBeNull();
     } finally { await page.close(); }
 }, 25000);
+
+
+test("goal project dashboard names dependencies and updates task actions and canvas deliveries from authoritative responses", async () => {
+    engineProject = makeEngineProject();
+    engineMutations = [];
+    engineListHidden = false;
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByText("1 项进行中，1 项可并行执行").waitFor();
+        await hub.getByRole("button", { name: /合成分镜与文案.*等待开场分镜、口播文案/ }).waitFor();
+        await hub.getByRole("button", { name: /^口播文案/ }).click();
+        const detail = page.getByRole("complementary", { name: "子 Agent 会话" });
+        await detail.getByRole("heading", { name: "口播文案" }).waitFor();
+        expect(await detail.getByRole("button", { name: "停止任务" }).count()).toBe(0);
+        await detail.getByRole("button", { name: "返回调度总台" }).click();
+        await hub.getByRole("button", { name: /色彩核对/ }).click();
+        await detail.getByRole("button", { name: "重试任务", exact: true }).click();
+        const retrying = detail.getByRole("button", { name: "正在重试…" });
+        await retrying.waitFor();
+        expect(await retrying.isDisabled()).toBe(true);
+        releasedRetry!();
+        await detail.getByRole("alert").getByText(/上一稿仍在收尾/).waitFor();
+        await detail.getByRole("button", { name: "重试任务", exact: true }).click();
+        await detail.getByRole("button", { name: "停止任务" }).click();
+        await detail.getByText("任务已取消", { exact: true }).waitFor();
+        expect(engineMutations).toEqual(["look/retry", "look/retry", "look/cancel"]);
+        await page.locator('[data-delivered="script"]').waitFor({ state: "attached" });
+        await detail.getByRole("button", { name: "返回调度总台" }).click();
+        await hub.getByRole("button", { name: /合成分镜与文案.*等待口播文案.*前置已完成 开场分镜/ }).waitFor();
+        await hub.getByRole("button", { name: /^开场分镜/ }).click();
+        await detail.getByText("灯光穿过雨幕").waitFor();
+        await detail.getByText(/镜头设计.*固定机位/).waitFor();
+        await detail.getByRole("button", { name: "在画布上查看交付" }).click();
+        expect(await page.locator("[data-fixture-viewport]").getAttribute("data-selection")).toBe("script");
+        engineListHidden = true;
+        await page.reload();
+        await detail.getByText("灯光穿过雨幕").waitFor();
+    } finally { engineListHidden = false; releasedRetry?.(); await page.close(); }
+}, 20000);
+
+test("a running plan shows local prerequisite waiting, its source and its mutation after polling", async () => {
+    engineProject = makeEngineProject();
+    engineListHidden = false;
+    const page = await browser.newPage({ viewport: { width: 900, height: 550 } });
+    page.setDefaultTimeout(7000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByRole("button", { name: /^口播文案.*进行中/ }).waitFor();
+        expect(await hub.getByText("动态改图记录", { exact: false }).count()).toBe(0);
+        engineProject = {
+            ...engineProject, planVersion: 2, mutationCount: 1,
+            mutations: [{ id: "mutation-1", planVersion: 2, actor: "subagent:script", actorTitle: "开场分镜", reason: "缺少场景走位", createdAt: when,
+                addedTaskIds: ["blocking"], addedTasks: [{ id: "blocking", title: "场景走位资料" }] }],
+            tasks: [
+                projectTask("script", "开场分镜新版", { kind: "script", revision: 2, canCancel: true, dependsOn: ["blocking"], prerequisiteIds: ["blocking"] }),
+                ...engineProject.tasks.slice(1),
+                projectTask("blocking", "场景走位资料新版", { kind: "analysis", spawnDepth: 1, requestedByTaskId: "script" }),
+            ],
+        };
+        await hub.getByText("等待补料：场景走位资料新版", { exact: true }).waitFor();
+        await hub.getByText("运行中补料 · 由「开场分镜新版」请求", { exact: true }).waitFor();
+        expect(await hub.getByRole("button", { name: /^口播文案.*进行中/ }).isVisible()).toBe(true);
+        const history = hub.getByText("动态改图记录 · 1 次 · 当前第 2 版", { exact: true });
+        expect(await hub.getByText("缺少场景走位").isVisible()).toBe(false);
+        await history.click();
+        await hub.getByText("第 2 版 · 开场分镜", { exact: true }).waitFor();
+        expect(await hub.getByText("缺少场景走位").isVisible()).toBe(true);
+        const time = hub.locator(`time[datetime="${when}"]`);
+        expect(await time.isVisible()).toBe(true);
+        expect(await time.innerText()).toContain("2026");
+        expect(await hub.getByText("新增任务 · 场景走位资料", { exact: true }).isVisible()).toBe(true);
+        await hub.getByRole("button", { name: /^开场分镜/ }).click();
+        await page.getByRole("complementary", { name: "子 Agent 会话" }).getByText("等待补料：场景走位资料新版", { exact: true }).waitFor();
+    } finally { await page.close(); }
+}, 20000);
+
+test("adjusting a running project opens its main conversation and submits a project-bound turn", async () => {
+    engineProject = makeEngineProject();
+    engineHistory = [];
+    engineAdjustment = undefined;
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByRole("button", { name: "调整此工程" }).click();
+        const sidebar = page.getByRole("complementary", { name: "BeefTV Agent" });
+        await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
+        await sidebar.getByRole("textbox", { name: "给助手的消息" }).fill("把开场分镜改成每镜 6 秒");
+        await page.reload();
+        await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
+        await sidebar.getByRole("button", { name: "发送" }).click();
+        await sidebar.getByText("已调整工程 · 第 2 版").waitFor();
+        await sidebar.getByText("开场分镜改为每镜 6 秒", { exact: true }).waitFor();
+        expect(engineAdjustment).toMatchObject({ goalAdjustmentId: "goal", sessionId: "stream-session", message: "把开场分镜改成每镜 6 秒" });
+        expect(engineAdjustment).not.toHaveProperty("goalRevision");
+        expect(engineAdjustment).not.toHaveProperty("nodeHandoff");
+    } finally { engineHistory = []; await page.close(); }
+}, 15000);
+
+test("goal media displays the fixed quote and waits for one explicit confirmation", async () => {
+    const still = projectTask("media", "港口片头图", { kind: "image", mediaProposalId: "goal-media-test", mediaStatus: "pending" });
+    const clip = projectTask("clip", "港口片段", { kind: "video", mediaProposalId: "goal-media-later", mediaStatus: "pending" });
+    engineProject = { ...makeEngineProject(), tasks: [still, clip] };
+    mediaOrder = { proposalId: "goal-media-test", kind: "image", model: "本地验证通道", goalMediaQuantity: 1, status: "pending",
+        goalMediaCanApprove: true, goalMediaQuote: { amount: 0.4, text: "预计费用 ¥0.40" }, goalMedia: { goalId: "goal", taskId: "media", revision: 1 } };
+    mediaApprovals = 0;
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByRole("button", { name: /港口片头图.*等待确认生成/ }).click();
+        const task = page.getByRole("complementary", { name: "子 Agent 会话" });
+        await task.getByText("预计费用 ¥0.40").waitFor();
+        expect(mediaApprovals).toBe(0);
+        laterMediaOrder = { proposalId: "goal-media-later", kind: "video", model: "本地验证通道", goalMediaQuantity: 1, status: "pending",
+            goalMediaCanApprove: true, goalMediaQuote: { amount: 1.5, text: "预计费用 ¥1.50" }, goalMedia: { goalId: "goal", taskId: "clip", revision: 1 } };
+        await task.getByRole("button", { name: "返回调度总台" }).click();
+        await hub.getByRole("button", { name: /港口片段.*等待确认生成/ }).click();
+        await task.getByRole("button", { name: "确认生成 1 段视频" }).waitFor();
+        await task.getByText("预计费用 ¥1.50").waitFor();
+        await task.getByRole("button", { name: "返回调度总台" }).click();
+        await hub.getByRole("button", { name: /港口片头图.*等待确认生成/ }).click();
+        await page.reload();
+        await task.getByRole("button", { name: "确认生成 1 张图片" }).click();
+        await task.getByText("生成中 · 第 1 版", { exact: true }).waitFor();
+        expect(mediaApprovals).toBe(1);
+        expect(await task.getByRole("button", { name: "确认生成 1 张图片" }).count()).toBe(0);
+    } finally { mediaOrder = undefined; laterMediaOrder = undefined; await page.close(); }
+}, 15000);
+
+test("a completed goal summary refreshes main history without replacing the draft or a live turn", async () => {
+    engineProject = { ...makeEngineProject(), status: "completed", summaryStatus: "pending", summaryTurnId: "auto-summary",
+        tasks: [projectTask("script", "开场分镜", { status: "completed", output: { text: "旧任务回执" } })] };
+    engineHistory = [{ ...settlement("goal-source", []), goalTeam: undefined, goalProjectId: "goal", userText: "制作开场分镜" }];
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(7000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&stream&dispatchFixture", server.url).href);
+        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        await main.getByText("制作开场分镜", { exact: true }).waitFor();
+        await main.getByText("正在整理交付总结。").waitFor();
+        const input = main.getByRole("textbox");
+        await input.fill("正在写的草稿");
+        await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/assistant/chat"),
+            page.getByRole("button", { name: "启动测试回合" }).click(),
+        ]);
+        await main.getByText("正在处理创作目标…").waitFor();
+        const reads = engineHistoryReads;
+        engineProject = { ...engineProject, summaryStatus: "completed", summaryTurnId: "auto-summary" };
+        engineHistory.push({ ...settlement("auto-summary", []), goalTeam: undefined, goalSummaryId: "goal",
+            userText: "合成的内部总结要求", reply: "自动汇报已完成的分镜" });
+        await main.getByText("正在整理交付总结。").waitFor({ state: "hidden" });
+        expect(engineHistoryReads).toBe(reads);
+        await main.getByText("正在处理创作目标…").waitFor();
+        finishEngineStream!();
+        await main.getByText("新问题已回答").waitFor();
+        await main.getByText("自动汇报已完成的分镜").waitFor();
+        await main.getByText("自动总结", { exact: true }).waitFor();
+        expect(await main.getByText("合成的内部总结要求").count()).toBe(0);
+        expect(await main.getByText("旧任务回执").count()).toBe(0);
+        expect((await input.textContent())?.trim()).toBe("正在写的草稿");
+        expect(engineHistoryReads).toBeGreaterThanOrEqual(reads + 2);
+    } finally { finishEngineStream = undefined; omitSummaryFromNextHistory = false; await page.close(); }
+}, 20000);
+
+
+test("an automatic summary can be recognized by its turn ID without restoring the plan or exposing synthetic input", async () => {
+    engineProject = { ...makeEngineProject(), status: "completed", summaryStatus: "running", summaryTurnId: "fallback-summary", tasks: [] };
+    engineHistory = [{ ...settlement("goal-source", []), goalTeam: undefined, goalProjectId: "goal", userText: "制作开场分镜" }];
+    engineActiveSummary = { turnId: "fallback-summary", goalSummaryId: "goal", userText: "合成的内部总结要求",
+        selectedNodeIds: [], createdAt: when, status: "running" };
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(7000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture", server.url).href);
+        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        await main.getByText("正在整理交付总结。").waitFor();
+        expect(await main.getByText("合成的内部总结要求").count()).toBe(0);
+        engineHistoryPlan = { goal: "原制作计划", items: [{ id: "step", title: "不重新显示的制作步骤", status: "blocked" }] };
+        engineHistory.push({ ...settlement("fallback-summary", []), goalTeam: undefined, goalProjectId: "goal",
+            userText: "合成的内部总结要求", reply: "镜头成果已汇报" });
+        engineActiveSummary = undefined;
+        engineProject = { ...engineProject, summaryStatus: "completed" };
+        await main.getByText("镜头成果已汇报").waitFor();
+        await main.getByText("自动总结", { exact: true }).waitFor();
+        expect(await main.getByText("合成的内部总结要求").count()).toBe(0);
+        expect(await main.getByText("不重新显示的制作步骤").count()).toBe(0);
+    } finally {
+        engineActiveSummary = undefined;
+        engineHistoryPlan = undefined;
+        await page.close();
+    }
+}, 16000);

@@ -167,6 +167,9 @@ func (s *Service) SubmitGoalImage(userID string, lease GoalTaskLease, prompt str
 		if err != nil {
 			return err
 		}
+		if task.TargetChanged {
+			return goalError("goal_image_target_changed", "图片原卡已修改，保留当前画布")
+		}
 		existing, err := goalImageRun(tx, lease)
 		if err == nil {
 			result = imageAdmission(existing)
@@ -223,6 +226,11 @@ func (s *Service) SubmitGoalImage(userID string, lease GoalTaskLease, prompt str
 		row := model.AssistantGoalImageRun{GoalID: goal.ID, TaskID: task.TaskID, Revision: task.Revision,
 			ProposalID: work.ProposalID, ProviderID: providerID, NodeID: work.NodeID, CanvasRevision: revision, TargetHash: hash}
 		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		// Admission wrote the authorized prompt and binding itself. Subsequent
+		// canvas edits must still be able to invalidate this running attempt.
+		if err := tx.Model(&task).UpdateColumn("target_changed", false).Error; err != nil {
 			return err
 		}
 		result = imageAdmission(row)
@@ -299,9 +307,17 @@ func (s *Service) ObserveGoalImage(userID string, lease GoalTaskLease) (GoalImag
 	}
 	var result GoalImageState
 	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
-		goal, _, err := s.leasedGoalImage(tx, userID, lease)
+		goal, task, err := s.leasedGoalImage(tx, userID, lease)
 		if err != nil {
 			return err
+		}
+		if task.TargetChanged {
+			run, err := goalImageRun(tx, lease)
+			if err != nil {
+				return err
+			}
+			result = GoalImageState{GoalImageAdmission: imageAdmission(run), State: "target_changed"}
+			return nil
 		}
 		result, err = s.goalImageStateInTx(tx, goal, lease)
 		return err

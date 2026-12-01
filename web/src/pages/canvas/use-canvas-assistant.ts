@@ -201,9 +201,14 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         return () => { cancelled = true; clearInterval(timer); };
     }, [observing, starting]);
 
-    const loadHistory = useCallback(async (targetCanvas: string, sessionId?: string) => {
+    const loadHistory = useCallback(async (targetCanvas: string, sessionId?: string, summaryTurnIds?: string[]) => {
         const originNamespace = namespaceRef.current;
         const run = runFor(targetCanvas);
+        const inputRequestId = run.requestId;
+        const canRefreshSummary = () => activeCanvasRef.current === targetCanvas && openRef.current
+            && run.sessionId === sessionId && run.requestId === inputRequestId && run.historyLoaded
+            && !run.streaming && !run.controller && !run.recovery && !run.sessionBusy && !run.undoBusy && !run.supplementBusy;
+        if (summaryTurnIds && (!canRefreshSummary() || run.historyInFlight)) return false;
         const request = ++run.historyRequest;
         ++run.historyInFlight;
         run.historyNeedsReload = false;
@@ -211,32 +216,39 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         const planAtRequest = run.plan;
         try {
             const [sessionList, history] = await Promise.all([
-                listAssistantSessions(targetCanvas),
+                summaryTurnIds ? null : listAssistantSessions(targetCanvas),
                 getAssistantHistory(targetCanvas, sessionId),
             ]);
             if (!isLiveRun(originNamespace, targetCanvas, run) || request !== run.historyRequest) return false;
-            const nextSession = sessionId || history.sessionId || sessionList.currentSessionId || null;
             const known = new Set(history.turns.map((turn) => turn.turnId));
+            if (summaryTurnIds && (!canRefreshSummary() || history.sessionId !== sessionId || !summaryTurnIds.some(id => known.has(id)))) return false;
+            const nextSession = sessionId || history.sessionId || sessionList?.currentSessionId || null;
             const recent = nextSession === run.sessionId ? run.turns.filter((turn) => !known.has(turn.turnId)) : [];
-            if (findRecoveredAssistantTurn(run.recovery, history)) {
-                clearRunPendingDraft(run);
-                run.error = null;
-                run.recovery = null;
-                run.backgroundActive = false;
-                run.supplements = [];
-                if (!run.controller) run.streaming = false;
+            // Goal summaries add settled history without adopting any live turn or plan.
+            if (sessionList) {
+                if (findRecoveredAssistantTurn(run.recovery, history)) {
+                    clearRunPendingDraft(run);
+                    run.error = null;
+                    run.recovery = null;
+                    run.backgroundActive = false;
+                    run.supplements = [];
+                    if (!run.controller) run.streaming = false;
+                }
+                if (history.active && !history.active.goalSummaryId) {
+                    applyHistoryActiveTurn(run, history, nextSession);
+                    run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || "这次创作仍在继续，正在读取最新结果。";
+                }
+                run.sessions = sessionList.sessions;
+                run.sessionId = nextSession;
+                run.pausedTurnReason = history.pausedTurnReason ?? null;
+                run.pausedStatusKey = run.pausedTurnReason ? statusKeyAtRequest : null;
+                // A history read started before turn_end may omit that newer turn and its plan.
+                if (run.plan === planAtRequest) {
+                    const latestRecent = recent.findLast(turn => !turn.goalSummaryId);
+                    run.plan = latestRecent ? latestRecent.plan ?? null : history.plan ?? null;
+                }
             }
-            if (history.active) {
-                applyHistoryActiveTurn(run, history, nextSession);
-                run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || "这次创作仍在继续，正在读取最新结果。";
-            }
-            run.sessions = sessionList.sessions;
-            run.sessionId = nextSession;
-            run.pausedTurnReason = history.pausedTurnReason ?? null;
-            run.pausedStatusKey = run.pausedTurnReason ? statusKeyAtRequest : null;
             run.turns = [...history.turns, ...recent];
-            // A history read started before turn_end may omit that newer turn and its plan.
-            if (run.plan === planAtRequest) run.plan = recent.length ? recent.at(-1)!.plan ?? null : history.plan ?? null;
             for (const turn of history.turns) {
                 if (turn.undone) run.turnStatus[turn.turnId] = { undone: true };
                 const key = `${originNamespace}:${targetCanvas}:${nextSession}:${turn.turnId}`;
@@ -251,7 +263,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
             run.historyHostUnavailable = false;
             return true;
         } catch (error) {
-            if (isLiveRun(originNamespace, targetCanvas, run) && request === run.historyRequest) {
+            if (!summaryTurnIds && isLiveRun(originNamespace, targetCanvas, run) && request === run.historyRequest) {
                 const hostStillStarting = statusRef.current === null || statusRef.current.reason === "host_starting";
                 run.historyHostUnavailable = hostStillStarting
                     || (error instanceof ApiError && (error.reason === "host_unreachable" || isAssistantProviderUnreadyReason(error.reason)));
@@ -283,6 +295,9 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         }
     }, [isLiveRun, rerenderIfActive, runFor]);
 
+    const refreshGoalHistory = useCallback((targetCanvas: string, sessionId: string, turnIds: string[]) =>
+        loadHistory(targetCanvas, sessionId, turnIds), [loadHistory]);
+
     // 打开面板或切画布时补齐这条画布的历史；已经载入过就不重复拉。
     useEffect(() => {
         if (!observing) return;
@@ -308,7 +323,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         void loadHistory(canvasId, run.viewingArchivedSession ? run.sessionId ?? undefined : undefined);
     }, [canvasId, loadHistory, observing, runFor, statusResumeKey]);
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: Pick<AgentChatRequest, "goalRevision" | "agentMode" | "nodeHandoff" | "attachments" | "skills" | "permissionMode"> = {}, guard?: { onlyWhenIdleInSession?: string; canvasId?: string }): Promise<void | false> => {
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: Pick<AgentChatRequest, "goalRevision" | "goalAdjustmentId" | "agentMode" | "nodeHandoff" | "attachments" | "skills" | "permissionMode"> = {}, guard?: { onlyWhenIdleInSession?: string; canvasId?: string }): Promise<void | false> => {
         const message = text.trim();
         if (!message && !input.attachments?.length) return;
         // 发送时冻结归属：此后即使用户切到别的画布，结果也只写回这条记录。
@@ -323,7 +338,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         if (run.undoBusy) return false;
         // Bound node requests must never become supplements to an already running goal.
         if (guard?.onlyWhenIdleInSession !== undefined && run.sessionId !== guard.onlyWhenIdleInSession) return false;
-        if ((guard || input.nodeHandoff) && (run.streaming || run.controller || run.recovery || run.sessionBusy || run.supplementBusy)) return false;
+        if ((guard || input.nodeHandoff || input.goalAdjustmentId) && (run.streaming || run.controller || run.recovery || run.sessionBusy || run.supplementBusy)) return false;
         if (run.streaming) {
             if (!run.dispatched || !run.sessionId || run.supplementBusy) return;
             const supplement = { text: message, attachments, skills, status: "sending" as "sending" | "accepted" | "unconfirmed" };
@@ -392,7 +407,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
             if (!run.sessionId) run.sessionId = await createAssistantSession(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             controller.signal.throwIfAborted();
-            run.recovery = { sessionId: run.sessionId, agentMode: input.agentMode, knownTurnIds: run.turns.map((turn) => turn.turnId), text: message, selectedNodeIds: selectedSnapshot };
+            run.recovery = { sessionId: run.sessionId, agentMode: input.agentMode, goalAdjustmentId: input.goalAdjustmentId, knownTurnIds: run.turns.map((turn) => turn.turnId), text: message, selectedNodeIds: selectedSnapshot };
             run.dispatched = true;
             if (run.turns.at(-1)?.errorReason === "turn_interrupted") recordDiagnosticEvent({ category: "task", level: "info", code: "assistant_continue_requested", reason: "manual_followup", message: "用户在助手中断后发送了新的处理请求", requestId, canvasId: targetCanvas, assistantSessionId: run.sessionId || undefined, assistantTurnId: run.turns.at(-1)?.turnId });
             await streamAgentChat(targetCanvas, message, {
@@ -719,7 +734,9 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         sessionId: run.sessionId,
         turns: run.turns,
         plan: run.plan,
+        observingHistory: observing,
         historyLoaded: run.historyLoaded,
+        refreshGoalHistory,
         historyError: (status === null || status.reason === "host_starting" || isAssistantProviderUnreadyReason(status.reason)) && run.historyHostUnavailable && !run.turns.length && !run.pendingUserText && !run.pendingAttachments.length && !run.streamed && !run.reasoning.length ? null : run.historyError,
         sessionBusy: run.sessionBusy || run.undoBusy,
         reloadHistory: () => loadHistory(canvasId, run.viewingArchivedSession ? run.sessionId ?? undefined : undefined),

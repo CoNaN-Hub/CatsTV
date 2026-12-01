@@ -98,25 +98,38 @@ func TestDefaultDurableHostDispatchesActualNativeMediaBytes(t *testing.T) {
 		attachments[kind] = app.AssistantAttachment{ResourceID: resource.ID, AssetID: assetID, Kind: kind, Name: filepath.Base(files[kind]), MimeType: resource.MimeType, Bytes: resource.Size, Purpose: "analysis"}
 		assetIDs = append(assetIDs, assetID)
 	}
-	const turnID = "aabbccddeeff1100"
-	env.beginTurn(t, turnID, app.AssistantTurnInput{AssetIDs: assetIDs})
 	backend := httptest.NewServer(env.router)
 	defer backend.Close()
-	config, err := json.Marshal(map[string]any{"root": root, "directory": directory, "backend": backend.URL + "/api", "canvasId": env.canvasID, "turnId": turnID, "hostToken": assistantTestHostToken, "image": attachments["image"], "audio": attachments["audio"], "video": attachments["video"]})
-	if err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		model, turnID, videoWireType string
+	}{
+		{"gemini-native-fixture", "aabbccddeeff1100", "image_url"},
+		{"wand-vega-vl-1.0-flash", "aabbccddeeff1122", "video_url"},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			env.beginTurn(t, tc.turnID, app.AssistantTurnInput{AssetIDs: assetIDs})
+			hostData := t.TempDir()
+			config, err := json.Marshal(map[string]any{
+				"root": root, "directory": hostData, "backend": backend.URL + "/api", "canvasId": env.canvasID,
+				"turnId": tc.turnID, "hostToken": assistantTestHostToken, "model": tc.model, "videoWireType": tc.videoWireType,
+				"image": attachments["image"], "audio": attachments["audio"], "video": attachments["video"],
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			configPath := filepath.Join(hostData, "config.json")
+			if err := os.WriteFile(configPath, config, 0600); err != nil {
+				t.Fatal(err)
+			}
+			command := exec.CommandContext(ctx, "node", filepath.Join(root, "agent-host/test-support/native-media-go-host-probe.mjs"), configPath)
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatalf("actual default Durable native dispatch: %v\n%s", err, output)
+			}
+			proof, err := os.ReadFile(filepath.Join(hostData, "host-result.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("Actual request byte hashes: %s", proof)
+		})
 	}
-	configPath := filepath.Join(directory, "config.json")
-	if err := os.WriteFile(configPath, config, 0600); err != nil {
-		t.Fatal(err)
-	}
-	command := exec.CommandContext(ctx, "node", filepath.Join(root, "agent-host/test-support/native-media-go-host-probe.mjs"), configPath)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("actual default Durable native dispatch: %v\n%s", err, output)
-	}
-	proof, err := os.ReadFile(filepath.Join(directory, "host-result.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("Actual request byte hashes: %s", proof)
 }

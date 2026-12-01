@@ -123,6 +123,10 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 	if !ok {
 		return nil, "", errors.New("这一轮对话不存在、不属于当前工作区或已经结束")
 	}
+	return assistantOperationScope(svc, userID, scope), turnID, nil
+}
+
+func assistantOperationScope(svc assistantScopeService, userID string, scope assistantturns.Scope) *agentops.AssistantScope {
 	return &agentops.AssistantScope{
 		PermissionMode: scope.PermissionMode,
 		CanvasID:       scope.CanvasID,
@@ -136,7 +140,7 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 		ProjectReference: func(kind, id string) error {
 			return svc.ValidateAgentProjectReference(userID, scope.CanvasID, kind, id)
 		},
-	}, turnID, nil
+	}
 }
 
 func assistantSkillPinSet(groups ...[]skills.Pin) map[skills.Pin]bool {

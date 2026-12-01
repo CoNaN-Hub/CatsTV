@@ -206,7 +206,7 @@ export function createDurableSessionStore({
         await entry.reloadPluginExtensions(pending);
       }
       entry.superAgent = input?.agentMode === 'super';
-      await entry.root.configure({ model: modelRef, thinkingLevel, ...entry.goalConfiguration(scope ?? null) }, CTX);
+      await entry.root.configure({ model: modelRef, thinkingLevel, ...entry.goalConfiguration(scope ?? null, Boolean(input.goalSummaryId), Boolean(input.goalAdjustment)) }, CTX);
     }
     return modelRef;
   }

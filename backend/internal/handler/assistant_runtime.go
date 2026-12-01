@@ -19,6 +19,7 @@ type assistantRuntimeRouteService interface {
 	BeginAssistantTurn(userID, canvasID, turnID string, input app.AssistantTurnInput) (int64, error)
 	AssistantGoalRenderQuality(context.Context, string, string, operations.GoalRenderQualityInput) (operations.ProductionTargetStatus, error)
 	assistantGoalImageRuntimeService
+	assistantGoalMediaRuntimeService
 }
 
 // Runtime lifecycle is a host capability, never a model-discoverable operation.

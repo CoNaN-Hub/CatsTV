@@ -270,6 +270,9 @@ func ApproveExternalGenerationOrderInTx(tx *gorm.DB, domain Domain, userID, prop
 	if order == nil {
 		return nil, NotFound("generation_order_not_found", "生成单不存在: "+proposalID)
 	}
+	if order.GoalMedia != nil {
+		return nil, PermissionDenied("generation_approval_required", "目标工程的生成单须在调度总台确认")
+	}
 	if order.Status == GenerationOrderSubmitted {
 		return SubmittedOrderResponse(order), nil
 	}

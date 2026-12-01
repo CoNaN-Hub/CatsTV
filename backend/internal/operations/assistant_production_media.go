@@ -89,7 +89,7 @@ func (run ProductionRun) Retry(tx *gorm.DB, userID, sourceID, proposalID string,
 	if err != nil {
 		return receipt, err
 	}
-	if order == nil || order.Actor == nil || !order.Actor.Valid() || !order.Actor.CanCall("canvas.generation.propose") || order.SourceTurnID != sourceID || order.CanvasID != input.CanvasID || order.Status != GenerationOrderSubmitted {
+	if order == nil || order.GoalMedia != nil || order.Actor == nil || !order.Actor.Valid() || !order.Actor.CanCall("canvas.generation.propose") || order.SourceTurnID != sourceID || order.CanvasID != input.CanvasID || order.Status != GenerationOrderSubmitted {
 		return receipt, NotFound("production_not_found", "找不到对应的已确认制作方案")
 	}
 	doc, nodes, err := run.canvas(userID, input.CanvasID)
@@ -173,7 +173,7 @@ func (run ProductionRun) Retry(tx *gorm.DB, userID, sourceID, proposalID string,
 }
 
 func productionRetryAuthorized(order *GenerationOrder, source *model.AssistantTurn, plan GenerationAuthorization) bool {
-	return order != nil && order.Actor != nil && order.Actor.Valid() && order.Actor.CanCall("canvas.generation.propose") &&
+	return order != nil && order.GoalMedia == nil && order.Actor != nil && order.Actor.Valid() && order.Actor.CanCall("canvas.generation.propose") &&
 		order.Status == GenerationOrderSubmitted && order.SourceTurnID == source.TurnID && order.CanvasID == source.CanvasID &&
 		!source.Undone && !source.ContinuationInvalidated && plan.SourceTurnID == source.TurnID &&
 		plan.ProposalID == order.ProposalID && GenerationTargetsEqual(plan.Targets, order.Targets)

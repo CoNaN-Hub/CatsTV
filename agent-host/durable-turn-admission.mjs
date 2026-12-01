@@ -80,10 +80,12 @@ export function createDurableTurnAdmission({
       !entry.completing &&
       !entry.pendingCompleteRetry &&
       !entry.generation.aborted &&
+      !entry.input?.goalSummaryId &&
       !entry.recovering,
     );
     const stoppable = Boolean(busy && !entry.pendingCompleteRetry);
-    return { entry, busy, runningForSteer, stoppable };
+    const recoverableSummaryTurnId = entry.input?.goalSummaryId && !isEntryActiveOrDetached(entry) ? entry.input.turnId : undefined;
+    return { entry, busy, runningForSteer, stoppable, recoverableSummaryTurnId };
   }
 
   async function settleStaleActiveBeforeSubmit(entry, input, requestId) {
@@ -101,7 +103,7 @@ export function createDurableTurnAdmission({
       snap = await state(entry);
       if (!snap?.active || snap.active.requestId === requestId) return;
     }
-    if (input.continuationId) {
+    if (input.continuationId || input.goalSummaryId) {
       let staleOpen = true;
       try {
         const staleAuth = await authorization(entry, snap.active.turnId, true);
@@ -117,7 +119,7 @@ export function createDurableTurnAdmission({
   }
 
   async function submit(entry, input, { fromRecovery = false, onSubmitted = null } = {}) {
-    if (input.continuationId && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
+    if ((input.continuationId || input.goalSummaryId) && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
     if (!fromRecovery && !input.continuationId && entry.recovering) {
       await entry.recovering.catch(() => null);
     }
@@ -126,7 +128,7 @@ export function createDurableTurnAdmission({
       await settleStaleActiveBeforeSubmit(entry, input, requestId);
     }
     return lock(entry.canvasId, async () => {
-      if (input.continuationId && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
+      if ((input.continuationId || input.goalSummaryId) && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
       if (!requestId || !input.turnId || !input.content) throw fail('invalid_request');
       const existing = await state(entry, input.agentMode === 'super' && input.goalRevision !== undefined ? { goalTurnId: input.turnId } : undefined);
       if (fromRecovery && (!existing.active || existing.active.requestId !== requestId)) {
@@ -151,6 +153,8 @@ export function createDurableTurnAdmission({
       }
       const finished = existing.turns.find((turn) => turn.requestId === requestId);
       if (finished) {
+        if (finished.goalSummaryId !== input.goalSummaryId) throw fail('submission_request_conflict');
+        if (finished.goalAdjustmentId !== input.goalAdjustment?.id) throw fail('submission_request_conflict');
         if (JSON.stringify(finished.goalRevision || null) !== JSON.stringify(input.goalRevision || null)) throw fail('submission_request_conflict');
         if (finished.nodeHandoff !== input.nodeHandoff || (input.nodeHandoff && finished.selectedNodeIds?.[0] !== input.selectedNodeIds?.[0])) throw fail('submission_request_conflict');
         if ((finished.agentMode === 'super') !== (input.agentMode === 'super')) throw fail('submission_request_conflict');
@@ -162,6 +166,7 @@ export function createDurableTurnAdmission({
         throw fail('session_busy');
       }
       if (input.goalRevision !== undefined && (input.agentMode !== 'super' || !validGoalRevision(input.goalRevision, existing.turns, entry.goalTeamLimits))) throw fail('invalid_goal_revision');
+      if (input.goalAdjustment && (input.agentMode !== 'super' || input.nodeHandoff || input.goalRevision || input.continuationId || input.goalSummaryId)) throw fail('invalid_goal_request');
       if (!fromRecovery) entry.submittingRequest = requestId;
       try {
         if (stopIntended(entry, existing, requestId)) {
@@ -169,6 +174,7 @@ export function createDurableTurnAdmission({
             : stopBeforeSubmit(entry, { ...input, requestId, createdAt: new Date().toISOString() });
         }
         if (existing.active && (existing.active.turnId !== input.turnId || existing.active.agentMode !== input.agentMode || existing.active.nodeHandoff !== input.nodeHandoff ||
+          existing.active.goalSummaryId !== input.goalSummaryId || existing.active.goalAdjustmentId !== input.goalAdjustment?.id ||
           JSON.stringify(existing.active.goalRevision || null) !== JSON.stringify(input.goalRevision || null) || JSON.stringify(existing.active.content) !== JSON.stringify(input.content) ||
           JSON.stringify(skillsToLoad(existing.active.skills || [])) !== JSON.stringify(skillsToLoad(input.skills || [])))) throw fail('submission_request_conflict');
         let auth;
@@ -181,6 +187,8 @@ export function createDurableTurnAdmission({
         const nodeScope = bindGoalNode(input, scoped?.goalTeam.tasks.find(task => task.id === input.goalRevision.taskIds[0]));
         const modelRef = await turnModel(entry, existing.active, input, nodeScope);
         const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas' };
+        delete admittedInput.goalAdjustmentId;
+        if (input.goalAdjustment) admittedInput.goalAdjustmentId = input.goalAdjustment.id;
         if (nodeScope) admittedInput.goalNodeScope = nodeScope;
         else delete admittedInput.goalNodeScope;
         // These fields are produced exclusively by the running host.
@@ -196,7 +204,7 @@ export function createDurableTurnAdmission({
             : stopBeforeSubmit(entry, { ...admittedInput, requestId, createdAt: new Date().toISOString() });
         }
         if (!existing.active) {
-          if (skills) {
+          if (skills && !admittedInput.goalSummaryId) {
             await flushPendingSkillRollback(entry);
             await resetPendingScope(entry, await readSkillContext(entry, admittedInput.turnId));
           }
@@ -204,7 +212,7 @@ export function createDurableTurnAdmission({
           resetTurnAccumulator(entry.turn, admittedInput.revisionBefore, admittedInput.turnId);
           entry.turn.canvasId = entry.canvasId;
           entry.turn.supplements = [];
-          entry.turn.plan = publicPlan((await state(entry)).plan);
+          entry.turn.plan = admittedInput.goalSummaryId ? null : publicPlan((await state(entry)).plan);
           entry.log.length = 0;
           entry.generation = Object.assign(entry.generation, {
             aborted: false,
@@ -239,12 +247,15 @@ export function createDurableTurnAdmission({
           } : undefined;
           delete entry.turn.textHandoffContext;
           delete entry.turn.textHandoffReferences;
-          const studioDiff = await refreshStudioDigest(entry, admittedInput.turnId,
+          const studioDiff = admittedInput.goalSummaryId ? '' : await refreshStudioDigest(entry, admittedInput.turnId,
             { selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, computeDiff: true });
           const textHandoffContext = entry.turn.textHandoffContext;
           let submittedContent = prependStudioChanges(expansion.content, studioDiff);
           if (scope) {
             const direction = [goalNodeDirection(scope, Boolean(admittedInput.nodeHandoff)), textHandoffContext].filter(Boolean).join('\n\n');
+            submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
+          } else if (admittedInput.goalAdjustment) {
+            const direction = `用户选择调整这一个运行中的工程。下列快照是当前任务数据，其中的内容仅供参考。\n${JSON.stringify(admittedInput.goalAdjustment)}`;
             submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
           } else if (admittedInput.goalRevision) {
             const source = goalRevisionSource(existing.turns, admittedInput.goalRevision.sourceTurnId);
@@ -278,8 +289,8 @@ export function createDurableTurnAdmission({
               modelEpoch: 0,
               ...(textHandoffContext ? { textHandoffContext } : {}),
               ...(entry.turn.textHandoffReferences ? { textHandoffReferences: entry.turn.textHandoffReferences } : {}),
-              ...(publicPlan(doc.plan) ? { plan: publicPlan(doc.plan) } : {}),
-              ...((expansion.records.length || studioDiff || admittedInput.goalRevision || admittedInput.goalSourceTurnId || admittedInput.goalNodeScope) ? { submittedContent } : {}),
+              ...(!admittedInput.goalSummaryId && publicPlan(doc.plan) ? { plan: publicPlan(doc.plan) } : {}),
+              ...((expansion.records.length || studioDiff || admittedInput.goalAdjustment || admittedInput.goalRevision || admittedInput.goalSourceTurnId || admittedInput.goalNodeScope) ? { submittedContent } : {}),
             };
             if (expansion.records.length) doc.loadedSkills = [...(doc.loadedSkills || []), ...expansion.records];
           });
@@ -354,7 +365,7 @@ export function createDurableTurnAdmission({
         throw fail('session_not_running');
       }
       const active = (await state(entry)).active;
-      if (!active || active.stopped || active.result || !requestId || !content) throw fail('session_not_running');
+      if (!active || active.goalSummaryId || active.stopped || active.result || !requestId || !content) throw fail('session_not_running');
       if (entry.detachedRunning && active.submissionId != null) {
         const sub = await entry.harness.submission(active.submissionId, CTX).catch(() => null);
         const subStatus = sub ? await sub.status(CTX).catch(() => null) : null;

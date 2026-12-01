@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -17,13 +16,17 @@ import (
 )
 
 const (
-	goalQueued    = "queued"
-	goalRunning   = "running"
-	goalCompleted = "completed"
-	goalFailed    = "failed"
-	goalBlocked   = "blocked"
-	goalLeaseTime = 45 * time.Second
-	goalSlots     = 2
+	goalQueued              = "queued"
+	goalRunning             = "running"
+	goalCompleted           = "completed"
+	goalFailed              = "failed"
+	goalBlocked             = "blocked"
+	goalLeaseTime           = 45 * time.Second
+	goalTaskLimit           = 16
+	goalTaskHardLimit       = 24
+	goalMaxMutations        = 3
+	goalMaxTasksPerMutation = 2
+	goalMaxSpawnDepth       = 2
 )
 
 var goalTaskKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -40,6 +43,9 @@ type GoalTaskSpec struct {
 	Title           string          `json:"title"`
 	Instruction     string          `json:"instruction"`
 	Kind            string          `json:"kind"`
+	MediaMode       string          `json:"mediaMode,omitempty"`
+	MediaOperation  string          `json:"mediaOperation,omitempty"`
+	SpeechText      string          `json:"speechText,omitempty"`
 	TargetNodeID    string          `json:"targetNodeId,omitempty"`
 	DeliverToCanvas bool            `json:"deliverToCanvas,omitempty"`
 	DependsOn       []string        `json:"dependsOn,omitempty"`
@@ -48,23 +54,38 @@ type GoalTaskSpec struct {
 
 type GoalTaskView struct {
 	GoalTaskSpec
-	Revision   int             `json:"revision"`
-	Status     string          `json:"status"`
-	Output     json.RawMessage `json:"output,omitempty"`
-	Failure    string          `json:"failure,omitempty"`
-	StartedAt  *time.Time      `json:"startedAt,omitempty"`
-	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
+	DependsOn         []string        `json:"dependsOn"`
+	RequestedByTaskID string          `json:"requestedByTaskId,omitempty"`
+	SpawnDepth        int             `json:"spawnDepth"`
+	PrerequisiteIDs   []string        `json:"prerequisiteIds,omitempty"`
+	MediaProposalID   string          `json:"mediaProposalId,omitempty"`
+	MediaStatus       string          `json:"mediaStatus,omitempty"`
+	CanRetry          bool            `json:"canRetry"`
+	CanCancel         bool            `json:"canCancel"`
+	Revision          int             `json:"revision"`
+	Status            string          `json:"status"`
+	Output            json.RawMessage `json:"output,omitempty"`
+	Failure           string          `json:"failure,omitempty"`
+	StartedAt         *time.Time      `json:"startedAt,omitempty"`
+	FinishedAt        *time.Time      `json:"finishedAt,omitempty"`
 }
 
 type GoalProjectView struct {
-	ID           string         `json:"id"`
-	CanvasID     string         `json:"canvasId"`
-	SessionID    string         `json:"sessionId"`
-	SourceTurnID string         `json:"sourceTurnId"`
-	LatestTurnID string         `json:"latestTurnId"`
-	Goal         string         `json:"goal"`
-	Status       string         `json:"status"`
-	Tasks        []GoalTaskView `json:"tasks"`
+	ID               string             `json:"id"`
+	CanvasID         string             `json:"canvasId"`
+	SessionID        string             `json:"sessionId"`
+	SourceTurnID     string             `json:"sourceTurnId"`
+	LatestTurnID     string             `json:"latestTurnId"`
+	Goal             string             `json:"goal"`
+	UserRequest      string             `json:"userRequest,omitempty"`
+	Status           string             `json:"status"`
+	SummaryStatus    string             `json:"summaryStatus,omitempty"`
+	SummaryTurnID    string             `json:"summaryTurnId,omitempty"`
+	SummaryClaimedAt *time.Time         `json:"summaryClaimedAt,omitempty"`
+	Tasks            []GoalTaskView     `json:"tasks"`
+	PlanVersion      int                `json:"planVersion"`
+	MutationCount    int                `json:"mutationCount"`
+	Mutations        []GoalMutationView `json:"mutations"`
 }
 
 type GoalTaskLease struct {
@@ -75,47 +96,90 @@ type GoalTaskLease struct {
 }
 
 type GoalTaskClaim struct {
-	Lease        GoalTaskLease              `json:"lease"`
-	RunID        string                     `json:"runId"`
-	CanvasID     string                     `json:"canvasId"`
-	SessionID    string                     `json:"sessionId"`
-	SourceTurnID string                     `json:"sourceTurnId"`
-	Goal         string                     `json:"goal"`
-	UserRequest  string                     `json:"userRequest,omitempty"`
-	Context      string                     `json:"context,omitempty"`
-	Task         GoalTaskView               `json:"task"`
-	Inputs       map[string]json.RawMessage `json:"inputs"`
-	Checkpoint   json.RawMessage            `json:"checkpoint,omitempty"`
+	Lease          GoalTaskLease              `json:"lease"`
+	RunID          string                     `json:"runId"`
+	CanvasID       string                     `json:"canvasId"`
+	SessionID      string                     `json:"sessionId"`
+	SourceTurnID   string                     `json:"sourceTurnId"`
+	PermissionMode string                     `json:"permissionMode"`
+	Goal           string                     `json:"goal"`
+	UserRequest    string                     `json:"userRequest,omitempty"`
+	Context        string                     `json:"context,omitempty"`
+	Task           GoalTaskView               `json:"task"`
+	Inputs         map[string]json.RawMessage `json:"inputs"`
+	Checkpoint     json.RawMessage            `json:"checkpoint,omitempty"`
 }
 
 func goalError(reason, message string) error {
 	return &Error{Reason: reason, Message: message}
 }
 
+func invalidGoalProject() error {
+	return goalError("invalid_goal_project", "目标工程需要明确的目标、任务与有效依赖")
+}
+
 func validateGoal(spec GoalProjectSpec) error {
-	invalid := goalError("invalid_goal_project", "目标工程需要明确的目标、任务与有效依赖")
 	if strings.TrimSpace(spec.Goal) == "" || len(spec.Goal) > 16000 || len(spec.UserRequest) > 64000 ||
-		len(spec.Context) > 24000 || len(spec.Tasks) < 1 || len(spec.Tasks) > 8 {
-		return invalid
+		len(spec.Context) > 24000 || len(spec.Tasks) < 1 || len(spec.Tasks) > goalTaskLimit {
+		return invalidGoalProject()
 	}
-	deps := make(map[string][]string, len(spec.Tasks))
-	writeTargets := map[string]bool{}
 	for _, task := range spec.Tasks {
-		if _, exists := deps[task.ID]; exists || !goalTaskKey.MatchString(task.ID) ||
-			strings.TrimSpace(task.Title) == "" || utf8.RuneCountInString(task.Title) > 80 ||
-			strings.TrimSpace(task.Instruction) == "" || len(task.Instruction) > 6000 ||
-			len(task.TargetNodeID) > 160 || len(task.Acceptance) > 12000 || len(task.DependsOn) >= len(spec.Tasks) {
-			return invalid
+		if err := validateGoalTaskSpec(task, 6000); err != nil {
+			return err
 		}
-		switch task.Kind {
-		case "analysis", "text", "markdown", "script", "image", "video", "audio":
-		default:
-			return invalid
+	}
+	return validateGoalGraph(spec.Tasks)
+}
+
+func validateGoalTaskSpec(task GoalTaskSpec, instructionLimit int) error {
+	if !goalTaskKey.MatchString(task.ID) ||
+		strings.TrimSpace(task.Title) == "" || utf8.RuneCountInString(task.Title) > 80 ||
+		strings.TrimSpace(task.Instruction) == "" || len(task.Instruction) > instructionLimit ||
+		len(task.TargetNodeID) > 160 || len(task.Acceptance) > 12000 {
+		return invalidGoalProject()
+	}
+	switch task.Kind {
+	case "analysis", "text", "markdown", "script", "image", "video", "audio":
+	default:
+		return invalidGoalProject()
+	}
+	if task.Kind == "script" {
+		if _, err := parseGoalScriptAcceptance(task.Acceptance); err != nil {
+			return goalError("invalid_goal_project", err.Error())
 		}
-		if task.DeliverToCanvas {
-			if (task.Kind != "text" && task.Kind != "markdown" && task.Kind != "image") ||
-				(task.Kind == "image" && task.TargetNodeID == "") || (task.TargetNodeID != "" && writeTargets[task.TargetNodeID]) {
-				return invalid
+	}
+	if task.MediaOperation != "" && (task.MediaMode != GoalMediaConfirm || task.Kind != "audio" ||
+		(task.MediaOperation != "synthesize" && task.MediaOperation != "generate")) {
+		return invalidGoalProject()
+	}
+	if task.SpeechText != "" && (task.MediaOperation != "synthesize" || strings.TrimSpace(task.SpeechText) == "" || len(task.SpeechText) > 12000) {
+		return invalidGoalProject()
+	}
+	if task.MediaMode != "" {
+		if task.MediaMode != GoalMediaConfirm || !goalMediaKind(task.Kind) || !task.DeliverToCanvas || task.TargetNodeID == "" {
+			return invalidGoalProject()
+		}
+		return nil
+	}
+	if task.DeliverToCanvas {
+		if (task.Kind != "text" && task.Kind != "markdown" && task.Kind != "image" && task.Kind != "script") ||
+			(task.Kind == "image" && task.TargetNodeID == "") {
+			return invalidGoalProject()
+		}
+	}
+	return nil
+}
+
+func validateGoalGraph(tasks []GoalTaskSpec) error {
+	deps := make(map[string][]string, len(tasks))
+	writeTargets := map[string]bool{}
+	for _, task := range tasks {
+		if _, exists := deps[task.ID]; exists || len(task.DependsOn) >= len(tasks) {
+			return invalidGoalProject()
+		}
+		if task.DeliverToCanvas && task.TargetNodeID != "" {
+			if writeTargets[task.TargetNodeID] {
+				return invalidGoalProject()
 			}
 			writeTargets[task.TargetNodeID] = true
 		}
@@ -142,9 +206,9 @@ func validateGoal(spec GoalProjectSpec) error {
 		visited[id] = 2
 		return true
 	}
-	for _, task := range spec.Tasks {
+	for _, task := range tasks {
 		if !visit(task.ID) {
-			return invalid
+			return invalidGoalProject()
 		}
 	}
 	return nil
@@ -190,7 +254,7 @@ func (s *Service) CreateGoalProject(userID, turnID string, spec GoalProjectSpec)
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
-			targets, err := s.captureGoalTargets(source, spec.Tasks)
+			targets, err := s.captureGoalTargets(tx, source, spec.Tasks)
 			if err != nil {
 				return err
 			}
@@ -206,7 +270,7 @@ func (s *Service) CreateGoalProject(userID, turnID string, spec GoalProjectSpec)
 					pending.TargetNodeID = spec.TargetNodeID
 					previous := tx.Model(&model.AssistantGoal{}).Select("id").Where("user_id = ? AND canvas_id = ? AND id <> ?", userID, row.CanvasID, row.ID)
 					if err := tx.Model(&model.AssistantGoalTask{}).Where("goal_id IN (?) AND target_node_id = ? AND status IN ?", previous,
-						spec.TargetNodeID, []string{goalQueued, goalRunning}).Update("target_changed", true).Error; err != nil {
+						spec.TargetNodeID, []string{goalQueued, goalRunning, goalFailed, goalBlocked}).Update("target_changed", true).Error; err != nil {
 						return err
 					}
 				}
@@ -285,39 +349,69 @@ func goalTaskView(row model.AssistantGoalTask) (GoalTaskView, error) {
 	if err := json.Unmarshal([]byte(row.SpecJSON), &spec); err != nil {
 		return GoalTaskView{}, err
 	}
-	return GoalTaskView{GoalTaskSpec: spec, Revision: row.Revision, Status: row.Status,
+	if spec.DependsOn == nil {
+		spec.DependsOn = []string{}
+	}
+	return GoalTaskView{GoalTaskSpec: spec, DependsOn: spec.DependsOn, Revision: row.Revision, Status: row.Status,
+		RequestedByTaskID: row.RequestedByTaskID, SpawnDepth: row.SpawnDepth, PrerequisiteIDs: readGoalResume(row.CheckpointJSON).PrerequisiteIDs,
 		Output: json.RawMessage(row.OutputJSON), Failure: row.Failure, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt}, nil
 }
 
 func readGoal(tx *gorm.DB, row model.AssistantGoal) (GoalProjectView, error) {
-	rows, err := loadGoalTasks(tx, row.ID)
+	tasks, err := loadGoalTaskStates(tx, row.ID)
 	if err != nil {
 		return GoalProjectView{}, err
 	}
 	result := GoalProjectView{ID: row.ID, CanvasID: row.CanvasID, SessionID: row.SessionID,
-		SourceTurnID: row.SourceTurnID, LatestTurnID: row.SourceTurnID, Goal: row.Intent, Status: goalCompleted, Tasks: make([]GoalTaskView, 0, len(rows))}
-	var revision model.AssistantGoalRevision
-	err = tx.Where("goal_id = ?", row.ID).Order("created_at DESC, turn_id DESC").Take(&revision).Error
-	if err == nil {
-		result.LatestTurnID = revision.TurnID
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		SourceTurnID: row.SourceTurnID, LatestTurnID: row.SourceTurnID, Goal: row.Intent, UserRequest: row.UserRequest, Status: goalCompleted,
+		SummaryStatus: row.SummaryStatus, SummaryTurnID: row.SummaryTurnID, SummaryClaimedAt: row.SummaryClaimedAt,
+		Tasks: make([]GoalTaskView, 0, len(tasks)), PlanVersion: row.PlanVersion, MutationCount: row.MutationCount}
+	result.Mutations, err = readGoalMutations(tx, row)
+	if err != nil {
 		return GoalProjectView{}, err
 	}
-	live, failed := false, false
-	for _, row := range rows {
-		task, err := goalTaskView(row)
-		if err != nil {
-			return GoalProjectView{}, err
-		}
-		result.Tasks = append(result.Tasks, task)
-		live = live || row.Status == goalQueued || row.Status == goalRunning
-		failed = failed || row.Status == goalFailed || row.Status == goalBlocked
+	var latest string
+	if err := latestGoalPlanningTurn(tx, row.ID).Scan(&latest).Error; err != nil {
+		return GoalProjectView{}, err
 	}
-	switch {
-	case live:
-		result.Status = goalRunning
-	case failed:
-		result.Status = goalFailed
+	if latest != "" {
+		result.LatestTurnID = latest
+	}
+	admissions, err := goalImageAdmissions(tx, row.ID, tasks)
+	if err != nil {
+		return GoalProjectView{}, err
+	}
+	statuses := goalTaskStatuses(tasks)
+	for _, task := range tasks {
+		task.view.CanCancel = goalTaskLive(task.Status)
+		task.view.CanRetry = canRetryGoalTask(task, statuses, admissions[task.TaskID])
+		if task.view.MediaMode == GoalMediaConfirm {
+			ref := mediaGoalRef(row, task.AssistantGoalTask)
+			order, err := lookupGoalMediaOrder(tx, row, ref)
+			if err != nil {
+				return GoalProjectView{}, err
+			}
+			if order != nil {
+				task.view.MediaProposalID, task.view.MediaStatus = goalMediaProposalID(ref), order.Status
+				if order.Status == "submitted" {
+					task.view.CanCancel = false
+				}
+			}
+			if task.view.CanRetry {
+				admitted, err := goalMediaAlreadySubmitted(tx, row, task)
+				if err != nil {
+					return GoalProjectView{}, err
+				}
+				task.view.CanRetry = !admitted
+			}
+		}
+		result.Tasks = append(result.Tasks, task.view)
+		switch {
+		case goalTaskLive(task.Status):
+			result.Status = goalRunning
+		case result.Status != goalRunning && (task.Status == goalFailed || task.Status == goalBlocked):
+			result.Status = goalFailed
+		}
 	}
 	return result, nil
 }
@@ -365,33 +459,39 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 		if saved.Status != goalRunning || saved.LeaseUntil == nil || !saved.LeaseUntil.After(now) {
 			return leaseLost()
 		}
+		if failure == "" && saved.TargetChanged {
+			output, failure = nil, goalTargetChanged
+		}
 		if failure == "" {
 			task, parseErr := goalTaskView(saved)
 			if parseErr != nil {
 				return parseErr
 			}
-			if task.Kind == "image" && task.DeliverToCanvas {
+			if task.MediaMode == GoalMediaConfirm {
+				output, failure, err = s.finishGoalMedia(tx, goal, saved, task)
+			} else if task.Kind == "image" && task.DeliverToCanvas {
 				output, failure, err = s.finishGoalImage(tx, goal, lease, output)
 			} else {
-				output, failure, err = s.deliverGoalText(tx, goal, saved, output)
+				output, failure, err = s.deliverGoalDraft(tx, goal, saved, task, output)
 			}
 			if err != nil {
 				return err
 			}
 		}
-		status := goalCompleted
+		status, checkpoint := goalCompleted, ""
 		if failure != "" {
 			status = goalFailed
+			checkpoint = goalResumeJSON(readGoalResume(saved.CheckpointJSON))
 		}
 		update := goalLeaseFilter(tx, lease, now).Updates(map[string]any{
 			"status": status, "output_json": string(output), "failure": failure, "finished_at": now, "lease_until": nil,
-			"receipt_hash": receipt, "checkpoint_json": "",
+			"receipt_hash": receipt, "checkpoint_json": checkpoint,
 		})
 		if update.Error != nil {
 			return update.Error
 		}
 		if update.RowsAffected == 1 {
-			return tx.Model(&model.AssistantGoal{}).Where("id = ?", lease.GoalID).Update("updated_at", now).Error
+			return refreshGoalSettlement(tx, &goal, now)
 		}
 		return leaseLost()
 	})
@@ -401,7 +501,12 @@ func (s *Service) SaveGoalTaskCheckpoint(userID string, lease GoalTaskLease, che
 	if len(checkpoint) == 0 || len(checkpoint) > 64000 || checkpoint[0] != '{' || !json.Valid(checkpoint) {
 		return goalError("invalid_goal_receipt", "子任务检查点无效")
 	}
-	return s.updateGoalTaskLease(userID, lease, map[string]any{"checkpoint_json": string(checkpoint)})
+	// Resume metadata belongs to the plan. Ordinary worker checkpoints
+	// can replace execution data while keeping the current resume context.
+	merge := gorm.Expr(`json_patch(json_remove(?, '$.resumeHint', '$.prerequisiteIds'),
+		json_object('resumeHint', json_extract(NULLIF(checkpoint_json, ''), '$.resumeHint'),
+			'prerequisiteIds', json_extract(NULLIF(checkpoint_json, ''), '$.prerequisiteIds')))`, string(checkpoint))
+	return s.updateGoalTaskLease(userID, lease, map[string]any{"checkpoint_json": merge})
 }
 
 func (s *Service) RenewGoalTask(userID string, lease GoalTaskLease) error {
@@ -426,106 +531,4 @@ func (s *Service) updateGoalTaskLease(userID string, lease GoalTaskLease, fields
 		}
 		return nil
 	})
-}
-
-func (s *Service) ClaimGoalTasks(userID string, limit int) ([]GoalTaskClaim, error) {
-	if !s.storeReady() {
-		return nil, storeUnavailable()
-	}
-	if limit < 1 || limit > 8 {
-		return nil, goalError("invalid_goal_claim", "领取数量应为 1 到 8")
-	}
-	claimed := make([]GoalTaskClaim, 0, limit)
-	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
-		now := s.now()
-		var goals []model.AssistantGoal
-		ready := tx.Model(&model.AssistantGoalTask{}).Select("1").Where("goal_id = assistant_goals.id").
-			Where("status = ? OR (status = ? AND lease_until <= ?)", goalQueued, goalRunning, now)
-		if err := tx.Where("user_id = ? AND EXISTS (?)", userID, ready).Order("created_at, id").Find(&goals).Error; err != nil {
-			return err
-		}
-		for _, goal := range goals {
-			if len(claimed) == limit {
-				break
-			}
-			slots, err := claimProjectTasks(tx, goal, now, limit-len(claimed))
-			if err != nil {
-				return err
-			}
-			claimed = append(claimed, slots...)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return claimed, nil
-}
-
-func claimProjectTasks(tx *gorm.DB, goal model.AssistantGoal, now time.Time, limit int) ([]GoalTaskClaim, error) {
-	rows, err := loadGoalTasks(tx, goal.ID)
-	if err != nil {
-		return nil, err
-	}
-	byID := make(map[string]model.AssistantGoalTask, len(rows))
-	activeCount := 0
-	for _, row := range rows {
-		byID[row.TaskID] = row
-		if row.Status == goalRunning && row.LeaseUntil != nil && row.LeaseUntil.After(now) {
-			activeCount++
-		}
-	}
-	limit = min(limit, goalSlots-activeCount)
-	var result []GoalTaskClaim
-	for _, row := range rows {
-		if row.Status != goalQueued && (row.Status != goalRunning || row.LeaseUntil == nil || row.LeaseUntil.After(now)) {
-			continue
-		}
-		task, err := goalTaskView(row)
-		if err != nil {
-			return nil, err
-		}
-		inputs := make(map[string]json.RawMessage, len(task.DependsOn))
-		for _, id := range task.DependsOn {
-			parent := byID[id]
-			if parent.Status == goalCompleted {
-				inputs[id] = json.RawMessage(parent.OutputJSON)
-			}
-			if parent.Status == goalFailed || parent.Status == goalBlocked {
-				if err := tx.Model(&row).Updates(map[string]any{"status": goalBlocked, "finished_at": now,
-					"failure": "依赖任务未通过", "lease_until": nil}).Error; err != nil {
-					return nil, err
-				}
-				row.Status = goalBlocked
-				byID[row.TaskID] = row
-				break
-			}
-		}
-		if row.Status == goalBlocked || len(inputs) != len(task.DependsOn) || len(result) >= limit {
-			continue
-		}
-		token := uuid.NewString()
-		started := row.StartedAt
-		if started == nil {
-			started = &now
-		}
-		updated := tx.Model(&model.AssistantGoalTask{}).Where("goal_id = ? AND task_id = ? AND revision = ? AND status = ?",
-			row.GoalID, row.TaskID, row.Revision, row.Status).
-			Where("status = ? OR lease_until <= ?", goalQueued, now).
-			Updates(map[string]any{"status": goalRunning, "lease_token": token, "lease_until": now.Add(goalLeaseTime), "started_at": started})
-		if updated.Error != nil {
-			return nil, updated.Error
-		}
-		if updated.RowsAffected != 1 {
-			continue
-		}
-		task.Status, task.StartedAt = goalRunning, started
-		result = append(result, GoalTaskClaim{
-			Lease: GoalTaskLease{GoalID: goal.ID, TaskID: row.TaskID, Revision: row.Revision, Token: token},
-			RunID: fmt.Sprintf("%s:%s:%d", goal.ID, row.TaskID, row.Revision), CanvasID: goal.CanvasID,
-			SessionID: goal.SessionID, SourceTurnID: goal.SourceTurnID, Goal: goal.Intent, UserRequest: goal.UserRequest,
-			Context: goal.Context, Task: task, Inputs: inputs, Checkpoint: json.RawMessage(row.CheckpointJSON),
-		})
-	}
-	return result, nil
 }

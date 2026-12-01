@@ -14,6 +14,7 @@ import { withCurrentStudio } from './studio-digest.mjs';
 import { normalizeModelTransportError } from './model-transport-error.mjs';
 import { GOAL_TEAM_TOOL } from './goal-team-tool.mjs';
 import { createGoalExtensions } from './goal-extensions.mjs';
+import { streamGoalSummary } from './goal-project-summary.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
@@ -345,7 +346,8 @@ export async function installDurableExtensions({
   let selectedHostTools = tools;
   entry.pluginExtensions = [];
   entry.pluginTools = [];
-  entry.goalConfiguration = (scope = entry.input?.goalNodeScope) => goal.configuration(scope, selectedHostTools);
+  entry.goalConfiguration = (scope = entry.input?.goalNodeScope, summary = Boolean(entry.input?.goalSummaryId), adjustment = Boolean(entry.input?.goalAdjustment)) =>
+    goal.configuration(scope, selectedHostTools, summary, adjustment);
 
   function wrapPluginExtensionForEntry(rawExtension) {
     if (!rawExtension || typeof rawExtension !== 'object') return null;
@@ -452,7 +454,8 @@ export async function installDurableExtensions({
           if (entry.generation.aborted) throw fail('aborted');
           await authorization(entry, entry.turn.turnId);
           let studioDiff = '';
-          if (typeof readCanvas === 'function') {
+          const summary = Boolean(entry.input?.goalSummaryId);
+          if (!summary && typeof readCanvas === 'function') {
             studioDiff = await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: true, signal: context.abortSignal });
           }
           if (entry.generation.aborted) throw fail('aborted');
@@ -501,7 +504,7 @@ export async function installDurableExtensions({
             }
           }
           let restoredSkillsText = '';
-          if (skills) {
+          if (skills && !summary) {
             const agent = await _runtime.agent(context);
             const ref = agent.model;
             const model = ref ? _runtime.models.getModel(ref.provider, ref.modelId) : undefined;
@@ -525,8 +528,8 @@ export async function installDurableExtensions({
               ? [nativeDoc.studioDigestText, studioDiff].filter(Boolean).join('\n')
               : '';
           let messages = withCurrentStudio(baseMessages, studioDigest, {
-            includeStudio: typeof readCanvas === 'function',
-            planText: renderPlanSection(nativeDoc?.plan) || '',
+            includeStudio: !summary && typeof readCanvas === 'function',
+            planText: summary ? '' : renderPlanSection(nativeDoc?.plan) || '',
             restoredSkillsText,
           });
           messages = goal.projectTextTools(messages, active?.goalNodeScope);
@@ -547,7 +550,7 @@ export async function installDurableExtensions({
       onYield: async answer => {
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
         const doc = await state(entry);
-        if (doc?.active?.stopped) return;
+        if (doc?.active?.stopped || doc?.active?.goalSummaryId) return;
         const goalDecision = await goal.onYield(answer, doc?.active);
         if (goalDecision !== undefined) return goalDecision ?? undefined;
         if ((doc?.active?.supplementIds?.length || 0) > 0) return;
@@ -647,6 +650,8 @@ export async function installDurableExtensions({
     const bound = createModels();
     for (const provider of models.getProviders()) {
       const wrap = (fn) => (model, context, options) => {
+        const summary = entry.input?.goalSummaryId && streamGoalSummary(model, context);
+        if (summary) return summary;
         const callerOnPayload = options?.onPayload;
         const nextOptions = {
           ...options,
@@ -676,6 +681,7 @@ export async function installDurableExtensions({
   if (skills) {
     models = guardSkillModelRequests(models, async (model, request, signal) => {
       await authorization(entry, entry.turn.turnId);
+      if (entry.input?.goalSummaryId) return;
       const projection = await resolveActiveSkills(entry, signal);
       if (entry.generation.preparedRequests?.has(requestSignature(request.messages))) {
         if (missingSkillResources(request.messages, projection.resources, model?.contextWindow).length > 0) {

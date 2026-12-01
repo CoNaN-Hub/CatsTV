@@ -29,9 +29,13 @@ import type { RetryAssistantProductionTarget } from "./use-canvas-assistant-prop
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-team.css";
 
+export type GoalAdjustmentTarget = NonNullable<AssistantInputDraft["goalAdjustment"]>;
+
 type Props = {
     assistant: CanvasAssistantController;
     goalProjects?: AssistantGoalProject[];
+    goalAdjustment?: GoalAdjustmentTarget;
+    onClearGoalAdjustment?: () => void;
     canvasTitle: string;
     dockable: boolean;
     hidden?: boolean;
@@ -71,6 +75,13 @@ export function CanvasAssistantSidebar(props: Props) {
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
     const [draft, setDraft] = useState("");
     const [revisionTarget, setRevisionTarget] = useState<AssistantInputDraft["revisionTarget"]>();
+    const [savedAdjustment, setSavedAdjustment] = useState<GoalAdjustmentTarget>();
+    const adjustment = props.goalAdjustment ?? savedAdjustment;
+    const goalAdjustment = adjustment?.canvasId === assistant.canvasId ? adjustment : undefined;
+    const clearAdjustment = useCallback(() => {
+        setSavedAdjustment(undefined);
+        props.onClearGoalAdjustment?.();
+    }, [props.onClearGoalAdjustment]);
     const revisionSessionMismatch = Boolean(revisionTarget && revisionTarget.sessionId !== assistant.sessionId);
     const panelRef = useRef<HTMLDivElement>(null);
     const focusedRequest = useRef(0);
@@ -110,10 +121,11 @@ export function CanvasAssistantSidebar(props: Props) {
     useEffect(() => {
         const generation = ++inputGeneration.current;
         setRevisionTarget(undefined);
+        setSavedAdjustment(undefined);
         setDraftLoaded(false); setLoadedDraftIdentity(null); setDraft(""); setAttachments([]); setSelectedSkills([]); setResultSelection(null); setUploads([]); setInputError(""); setAvailableSkills([]); setSkillsOpen(false); setSkillInstallOpen(false); setReferencePickerOpen(false);
         void readAssistantInputDraft(assistant.canvasId).then(saved => {
             if (generation !== inputGeneration.current) return;
-            if (saved) { setRevisionTarget(saved.revisionTarget); setDraft(saved.text || ""); setAttachments(saved.attachments || []); setSelectedSkills(saved.skills || []); setResultSelection(saved.resultSelection ?? null); }
+            if (saved) { setRevisionTarget(saved.revisionTarget); setSavedAdjustment(saved.goalAdjustment); setDraft(saved.text || ""); setAttachments(saved.attachments || []); setSelectedSkills(saved.skills || []); setResultSelection(saved.resultSelection ?? null); }
             setDraftLoaded(true);
             setLoadedDraftIdentity(draftIdentity);
         }).catch(() => { if (generation === inputGeneration.current) { setInputError("暂时无法读取未发送的素材，请重新添加。"); setDraftLoaded(true); } });
@@ -123,9 +135,9 @@ export function CanvasAssistantSidebar(props: Props) {
         if (!draftLoaded || loadedDraftIdentity !== draftIdentity) return;
         const generation = inputGeneration.current;
         const version = ++draftWriteVersion.current;
-        void saveAssistantInputDraft(assistant.canvasId, { text: draft, agentMode: "super", revisionTarget, attachments, skills: selectedSkills, resultSelection })
+        void saveAssistantInputDraft(assistant.canvasId, { text: draft, agentMode: "super", revisionTarget, goalAdjustment, attachments, skills: selectedSkills, resultSelection })
             .catch(() => { if (generation === inputGeneration.current && version === draftWriteVersion.current) setInputError("未发送内容暂时无法保存，请保持窗口打开。"); });
-    }, [assistant.canvasId, attachments, draft, draftIdentity, draftLoaded, loadedDraftIdentity, selectedSkills, resultSelection, revisionTarget]);
+    }, [assistant.canvasId, attachments, draft, draftIdentity, draftLoaded, goalAdjustment, loadedDraftIdentity, selectedSkills, resultSelection, revisionTarget]);
 
     const upload = useCallback(async (id: string, file: File) => {
         const generation = inputGeneration.current;
@@ -171,7 +183,11 @@ export function CanvasAssistantSidebar(props: Props) {
     }, [assistant.streaming, assistant.streamed]);
 
     const turnCount = assistant.turns.length;
-    const goalReceipts = useMemo(() => new Map(assistant.turns.flatMap(turn => turn.goalTeam ? [[turn.turnId, turn.goalTeam] as const] : [])), [assistant.turns]);
+    const sessionGoals = useMemo(() => props.goalProjects?.filter(goal => goal.canvasId === assistant.canvasId && goal.sessionId === assistant.sessionId),
+        [assistant.canvasId, assistant.sessionId, props.goalProjects]);
+    const summaryTurnIds = useMemo(() => new Set(sessionGoals?.map(goal => goal.summaryTurnId)), [sessionGoals]);
+    const goalReceipts = useMemo(() => new Map(assistant.turns.flatMap(turn => turn.goalTeam && !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId)
+        ? [[turn.turnId, turn.goalTeam] as const] : [])), [assistant.turns, summaryTurnIds]);
     useLayoutEffect(() => {
         if (props.taskDiscussion) setActiveSidePanelId("assistant");
     }, [props.taskDiscussion]);
@@ -201,16 +217,21 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
     const inputReady = draftLoaded && loadedDraftIdentity === draftIdentity;
+    const cannotAdjust = Boolean(goalAdjustment && (assistant.sessionId !== goalAdjustment.sessionId || activeRun || assistant.permissionMode === "read-only"));
     const composerDisabled = readOnly || !inputReady;
     const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : !draftLoaded ? "正在读取未发送内容…" : loadedDraftIdentity !== draftIdentity ? "未能读取草稿，请重新读取后继续。" : undefined;
-    const latest = assistant.turns.at(-1);
+    useEffect(() => {
+        if (props.hidden || !goalAdjustment || !inputReady) return;
+        panelRef.current?.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"]')?.focus();
+    }, [goalAdjustment, inputReady, props.hidden]);
+    const latest = assistant.turns.findLast(turn => !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId));
     const handoffNode = latest?.nodeHandoff && !latest.cancelled && !latest.error &&
-        !latest.goalTeam && !latest.proposals?.length && !revisionTarget && !resultNodeIds.length &&
+        !latest.goalTeam && !latest.proposals?.length && !revisionTarget && !goalAdjustment && !resultNodeIds.length &&
         (!selectedNodeIds.length || (selectedNodeIds.length === 1 && selectedNodeIds[0] === latest.selectedNodeIds[0])) && assistantPublicDecision(latest.reply)
         ? props.nodes?.find(node => node.id === latest.selectedNodeIds[0]) : undefined;
     const attachedIds = handoffNode ? [handoffNode.id] : [...new Set([...selectedNodeIds, ...resultNodeIds])];
     const singleNode = attachedIds.length === 1 ? props.nodes?.find(node => node.id === attachedIds[0]) : undefined;
-    const textNode = !revisionTarget && !resultNodeIds.length &&
+    const textNode = !revisionTarget && !goalAdjustment && !resultNodeIds.length &&
         (singleNode?.type === "text" || singleNode?.type === "markdown") ? singleNode : undefined;
     const textScopeKey = textNode && JSON.stringify([assistant.canvasId, assistant.sessionId, textNode.id]);
     const scopedText = Boolean(textScopeKey && textScope === textScopeKey);
@@ -229,7 +250,7 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const send = useCallback(() => {
         const text = draft;
-        if (revisionSessionMismatch || (!text.trim() && !attachments.length) || readOnly || !draftLoaded || loadedDraftIdentity !== draftIdentity || uploads.length || attachments.some(item => attachmentRangeError(item)) || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy || (assistant.streaming && !assistant.canSupplement)) return;
+        if (cannotAdjust || (goalAdjustment && !text.trim()) || (!goalAdjustment && revisionSessionMismatch) || (!text.trim() && !attachments.length) || readOnly || !draftLoaded || loadedDraftIdentity !== draftIdentity || uploads.length || attachments.some(item => attachmentRangeError(item)) || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy || (assistant.streaming && !assistant.canSupplement)) return;
         followLatestRef.current = true;
         setDraft("");
         setRevisionTarget(undefined);
@@ -240,13 +261,15 @@ export function CanvasAssistantSidebar(props: Props) {
         // 模型不能自己声明要读哪些素材。
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...attachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
             .map((id) => ({ kind: "asset" as const, id }));
-        const nodeHandoff = handoffNode ? latest?.nodeHandoff : scopedTextKind;
+        const nodeHandoff = goalAdjustment ? undefined : handoffNode ? latest?.nodeHandoff : scopedTextKind;
         const mentionedNodeIds = references.filter(item => item.nodeId && text.includes(canvasResourceMentionToken(item))).map(item => item.nodeId);
         // A bound handoff carries exactly its target. Other turns can include every selected or named reference.
         const contextNodeIds = nodeHandoff ? attachedIds : [...new Set([...attachedIds, ...mentionedNodeIds])];
         void assistant.send(text, assistant.streaming ? [] : contextNodeIds, assetReferences, { attachments, skills: selectedSkills, agentMode: "super",
-            goalRevision: assistant.streaming ? undefined : revisionTarget?.revision, nodeHandoff: assistant.streaming ? undefined : nodeHandoff });
-    }, [assistant, attachedIds, attachments, draft, handoffNode, latest, revisionTarget, revisionSessionMismatch, draftIdentity, draftLoaded, loadedDraftIdentity, readOnly, references, scopedTextKind, selectedSkills, uploads.length]);
+            goalAdjustmentId: goalAdjustment?.id, goalRevision: assistant.streaming || goalAdjustment ? undefined : revisionTarget?.revision,
+            nodeHandoff: assistant.streaming ? undefined : nodeHandoff }, goalAdjustment ? { onlyWhenIdleInSession: goalAdjustment.sessionId, canvasId: goalAdjustment.canvasId } : undefined);
+        clearAdjustment();
+    }, [assistant, attachedIds, attachments, cannotAdjust, clearAdjustment, draft, goalAdjustment, handoffNode, latest, revisionTarget, revisionSessionMismatch, draftIdentity, draftLoaded, loadedDraftIdentity, readOnly, references, scopedTextKind, selectedSkills, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -400,7 +423,9 @@ export function CanvasAssistantSidebar(props: Props) {
                     <CanvasAssistantTurnView
                         key={turn.turnId}
                         turn={turn}
-                        goalProject={props.goalProjects?.find(project => project.id === turn.goalProjectId || project.sourceTurnId === turn.turnId || project.latestTurnId === turn.turnId)}
+                        isGoalSummary={summaryTurnIds.has(turn.turnId)}
+                        goalProject={sessionGoals?.find(project => project.id === (turn.goalProjectId ?? turn.goalAdjustmentId)) ??
+                            sessionGoals?.find(project => project.sourceTurnId === turn.turnId || project.latestTurnId === turn.turnId)}
                         separateDispatch={separateDispatch}
                         sourceGoalTeam={goalReceipts.get(turn.goalTeam?.sourceTurnId ?? turn.goalRevision?.sourceTurnId ?? "")}
                         onReviseTask={inputReady && !readOnly && !activeRun && !assistant.sessionBusy && assistant.sessionId ? task => prepareRevision(turn.turnId, task) : undefined}
@@ -423,7 +448,7 @@ export function CanvasAssistantSidebar(props: Props) {
                         onDismissProposal={assistant.markProposalDismissed}
                         nodes={props.nodes}
                         onCheckResults={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy ? prepareResultCheck : undefined}
-                        onContinue={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && turn.turnId === assistant.turns.at(-1)?.turnId ? () => setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)) : undefined}
+                        onContinue={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && turn.turnId === latest?.turnId ? () => setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)) : undefined}
                         reasoningOpen={assistant.reasoningOpen[turn.turnId]}
                         onReasoningOpenChange={(open) => assistant.setReasoningOpen(turn.turnId, open)}
                     />
@@ -505,8 +530,8 @@ export function CanvasAssistantSidebar(props: Props) {
                 modelBusy={assistant.modelBusy}
                 canSupplement={assistant.canSupplement}
                 supplementBusy={assistant.supplementBusy}
-                hasAttachments={inputReady && attachments.length > 0}
-                inputBusy={revisionSessionMismatch || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || assistant.sessionBusy || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
+                hasAttachments={inputReady && !goalAdjustment && attachments.length > 0}
+                inputBusy={cannotAdjust || (!goalAdjustment && revisionSessionMismatch) || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || assistant.sessionBusy || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
                 onOpenSkills={() => { setSkillsOpen(value => !value); setReferencePickerOpen(false); void loadSkills(); }}
@@ -514,7 +539,11 @@ export function CanvasAssistantSidebar(props: Props) {
                     {textScopeKey && !handoffNode && !activeRun && !composerDisabled ? <button type="button"
                         className="canvas-assistant-chip canvas-assistant-text-scope" aria-pressed={scopedText}
                         onClick={() => setTextScope(scopedText ? undefined : textScopeKey)}>仅改原卡</button> : null}
-                    {inputReady && revisionTarget ? <span className="canvas-assistant-chip">
+                    {inputReady && goalAdjustment ? <span className="canvas-assistant-chip">
+                        调整工程 · {goalAdjustment.goal}{assistant.sessionId !== goalAdjustment.sessionId ? "（请切回原对话或移除）" : assistant.permissionMode === "read-only" ? "（当前权限为只读）" : ""}
+                        <button type="button" aria-label="移除工程调整" onClick={clearAdjustment}><X size={12} /></button>
+                    </span> : null}
+                    {inputReady && revisionTarget && !goalAdjustment ? <span className="canvas-assistant-chip">
                         返工 · {revisionTarget.title}{revisionSessionMismatch ? "（请切回原对话或移除）" : ""}
                         <button type="button" aria-label="移除返工任务" onClick={() => setRevisionTarget(undefined)}><X size={12} /></button>
                     </span> : null}

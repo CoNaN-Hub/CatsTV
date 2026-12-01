@@ -6,12 +6,46 @@ const MAX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 const MIME = new Set(['image/jpeg', 'image/png', 'video/mp4', 'audio/wav']);
 
-function supportsNativeMedia({ api, modelId }) {
-  return api === 'openai-completions' && /^gemini-/i.test(modelId);
+function nativeVideoField({ api, modelId }) {
+  if (api !== 'openai-completions') return null;
+  if (needsVegaMediaCompletion({ api, modelId })) return 'video_url';
+  return /^gemini-/i.test(modelId) ? 'image_url' : null;
 }
 
-export function mediaCapabilityContext(model) {
-  return supportsNativeMedia(model)
+export function supportsNativeMedia(model) {
+  return Boolean(nativeVideoField(model));
+}
+
+export function needsVegaMediaCompletion({ api, modelId }) {
+  return api === 'openai-completions' && modelId === 'wand-vega-vl-1.0-flash';
+}
+
+function wireMediaPart(part, videoField) {
+  if (part.mimeType === 'audio/wav') return { type: 'input_audio', input_audio: { data: part.data, format: 'wav' } };
+  const field = part.mimeType === 'video/mp4' ? videoField : 'image_url';
+  return { type: field, [field]: { url: `data:${part.mimeType};base64,${part.data}` } };
+}
+
+export function nativeMediaParts(entries, model) {
+  const videoField = nativeVideoField(model);
+  if (!videoField) throw new Error('media_input_unsupported');
+  let bytes = 0;
+  return entries.flatMap(({ upstreamTaskId, imageView, part }) => {
+    bytes += validatePart(part);
+    if (bytes > MAX_REQUEST_BYTES) throw new Error('media_request_too_large');
+    return [{ type: 'text', text: JSON.stringify({ upstreamTaskId, imageView, source: part.source }) }, wireMediaPart(part, videoField)];
+  });
+}
+
+export function mediaCapabilityContext(model, { allowDelegate = true } = {}) {
+  const supportsNativeMedia = Boolean(nativeVideoField(model));
+  if (!allowDelegate && !supportsNativeMedia) {
+    const input = model.input;
+    return Array.isArray(input) && !input.includes('image')
+      ? '[本轮仅可读取交付记录和素材元数据。当前模型无法检查实际画面、连续动作或声音，对这些内容请标记未核实。]'
+      : '[本轮可检查静态画面和素材元数据。当前模型无法检查连续动作或声音，对这些内容请标记未核实。]';
+  }
+  return supportsNativeMedia
     ? '[本轮媒体能力：可请求 frames 静态画面、video 连续视频和 audio 音频；结论以实际成功读取的内容为准。]'
     : '[本轮媒体能力：主模型可查看 frames 静态画面及客观检测，不能直接接收 video/audio。连续视频及音轨用 media_review mode=video，独立音频用 media_review mode=audio，交给单独配置的审片模型检查；先读取 overview 取得版本。它返回模型观察而非主模型亲自看过或听过。若未配置或读取失败，明确未检查，仍可完成无需这些判断的剪辑与渲染。]';
 }
@@ -32,8 +66,8 @@ export function mediaToolResult(data, operation, { api, modelId, nativePartStore
   if (!operation.startsWith('media.')) return { content: [{ type: 'text', text: JSON.stringify(data) }] };
   const parts = data?.result?.content || [];
   const native = parts.some((p) => p.type === 'media');
-  if (native && !supportsNativeMedia({ api, modelId })) {
-    throw new Error('media_input_unsupported: 当前模型连接不能读取原生音视频，请使用画面检查或多模态 Gemini 连接');
+  if (native && !nativeVideoField({ api, modelId })) {
+    throw new Error('media_input_unsupported: 当前模型连接不能读取原生音视频，请使用画面检查或受支持的多模态模型');
   }
   const { content: ignored, ...result } = data.result;
   const content = [{ type: 'text', text: JSON.stringify({ ...data, result }) }];
@@ -45,7 +79,10 @@ export function mediaToolResult(data, operation, { api, modelId, nativePartStore
     if (part.type === 'image' && part.mimeType.startsWith('image/')) {
       content.push({ type: 'image', mimeType: part.mimeType, data: part.data });
     } else if (part.type === 'media' && ['video/mp4', 'audio/wav'].includes(part.mimeType)) {
-      content.push({ type: 'text', text: nativePartStore ? REFERENCE_MARKER + JSON.stringify(nativePartStore.write(originTurnId ? {...part,source:{...part.source,originTurnId}} : part)) : MARKER + JSON.stringify(part) });
+      const evidence = originTurnId ? { ...part, source: { ...part.source, originTurnId } } : part;
+      content.push({ type: 'text', text: nativePartStore
+        ? REFERENCE_MARKER + JSON.stringify(nativePartStore.write(evidence))
+        : MARKER + JSON.stringify(evidence) });
     } else throw new Error('invalid_media_content');
   }
   return { content };
@@ -121,6 +158,7 @@ function markerPart(line, nativePartStore) {
 }
 export function trustedMediaSources(payload, { api, modelId, nativePartStore }) {
   if (api !== 'openai-completions') return [];
+  const videoField = nativeVideoField({ api, modelId });
   const tools = new Map(), sources = [];
   let bytes = 0;
   for (const message of payload.messages || []) {
@@ -128,7 +166,7 @@ export function trustedMediaSources(payload, { api, modelId, nativePartStore }) 
     if (message.role !== 'tool' || typeof message.content !== 'string') continue;
     for (const line of message.content.split('\n')) {
       if (!line.startsWith(MARKER) && !line.startsWith(REFERENCE_MARKER)) continue;
-      if (!/^media_(overview|inspect|check)$/.test(tools.get(message.tool_call_id) || '') || !/^gemini-/i.test(modelId)) throw new Error('media_source_not_trusted');
+      if (!/^media_(overview|inspect|check)$/.test(tools.get(message.tool_call_id) || '') || !videoField) throw new Error('media_source_not_trusted');
       const part = markerPart(line, nativePartStore);
       bytes += validatePart(part); if (bytes > MAX_REQUEST_BYTES) throw new Error('media_request_too_large');
       const source = part.source;
@@ -223,6 +261,7 @@ export function adaptMediaRequest(payload, { api, modelId, nativePartStore, unpi
   unpinnedSignatures ||= extra.unpinnedSignatures;
   if (api === 'anthropic-messages') return adaptAnthropicRequest(payload, unpinnedSignatures);
   if (api !== 'openai-completions') return payload;
+  const videoField = nativeVideoField({ api, modelId });
   const toolNames = new Map();
   const messages = [];
   let pending = [];
@@ -240,7 +279,7 @@ export function adaptMediaRequest(payload, { api, modelId, nativePartStore, unpi
       messages.push(message);
       continue;
     }
-    if (!/^media_(overview|inspect|check)$/.test(toolNames.get(message.tool_call_id) || '') || !/^gemini-/i.test(modelId)) {
+    if (!/^media_(overview|inspect|check)$/.test(toolNames.get(message.tool_call_id) || '') || !videoField) {
       throw new Error('media_source_not_trusted');
     }
     const lines = message.content.split('\n');
@@ -251,9 +290,7 @@ export function adaptMediaRequest(payload, { api, modelId, nativePartStore, unpi
       bytes += validatePart(part);
       if (bytes > MAX_REQUEST_BYTES) throw new Error('media_request_too_large');
       pending.push({ type: 'text', text: JSON.stringify({ source: part.source }) });
-      pending.push(part.mimeType === 'audio/wav'
-        ? { type: 'input_audio', input_audio: { data: part.data, format: 'wav' } }
-        : { type: 'image_url', image_url: { url: `data:${part.mimeType};base64,${part.data}` } });
+      pending.push(wireMediaPart(part, videoField));
     }
     messages.push({ ...message, content: kept.join('\n') });
   }

@@ -16,6 +16,18 @@ test("another session, different selection, and ambiguous new turns cannot hide 
     expect(findRecoveredAssistantTurn(pending, history([turn("new"), turn("other")]))).toBeUndefined();
     expect(findRecoveredAssistantTurn({ ...pending, sessionId: null }, history([turn("new")]))).toBeUndefined();
 });
+test("an automatic goal summary cannot settle or obscure a lost foreground turn", () => {
+    const summary = { ...turn("summary"), goalSummaryId: "goal" };
+    expect(findRecoveredAssistantTurn(pending, history([summary]))).toBeUndefined();
+    expect(findRecoveredAssistantTurn(pending, history([turn("new"), summary]))?.turnId).toBe("new");
+});
+test("a lost project adjustment can only settle from a receipt for the selected project", () => {
+    const run = createCanvasRun();
+    const active: NonNullable<AssistantHistory["active"]> = { ...turn("adjust"), goalAdjustmentId: "goal1", status: "running" };
+    applyHistoryActiveTurn(run, { sessionId: "s1", active, turns: [] }, "s1");
+    expect(findRecoveredAssistantTurn(run.recovery, history([{ ...turn("adjust"), goalAdjustmentId: "goal2" }]))).toBeUndefined();
+    expect(findRecoveredAssistantTurn(run.recovery, history([{ ...turn("adjust"), goalAdjustmentId: "goal1" }]))?.turnId).toBe("adjust");
+});
 test("a recovered failed receipt retains its business failure", () => {
     const failed = { ...turn("new"), error: "部分完成" };
     expect(findRecoveredAssistantTurn(pending, history([failed]))?.error).toBe("部分完成");

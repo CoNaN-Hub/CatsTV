@@ -398,6 +398,11 @@ func (s *Service) loadStoryboardRows(userID, canvasID, nodeID string) (map[strin
 		return nil, nil, nil, kernel.NewAppError(http.StatusBadRequest,
 			"分镜行操作只接受 script 节点，目标节点类型是 "+canvasNodeType(node))
 	}
+	storyboard, rows := storyboardRowsForWrite(node)
+	return doc, storyboard, rows, nil
+}
+
+func storyboardRowsForWrite(node map[string]any) (map[string]any, []any) {
 	metadata, _ := node["metadata"].(map[string]any)
 	if metadata == nil {
 		metadata = map[string]any{}
@@ -412,7 +417,7 @@ func (s *Service) loadStoryboardRows(userID, canvasID, nodeID string) (map[strin
 		metadata["storyboard"] = storyboard
 	}
 	rows, _ := storyboard["rows"].([]any)
-	return doc, storyboard, rows, nil
+	return storyboard, rows
 }
 
 // saveStoryboardRows 把行集合写回 storyboard 并按调用方 revision 保存。

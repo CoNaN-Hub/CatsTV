@@ -103,6 +103,10 @@ export type GenerationOrderTargetView = {
 
 export type GenerationOrder = {
     orderId: string;
+    goalMedia?: { goalId: string; taskId: string; revision: number };
+    goalMediaQuote?: CostEstimate;
+    goalMediaQuantity?: number;
+    goalMediaCanApprove?: boolean;
     actor?: SpecialistActor;
     proposalId: string;
     canvasId: string;
@@ -295,6 +299,10 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
     switch (reason) {
         case "invalid_goal_revision":
             return "找不到可返工的原任务，请回到原对话重新选择。";
+        case "goal_adjustment_inactive":
+            return "这个工程已停止运行，请在调度总台查看最新任务状态。";
+        case "goal_source_denied":
+            return "请在这个工程所属的画布和对话里调整。";
         case "invalid_goal_request":
             return "请输入 1 到 16000 个字符的协作目标。";
         case "skill_instruction_too_large":
@@ -392,6 +400,56 @@ async function assistantReadConfig() {
     return { ...(await uiSessionConfig()), timeout: ASSISTANT_READ_TIMEOUT_MS };
 }
 
+export type AssistantGoalScriptRow = {
+    durationSeconds: number;
+    plotDescription: string;
+    dialogue?: string;
+    narrativeIntent?: string;
+    viewerPOV?: string;
+    performanceBlocking?: string;
+    shotSize?: string;
+    emotion?: string;
+    lightingAndAtmosphere?: string;
+    audioEffects?: string;
+    camera?: string;
+    motion?: string;
+    timeBeats?: string;
+    imageGenerationPrompt?: string;
+    videoMotionPrompt?: string;
+    mustHave?: string[];
+    optionalDetails?: string[];
+    continuityOut?: string;
+    negativePrompt?: string;
+};
+
+export type AssistantGoalTask = {
+    id: string;
+    kind: "analysis" | "text" | "markdown" | "script" | "image" | "video" | "audio";
+    revision?: number;
+    title: string;
+    instruction: string;
+    status: "queued" | "running" | "completed" | "failed" | "blocked";
+    dependsOn?: string[];
+    requestedByTaskId?: string;
+    spawnDepth: number;
+    prerequisiteIds?: string[];
+    mediaProposalId?: string;
+    mediaStatus?: "pending" | "submitted";
+    mediaOperation?: "synthesize" | "generate";
+    targetNodeId?: string;
+    canRetry: boolean;
+    canCancel: boolean;
+    failure?: string;
+    output?: {
+        text?: string;
+        rows?: AssistantGoalScriptRow[];
+        nodeId?: string;
+        canvasRevision?: number;
+        resourceId?: string;
+        review?: { feedback?: string; draftNumber?: number };
+    };
+};
+
 export type AssistantGoalProject = {
     id: string;
     canvasId: string;
@@ -399,21 +457,32 @@ export type AssistantGoalProject = {
     sourceTurnId: string;
     latestTurnId?: string;
     goal: string;
-    status: "running" | "completed" | "failed";
-    tasks: Array<{
+    planVersion: number;
+    mutationCount: number;
+    mutations: {
         id: string;
-        kind: string;
-        revision?: number;
-        title: string;
-        instruction: string;
-        status: "queued" | "running" | "completed" | "failed" | "blocked";
-        dependsOn?: string[];
-        failure?: string;
-        output?: { text?: string; nodeId?: string; canvasRevision?: number; resourceId?: string; review?: { feedback?: string; draftNumber?: number } };
-    }>;
+        turnId?: string;
+        planVersion: number;
+        actor: string;
+        actorTitle?: string;
+        reason: string;
+        createdAt: string;
+        addedTaskIds?: string[];
+        addedTasks?: { id: string; title: string }[];
+        rewiredTaskIds?: string[];
+    }[];
+    status: "running" | "completed" | "failed";
+    summaryStatus?: "" | "pending" | "running" | "completed" | "failed";
+    summaryTurnId?: string;
+    tasks: AssistantGoalTask[];
 };
 
 export const assistantGoalProjectsKey = (canvasId: string | null | undefined) => ["assistant-goal-projects", canvasId] as const;
+export const assistantGoalProjectKey = (goalId: string | undefined) => ["assistant-goal", goalId] as const;
+
+export function isAssistantGoalProjectActive(project: AssistantGoalProject) {
+    return project.status === "running" || project.summaryStatus === "pending" || project.summaryStatus === "running";
+}
 
 export async function listAssistantGoalProjects(canvasId: string, signal?: AbortSignal) {
     return http.get<AssistantGoalProject[]>(`/assistant/canvases/${encodeURIComponent(canvasId)}/goals`, {
@@ -421,10 +490,18 @@ export async function listAssistantGoalProjects(canvasId: string, signal?: Abort
     });
 }
 
+function assistantGoalProjectPath(goalId: string) {
+    return `/assistant/goals/${encodeURIComponent(goalId)}`;
+}
+
 export async function readAssistantGoalProject(goalId: string, signal?: AbortSignal) {
-    return http.get<AssistantGoalProject>(`/assistant/goals/${encodeURIComponent(goalId)}`, {
+    return http.get<AssistantGoalProject>(assistantGoalProjectPath(goalId), {
         ...(await assistantReadConfig()), signal,
     });
+}
+
+export async function updateAssistantGoalTask(goalId: string, taskId: string, action: "retry" | "cancel") {
+    return http.post<AssistantGoalProject>(`${assistantGoalProjectPath(goalId)}/tasks/${encodeURIComponent(taskId)}/${action}`, {}, await assistantMutationConfig());
 }
 
 export type CanvasGoalImageGrant = { modelKey: string; limit: number; remaining: number; expiresAt: string };
@@ -649,6 +726,7 @@ export type AgentChatRequest = {
     agentMode?: "super";
     nodeHandoff?: "text" | "markdown" | "image" | "video" | "audio";
     goalRevision?: GoalRevision;
+    goalAdjustmentId?: string;
     permissionMode?: AssistantPermissionMode;
     signal?: AbortSignal;
     selectedNodeIds?: string[];
@@ -704,6 +782,7 @@ export async function streamAgentChat(
     const body: Record<string, unknown> = { canvasId, message, selectedNodeIds, permissionMode: assistantPermissionMode(request.permissionMode) };
     if (request.agentMode === "super") {
         body.agentMode = "super";
+        if (request.goalAdjustmentId) body.goalAdjustmentId = request.goalAdjustmentId;
         if (request.nodeHandoff) body.nodeHandoff = request.nodeHandoff;
         if (request.goalRevision) {
             const { sourceTurnId, taskIds, scope, editedNode } = request.goalRevision;
@@ -732,7 +811,7 @@ export async function streamAgentChat(
         if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
         const message = agentAssistantFailureText(reason);
         // These host-side validations run before the durable model turn is submitted.
-        if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected" ||
+        if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected" || reason === "goal_adjustment_inactive" ||
             (response.status === 400 && (reason === "invalid_goal_request" || reason === "invalid_goal_revision"))) {
             throw new AgentChatNotAdmittedError(message);
         }

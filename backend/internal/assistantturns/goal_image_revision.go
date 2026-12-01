@@ -69,7 +69,11 @@ func (s *Service) ReviseGoalImage(userID, turnID string, input GoalImageRevision
 		if err != nil {
 			return err
 		}
-		oldRun, err := goalImageRun(tx, GoalTaskLease{GoalID: goal.ID, TaskID: target.TaskID, Revision: target.Revision})
+		priorRevision := target.Revision
+		if target.Failure == goalTaskCancelled {
+			priorRevision--
+		}
+		oldRun, err := goalImageRun(tx, GoalTaskLease{GoalID: goal.ID, TaskID: target.TaskID, Revision: priorRevision})
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -91,11 +95,9 @@ func (s *Service) ReviseGoalImage(userID, turnID string, input GoalImageRevision
 		if err != nil {
 			return err
 		}
-		update := tx.Model(&target).Where("revision = ?", target.Revision).Updates(map[string]any{
-			"revision": target.Revision + 1, "status": goalQueued, "spec_json": string(raw), "target_hash": current, "target_changed": false,
-			"lease_token": "", "lease_until": nil, "checkpoint_json": "", "output_json": "", "receipt_hash": "",
-			"failure": "", "started_at": nil, "finished_at": nil,
-		})
+		fields := goalTaskResetFields(target.Revision + 1)
+		fields["status"], fields["spec_json"], fields["target_hash"], fields["target_changed"] = goalQueued, string(raw), current, false
+		update := tx.Model(&target).Where("revision = ?", target.Revision).Updates(fields)
 		if update.Error != nil {
 			return update.Error
 		}
@@ -106,7 +108,7 @@ func (s *Service) ReviseGoalImage(userID, turnID string, input GoalImageRevision
 		if err := tx.Create(&model.AssistantGoalRevision{TurnID: turnID, GoalID: goal.ID, TaskID: target.TaskID, Request: input.Request, CreatedAt: now}).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&goal).Update("updated_at", now).Error; err != nil {
+		if err := refreshGoalSettlement(tx, &goal, now); err != nil {
 			return err
 		}
 		out, err = readGoal(tx, goal)

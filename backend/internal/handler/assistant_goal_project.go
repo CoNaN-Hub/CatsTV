@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"infinite-canvas/backend/internal/app"
@@ -15,6 +16,10 @@ import (
 type assistantGoalImageRuntimeService interface {
 	SubmitAssistantGoalImage(string, assistantturns.GoalTaskLease, string) (assistantturns.GoalImageAdmission, error)
 	ObserveAssistantGoalImage(string, assistantturns.GoalTaskLease) (assistantturns.GoalImageObservation, error)
+}
+
+type assistantGoalMediaRuntimeService interface {
+	PrepareAssistantGoalMedia(string, assistantturns.GoalTaskLease, string) (string, error)
 }
 
 type assistantGoalImageUIService interface {
@@ -65,6 +70,27 @@ func registerAssistantGoalImageUI(r gin.IRouter, svc assistantGoalImageUIService
 		err := svc.AssistantTurns().RevokeGoalImages(c.GetString("agentUserId"), c.Param("canvasId"))
 		goalRuntimeReply(c, gin.H{"revoked": true}, err)
 	})
+}
+
+func registerAssistantGoalTaskUI(r gin.IRouter, svc interface {
+	AssistantTurns() *assistantturns.Service
+}, guard func(*gin.Context, bool) bool) {
+	const route = "/assistant/goals/:goalId/tasks/:taskId"
+	run := func(action func(*assistantturns.Service, string, string, string) (assistantturns.GoalProjectView, error)) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			if !guard(c, true) {
+				return
+			}
+			if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
+				writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_task_owner_required"), "请在 BeefTV 界面管理目标任务")
+				return
+			}
+			project, err := action(svc.AssistantTurns(), c.GetString("agentUserId"), c.Param("goalId"), c.Param("taskId"))
+			goalRuntimeReply(c, project, err)
+		}
+	}
+	r.POST(route+"/cancel", run((*assistantturns.Service).CancelGoalTask))
+	r.POST(route+"/retry", run((*assistantturns.Service).RetryGoalTask))
 }
 
 func registerAssistantGoalRuntime(r gin.IRouter, svc assistantRuntimeRouteService) {
@@ -118,6 +144,23 @@ func registerAssistantGoalRuntime(r gin.IRouter, svc assistantRuntimeRouteServic
 		result, err := svc.ObserveAssistantGoalImage(c.GetString("goalProjectOwner"), lease)
 		goalRuntimeReply(c, result, err)
 	})
+	routes.POST("/goals/media/prepare", func(c *gin.Context) {
+		var input struct {
+			Lease  assistantturns.GoalTaskLease `json:"lease"`
+			Prompt string                       `json:"prompt"`
+		}
+		if decodeGoalBody(c, &input) {
+			proposal, err := svc.PrepareAssistantGoalMedia(c.GetString("goalProjectOwner"), input.Lease, input.Prompt)
+			goalRuntimeReply(c, gin.H{"proposalId": proposal}, err)
+		}
+	})
+	routes.POST("/goals/media/observe", func(c *gin.Context) {
+		var lease assistantturns.GoalTaskLease
+		if decodeGoalBody(c, &lease) {
+			result, err := svc.AssistantTurns().ObserveGoalMedia(c.GetString("goalProjectOwner"), lease)
+			goalRuntimeReply(c, result, err)
+		}
+	})
 	routes.POST("/goals/claim", func(c *gin.Context) {
 		var request struct {
 			Limit int `json:"limit"`
@@ -127,6 +170,67 @@ func registerAssistantGoalRuntime(r gin.IRouter, svc assistantRuntimeRouteServic
 		}
 		tasks, err := svc.AssistantTurns().ClaimGoalTasks(c.GetString("goalProjectOwner"), request.Limit)
 		goalRuntimeReply(c, tasks, err)
+	})
+	routes.POST("/goals/request-prerequisite", func(c *gin.Context) {
+		var request assistantturns.GoalPrerequisiteRequest
+		if decodeGoalBody(c, &request) {
+			project, err := svc.AssistantTurns().RequestGoalPrerequisite(c.GetString("goalProjectOwner"), request)
+			goalRuntimeReply(c, project, err)
+		}
+	})
+	routes.POST("/goals/:goalId/mutate", func(c *gin.Context) {
+		var request assistantturns.GoalProjectMutation
+		if decodeGoalBody(c, &request) {
+			request.TurnID = c.GetHeader(assistantTurnHeader)
+			project, err := svc.AssistantTurns().MutateGoalProject(c.GetString("goalProjectOwner"), c.Param("goalId"), request)
+			goalRuntimeReply(c, project, err)
+		}
+	})
+	routes.POST("/goals/summary/claim", func(c *gin.Context) {
+		var request struct {
+			Limit int `json:"limit"`
+		}
+		if !decodeGoalBody(c, &request) {
+			return
+		}
+		goals, err := svc.AssistantTurns().ClaimGoalSummaries(c.GetString("goalProjectOwner"), request.Limit)
+		goalRuntimeReply(c, goals, err)
+	})
+	routes.POST("/goals/summary/complete", func(c *gin.Context) {
+		var request struct {
+			GoalID    string    `json:"goalId"`
+			TurnID    string    `json:"turnId"`
+			ClaimedAt time.Time `json:"claimedAt"`
+			Failed    bool      `json:"failed"`
+			Deferred  bool      `json:"deferred"`
+		}
+		if !decodeGoalBody(c, &request) {
+			return
+		}
+		err := svc.AssistantTurns().CompleteGoalSummary(c.GetString("goalProjectOwner"), request.GoalID, request.TurnID, request.ClaimedAt, request.Failed, request.Deferred)
+		goalRuntimeReply(c, gin.H{"settled": !request.Deferred}, err)
+	})
+	routes.POST("/goals/summary/verify", func(c *gin.Context) {
+		var request struct {
+			GoalID    string    `json:"goalId"`
+			TurnID    string    `json:"turnId"`
+			ClaimedAt time.Time `json:"claimedAt"`
+		}
+		if decodeGoalBody(c, &request) {
+			err := svc.AssistantTurns().VerifyGoalSummaryClaim(c.GetString("goalProjectOwner"), request.GoalID, request.TurnID, request.ClaimedAt)
+			goalRuntimeReply(c, gin.H{"valid": true}, err)
+		}
+	})
+	routes.POST("/goals/summary/publish", func(c *gin.Context) {
+		var request struct {
+			GoalID string `json:"goalId"`
+			TurnID string `json:"turnId"`
+			Failed bool   `json:"failed"`
+		}
+		if decodeGoalBody(c, &request) {
+			published, err := svc.AssistantTurns().PublishGoalSummary(c.GetString("goalProjectOwner"), request.GoalID, request.TurnID, request.Failed)
+			goalRuntimeReply(c, gin.H{"published": published}, err)
+		}
 	})
 	routes.POST("/goals/renew", func(c *gin.Context) {
 		var lease assistantturns.GoalTaskLease
@@ -180,7 +284,7 @@ func goalRuntimeReply(c *gin.Context, value any, err error) {
 	}
 	status := http.StatusConflict
 	switch goalErr.Reason {
-	case "goal_not_found":
+	case "goal_not_found", "goal_task_not_found":
 		status = http.StatusNotFound
 	case "goal_source_denied", "goal_target_out_of_scope":
 		status = http.StatusForbidden

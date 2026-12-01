@@ -77,10 +77,10 @@ export function createDurablePointerResolver({
     { persist = false, activateDurable = false, createIfMissing = false, handoffLegacy = false, preloadedList = null, skipSessionId = '' } = {},
   ) {
     const live = sessions.get(canvasId) || null;
-    if (isEntryBusy(live)) {
+    const rawPointerId = readSafeCurrentPointer(canvasId, { persist });
+    if (isEntryBusy(live) && !(live.input?.goalSummaryId && rawPointerId && rawPointerId !== live.sessionId)) {
       return { sessionId: live.sessionId, entry: live, kind: 'durable' };
     }
-    const rawPointerId = readSafeCurrentPointer(canvasId, { persist });
     const pointerId = rawPointerId && rawPointerId !== skipSessionId ? rawPointerId : '';
     if (pointerId && live?.sessionId === pointerId) {
       return { sessionId: live.sessionId, entry: live, kind: 'durable' };

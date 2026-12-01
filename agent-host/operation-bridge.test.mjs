@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import descriptors from './operation-descriptors.fixture.json';
 import { createTurnBudget } from './request-budget.mjs';
@@ -350,6 +351,45 @@ test('media discovery preserves descriptions, required versions and modes in mod
   }
 });
 
+test('leased media tools use the active specialist model and retain the source turn', async () => {
+  const descriptor = { ...descriptors.find(op => op.id === 'media.inspect'), goalTaskModes: ['canvas'] };
+  const bytes = Buffer.from('RIFF local audio fixture');
+  const source = { canvasId: 'canvas', nodeId: 'voice', resourceId: 'recording', version: 'version' };
+  const lease = { goalId: 'goal', taskId: 'check', token: 'lease' };
+  const requests = [];
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/ops') {
+      res.end(JSON.stringify({ code: 0, data: { ops: [descriptor] } }));
+      return;
+    }
+    req.resume();
+    requests.push(JSON.parse(req.headers['x-beeftv-goal-lease']));
+    res.end(JSON.stringify({ code: 0, data: { result: { content: [{
+      type: 'media', mimeType: 'audio/wav', data: bytes.toString('base64'),
+      sha256: createHash('sha256').update(bytes).digest('hex'), source,
+    }] } } }));
+  });
+  const port = await listen(server);
+  try {
+    const bridge = createOperationBridge({ opsUrl: `http://127.0.0.1:${port}`, hostToken: 'test-only', turnBudgetContext: new AsyncLocalStorage(),
+      mediaModel: { api: 'openai-completions', modelId: 'deepseek-v4-pro' } });
+    await bridge.loadDescriptors();
+    const tool = model => bridge.buildTools('canvas', [], {}, { turnId: 'goal:check:1' }, 'goal:check:1', {
+      goalLease: lease, toolNames: ['media_inspect'], mediaModel: { api: 'openai-completions', modelId: model },
+    })[0];
+    const params = { nodeId: 'voice', resourceId: 'recording', mode: 'audio', startMs: 0, endMs: 500, expectedVersion: 'version' };
+    await expect(tool('deepseek-v4-pro').execute('author-read', params)).rejects.toThrow('media_input_unsupported');
+    const result = await tool('gemini-2.5-pro').execute('reviewer-read', params);
+    const marker = result.content.find(part => part.text?.startsWith('BEEFTV_MEDIA_PART_V1:'));
+    expect(JSON.parse(marker.text.slice('BEEFTV_MEDIA_PART_V1:'.length)).source).toEqual({ ...source, originTurnId: 'goal:check:1' });
+    expect(requests).toEqual([lease, lease]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('media review exposes and forwards the selected resource with its owned target', async () => {
   const descriptor = descriptors.find(op => op.id === 'media.review');
   const requests = [];
@@ -566,6 +606,7 @@ describe('同一轮的并行写入', () => {
                 id: 'skill.file',
                 summary: 'Read skill file',
                 assistantModes: ['read-only', 'canvas', 'full-access'],
+                goalTaskModes: ['canvas', 'full-access', 'read-only'],
                 replay: 'safe',
                 readOnly: true,
                 params: {
@@ -627,6 +668,14 @@ describe('同一轮的并行写入', () => {
       expect(parsed.result.pagination).toEqual({ startLine: 3, endLine: 4, totalLines: 10, truncated: true });
       expect(parsed.result.content).toContain('参考第3行\n参考第4行');
       expect(parsed.result.content).toContain('offset=5');
+      const [backgroundFile] = bridge.buildTools('canvas-1', [], { permissionMode: 'canvas' }, newTurnAccumulator(), 'goal-run', {
+        goalLease: { goalId: 'goal', taskId: 'task', revision: 1, token: 'leased' },
+        toolNames: ['skill_file'],
+      });
+      const pin = { skillId: 's1', versionId: 'v1', contentHash: 'a'.repeat(64) };
+      expect(backgroundFile.parameters.required).toEqual([...Object.keys(pin), 'path']);
+      await backgroundFile.execute('goal-file', { ...pin, path: 'references/guide.md' });
+      expect(seen[1].params).toEqual({ ...pin, path: 'references/guide.md' });
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

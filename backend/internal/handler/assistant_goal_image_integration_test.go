@@ -145,7 +145,11 @@ func TestGoalImageAndVoiceParallelWithOneGrantAndScopedRevision(t *testing.T) {
 			}
 			text = "欢迎来尝一口乌小榨。"
 		case "review":
-			text = `{"checks":[{"id":"requirements","status":"pass","evidence":"欢迎来尝一口乌小榨。"},{"id":"sentence-count","status":"pass","evidence":"欢迎来尝一口乌小榨。"}]}`
+			checks := make([]map[string]string, 0, len(brief.Acceptance))
+			for _, item := range brief.Acceptance {
+				checks = append(checks, map[string]string{"id": item.ID, "status": "pass", "evidence": "欢迎来尝一口乌小榨。"})
+			}
+			text = string(harborJSON(t, map[string]any{"checks": checks}))
 		default:
 			var name, args string
 			if strings.Contains(input, "围巾改绿色") {

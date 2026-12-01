@@ -63,7 +63,11 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 		}
 		caller = withRequestScope(caller, scope)
 		caller.DiscoverSpecialistTools = caller.Kind == agentops.CallerAssistant && scope != nil && scope.CanvasID == ""
-		ok(c, gin.H{"ops": registry.List(caller), "readOnly": caller.ReadOnly, "client": clientLabel, "caller": caller.Kind, "approvalMode": caller.EffectiveApprovalMode()})
+		view := gin.H{"ops": registry.List(caller), "readOnly": caller.ReadOnly, "client": clientLabel, "caller": caller.Kind, "approvalMode": caller.EffectiveApprovalMode()}
+		if caller.DiscoverSpecialistTools {
+			view["goalTaskOps"] = registry.GoalTaskDescriptors()
+		}
+		ok(c, view)
 	})
 
 	r.POST("/ops/clients", func(c *gin.Context) {
@@ -294,10 +298,30 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 		_ = clientLabel
 		// 回合归属只认内置宿主：外部客户端出示 turn 头会被明确拒绝，而不是静默忽略后
 		// 让一次外部写入被误当成助手的改动（撤销会因此抹掉外部修改）。
-		scope, turnID, scopeErr := assistantScopeForRequest(c, svc, user.ID, isAssistantHostRequest(c, svc))
-		if scopeErr != nil {
-			fail(c, http.StatusForbidden, app.BadAuthRequest(scopeErr.Error()))
-			return
+		var scope *agentops.AssistantScope
+		var turnID string
+		if header := c.GetHeader("X-Beeftv-Goal-Lease"); header != "" {
+			var lease assistantturns.GoalTaskLease
+			if caller.Kind != agentops.CallerAssistant || c.GetHeader(assistantTurnHeader) != "" ||
+				len(req.Specialist) != 0 || len(header) > 1024 || json.Unmarshal([]byte(header), &lease) != nil {
+				fail(c, http.StatusForbidden, app.Forbidden("此操作需要内置助手的有效任务租约"))
+				return
+			}
+			verified, err := svc.AssistantTurns().ScopeForGoalTask(user.ID, lease)
+			if err != nil {
+				goalRuntimeReply(c, nil, err)
+				return
+			}
+			scope = assistantOperationScope(svc, user.ID, verified)
+			scope.GoalTaskRead = true
+			caller.ReadOnly = true
+		} else {
+			var scopeErr error
+			scope, turnID, scopeErr = assistantScopeForRequest(c, svc, user.ID, isAssistantHostRequest(c, svc))
+			if scopeErr != nil {
+				fail(c, http.StatusForbidden, app.BadAuthRequest(scopeErr.Error()))
+				return
+			}
 		}
 		caller = withRequestScope(caller, scope)
 		if err := caller.BindSpecialist(req.Specialist, turnID); err != nil {
