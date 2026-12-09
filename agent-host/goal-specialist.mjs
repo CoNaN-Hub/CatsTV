@@ -127,8 +127,8 @@ async function recoverGeminiTextStream(open, beforeRetry, signal) {
 // Each invocation starts a new Pi context containing one TaskBrief. Pi owns
 // the tool-call loop, argument validation and unknown-tool rejection.
 export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens, image, finishAtToolLimit,
-  recoverIncompleteText = false }) {
-  let toolSteps = 0, denied, interruption, finalRequest;
+  recoverIncompleteText = false, singleResponse = false }) {
+  let toolSteps = 0, denied, interruption, finalRequest = singleResponse;
   const responseFormat = localStoryboardDraftFormat(model, brief, tools);
   const finalInstruction = '资料查阅步骤已用完。根据已核实的资料和原验收格式给出最终答复。';
   const input = (taskBrief, images = image ? [image] : []) => {
@@ -176,6 +176,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     async beforeToolCall() {
       if (interruption) return { block: true, reason: interruption.message };
       if (denied) return { block: true, reason: denied };
+      if (singleResponse) return { block: true, reason: '本次只接收正文' };
       if (toolSteps > GOAL_SPECIALIST_TOOL_STEPS) return { block: true, reason: '本次资料查阅步骤已用完' };
       await guard(signal);
     },
@@ -210,6 +211,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     if (!recoverIncompleteText || activeModel.api !== 'google-generative-ai') return open();
     return recoverGeminiTextStream(open, async () => {
       if (budget?.failure || interruption) return false;
+      if (singleResponse && budget?.maxRequests > 0 && budget.requests + 1 >= budget.maxRequests) return false;
       signal?.throwIfAborted();
       await guard(signal);
       return true;

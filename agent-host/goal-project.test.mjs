@@ -232,6 +232,75 @@ test('a user character range checks both bounds on the extracted card before rev
   }
 });
 
+test('a 249-character final revision is supplemented in place before independent review', async () => {
+  const lead = '他赶在关门前还书。';
+  const draft = lead + '暮'.repeat(249 - [...lead].length);
+  const addition = '他想亲口向替他守着这本书的店主道谢。';
+  const saved = [];
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '人物动机', instruction: '写读者为何赶在打烊前还书',
+  }, ({ deliverable, acceptance }) => {
+    if (deliverable.phase === 'supplement') {
+      assert.equal(deliverable.draft, draft);
+      assert.equal(deliverable.missingCharacters, 1);
+      return JSON.stringify({ addition });
+    }
+    if (deliverable.phase === 'review') return grantText({ deliverable, acceptance }, lead);
+    return JSON.stringify({ deliverableText: draft });
+  }, { userRequest: '每张文字卡 250 到 400 字。', checkpoint: { version: 3, revisionDraft: { output: '原稿', feedback: '稿件须补足字数。' } } },
+  { save: async value => saved.push(value) });
+  const result = await outcome;
+  const completed = `${draft}\n\n${addition}`;
+  assert.equal(result.text, completed);
+  assert.equal(result.review.draftNumber, 3);
+  assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['work', 'supplement', 'review']);
+  assert.equal(calls.at(-1).deliverable.draft, completed);
+  assert.deepEqual(saved, [{ version: 3, text: draft }, { version: 3, text: completed }]);
+});
+
+test('a resumed short revision can fit a real addition with only one character of headroom', async () => {
+  const lead = '雨夜里，他赶在关门前还书。';
+  const draft = lead + '暮'.repeat(249 - [...lead].length);
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '人物动机', instruction: '写还书原因。全文最多250字。',
+  }, brief => brief.deliverable.phase === 'review' ? grantText(brief, lead) : '{"addition":"雨"}',
+  { userRequest: '每张文字卡 250 到 400 字。', checkpoint: { version: 3, text: draft } });
+  assert.equal((await outcome).text, draft + '雨');
+  assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['supplement', 'review']);
+});
+
+test('a short final revision never sends punctuation padding or unavailable tools to review', async () => {
+  const lead = '他赶在关门前还书。';
+  const draft = lead + '暮'.repeat(249 - [...lead].length);
+  for (const invalid of [
+    JSON.stringify({ addition: lead + '。'.repeat(25) + '新' }),
+    { toolCalls: [{ type: 'toolCall', name: 'goal_request_prerequisite', id: 'unavailable', arguments: {} }] },
+  ]) {
+    const budget = createTurnBudget();
+    const { outcome, calls } = runTaskWithReplies({
+      kind: 'text', title: '人物动机', instruction: '写还书原因',
+    }, () => invalid, { userRequest: '正文 250 到 400 字。', checkpoint: { version: 3, text: draft } }, { budget });
+    await assert.rejects(outcome, { goalFeedback: '完整正文须为 250 至 400 字，当前 249 字。' });
+    assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['supplement']);
+    assert.equal(budget.toolSteps, 0);
+  }
+});
+
+test('Gemini supplement recovery leaves the last authorized request for review', async () => {
+  const budget = createTurnBudget({ maxRequests: 2 });
+  const draft = '暮'.repeat(248) + '。';
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '人物动机', instruction: '写还书原因',
+  }, () => {
+    budget.requests += 1;
+    return { body: '半句', stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' };
+  }, { userRequest: '正文 250 到 400 字。', checkpoint: { version: 3, text: draft } },
+  { budget, model: { id: 'gemini-3.5-flash-lite', api: 'google-generative-ai' } });
+  await assert.rejects(outcome, { goalFeedback: '完整正文须为 250 至 400 字，当前 249 字。' });
+  assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['supplement']);
+  assert.equal(budget.requests, 1);
+});
+
 test('an explicitly requested sentence count remains in effect together with a character range', async () => {
   const draft = '灯亮了。人走了。';
   const { outcome, calls } = runTaskWithReplies({

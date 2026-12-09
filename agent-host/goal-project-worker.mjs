@@ -158,6 +158,11 @@ const scriptFormat = `最终答复直接给出 JSON 数据。${SCRIPT_DRAFT_INST
 const artifactOnly = '最终答复只提供可直接写入画布的完整作品。把技能选择、工具结果、核对过程、自检和交付说明留在工作过程中，不写进作品。';
 const shortTextFormat = '最终答复使用 JSON {"text":"完整正文"}。text 字段只放要写入卡片的正文，保留原标点，不放标题、标签和任何说明。';
 const cardTextFormat = '最终答复使用 JSON {"deliverableText":"完整卡片正文"}。字段中可保留正文所需的 Markdown 和换行，只放作品内容。';
+const supplementFormat = '保留现有稿件的内容，为末段续写一小段与主题和文风衔接的正文。遵守 deliverable 的新增字数范围与原任务约束。只返回 JSON {"addition":"新增正文"}，不要复述原稿、另写标题、解释补写过程或用空白和标点凑字。';
+const maxDrafts = 3;
+const maxSupplementShortfall = 40;
+const textLength = text => [...text.trim()].length;
+const textWithoutPunctuation = text => text.replace(/[^\p{L}\p{N}]/gu, '');
 
 function finalAnswer(text) {
   return text.split(/<\/think\s*>/iu).at(-1).trim();
@@ -262,18 +267,54 @@ export async function runGoalProjectTask(job, options) {
       },
       tools: mediaReview || noTools || mode === 'repair' ? [] : mode === 'author' ? authorTools : reviewerTools, budget,
       finishAtToolLimit: true,
+      singleResponse: mode === 'supplement',
       recoverIncompleteText: task.kind === 'text' && !mediaReview,
-      maxOutputTokens: mode === 'review' ? 2000 : script ? 6000 : 3000, signal,
+      maxOutputTokens: mode === 'supplement' ? 1200 : mode === 'review' ? 2000 : script ? 6000 : 3000, signal,
       guard: () => signal?.throwIfAborted(), identity: [job.runId, mode, draftNumber],
     });
   };
+  async function supplement(text, length, version, savedDraft) {
+    const missingCharacters = characterRange.min - length;
+    const headroom = Math.min(characterRange.max, sourceChecks.limit ?? Infinity) - length;
+    if (missingCharacters > maxSupplementShortfall || headroom < missingCharacters ||
+      (budget?.maxRequests > 0 && budget.requests + 2 > budget.maxRequests)) return text;
+    const separator = headroom >= missingCharacters + 2 ? '\n\n' : '';
+    const maxAdditionalCharacters = headroom - separator.length;
+    const targetAdditionalCharacters = Math.min(maxAdditionalCharacters, Math.max(20, missingCharacters + 8));
+    if (savedDraft === undefined) await save({ version, text });
+    let reply;
+    try {
+      reply = await run('supplement', author, supplementFormat, {
+        phase: 'supplement', draft: text, insertAsParagraph: Boolean(separator), missingCharacters, maxAdditionalCharacters, targetAdditionalCharacters,
+      }, authorChecks, version, true);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (budget?.failure || !error?.goalFeedback) throw error;
+      return text;
+    }
+    const replyObject = goalResultObject(finalAnswer(reply), value =>
+      value && Object.keys(value).length === 1 && typeof value.addition === 'string', true);
+    const addition = replyObject?.addition.trim() ?? '';
+    const added = textLength(addition);
+    const newContent = textWithoutPunctuation(addition);
+    if (added < missingCharacters || added > maxAdditionalCharacters || !newContent) return text;
+    if (separator) {
+      const original = textWithoutPunctuation(text);
+      const repeatsSentence = addition.split(/[。！？!?]+/u).some(sentence => {
+        const content = textWithoutPunctuation(sentence);
+        return textLength(content) >= 5 && original.includes(content);
+      });
+      if (original.includes(newContent) || repeatsSentence) return text;
+    }
+    return text.trim() + separator + addition;
+  }
   let revisionDraft = job.checkpoint?.revisionDraft;
   async function revise(version, text, feedback, formatOnly = false) {
     revisionDraft = { output: text, feedback, ...(formatOnly ? { formatOnly: true } : {}) };
     await save({ version: version + 1, revisionDraft });
   }
   const checkpointVersion = job.checkpoint?.version ?? 1;
-  for (let version = checkpointVersion; version <= 3; version++) {
+  for (let version = checkpointVersion; version <= maxDrafts; version++) {
     const savedDraft = version === checkpointVersion ? job.checkpoint?.text : undefined;
     const repair = revisionDraft?.formatOnly;
     const revisionPrompt = !repair ? '有返工反馈时，修正指出的问题。' : script
@@ -309,11 +350,16 @@ export async function runGoalProjectTask(job, options) {
       await revise(version, raw, review.feedback);
       continue;
     }
-    const text = artifact && savedDraft === undefined ? finalTextArtifact(raw, task.title, sentenceCount) : raw;
-    const countWrong = !matchesGoalSentenceCount(text, sentenceCount);
-    const factWrong = facts.some(fact => !locationEvidence(fact, text));
-    const missingPhrase = sourceChecks.quoted && !text.includes(sourceChecks.quoted);
-    const characterCount = characterRange || sourceChecks.limit ? [...text.trim()].length : undefined;
+    const draft = artifact && savedDraft === undefined ? finalTextArtifact(raw, task.title, sentenceCount) : raw;
+    const countWrong = !matchesGoalSentenceCount(draft, sentenceCount);
+    const factWrong = facts.some(fact => !locationEvidence(fact, draft));
+    const missingPhrase = sourceChecks.quoted && !draft.includes(sourceChecks.quoted);
+    let characterCount = characterRange || sourceChecks.limit ? textLength(draft) : undefined;
+    let text = draft;
+    if (version === maxDrafts && rangeOnly && !mediaReview && characterCount > 0 && characterCount < characterRange.min && !factWrong && !missingPhrase) {
+      text = await supplement(draft, characterCount, version, savedDraft);
+      if (text !== draft) characterCount = textLength(text);
+    }
     const tooLong = sourceChecks.limit && characterCount > sourceChecks.limit;
     const outsideRange = characterRange && (characterCount < characterRange.min || characterCount > characterRange.max);
     if (!text.trim() || countWrong || factWrong || missingPhrase || tooLong || outsideRange) {
@@ -326,7 +372,7 @@ export async function runGoalProjectTask(job, options) {
       await revise(version, raw, mistakes.join('') || '补齐正文。', Boolean(countWrong && !factWrong && !missingPhrase && !tooLong && !outsideRange));
       continue;
     }
-    if (savedDraft === undefined) await save({ version, text });
+    if (savedDraft === undefined || text !== draft) await save({ version, text });
     const review = await reviewTextDraft({
       checklist: checks, output: text, facts, feedbackLimit: 1100, useLineCitations: mediaReview, mediaReview,
       ask: (prompt, acceptance) => run('review', reviewer, characterRange
