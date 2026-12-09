@@ -59,7 +59,7 @@ type goalCollaborationCheckpoint struct {
 
 // GoalCollaborationSnapshot reads the current canvas scope in one SQLite
 // statement. The left join distinguishes an empty canvas from a lost scope.
-func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasID string, openedAt time.Time) ([]GoalCollaborationEvent, error) {
+func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasID string) ([]GoalCollaborationEvent, error) {
 	if !s.storeReady() {
 		return nil, storeUnavailable()
 	}
@@ -68,9 +68,6 @@ func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasI
 	}
 	now := s.now()
 	doneSince := now.Add(-goalCollaborationDoneWindow)
-	if openedAt.After(doneSince) {
-		doneSince = openedAt
-	}
 	var rows []goalCollaborationRow
 	err := s.store.DB().WithContext(ctx).Raw(`
 		WITH current_tasks AS (

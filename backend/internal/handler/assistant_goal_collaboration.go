@@ -16,20 +16,19 @@ import (
 
 func registerAssistantGoalCollaboration(r gin.IRouter, svc interface {
 	AssistantTurns() *assistantturns.Service
-}, guard func(*gin.Context, bool) bool) {
+}, guard func(*gin.Context, bool) bool, recheck func(*gin.Context) bool) {
 	r.GET("/assistant/canvases/:canvasId/goal-collaboration", func(c *gin.Context) {
 		if !guard(c, false) {
 			return
 		}
-		streamGoalCollaboration(c, svc.AssistantTurns(), c.GetString("agentUserId"), c.Param("canvasId"))
+		streamGoalCollaboration(c, svc.AssistantTurns(), c.GetString("agentUserId"), c.Param("canvasId"), func() bool { return recheck(c) })
 	})
 }
 
-func streamGoalCollaboration(c *gin.Context, turns *assistantturns.Service, userID, canvasID string) {
+func streamGoalCollaboration(c *gin.Context, turns *assistantturns.Service, userID, canvasID string, authorized func() bool) {
 	ctx := c.Request.Context()
-	openedAt := time.Now().UTC()
 	read := func() ([]byte, error) {
-		snapshot, err := turns.GoalCollaborationSnapshot(ctx, userID, canvasID, openedAt)
+		snapshot, err := turns.GoalCollaborationSnapshot(ctx, userID, canvasID)
 		if err != nil {
 			return nil, err
 		}
@@ -48,7 +47,7 @@ func streamGoalCollaboration(c *gin.Context, turns *assistantturns.Service, user
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
 	write := func(event string, data []byte) bool {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || !authorized() {
 			return false
 		}
 		if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, data); err != nil {
@@ -76,6 +75,9 @@ func streamGoalCollaboration(c *gin.Context, turns *assistantturns.Service, user
 			}
 			c.Writer.Flush()
 		case <-poll.C:
+			if !authorized() {
+				return
+			}
 			next, err := read()
 			if err != nil {
 				var appErr *app.AppError

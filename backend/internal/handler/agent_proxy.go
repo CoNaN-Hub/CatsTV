@@ -199,7 +199,10 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	r.GET("/assistant/health", guardedStatus)
 	registerAssistantGoalImageUI(r, svc, guard)
 	registerAssistantGoalTaskUI(r, svc, guard)
-	registerAssistantGoalCollaboration(r, svc, guard)
+	registerAssistantGoalCollaboration(r, svc, guard, func(c *gin.Context) bool {
+		_, identity, authorized, _ := resolveAgentCapability(c, svc, clients, ui, c.GetString("agentUserId"))
+		return authorized && identity == c.GetString("agentIdentity")
+	})
 	r.GET("/assistant/goals/:goalId", func(c *gin.Context) {
 		if !guard(c, false) {
 			return

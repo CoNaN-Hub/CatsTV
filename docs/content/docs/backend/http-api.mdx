@@ -242,7 +242,7 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 ### 画布目标工程协作
 
-`GET /assistant/canvases/:canvasId/goal-collaboration` 使用助手读取权限，以 SSE 发送当前画布的协作快照。连接后立即发送一个 `snapshot` 事件，此后只在快照变化时发送。每次 `data` 都是整份数组，空数组清除现有显示。断线重连时重新读取快照。结果按 `projectId`、`taskId` 和 `revision` 标识一个任务稿次。
+`GET /assistant/canvases/:canvasId/goal-collaboration` 使用助手读取权限，以 SSE 发送当前画布的协作快照。连接后立即发送一个 `snapshot` 事件，此后只在快照变化时发送。每次 `data` 都是整份数组，空数组清除现有显示。连接期间持续校验凭据，撤销或过期会关闭订阅。断线重连时重新读取快照，其中可包含最近三秒完成的任务。结果按 `projectId`、`taskId` 和 `revision` 标识一个任务稿次。
 
 - `goal.node_placeholder` 包含 `agentId`、`role`、`title`、`dependsOn` 和可选的 `targetNodeId`。没有已存在目标时显示临时占位，正式交付仍以持久化画布为准。
 - `task.presence` 包含 `agentIconKey`、可选的 `targetNodeId`、`phase` 和 `bubbleText`。阶段值为 `reading`、`writing`、`layout`、`polishing` 和 `done`。独立审稿和返工都投影为 `polishing`，该流只提供动作短语和锚点。

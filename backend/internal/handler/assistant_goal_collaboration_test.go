@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 )
@@ -56,6 +57,10 @@ func TestGoalCollaborationStreamsChangedSanitizedSnapshots(t *testing.T) {
 	}
 	if settled, err := turns.GoalProject(owner.ID, history.ID); err != nil || settled.Status != "completed" {
 		t.Fatalf("historical task did not complete: %+v %v", settled, err)
+	}
+	if err := db.Model(&model.AssistantGoalTask{}).Where("goal_id = ?", history.ID).
+		UpdateColumn("finished_at", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -225,6 +230,99 @@ func TestGoalCollaborationStreamsChangedSanitizedSnapshots(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("handler did not stop on disconnect")
 	}
+}
+
+func TestGoalCollaborationReconnectSeesRecentDelivery(t *testing.T) {
+	env := newAssistantTestEnv(t, nil)
+	owner, err := env.service.LocalWorkspaceOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal := createCollaborationTestGoal(t, env, "aabbcc3300112233", assistantturns.GoalTaskSpec{
+		ID: "draft", Kind: "text", Title: "交付稿", Instruction: "撰写", DeliverToCanvas: true,
+	})
+	turns := env.service.AssistantTurns()
+	claims, err := turns.ClaimGoalTasks(owner.ID, 1)
+	if err != nil || len(claims) != 1 {
+		t.Fatalf("expected one lease: %+v %v", claims, err)
+	}
+	if err := turns.FinishGoalTask(owner.ID, claims[0].Lease,
+		json.RawMessage(`{"text":"已验收稿件","review":{"approved":true}}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	body := openCollaborationTestStream(t, env, map[string]string{"X-Beeftv-Ui-Session": env.uiToken})
+	if got := firstCollaborationTestSnapshot(t, body); len(got) != 1 ||
+		got[0].ProjectID != goal.ID || got[0].Phase != "done" || got[0].TargetNodeID == "" {
+		t.Fatalf("reconnect lost a recent delivery: %+v", got)
+	}
+}
+
+func TestGoalCollaborationDisconnectsRevokedClient(t *testing.T) {
+	env := newAssistantTestEnv(t, nil)
+	registration, token, err := env.clients.Register("协作订阅测试", agentops.ClientReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := openCollaborationTestStream(t, env, map[string]string{
+		"X-Beeftv-Client": registration.ID, "Authorization": "Bearer " + token,
+	})
+	if got := firstCollaborationTestSnapshot(t, body); len(got) != 0 {
+		t.Fatalf("expected an idle stream before revoking the client: %+v", got)
+	}
+	if err := env.clients.Revoke(registration.ID); err != nil {
+		t.Fatal(err)
+	}
+	createCollaborationTestGoal(t, env, "aabbcc4400112233", assistantturns.GoalTaskSpec{
+		ID: "draft", Kind: "text", Title: "新任务", Instruction: "撰写", DeliverToCanvas: true,
+	})
+	for body.Scan() {
+		if strings.HasPrefix(body.Text(), "data: ") {
+			t.Fatal("revoked client received an update")
+		}
+	}
+	if err := body.Err(); err != nil {
+		t.Fatalf("stream did not close on revocation: %v", err)
+	}
+}
+
+func openCollaborationTestStream(t *testing.T, env *assistantTestEnv, headers map[string]string) *bufio.Scanner {
+	t.Helper()
+	server := httptest.NewServer(env.router)
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		server.URL+"/api/assistant/canvases/"+env.canvasID+"/goal-collaboration", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("could not open collaboration stream: %d", res.StatusCode)
+	}
+	return bufio.NewScanner(res.Body)
+}
+
+func firstCollaborationTestSnapshot(t *testing.T, body *bufio.Scanner) []collaborationTestEvent {
+	t.Helper()
+	for body.Scan() {
+		if payload, ok := strings.CutPrefix(body.Text(), "data: "); ok {
+			var events []collaborationTestEvent
+			if err := json.Unmarshal([]byte(payload), &events); err != nil {
+				t.Fatal(err)
+			}
+			return events
+		}
+	}
+	t.Fatalf("stream ended before an initial snapshot: %v", body.Err())
+	return nil
 }
 
 type collaborationTestEvent struct {
