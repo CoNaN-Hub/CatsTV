@@ -13,6 +13,7 @@ export type CanvasAgentWork = {
     key: string;
     projectId: string;
     taskId: string;
+    title?: string;
     revision?: number;
     placeholder?: Placeholder;
     targetNodeId?: string;
@@ -82,6 +83,7 @@ export function collectCanvasAgentWork(
         if (!ghost && !phase) return null;
         return {
             key, projectId: event.projectId, taskId: event.taskId, revision: event.revision,
+            title: placeholder?.title ?? currentTask?.title,
             role: role === "image" ? "visual" : role && roles.has(role) ? role as GoalTaskRole : "writer",
             placeholder: ghost, targetNodeId, phase,
             bubbleText: phase ? phaseBubble(phase, phase === presence?.phase ? presence.bubbleText : undefined) : "",

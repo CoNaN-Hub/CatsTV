@@ -183,3 +183,47 @@ test("reduced motion lands directly and analysis stays off the canvas", async ()
         await page.close();
     }
 });
+
+test("crew radar shows active members and focuses placeholders and saved nodes", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 620 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(server.url.toString());
+        const radar = page.getByRole("group", { name: "剧组雷达" });
+        await page.locator("#queue").click();
+        await page.locator('[data-agent-placeholder="writing"]').waitFor();
+        expect(await radar.count()).toBe(0);
+
+        await page.locator("#start-ghost").click();
+        await radar.getByRole("status").getByText("1 位成员工作中").waitFor();
+        await radar.getByRole("button", { name: /定位到\s+即将创建的卡/ }).press("Enter");
+        const centered = async (selector: string) => {
+            await page.waitForFunction(selector => {
+                const node = document.querySelector(selector)?.getBoundingClientRect();
+                const viewport = document.querySelector("#viewport")?.getBoundingClientRect();
+                return node && viewport && Math.abs(node.left + node.width / 2 - viewport.left - viewport.width / 2) < 2 &&
+                    Math.abs(node.top + node.height / 2 - viewport.top - viewport.height / 2) < 2;
+            }, selector);
+        };
+        await centered('[data-agent-placeholder="writing"]');
+
+        await page.locator("#dispatch").click();
+        await radar.getByRole("status").getByText("2 位成员工作中").waitFor();
+        expect(await radar.getByRole("button").count()).toBe(2);
+
+        await page.locator("#real").click();
+        const real = radar.getByRole("button", { name: "定位到 b" });
+        await real.waitFor();
+        await page.locator(`${writing}[data-agent-target="b"][data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        await page.locator("#zoom-100").click();
+        await real.click();
+        await centered('[data-node-id="b"]');
+
+        await page.locator("#done").click();
+        await radar.waitFor({ state: "detached" });
+        await page.locator("#analysis").click();
+        expect(await radar.count()).toBe(0);
+    } finally {
+        await page.close();
+    }
+});

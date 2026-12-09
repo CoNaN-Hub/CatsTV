@@ -1,0 +1,66 @@
+.canvas-agent-radar {
+    position: absolute;
+    inset-block-start: var(--space-3, 12px);
+    inset-inline-start: 50%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    max-inline-size: calc(100% - 24px);
+    padding: 4px 6px 4px var(--space-3, 12px);
+    transform: translateX(-50%);
+    border: 1px solid var(--border);
+    border-radius: var(--r-full, 9999px);
+    background: color-mix(in srgb, var(--popover) 94%, transparent);
+    backdrop-filter: blur(10px);
+    color: var(--user-ink, var(--popover-foreground));
+    font-size: var(--fs-caption, 12px);
+    pointer-events: auto;
+}
+
+.canvas-agent-radar-count {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.canvas-agent-radar-count::before {
+    content: "";
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--palette-status-success, currentColor);
+}
+
+.canvas-agent-radar-members {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+    overflow-x: auto;
+}
+
+.canvas-agent-radar-members > button {
+    flex: 0 0 28px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+}
+
+.canvas-agent-radar-members > button:not(:disabled):is(:hover, :focus-visible) {
+    background: var(--accent);
+}
+
+.canvas-agent-radar-members > button:focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
+}
+
+.canvas-agent-radar-members > button:disabled { opacity: .5; }
+.canvas-agent-radar-members .canvas-team-avatar { --sprite-size: 18px; }

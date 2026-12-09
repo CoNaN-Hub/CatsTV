@@ -8,6 +8,7 @@ import {
 } from "@/lib/canvas/canvas-live-viewport";
 import type { CanvasNodeData, Position, ViewportTransform } from "@/types/canvas";
 import { AgentAvatar } from "./canvas-agent-avatar";
+import { CanvasAgentRadar } from "./canvas-agent-radar";
 import {
     AGENT_DONE_HOLD_MS, AGENT_FLIGHT_MS, AGENT_HOP_MS, AGENT_STAGGER_MS, AGENT_WIND_UP_MS,
     agentFlightFrame, layoutCanvasAgentPlaceholders, type AgentNodeBounds, type CanvasAgentWork,
@@ -68,6 +69,7 @@ function CanvasAgentMotionScene({ layers, work, nodes, viewportRef, getCanvasCen
 
     const world = layers.canvas.querySelector("[data-canvas-world-raster-layer]");
     return <>
+        {createPortal(<CanvasAgentRadar work={work} nodes={nodes} placeholders={ghosts} revealPoint={revealPoint} />, layers.local)}
         {world && createPortal(<AnimatePresence>{work.map(({ key, placeholder, taskId }) => {
             const box = ghosts.get(key);
             return placeholder && box ? <motion.div key={key} className="canvas-agent-motion-placeholder"
