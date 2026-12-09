@@ -191,6 +191,10 @@ export const CanvasNode = React.memo(function CanvasNode({
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const isTextStarter = !readOnly && canShowCanvasTextStarter(data);
     const isMediaStarter = !readOnly && !imageToolActive && Boolean(onOpenNodeStarter) && canShowCanvasMediaStarter(data);
+    const workCardMode = inlinePrompt || isEditingContent ? "editor"
+        : isTextStarter || isMediaStarter ? "starter"
+        : data.type === CanvasNodeType.Text && !usesCanvasCustomNodeContent(data) ? "document"
+        : undefined;
     const startEditingContent = () => {
         const original = data.metadata?.content ?? "";
         manualTextEdit.current ??= { before: original, after: original };
@@ -353,14 +357,22 @@ export const CanvasNode = React.memo(function CanvasNode({
             /> : null}
             <div
                 className="canvas-node-shell relative h-full w-full overflow-visible rounded-[var(--node-radius)]"
+                data-canvas-work-card={workCardMode ? data.type : undefined}
+                data-canvas-work-card-mode={workCardMode}
                 data-node-selected={isSelected ? "true" : "false"}
                 data-node-state={nodeState}
                 data-connection-tilt={connectionTilt ? "true" : undefined}
                 data-state={data.metadata?.status || (isActive ? "active" : isRelated ? "related" : "idle")}
                 style={{
-                    background: hasImageContent || hasVideoContent || isDirectorNode ? "transparent" : theme.node.fill,
-                    border: isComposerNode || isDirectorNode ? "0" : `1px solid ${isActive ? theme.node.activeStroke : theme.node.edge}`,
+                    background: workCardMode ? "var(--canvas-work-card-surface)" : hasImageContent || hasVideoContent || isDirectorNode ? "transparent" : theme.node.fill,
+                    border: isComposerNode || isDirectorNode ? "0" : `1px solid ${workCardMode && (!isActive || isSelected) ? "var(--canvas-work-card-rim)" : isActive ? theme.node.activeStroke : theme.node.edge}`,
                     boxShadow: isComposerNode || isDirectorNode ? "none" : undefined,
+                    ...(workCardMode ? {
+                        "--canvas-work-card-base": theme.canvas.background,
+                        "--canvas-work-card-paper": theme.node.fill,
+                        "--canvas-work-card-text": theme.node.text,
+                        "--canvas-work-card-muted": theme.node.muted,
+                    } : {}),
                     "--connection-tilt-x": `${connectionTilt?.rotateX || 0}deg`,
                     "--connection-tilt-y": `${connectionTilt?.rotateY || 0}deg`,
                     transformOrigin: connectionTilt?.origin,
@@ -414,7 +426,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     className={`relative flex h-full w-full items-center justify-center rounded-[inherit] ${annotationActive || maskEditActive || (imageCropActive && hasImageContent) || (videoCropActive && hasVideoContent) || isBatchRoot || hasImageHistory || data.type === CanvasNodeType.Script || data.type === CanvasNodeType.BatchTable || data.type === CanvasNodeType.Upscale || isComposerNode ? "overflow-visible" : "overflow-hidden"}`}
                     style={
                         {
-                            background: hasImageContent || hasVideoContent || hasAudioContent || isDirectorNode ? "transparent" : theme.node.fill,
+                            background: workCardMode || hasImageContent || hasVideoContent || hasAudioContent || isDirectorNode ? "transparent" : theme.node.fill,
                             "--batch-from-x": `${batchMotion?.x || 0}px`,
                             "--batch-from-y": `${batchMotion?.y || 0}px`,
                             "--batch-from-rotate": `${6 + (batchMotion?.index || 0) * 4}deg`,

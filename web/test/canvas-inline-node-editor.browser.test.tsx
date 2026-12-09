@@ -53,21 +53,30 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
             const shell = card.locator(".canvas-node-shell");
             const editor = card.locator("[data-canvas-node-inline-editor]");
             const starter = card.locator(`[data-canvas-node-starter="${mode}"]`);
+            const agentAction = starter.getByRole("button", { name: "交给 Agent", exact: true });
             await starter.waitFor();
+            expect(await agentAction.evaluate(button => getComputedStyle(button).pointerEvents)).toBe("none");
+            const idleLook = await shell.evaluate(element => ({
+                background: getComputedStyle(element).backgroundColor,
+                rim: getComputedStyle(element).borderColor,
+            }));
             await shell.click({ position: { x: 25, y: 40 } });
             expect(await card.getAttribute("data-node-selected")).toBe("true");
+            expect(await shell.evaluate(element => getComputedStyle(element).borderColor)).not.toBe(idleLook.rim);
             expect(await page.getByRole("textbox", { name: label, exact: true }).count()).toBe(0);
-            await starter.getByRole("button", { name: "交给 Agent", exact: true }).click();
+            await agentAction.click();
             expect(await page.getByTestId("agent-handoff").textContent()).toBe("sample");
             expect(await editor.count()).toBe(0);
             await shell.dblclick({ position: { x: 25, y: 40 } });
             const input = editor.getByRole("textbox", { name: label, exact: true });
             await input.waitFor();
+            expect(await shell.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(idleLook.background);
             await input.evaluate(element => {
                 if (document.activeElement !== element) throw new Error("The inline editor did not receive focus");
             });
             const frame = (await shell.boundingBox())!;
             const inputBox = (await input.boundingBox())!;
+            expect(inputBox.height).toBeGreaterThan(40);
             expect(inputBox.y).toBeGreaterThanOrEqual(frame.y);
             expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(frame.y + frame.height);
             if (mode !== "text") {
@@ -75,7 +84,8 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 const footerBox = (await footer.boundingBox())!;
                 expect(footerBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
                 expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(frame.y + frame.height);
-                await footer.getByRole("button", { name: `${mode}-test`, exact: true }).waitFor();
+                const modelName = mode === "audio" ? "audio-production-studio-test" : `${mode}-test`;
+                await footer.getByRole("button", { name: modelName, exact: true }).waitFor();
                 const settings = footer.getByRole("button", { name: /^高级设置/ });
                 await settings.click();
                 const popover = page.locator("[data-canvas-settings-popover]");

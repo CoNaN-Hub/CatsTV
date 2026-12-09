@@ -397,6 +397,11 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         />
     );
 
+    const promptEditorActions = <>
+        {canExpandPrompt ? <button type="button" className="canvas-node-composer-header-action grid size-7 place-items-center rounded-md" onClick={() => setExpandedPromptOpen(true)} aria-label="放大编辑提示词" title="放大编辑提示词"><Maximize2 className="size-3" aria-hidden="true" /></button> : null}
+        {onClose ? <button type="button" className="canvas-node-composer-header-action grid size-7 place-items-center rounded-md" onClick={onClose} aria-label="关闭创作面板" title="关闭创作面板"><X className="size-3.5" aria-hidden="true" /></button> : null}
+    </>;
+
     const renderPromptEditor = (expanded: boolean, fill = false) => (
         <CanvasNodePromptEditorSection
             expanded={expanded}
@@ -404,10 +409,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             inline={inline && !expanded}
             bounds={expanded ? expandedPromptBounds : promptBounds}
             height={expanded ? expandedComposerHeight : composerHeight}
-            editorActions={expanded ? undefined : <>
-                {canExpandPrompt ? <button type="button" className="canvas-node-composer-header-action grid size-7 place-items-center rounded-md" onClick={() => setExpandedPromptOpen(true)} aria-label="放大编辑提示词" title="放大编辑提示词"><Maximize2 className="size-3" aria-hidden="true" /></button> : null}
-                {onClose ? <button type="button" className="canvas-node-composer-header-action grid size-7 place-items-center rounded-md" onClick={onClose} aria-label="关闭创作面板" title="关闭创作面板"><X className="size-3.5" aria-hidden="true" /></button> : null}
-            </>}
+            editorActions={expanded || inline ? undefined : promptEditorActions}
             fontSize={expanded ? expandedFontSize : promptFontSize}
             node={node}
             mode={mode}
@@ -483,6 +485,10 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     onClose?.();
                 } : undefined}
             >
+                {inline ? <div className="canvas-node-inline-prompt-header">
+                    <span>编辑提示词</span>
+                    <div className="flex shrink-0 items-center">{promptEditorActions}</div>
+                </div> : null}
                 {!inline && videoReferenceSwitch}
                 {renderPromptEditor(false, inline)}
                 {inline && videoReferenceSwitch}

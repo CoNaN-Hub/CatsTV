@@ -18,15 +18,15 @@ const mode = new URLSearchParams(location.search).get("mode") as keyof typeof ty
 const types = { text: CanvasNodeType.Text, image: CanvasNodeType.Image, video: CanvasNodeType.Video, audio: CanvasNodeType.Audio };
 const channel = createModelChannel({
     id: "local-fixture", name: "Fixture", baseUrl: "https://example.invalid", apiKey: "fixture",
-    models: ["image-test", "video-test", "audio-test"],
+    models: ["image-test", "video-test", "audio-production-studio-test"],
 });
 channel.modelProfiles = [
     { model: "image-test", capability: "image", displayName: "image-test", protocol: "openai-image", capabilityConfig: defaultModelCapabilityConfig("openai-image") },
     { model: "video-test", capability: "video", displayName: "video-test", protocol: "openai-videos", capabilityConfig: defaultModelCapabilityConfig("openai-videos") },
-    { model: "audio-test", capability: "audio", displayName: "audio-test", protocol: "openai-audio", capabilityConfig: defaultModelCapabilityConfig("openai-audio") },
+    { model: "audio-production-studio-test", capability: "audio", displayName: "audio-production-studio-test", protocol: "openai-audio", capabilityConfig: defaultModelCapabilityConfig("openai-audio") },
 ];
 useConfigStore.setState({ config: {
-    ...defaultConfig, channels: [channel], imageModel: "local-fixture::image-test", videoModel: "local-fixture::video-test", audioModel: "local-fixture::audio-test",
+    ...defaultConfig, channels: [channel], imageModel: "local-fixture::image-test", videoModel: "local-fixture::video-test", audioModel: "local-fixture::audio-production-studio-test",
 }, isAiConfigReady: true });
 
 const pageUi = createCanvasPageUiStore();
@@ -34,7 +34,8 @@ const noop = () => {};
 
 function Harness() {
     const [node, setNode] = useState<CanvasNodeData>({
-        id: "sample", title: "Sample", type: types[mode], position: { x: 64, y: 80 }, width: 420, height: 236,
+        id: "sample", title: "Sample", type: types[mode], position: { x: 64, y: 80 },
+        ...(mode === "audio" ? { width: 340, height: 120 } : { width: 420, height: 236 }),
     });
     const [agentNodeId, setAgentNodeId] = useState<string>();
     const nodesRef = useRef([node]);

@@ -366,8 +366,9 @@ function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, men
                             if (!event.relatedTarget?.closest('[data-canvas-node-inline-editor="content"]')) onStopEditing();
                         }}
                     />
-                    <div className="canvas-node-inline-text-footer" style={{ borderColor: theme.node.edge, color: theme.node.text }}>
-                        <button type="button" className="canvas-node-composer-header-action rounded-md px-2 py-1" onClick={onStopEditing}>完成</button>
+                    <div className="canvas-node-inline-text-footer">
+                        <span>编辑正文</span>
+                        <button type="button" onClick={onStopEditing}>完成</button>
                     </div>
                 </div>
             ) : richTextHTML ? (
