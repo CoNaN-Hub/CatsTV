@@ -240,6 +240,29 @@ describe("canvas-document-patch 单元测试", () => {
         expect(result[1]).toBe(storedB);
     });
 
+    test("an unrelated edit does not commit an opened layout projection, while a drag saves the new position", () => {
+        const original = makeNode("under-text", "图片", { position: { x: 10, y: 230 } });
+        const displayed = { ...original, position: { x: 10, y: 455 } };
+        const renamed = { ...displayed, title: "旧素材" };
+        const moved = { ...renamed, position: { x: 10, y: 480 } };
+
+        expect(preserveUntouchedStoredNodes([displayed], [original], [renamed])[0]).toMatchObject({
+            title: renamed.title, position: original.position,
+        });
+        expect(preserveUntouchedStoredNodes([displayed], [original], [moved])[0]).toBe(moved);
+    });
+
+    test("saves the displaced source and neighbor coordinates together with a further increase in text height", () => {
+        const text = makeNode("text", "文字", { type: "text", height: 120, position: { x: 0, y: 0 } });
+        const below = makeNode("image", "图片", { position: { x: 0, y: 380 } });
+        const fitted = { ...text, height: 260, position: { x: 0, y: 240 } };
+        const displayed = { ...below, position: { x: 0, y: 600 } };
+        const edited = { ...fitted, height: 320 };
+        const saved = preserveUntouchedStoredNodes([fitted, displayed], [text, below], [edited, displayed]);
+        expect(saved[0]).toMatchObject({ height: 320, position: fitted.position });
+        expect(saved[1]).toMatchObject({ position: displayed.position });
+    });
+
     test("sameCanvasDocument 与 buildCanvasDocumentPatch 共享节点 bookkeeping 规则，编辑器节点时间戳不会导致永久未确认", async () => {
         const rawNode = makeNode("n1", "图片", { position: { x: 10, y: 20 } });
         const serverDoc = makeCanvas("c1", 2, { nodes: [rawNode] });

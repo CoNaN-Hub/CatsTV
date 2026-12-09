@@ -1,8 +1,8 @@
 import { CANVAS_TEXT_MIN_HEIGHT, NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { FRAME_PADDING, isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
+import { isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
-import { canvasNodeBounds } from "@/lib/canvas/canvas-spatial-index";
+import { reflowCanvasTextGrowth } from "@/lib/canvas/canvas-text-reflow";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 // Standard text shells reserve a one-pixel border on each side in all states.
@@ -77,33 +77,25 @@ export function fitCanvasTextResizeHeight(node: CanvasNodeData, width: number, h
     return Math.max(height, naturalHeight ?? height);
 }
 
-export function fitCanvasTextNodes(nodes: CanvasNodeData[]): CanvasNodeData[] {
+export function fitCanvasTextNodes(nodes: CanvasNodeData[], previous?: CanvasNodeData[]): CanvasNodeData[] {
     const heights = measureCanvasTextNodeHeights(nodes);
-    const fitted = new Map<string, CanvasNodeData>();
-    const frameBottoms = new Map<string, number>();
+    const newFootprints = new Set<string>();
+    const before = previous?.length ? new Map(previous.map(node => [node.id, node])) : undefined;
+    const editingExistingGraph = before && nodes.some(node => before.has(node.id));
     for (const node of nodes) {
         const naturalHeight = heights.get(node.id);
-        if (naturalHeight === undefined) continue;
-        const height = node.metadata?.manualSize ? Math.max(node.height, naturalHeight) : naturalHeight;
-        if (height === node.height) continue;
-        const next = { ...node, height };
-        fitted.set(node.id, next);
-        if (node.parentId && height > node.height) {
-            const bottom = canvasNodeBounds(next).bottom + FRAME_PADDING;
-            frameBottoms.set(node.parentId, Math.max(frameBottoms.get(node.parentId) ?? -Infinity, bottom));
+        if (naturalHeight !== undefined && node.metadata?.manualSize) {
+            heights.set(node.id, Math.max(node.height, naturalHeight));
+        }
+        if (!editingExistingGraph) continue;
+        const old = before.get(node.id);
+        if (!old && naturalHeight !== undefined && naturalHeight > NODE_DEFAULT_SIZE[CanvasNodeType.Text].height) {
+            newFootprints.add(node.id);
+        }
+        if (node.type === CanvasNodeType.Frame && !isCanvasFolderNode(node) &&
+            old?.metadata?.frame?.collapsed && !node.metadata?.frame?.collapsed && node.height > old.height) {
+            newFootprints.add(node.id);
         }
     }
-    if (!fitted.size) return nodes;
-    return nodes.map(node => {
-        const bottom = frameBottoms.get(node.id);
-        if (bottom === undefined || node.type !== CanvasNodeType.Frame || isCanvasFolderNode(node) || node.metadata?.locked) return fitted.get(node.id) ?? node;
-        const frame = node.metadata?.frame;
-        const height = bottom - node.position.y;
-        if (height <= (frame?.collapsed ? frame.expandedHeight ?? node.height : node.height)) return node;
-        return {
-            ...node,
-            height: frame?.collapsed ? node.height : height,
-            metadata: { ...node.metadata, frame: { ...frame, collapsed: Boolean(frame?.collapsed), expandedHeight: height, expandedWidth: frame?.collapsed ? frame.expandedWidth : node.width } },
-        };
-    });
+    return reflowCanvasTextGrowth(nodes, heights, newFootprints);
 }

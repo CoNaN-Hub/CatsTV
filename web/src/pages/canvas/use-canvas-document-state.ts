@@ -38,14 +38,14 @@ export function useCanvasNodeState() {
     const setNodes = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         if (typeof value === "function") {
             setCommittedNodes(current => {
-                const next = captureFailures(stampCanvasNodeChanges(current, fitCanvasTextNodes(value(current))), current);
+                const next = captureFailures(stampCanvasNodeChanges(current, fitCanvasTextNodes(value(current), current)), current);
                 nodesRef.current = next;
                 return next;
             });
         } else {
             // Synchronous producers can already have advanced nodesRef. Capture
             // derived failure fields independently of timestamp identity checks.
-            const next = captureFailures(stampCanvasNodeChanges(nodesRef.current, fitCanvasTextNodes(value)));
+            const next = captureFailures(stampCanvasNodeChanges(nodesRef.current, fitCanvasTextNodes(value, nodesRef.current)));
             nodesRef.current = next;
             setCommittedNodes(next);
         }

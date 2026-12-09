@@ -131,29 +131,43 @@ export function preserveUntouchedStoredNodes(
     if (!observedNodes?.length || !storedNodes?.length) return nextNodes;
     const observedById = new Map(observedNodes.map((node) => [node.id, node]));
     const storedById = new Map(storedNodes.map((node) => [node.id, node]));
+    // Persist positions with any text or backboard growth committed by this
+    // edit. The fitted height would otherwise reload with the pre-reflow y.
+    const saveReflow = nextNodes.some(node => {
+        const observed = observedById.get(node.id);
+        return (node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Frame) &&
+            observed?.type === node.type && node.height > observed.height;
+    });
     let changed = false;
     const result = nextNodes.map((node) => {
         const observed = observedById.get(node.id);
         const stored = storedById.get(node.id);
+        const positionChanged = Boolean(stored && (node.position.x !== stored.position.x || node.position.y !== stored.position.y));
         if (observed && stored && (node === observed || sameSerialized(observed, node))) {
+            if (saveReflow && positionChanged) {
+                changed = true;
+                return { ...stored, position: node.position };
+            }
             if (stored !== node) changed = true;
             return stored;
         }
-        if (observed?.type !== node.type || stored?.type !== node.type ||
-            (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Frame)) return node;
-        // A title or other unrelated edit should not turn the measured height
-        // from opening the canvas into a saved, manually chosen height.
-        const height = node.height === observed.height ? stored.height : node.height;
+        if (observed?.type !== node.type || stored?.type !== node.type) return node;
+        // A title or other unrelated edit does not commit layout projected
+        // while opening a document. Changes made in this editor still save.
+        const derivedSize = node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Frame;
+        const height = derivedSize && node.height === observed.height ? stored.height : node.height;
+        const position = !saveReflow && positionChanged && node.position.x === observed.position.x &&
+            node.position.y === observed.position.y ? stored.position : node.position;
         const frame = node.metadata?.frame;
         const storedFrame = stored.metadata?.frame;
-        if (frame && storedFrame && frame.expandedHeight === observed.metadata?.frame?.expandedHeight &&
+        if (derivedSize && frame && storedFrame && frame.expandedHeight === observed.metadata?.frame?.expandedHeight &&
             frame.expandedHeight !== storedFrame.expandedHeight) {
             changed = true;
-            return { ...node, height, metadata: { ...node.metadata, frame: { ...frame, expandedHeight: storedFrame.expandedHeight } } };
+            return { ...node, height, position, metadata: { ...node.metadata, frame: { ...frame, expandedHeight: storedFrame.expandedHeight } } };
         }
-        if (height !== node.height) {
+        if (height !== node.height || position !== node.position) {
             changed = true;
-            return { ...node, height };
+            return { ...node, height, position };
         }
         return node;
     });
