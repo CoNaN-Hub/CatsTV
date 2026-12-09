@@ -5,6 +5,7 @@
  * 这只是定位提示，不该影响画布本身。
  */
 const RETRY_DELAYS = [0, 220, 600];
+const highlightTimers = new WeakMap<HTMLElement, Map<string, number>>();
 
 export function highlightAssistantNodes(container: HTMLElement | null, nodeIds: readonly string[], durationMs = 3000, purpose: "changed" | "reference" = "changed") {
     if (!container || !nodeIds.length || typeof window === "undefined") return;
@@ -18,7 +19,14 @@ export function highlightAssistantNodes(container: HTMLElement | null, nodeIds: 
                 if (!element) continue;
                 marked.add(id);
                 element.classList.add(className);
-                window.setTimeout(() => element.classList.remove(className), durationMs);
+                const timers = highlightTimers.get(element) ?? new Map<string, number>();
+                highlightTimers.set(element, timers);
+                window.clearTimeout(timers.get(className));
+                const timer = window.setTimeout(() => {
+                    element.classList.remove(className);
+                    timers.delete(className);
+                }, durationMs);
+                timers.set(className, timer);
             }
         }, delay);
     }

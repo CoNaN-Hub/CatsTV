@@ -2,6 +2,7 @@ import { MessageSquare, RotateCw, Workflow } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { AgentAvatar } from "@/components/canvas/canvas-agent-avatar";
+import { canvasGoalTaskAvatar } from "@/components/canvas/canvas-agent-motion";
 import { useCanvasDispatchNavigation } from "@/hooks/use-canvas-dispatch-navigation";
 import { getCanvasDispatchRoute, setCanvasDispatchRoute, type CanvasConversationRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { assistantGoalProjectsKey, listAssistantGoalProjects } from "@/services/api/agent-assistant";
@@ -46,7 +47,8 @@ export function WorkspaceCanvasConversations({ id, canvasId, canvasTitle, pathna
             return <li key={JSON.stringify([goal.id, task.id])}>
                 <Link to={to({ kind: "project-task", goalId: goal.id, taskId: task.id })} preventScrollReset
                     aria-current={selected ? "page" : undefined} title={task.title} onClick={onNavigate}>
-                    <AgentAvatar role={task.kind === "image" ? "visual" : task.kind === "analysis" ? "reviewer" : "writer"} state={state} live={task.status === "running"} /><span>{task.title}</span>
+                    <AgentAvatar role={canvasGoalTaskAvatar(task.kind)} state={state} live={task.status === "running"}
+                        sourceTaskId={task.id} sourceProjectId={goal.id} /><span>{task.title}</span>
                 </Link>
             </li>;
         }))}
@@ -58,7 +60,7 @@ export function WorkspaceCanvasConversations({ id, canvasId, canvasTitle, pathna
                 <Link to={to({ kind: "task", sessionId, turnId, taskId })} preventScrollReset
                     aria-current={selected ? "page" : undefined} title={title}
                     onClick={onNavigate}>
-                    <AgentAvatar role={role} state={status} live={live} /><span>{title}</span>
+                    <AgentAvatar role={role} state={status} live={live} sourceTaskId={taskId} /><span>{title}</span>
                 </Link>
             </li>;
         })}

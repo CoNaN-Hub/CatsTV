@@ -3,6 +3,81 @@ import { GOAL_ACCEPTANCE_SCHEMA } from './goal-rule-checks.mjs';
 
 export const GOAL_PROJECT_START = 'goal_project_start';
 export const GOAL_PROJECT_MUTATE = 'goal_project_mutate';
+export const GOAL_CLARIFY = 'clarify_questions';
+
+export const goalClarificationInstruction = '需要用户决定且会明显改变交付形态时，先单独调用 clarify_questions，问 1 至 3 个必要问题。每题给 2 至 3 个推荐选项，允许自填；自由输入题可以不给选项。只说“两份剧本”而没说明要不同故事还是同一个故事的两种拍法时，先对齐这个差异。能从画布或前文明确的问题直接做。收到【澄清答复】后接着原目标，不重问已回答或跳过的问题。';
+
+const questionText = (value, limit) => typeof value === 'string' ? [...value.trim()].slice(0, limit).join('') : '';
+
+function clarificationQuestions(input) {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 3) throw new Error('澄清需要 1 至 3 道问题');
+  return input.map(item => {
+    const question = questionText(item?.question, 140);
+    const allowCustom = item?.allowCustom === true;
+    if (!question || !Array.isArray(item.options) || item.options.length > 3 || (!item.options.length && !allowCustom)) {
+      throw new Error('澄清问题需要可选项或自由输入');
+    }
+    const options = item.options.map(option => ({
+      label: questionText(option?.label, 56), desc: questionText(option?.desc, 110),
+    }));
+    if (options.some(option => !option.label) || new Set(options.map(option => option.label)).size !== options.length) {
+      throw new Error('澄清选项需要不同的非空标题');
+    }
+    return { question, options, allowCustom };
+  });
+}
+
+export function clarifiedGoalRequest(turns, userText) {
+  const marker = '【澄清答复】';
+  if (!userText?.startsWith(marker)) return null;
+  let response;
+  try { response = JSON.parse(userText.slice(marker.length)); }
+  catch { throw new Error('澄清答复格式无效'); }
+  const source = turns.find(turn => turn.turnId === response?.sourceTurnId && turn.clarification);
+  const questions = source?.clarification?.questions;
+  if (!source?.userText || !Array.isArray(questions) || !Array.isArray(response.answers) ||
+      response.answers.length !== questions.length) throw new Error('找不到这条澄清或答复不完整');
+  const choices = questions.map(({ question, options, allowCustom }, index) => {
+    const decision = response.answers[index];
+    const answer = questionText(decision?.answer, 600);
+    if (decision?.question !== question || (!decision.skipped && (!answer || (!allowCustom && !options.some(option => option.label === answer))))) {
+      throw new Error('澄清答复与问题不匹配');
+    }
+    return decision.skipped ? `${question} 跳过，由主 Agent 采用合适的默认安排。` : `${question} ${answer}`;
+  });
+  return `${source.userText}\n\n已澄清的选择\n${choices.join('\n')}`;
+}
+
+export function createGoalClarificationTool({ entry, update }) {
+  return {
+    name: GOAL_CLARIFY, label: GOAL_CLARIFY, readOnly: true, replay: 'unsafe',
+    description: '先向用户询问会影响交付的关键选择。只调用这个工具，暂停派工直到用户回答。',
+    parameters: { type: 'object', additionalProperties: false, required: ['questions'], properties: {
+      questions: { type: 'array', minItems: 1, maxItems: 3, items: {
+        type: 'object', additionalProperties: false, required: ['question', 'options', 'allowCustom'], properties: {
+          question: { type: 'string', maxLength: 140 },
+          options: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false,
+            required: ['label', 'desc'], properties: { label: { type: 'string', maxLength: 56 }, desc: { type: 'string', maxLength: 110 } } } },
+          allowCustom: { type: 'boolean' },
+        },
+      } },
+    } },
+    async execute(_id, input) {
+      const questions = clarificationQuestions(input?.questions);
+      await update(entry, doc => {
+        const active = doc.active;
+        if (!entry.superAgent || active?.turnId !== entry.turn.turnId || active.goalNodeScope ||
+            active.clarifiedGoal || active.goalProjectId || active.goalTeam || active.goalAdjustmentId || active.goalSummaryId ||
+            entry.turn.createdNodeIds?.length || entry.turn.updatedNodeIds?.length) {
+          throw new Error('当前回合无法发起前置澄清');
+        }
+        active.clarification ??= { questions };
+      });
+      return { content: [{ type: 'text', text: '问题已就绪，等用户选择后继续。' }], control: { terminate: true } };
+    },
+  };
+}
+
 export const GOAL_REQUEST_PREREQUISITE = 'goal_request_prerequisite';
 export const goalPrerequisiteInstruction = '完成当前交付必需的资料如果不在 upstreamRefs，且用现有只读工具无法取得，再调用 goal_request_prerequisite 提单，最多新增两项具体前置任务。只给确实依赖这些资料的排队任务附加等待。提单成功后当前任务暂停，前置验收后会带着 upstreamRefs 和 resumeContext 重新执行；续跑时按 resumeHint 使用已验收的补料。提单被拒绝时，根据工具返回原因用已有资料完成，并说明缺少的依据。';
 
@@ -22,7 +97,7 @@ export function goalProjectMediaDefaults(task, imageEnabled) {
 export function goalProjectInstruction(imageEnabled) {
   const common = '多步调研、文字、Markdown、分镜、实际媒体生成或需要独立审稿时，用 goal_project_start 立项；只有真实依赖才填 dependsOn，无依赖可并行。多场次或长分镜按场次、镜头组分成独立子任务，让无关镜头继续执行。运行中用 goal_project_mutate 按真实工程和任务 ID 增补、重连或调整未验收任务，保留已验收交付。稿件用 text、markdown 或 script，资料核对用 analysis。用户明确要求一句话或指定句数时，为对应文字子任务填写 acceptance.sentenceCount。分镜的逐镜秒数填 acceptance.storyboard.shotDurations，固定对白填 exactDialogue，必填行字段填 acceptance.requiredFields。仅在多个合理对象或缺少必要信息时问一句。';
   const media = '实际图片、视频、音频用 image/video/audio 和 mediaMode="confirm"，每项提供同类型原卡 targetNodeId（无卡时先创建空白卡）。配音的 mediaOperation 填 synthesize，音乐填 generate。配音有用户指定的固定台词时逐字复制到 speechText，只填写要朗读的原文。用户在调度总台查阅数量、费用与生成输入后确认，立项后等待实际素材回填，再跑依赖任务。';
-  return common + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
+  return `${goalClarificationInstruction} ${common} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
 }
 
 const text = { type: 'string' };
@@ -121,6 +196,7 @@ export function goalProjectTool({ entry, state, update, projects }) {
     description: '按依赖启动后台目标工程。支持调研、文字、Markdown、分镜，以及用户确认后生成的图片、视频、音频。',
     parameters: { type: 'object', additionalProperties: false, required: ['goal', 'tasks'], properties: {
       goal: { ...text, description: '忠实引用用户本次的目标和关键约束' },
+      opening: { ...text, maxLength: 180, description: '可选的一两句自然派工开场白，只介绍接下来如何分工。' },
       context: { ...text, description: '已核实的背景和参考资料，供子 Agent 使用' },
       tasks: { type: 'array', minItems: 1, maxItems: 16, items: taskSchema() },
     } },
@@ -129,10 +205,17 @@ export function goalProjectTool({ entry, state, update, projects }) {
       if (!entry.superAgent || active?.turnId !== entry.turn.turnId || active.goalNodeScope || active.goalRevision || active.goalSummaryId) {
         throw new Error('当前回合不能另起一个工程');
       }
-      const project = await projects.start(entry, { ...spec, userRequest: active.userText?.trim() || spec.goal }, signal);
+      if (active.clarification) throw new Error('先等待用户提交澄清答复');
+      const { opening, ...plan } = spec;
+      const project = await projects.start(entry, { ...plan, userRequest: active.clarifiedGoal || active.userText?.trim() || plan.goal }, signal);
       if (!project?.id) throw new Error('目标工程未能保存');
       await update(entry, doc => {
-        if (doc.active?.turnId === active.turnId) doc.active.goalProjectId = project.id;
+        if (doc.active?.turnId !== active.turnId) return;
+        doc.active.goalProjectId = project.id;
+        const independent = project.tasks.filter(task => !task.dependsOn?.length).length;
+        const setup = independent > 1 ? `我先并行安排 ${independent} 项工作。` : '我先安排第一项工作。';
+        const handoff = independent < project.tasks.length ? '后续任务等相关成果就绪再开始。' : '做完后我会在这里汇总。';
+        doc.active.dispatchOpening = questionText(opening, 180) || setup + handoff;
       });
       return projectAcknowledgement(project);
     },

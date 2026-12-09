@@ -61,20 +61,39 @@ export function createGoalProjectWorker({ claim, renew, saveCheckpoint, finish, 
     try {
       const { signal } = controller;
       let checkpointError;
+      let executionCheckpoint = job.checkpoint || {};
+      let currentPresence = executionCheckpoint.presence;
+      const writeCheckpoint = () => retryGoalWrite(() => saveCheckpoint(job.lease, {
+        ...executionCheckpoint, ...(currentPresence ? { presence: currentPresence } : {}),
+      }, signal), signal);
       const save = async checkpoint => {
         if (!saveCheckpoint) return;
+        executionCheckpoint = checkpoint;
         try {
-          await retryGoalWrite(() => saveCheckpoint(job.lease, checkpoint, signal), signal);
+          await writeCheckpoint();
         } catch (error) {
           checkpointError = error;
           throw error;
         }
       };
+      const presence = async (phase, targetNodeId = currentPresence?.targetNodeId || job.task?.targetNodeId) => {
+        if (!saveCheckpoint || !job.task?.deliverToCanvas ||
+            (currentPresence?.phase === phase && currentPresence.targetNodeId === targetNodeId)) return;
+        currentPresence = { phase, ...(targetNodeId ? { targetNodeId } : {}) };
+        try {
+          await writeCheckpoint();
+        } catch (error) {
+          if (signal.aborted || error?.reason === 'goal_lease_lost') throw error;
+          report(error);
+        }
+      };
       let receipt = job.checkpoint?.receipt;
       if (!receipt) {
         try {
-          const output = await execute(job, signal, save);
+          await presence('reading');
+          const output = await execute(job, signal, save, presence);
           if (!output || typeof output !== 'object') throw new Error('goal_invalid_output');
+          await presence('layout', output.nodeId);
           receipt = { output };
         } catch (error) {
           if (signal.aborted || error?.reason === 'goal_lease_lost' || error?.reason === 'goal_task_requeued') return;
@@ -185,8 +204,11 @@ function checkedStoryboard(text, rules) {
 }
 
 export async function runGoalProjectTask(job, options) {
-  if (job.task.mediaMode === 'confirm') return runGoalProjectMedia(job, options);
-  if (job.task.kind === 'image') return runGoalProjectImage(job, options);
+  const { presence = async () => {} } = options;
+  if (job.task.mediaMode === 'confirm' || job.task.kind === 'image') {
+    await presence('writing');
+    return job.task.mediaMode === 'confirm' ? runGoalProjectMedia(job, options) : runGoalProjectImage(job, options);
+  }
   const { models, author, reviewer, signal, budget, authorTools = [], reviewerTools = [], save = async () => {} } = options;
   const { task } = job;
   const prerequisite = Boolean(task.requestedByTaskId);
@@ -217,23 +239,26 @@ export async function runGoalProjectTask(job, options) {
     : prerequisite ? '只交付当前补料要求的内容，按指定格式作答。'
       : '只完成当前资料核对，指出实际依据和未核实项。';
   const workerPrompt = script ? scriptFormat : artifact ? `${artifactOnly}\n${sentenceCount ? shortTextFormat : cardTextFormat}` : analysisPrompt;
-  const run = (mode, model, prompt, deliverable, acceptance, draftNumber, noTools = false) => runGoalSpecialist({
-    model, models,
-    prompt,
-    brief: {
-      goal: prerequisite ? task.instruction : job.userRequest || job.goal,
-      context: job.context,
-      canvasId: job.canvasId,
-      upstreamRefs: job.inputs,
-      resumeContext: goalResumeContext(job.checkpoint),
-      deliverable: { kind: task.kind, title: task.title, instruction: task.instruction, targetNodeId: task.targetNodeId, ...deliverable },
-      acceptance,
-    },
-    tools: mediaReview || noTools || mode === 'repair' ? [] : mode === 'author' ? authorTools : reviewerTools, budget,
-    finishAtToolLimit: true,
-    maxOutputTokens: mode === 'review' ? 2000 : script ? 6000 : 3000, signal,
-    guard: () => signal?.throwIfAborted(), identity: [job.runId, mode, draftNumber],
-  });
+  const run = async (mode, model, prompt, deliverable, acceptance, draftNumber, noTools = false) => {
+    await presence(mode === 'author' && draftNumber === 1 ? 'writing' : 'polishing');
+    return runGoalSpecialist({
+      model, models,
+      prompt,
+      brief: {
+        goal: prerequisite ? task.instruction : job.userRequest || job.goal,
+        context: job.context,
+        canvasId: job.canvasId,
+        upstreamRefs: job.inputs,
+        resumeContext: goalResumeContext(job.checkpoint),
+        deliverable: { kind: task.kind, title: task.title, instruction: task.instruction, targetNodeId: task.targetNodeId, ...deliverable },
+        acceptance,
+      },
+      tools: mediaReview || noTools || mode === 'repair' ? [] : mode === 'author' ? authorTools : reviewerTools, budget,
+      finishAtToolLimit: true,
+      maxOutputTokens: mode === 'review' ? 2000 : script ? 6000 : 3000, signal,
+      guard: () => signal?.throwIfAborted(), identity: [job.runId, mode, draftNumber],
+    });
+  };
   let revisionDraft = job.checkpoint?.revisionDraft;
   async function revise(version, text, feedback, formatOnly = false) {
     revisionDraft = { output: text, feedback, ...(formatOnly ? { formatOnly: true } : {}) };

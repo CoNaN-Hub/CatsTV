@@ -1,6 +1,12 @@
 import type { GoalRevision, GoalTeam, SpecialistWrite } from "./assistant-goal-team";
 import type { AgentChatReference, AgentChatRequest, AgentToolCall, AssistantAttachment, AssistantGenerationProposal, AssistantPermissionMode, AssistantPlan, AssistantReasoningSegment, AssistantScriptProposal, AssistantSkillSelection, AssistantSupplementInput, AssistantTurnChange } from "./agent-assistant";
 
+export type AssistantClarification = {
+    questions: Array<{ question: string; options: Array<{ label: string; desc?: string }>; allowCustom: boolean }>;
+};
+
+export type AssistantDeliveredNode = { nodeId: string; title: string; kind: string; snippet?: string };
+
 export type AgentTurnEnd = {
     /** Backend projection of the source turn's durable intent fence. */
     proposalsInvalidated?: boolean;
@@ -15,6 +21,10 @@ export type AgentTurnEnd = {
     goalProjectId?: string;
     goalAdjustmentId?: string;
     goalSummaryId?: string;
+    clarification?: AssistantClarification;
+    deliveredNodes?: AssistantDeliveredNode[];
+    nextStep?: string;
+    dispatchOpening?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];
@@ -48,6 +58,10 @@ export type AssistantTurn = {
     goalProjectId?: string;
     goalAdjustmentId?: string;
     goalSummaryId?: string;
+    clarification?: AssistantClarification;
+    deliveredNodes?: AssistantDeliveredNode[];
+    nextStep?: string;
+    dispatchOpening?: string;
     goalTeam?: GoalTeam;
     goalRevision?: GoalRevision;
     specialistWrites?: SpecialistWrite[];

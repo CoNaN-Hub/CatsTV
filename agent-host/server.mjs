@@ -666,6 +666,9 @@ const server = http.createServer(async (req, res) => {
       const entry = body.continuationId
         ? await durable.ensureCurrentSession(canvasId, chosen)
         : await durable.ensureSession(canvasId, requestedSessionId, { handoffLegacy: true });
+      // Summary metadata is internal to the verified goal worker.
+      delete body.deliveredNodes;
+      delete body.nextStep;
       const content = await attachmentContent(body,turnId,ops.opsRequest);
       content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${toolCallCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${content[0].text}`;
       let result = null;

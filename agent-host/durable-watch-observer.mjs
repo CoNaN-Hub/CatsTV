@@ -154,6 +154,9 @@ export function createDurableTurnLifecycle({
         completion.error = '本目标仍有未通过自检的任务，请查看对应专员的反馈。';
       }
     }
+    if (!completion.error && !completion.cancelled && active.goalProjectId && active.dispatchOpening && !completion.reply.trim()) {
+      completion.reply = active.dispatchOpening;
+    }
     const planView = entry.turn.plan || active.plan || null;
     // 思考是权威值：即使为空也要写进终态和历史，界面才能区分「没有思考」与「字段缺失」并清掉旧内容。
     const reasoning = durableReasoningSegments(turnEntries);

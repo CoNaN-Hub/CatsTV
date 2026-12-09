@@ -2,6 +2,7 @@ import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { AgentFlightOverlay } from "@/components/canvas/agent-flight-overlay";
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import type { CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasProjectSidebar } from "@/components/canvas/canvas-project-sidebar";
@@ -21,7 +22,7 @@ import { useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type Position } from "@/types/canvas";
 import { highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { getCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { CanvasDispatchPanel } from "./canvas-dispatch-panel";
@@ -40,6 +41,7 @@ import { CanvasWorkflowWorkspace, type CanvasWorkflowsHandle } from "./canvas-wo
 import { CanvasAssistantLauncher, useCanvasAssistantLauncher, useCanvasDeliveryReviewPanel } from "./canvas-workbench-assistant";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
+import { useCanvasAgentMotion } from "./use-canvas-agent-motion";
 import { useCanvasGoalProjects } from "./use-canvas-goal-projects";
 import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
 import { useCanvasGoalTextEdit } from "./use-canvas-goal-text-edit";
@@ -556,6 +558,10 @@ function InfiniteCanvasPage() {
     const { handleFrameToggle, toggleBatchExpanded } = nodeEditor;
     const { deleteNodes, setPrimaryVersion } = nodeOperations;
     const { nodeById, toolbarNode } = renderModel;
+    const agentWork = useCanvasAgentMotion(projectId, projectLoaded && assistantLauncherEnabled && isLocalWorkspaceMode(), goalData.projects, nodeById);
+    const revealAgentAnchor = useCallback((position: Position) =>
+        viewportController.focusNodesInView([{ id: "", type: CanvasNodeType.Text, title: "", position, width: 0, height: 0 }], viewportRef.current.k),
+    [viewportController.focusNodesInView, viewportRef]);
     const { activateShortDramaStep, shortDramaGuide, skipShortDramaGuide, clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
     const assistantLauncherVisible = assistantLauncherEnabled && !assistantVisible && !dispatchVisible && !focusMode;
 
@@ -743,6 +749,9 @@ function InfiniteCanvasPage() {
                                     launcherVisible={assistantLauncherVisible} runningProposalIds={runningProposalIds} feedback={assistantProposalFeedback}
                                     onConfirm={runAssistantProposal} onLocate={locateAssistantNodes} /> : undefined}
                             />
+
+                            {agentWork.length ? <AgentFlightOverlay key={projectId} work={agentWork} nodes={nodeById}
+                                containerRef={containerRef} viewportRef={viewportRef} getCanvasCenter={getCanvasCenter} revealPoint={revealAgentAnchor} /> : null}
 
                             <CanvasUploadModal open={uploads.uploadModalOpen} onClose={uploads.closeUploadModal} onUpload={uploads.handleUploadFiles} onImportUrl={uploads.handleImportUrl} />
                             <input ref={uploads.imageInputRef} type="file" accept="image/*,video/*,.mp4,.mov,.m4v,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav,.txt,.md,.markdown" multiple className="hidden" onChange={uploads.handleImageInputChange} />

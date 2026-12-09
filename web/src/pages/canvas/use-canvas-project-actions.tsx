@@ -3,6 +3,7 @@ import { useCallback, useRef, type Dispatch, type MouseEvent as ReactMouseEvent,
 import type { SetURLSearchParams } from "react-router";
 
 import { highlightAssistantNodes } from "./canvas-assistant-highlight";
+import type { LocateAssistantNodes } from "./canvas-assistant-dialogue";
 import { pasteCanvasAtPosition } from "./canvas-project-clipboard";
 import { CanvasProjectNodeContent } from "./canvas-project-node-content";
 import { CanvasProjectNodePrompt } from "./canvas-project-node-prompt";
@@ -434,8 +435,8 @@ export function useCanvasProjectActions({
     );
 
     // 改动卡片的「在画布上查看」：选中这些节点并把视野带过去，再点亮一下。
-    const locateAssistantNodes = useCallback(
-        (nodeIds: string[]) => {
+    const locateAssistantNodes = useCallback<LocateAssistantNodes>(
+        (nodeIds, options) => {
             const available = new Set(nodesRef.current.map((node) => node.id));
             const targets = nodeIds.filter((id) => available.has(id));
             if (!targets.length) {
@@ -447,7 +448,8 @@ export function useCanvasProjectActions({
             setSelectedNodeIds(selection);
             setSelectedConnectionId(null);
             fitCanvasSelection();
-            highlightAssistantNodes(containerRef.current, targets);
+            if (options) highlightAssistantNodes(containerRef.current, targets, options.highlightMs, "reference");
+            else highlightAssistantNodes(containerRef.current, targets);
         },
         [containerRef, fitCanvasSelection, message, nodesRef, selectedNodeIdsRef, setSelectedConnectionId, setSelectedNodeIds],
     );

@@ -2,7 +2,7 @@ import { awaitsStandaloneApproval } from './canvas-turn.mjs';
 import { approvedGoalTask, createGoalDeliveryTool, createGoalScriptSaveTool, deliverScopedGoalText,
   goalTaskBindings, GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, guardScopedGoalTextWrite, pendingCanvasDeliveries, verifyDelivery } from './goal-delivery.mjs';
 import { createGoalMediaTool, finalRenderReceipt, GOAL_MEDIA_TOOL, pendingGoalProposalHandoff, requireGoalRenderInputs } from './goal-media.mjs';
-import { GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE, goalProjectInstruction, goalProjectTool, goalProjectMutationTool, goalProjectImageRevisionTool } from './goal-project-tool.mjs';
+import { GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE, GOAL_CLARIFY, createGoalClarificationTool, goalProjectInstruction, goalProjectTool, goalProjectMutationTool, goalProjectImageRevisionTool } from './goal-project-tool.mjs';
 import { isTextGoalNode, retryTextConfirmation, textClarificationRule, verifyGoalNodeWrite } from './goal-node-scope.mjs';
 import { pendingStoryboardBindings, requireBoundStoryboards, storyboardPrerequisites } from './goal-storyboard.mjs';
 import { createGoalTeamTool, goalRevisionSource, goalCoordinatorPrompt, GOAL_TEAM_TOOL, scopedTextTeamTool } from './goal-team-tool.mjs';
@@ -85,7 +85,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
 
   function tools() {
     const items = [];
-    if (goalProjects) items.push(goalProjectTool({ entry, state, update, projects: goalProjects }));
+    if (goalProjects) items.push(createGoalClarificationTool({ entry, update }), goalProjectTool({ entry, state, update, projects: goalProjects }));
     if (goalProjects?.mutate) items.push(goalProjectMutationTool({ entry, state, update, projects: goalProjects }));
     if (goalProjects?.reviseImage) items.push(goalProjectImageRevisionTool({ entry, state, update, projects: goalProjects }));
     items.push(createGoalTeamTool({ entry, getModels, state, update, authorization, readCanvas,
@@ -170,7 +170,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   async function onYield(answer, active) {
-    if (active?.goalProjectId) return null;
+    if (active?.goalProjectId || active?.clarification) return null;
     const pending = pendingCanvasDeliveries(active);
     const batches = active?.goalDispatches?.length || 0;
     const team = active?.goalTeam;
@@ -228,6 +228,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     const textOnly = isTextGoalNode(scope);
     const textTools = ['canvas_get', 'canvas_node_update', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL];
     const allowedTools = [...selectedHostTools.filter(tool => {
+      if (tool.name === GOAL_CLARIFY) return entry.superAgent && !scope && entry.generation.permissionMode !== 'read-only';
       if (textOnly && !textTools.includes(tool.name)) return false;
       if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
       return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;

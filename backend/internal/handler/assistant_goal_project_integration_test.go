@@ -337,12 +337,29 @@ func TestGoalProjectOfficialHostAndCanvasEndToEnd(t *testing.T) {
 			history := decodeEnvelope(t, env.call(t, http.MethodGet, "/assistant/history?canvasId="+env.canvasID, ""))
 			turns, _ := history["turns"].([]any)
 			summaryCount := 0
-			const expectedSummary = "**已交付**\n\n- 便条（已写入画布）\n- 口播（已写入画布）\n- 窗台与厨房（已写入画布，2 镜，共 10 秒）"
+			canvasNodeIDs := make(map[string]bool, len(canvas.Nodes))
+			for _, node := range canvas.Nodes {
+				canvasNodeIDs[node.ID] = true
+			}
 			for _, item := range turns {
 				row, _ := item.(map[string]any)
-				if row["turnId"] == out["summaryTurnId"] && row["goalSummaryId"] == goalID &&
-					row["reply"] == expectedSummary {
-					summaryCount++
+				if row["turnId"] != out["summaryTurnId"] || row["goalSummaryId"] != goalID {
+					continue
+				}
+				summaryCount++
+				reply, _ := row["reply"].(string)
+				nodes, _ := row["deliveredNodes"].([]any)
+				if len(nodes) != len(canvasNodeIDs) || !strings.Contains(reply, "2 镜，共 10 秒") || row["nextStep"] == "" || row["nextStep"] == nil {
+					t.Fatalf("missing verified delivery details: %s", harborJSON(t, row))
+				}
+				for _, item := range nodes {
+					node, _ := item.(map[string]any)
+					id, _ := node["nodeId"].(string)
+					snippet, _ := node["snippet"].(string)
+					if !canvasNodeIDs[id] || snippet == "" || !strings.Contains(reply, snippet) {
+						t.Fatalf("unverified or missing delivery: %s", harborJSON(t, node))
+					}
+					delete(canvasNodeIDs, id)
 				}
 			}
 			if summaries.Load() != 0 || summaryCount != 1 || history["sessionId"] != sourceSessionID {

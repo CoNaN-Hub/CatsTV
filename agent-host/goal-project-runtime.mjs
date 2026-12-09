@@ -57,7 +57,7 @@ export function createGoalProjectRuntime({ ops, dataDir, modelDispatch, getDurab
       await runtime('finish', { lease, output, failure }, signal);
       summary.wake();
     },
-    execute(job, signal, save) {
+    execute(job, signal, save, presence) {
       const taskEntry = { canvasId: job.canvasId, sessionId: job.sessionId, goalLease: job.lease, goalMediaReceipts: goalMediaReceipts(job),
         turn: { turnId: job.runId }, budgetDirectory, input: { requestId: job.runId }, generation: { durable: true } };
       const models = modelDispatch.getModels(taskEntry);
@@ -66,7 +66,7 @@ export function createGoalProjectRuntime({ ops, dataDir, modelDispatch, getDurab
       const author = models.getModel(ref.provider, ref.modelId);
       const reviewer = models.getModel(reviewRef.provider, reviewRef.modelId);
       return modelDispatch.runWithBudget(taskEntry, () => runGoalProjectTask(job, {
-        models, signal, save, budget: taskEntry.budget.goal, author, reviewer,
+        models, signal, save, presence, budget: taskEntry.budget.goal, author, reviewer,
         ...goalTaskTools(ops, job, requestPrerequisite, imageEnabled, author, reviewer),
         imageRuntime: (action, payload, requestSignal) => runtime(`image/${action}`, payload, requestSignal),
         mediaRuntime: (action, payload, requestSignal) => runtime(`media/${action}`, payload, requestSignal),

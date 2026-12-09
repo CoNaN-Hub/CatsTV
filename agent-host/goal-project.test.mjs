@@ -255,8 +255,8 @@ test('a goal summary in the original durable chat cites persisted failures witho
           claimed = true;
           return [{ id: 'goal', canvasId: 'canvas', sessionId: entry.sessionId, summaryTurnId: 'goal-summary',
             summaryClaimedAt: 'clock', goal: '交付分镜', tasks: [
-              { id: 'note', title: '氛围便条', status: 'completed', output: { nodeId: 'note-node' } },
-              { id: 'script', title: '两镜分镜', status: 'failed', failure: '分镜稿须为包含 rows 的 JSON' },
+              { id: 'note', kind: 'text', title: '氛围便条', status: 'completed', output: { nodeId: 'note-node', text: '黄昏灯亮了。' } },
+              { id: 'script', kind: 'script', title: '两镜分镜', status: 'failed', failure: '分镜稿须为包含 rows 的 JSON', output: { nodeId: 'not-delivered' } },
               { id: 'hand-off', title: '后续交付', status: 'blocked', dependsOn: ['script'] },
             ] }];
         }
@@ -269,6 +269,10 @@ test('a goal summary in the original durable chat cites persisted failures witho
     worker.wake();
     assert.equal((await finished.promise).failed, false);
     assert.match(record.reply, /氛围便条.*画布/u);
+    assert.deepEqual(record.deliveredNodes, [{ nodeId: 'note-node', title: '氛围便条', kind: 'text', snippet: '黄昏灯亮了。' }]);
+    assert.match(record.nextStep, /未交付/u);
+    const history = await fixture.store.history('canvas', entry.sessionId);
+    assert.deepEqual(history.turns.find(turn => turn.turnId === 'goal-summary').deliveredNodes, record.deliveredNodes);
     assert.match(record.reply, /两镜分镜.*包含 rows 的 JSON/u);
     assert.match(record.reply, /后续交付.*两镜分镜/u);
     assert.doesNotMatch(record.reply, /权限/u);

@@ -186,7 +186,7 @@ export function publicDurableTurn(active, running = false) {
   // thinking while streaming and lose it on reload.
   const keys = ['permissionMode', 'agentMode', 'nodeHandoff', 'goalProjectId', 'goalAdjustmentId', 'goalSummaryId', 'goalTeam', 'goalRevision', 'goalSourceTurnId', 'turnId', 'requestId', 'submissionId', 'continuationId', 'userText', 'selectedNodeIds', 'attachments', 'skills',
     'references', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'scriptProposals', 'plan',
-    'reasoning', 'cancelled', 'error', 'errorReason', 'sessionId', 'status'];
+    'reasoning', 'clarification', 'dispatchOpening', 'deliveredNodes', 'nextStep', 'cancelled', 'error', 'errorReason', 'sessionId', 'status'];
   const result = Object.fromEntries(keys.filter((key) => active[key] !== undefined).map((key) => [key, active[key]]));
   // Keep provider detail in the internal record; streams and old history share
   // the same public projection so an upstream body cannot become UI copy.

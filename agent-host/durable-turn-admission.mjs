@@ -6,6 +6,7 @@ import { skillsToLoad } from './skill-resource.mjs';
 import { publicPlan } from './plan.mjs';
 import { prependStudioChanges, supplementContent } from './durable-extensions.mjs';
 import { goalRevisionSource, validGoalRevision } from './goal-team-tool.mjs';
+import { clarifiedGoalRequest } from './goal-project-tool.mjs';
 import { scopedTextHash } from './goal-delivery.mjs';
 import { bindGoalNode, goalNodeDirection, isTextGoalNode } from './goal-node-scope.mjs';
 import { isTerminalSubmissionStatus, rollbackSupplementsInDoc } from './durable-detached-reconciler.mjs';
@@ -193,6 +194,17 @@ export function createDurableTurnAdmission({
         else delete admittedInput.goalNodeScope;
         // These fields are produced exclusively by the running host.
         delete admittedInput.textHandoffBaseHash;
+        delete admittedInput.clarification;
+        delete admittedInput.dispatchOpening;
+        delete admittedInput.clarifiedGoal;
+        if (input.agentMode === 'super' && !input.goalSummaryId) {
+          const clarifiedGoal = clarifiedGoalRequest(existing.turns, input.userText);
+          if (clarifiedGoal) admittedInput.clarifiedGoal = clarifiedGoal;
+        }
+        if (!admittedInput.goalSummaryId) {
+          delete admittedInput.deliveredNodes;
+          delete admittedInput.nextStep;
+        }
         delete admittedInput.goalTeam;
         delete admittedInput.goalReviewRound;
         delete admittedInput.goalDeliveryRecoveryRound;
@@ -251,7 +263,10 @@ export function createDurableTurnAdmission({
             { selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, computeDiff: true });
           const textHandoffContext = entry.turn.textHandoffContext;
           let submittedContent = prependStudioChanges(expansion.content, studioDiff);
-          if (scope) {
+          if (admittedInput.clarifiedGoal) {
+            const direction = `用户已经完成澄清。继续原需求，并按确认的选择派工。\n${admittedInput.clarifiedGoal}`;
+            submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
+          } else if (scope) {
             const direction = [goalNodeDirection(scope, Boolean(admittedInput.nodeHandoff)), textHandoffContext].filter(Boolean).join('\n\n');
             submittedContent = typeof submittedContent === 'string' ? `${direction}\n\n${submittedContent}` : [{ type: 'text', text: direction }, ...submittedContent];
           } else if (admittedInput.goalAdjustment) {
@@ -290,7 +305,7 @@ export function createDurableTurnAdmission({
               ...(textHandoffContext ? { textHandoffContext } : {}),
               ...(entry.turn.textHandoffReferences ? { textHandoffReferences: entry.turn.textHandoffReferences } : {}),
               ...(!admittedInput.goalSummaryId && publicPlan(doc.plan) ? { plan: publicPlan(doc.plan) } : {}),
-              ...((expansion.records.length || studioDiff || admittedInput.goalAdjustment || admittedInput.goalRevision || admittedInput.goalSourceTurnId || admittedInput.goalNodeScope) ? { submittedContent } : {}),
+              ...((expansion.records.length || studioDiff || admittedInput.goalAdjustment || admittedInput.goalRevision || admittedInput.goalSourceTurnId || admittedInput.goalNodeScope || admittedInput.clarifiedGoal) ? { submittedContent } : {}),
             };
             if (expansion.records.length) doc.loadedSkills = [...(doc.loadedSkills || []), ...expansion.records];
           });

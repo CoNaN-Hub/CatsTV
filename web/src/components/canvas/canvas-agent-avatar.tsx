@@ -12,11 +12,13 @@ const AVATARS = {
     sound: soundAvatar, reviewer: reviewerAvatar, layout: visualAvatar, generalist: writerAvatar,
 } satisfies Record<GoalTaskRole, string>;
 
-export function AgentAvatar({ role, state, live }: {
+export function AgentAvatar({ role, state, live, sourceTaskId, sourceProjectId }: {
     role: GoalTaskRole; state: GoalTaskStatus | "idle"; live?: boolean;
+    sourceTaskId?: string; sourceProjectId?: string;
 }) {
     return <span className="canvas-team-avatar" data-role={role} data-state={state}
-        data-live={live || undefined} aria-hidden="true">
+        data-live={live || undefined} data-agent-source-id={sourceTaskId}
+        data-agent-source-project-id={sourceProjectId} aria-hidden="true">
         <span className="canvas-team-pose">
             <span className="canvas-team-frame">
                 <img src={AVATARS[role] ?? writerAvatar} width={64} height={16} alt="" draggable={false} />

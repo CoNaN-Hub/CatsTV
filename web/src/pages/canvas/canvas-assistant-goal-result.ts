@@ -1,5 +1,7 @@
-import type { GoalTask, GoalTeam } from "@/services/api/assistant-goal-team";
+import type { AssistantGoalProject } from "@/services/api/agent-assistant";
+import type { GoalTask, GoalTaskRole, GoalTeam } from "@/services/api/assistant-goal-team";
 import { assistantVisibleReply } from "./canvas-assistant-copy";
+import { stripClarificationMarker } from "./canvas-assistant-clarification";
 import { goalDeliveryRefs } from "./canvas-delivery-reviews";
 
 function approvedDraft(task: GoalTask | undefined): string | undefined {
@@ -45,7 +47,29 @@ export function canvasAssistantGoalResult(team: GoalTeam | undefined, source: Go
 }
 
 export function assistantPublicDecision(reply: string) {
-    const content = assistantVisibleReply(reply);
+    const content = stripClarificationMarker(assistantVisibleReply(reply));
     return [...content.matchAll(/<user_action>\s*([\s\S]*?)\s*<\/user_action>/gi)]
         .map(([, text]) => text.trim()).filter(Boolean).join("\n\n");
+}
+
+export function assistantPublicOpening(reply: string) {
+    const content = stripClarificationMarker(assistantVisibleReply(reply));
+    const prose = content.replace(/<user_action\s*>[\s\S]*?(?:<\/user_action\s*>|$)/gi, "").trim();
+    return /^(?:[\[{]|(?:```|~~~)\s*(?:json)?(?:\s|$))/i.test(prose) ? "" : prose;
+}
+
+const projectTaskRoles: Record<AssistantGoalProject["tasks"][number]["kind"], GoalTaskRole> = {
+    analysis: "generalist", text: "writer", markdown: "writer", script: "director",
+    image: "visual", video: "editor", audio: "sound",
+};
+
+export function assistantDispatchTask(team?: GoalTeam, project?: AssistantGoalProject) {
+    const task = team?.tasks.find(item => item.role !== "reviewer" && item.title?.trim());
+    if (task) return { title: task.title, role: task.role };
+    const projectTask = project?.tasks.find(item => item.kind !== "analysis" && item.title?.trim());
+    return projectTask ? { title: projectTask.title, role: projectTaskRoles[projectTask.kind] || "generalist" as const } : undefined;
+}
+
+export function assistantDispatchFallback(hasTask: boolean) {
+    return hasTask ? "我先安排这项创作，完成后会把结果放到画布上。" : "我先按这个方向做，完成后会在这里交付。";
 }

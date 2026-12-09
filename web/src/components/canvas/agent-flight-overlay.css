@@ -1,0 +1,128 @@
+.canvas-agent-motion-local,
+.canvas-agent-motion-flight {
+    inset: 0;
+    pointer-events: none;
+}
+
+.canvas-agent-motion-local {
+    position: absolute;
+    overflow: hidden;
+    z-index: var(--z-node-toolbar);
+}
+
+.canvas-agent-motion-flight {
+    position: fixed;
+    z-index: var(--z-canvas-overlay-active);
+}
+
+.canvas-agent-motion-placeholder {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    z-index: var(--z-node);
+    padding: var(--space-4);
+    pointer-events: none;
+    border: 1px dashed color-mix(in srgb, var(--foreground) 38%, transparent);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--background) 88%, var(--muted));
+    color: var(--user-ink, var(--foreground));
+    text-align: center;
+    font-size: var(--fs-body);
+    line-height: 22px;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+}
+
+.canvas-agent-motion-badge {
+    --agent-motion-light: var(--palette-node-script);
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 1;
+    transition: opacity 200ms ease-out;
+}
+
+.canvas-agent-motion-badge:has([data-role="visual"], [data-role="layout"]) { --agent-motion-light: var(--palette-node-image); }
+.canvas-agent-motion-badge:has([data-role="sound"]) { --agent-motion-light: var(--palette-node-audio); }
+.canvas-agent-motion-badge:has([data-role="editor"]) { --agent-motion-light: var(--palette-node-video); }
+.canvas-agent-motion-badge[data-motion-state="leaving"] { opacity: 0; }
+
+.canvas-agent-motion-sprite {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: -13px;
+}
+
+.canvas-agent-motion-sprite .canvas-team-avatar { --sprite-size: 26px; }
+
+.canvas-agent-motion-flight .canvas-agent-motion-sprite {
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--agent-motion-light) 50%, transparent));
+}
+
+.canvas-agent-motion-glow {
+    position: absolute;
+    opacity: 0;
+    border: 1px solid var(--agent-motion-light);
+    border-radius: var(--r-lg);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--agent-motion-light) 44%, transparent);
+}
+
+.canvas-agent-motion-bubble {
+    position: absolute;
+    display: block;
+    left: 17px;
+    top: 0;
+    padding: var(--space-half) var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--color-neutral-0) 18%, transparent);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--color-neutral-950) 88%, transparent);
+    backdrop-filter: blur(10px);
+    color: var(--color-neutral-50);
+    font: 400 var(--fs-caption)/18px var(--font-sans);
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-5px, -50%);
+    transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+.canvas-agent-motion-local .canvas-agent-motion-bubble {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(0, -50%);
+}
+
+.canvas-agent-motion-bubble > span { display: block; animation: canvas-agent-bubble-enter 160ms ease-out; }
+
+.canvas-agent-motion-badge:is([data-motion-state="done"], [data-motion-state="leaving"]) .canvas-agent-motion-sprite {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--palette-status-success) 40%, transparent));
+}
+
+.workspace-project-tree-conversations a:has(> [data-agent-dispatched]) {
+    background: color-mix(in srgb, var(--workspace-accent) 9%, transparent);
+}
+.canvas-team-avatar[data-agent-dispatched]::after {
+    position: absolute;
+    inset: -2px;
+    content: "";
+    pointer-events: none;
+    border: 1px solid currentColor;
+    border-radius: var(--r-full);
+    animation: canvas-agent-source-pulse 120ms ease-out both;
+}
+
+@keyframes canvas-agent-source-pulse {
+    from { opacity: .35; transform: scale(.86); }
+    to { opacity: 0; transform: scale(1.3); }
+}
+@keyframes canvas-agent-fade-enter { from { opacity: 0; } }
+@keyframes canvas-agent-bubble-enter { from { opacity: 0; transform: translateX(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-team-avatar[data-agent-dispatched]::after { animation: none; opacity: 0; }
+    .canvas-agent-motion-bubble { transition-property: opacity; }
+    .canvas-agent-motion-bubble > span { animation-name: canvas-agent-fade-enter; }
+}

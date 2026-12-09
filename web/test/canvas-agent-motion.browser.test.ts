@@ -1,0 +1,146 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { chromium, type Browser, type Page } from "playwright";
+
+let browser: Browser;
+let server: ReturnType<typeof Bun.serve>;
+
+beforeAll(async () => {
+    const build = await Bun.build({
+        entrypoints: [import.meta.dir + "/fixtures/canvas-agent-motion-harness.tsx"],
+        target: "browser",
+        loader: { ".png": "dataurl" },
+        define: { "process.env.NODE_ENV": '"production"' },
+    });
+    if (!build.success) throw new Error(build.logs.join("\n"));
+    const outputs = new Map(build.outputs.map(output => ["/" + output.path.split("/").at(-1), output]));
+    server = Bun.serve({ port: 0, fetch(request) {
+        const file = outputs.get(new URL(request.url).pathname);
+        if (file) return new Response(file, { headers: { "Content-Type": file.type } });
+        return new Response(`<!doctype html><html><head><link rel="stylesheet" href="/canvas-agent-motion-harness.css">
+            <style>
+                :root { --z-node: 10; --z-node-toolbar: 50; --z-canvas-overlay-active: 150; }
+                body { margin: 0; }
+                .motion-harness { display: grid; grid-template-columns: 180px 1fr; }
+                .workspace-project-tree-conversations { padding: 16px; list-style: none; margin: 0; }
+                .workspace-project-tree-conversations a { display: flex; height: 40px; align-items: center; }
+                .workspace-project-tree-conversations .canvas-team-avatar { --sprite-size: 17px; }
+                #viewport { position: relative; height: 525px; overflow: hidden; border: 0; }
+                [data-canvas-world-layer], [data-canvas-world-raster-layer] { position: absolute; transform-origin: 0 0; }
+                .fixture-node { position: absolute; background: #ddd; }
+                footer { grid-column: 1 / -1; }
+            </style></head><body><div id="root"></div><script type="module" src="/canvas-agent-motion-harness.js"></script></body></html>`,
+        { headers: { "Content-Type": "text/html" } });
+    } });
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+        .find((path): path is string => Boolean(path && existsSync(path)));
+    browser = await chromium.launch({ headless: true }).catch(() => chromium.launch({ headless: true, executablePath }));
+}, 30_000);
+
+afterAll(async () => {
+    await server?.stop(true);
+    await browser?.close();
+});
+
+const writing = '[data-agent-badge="writing"]';
+
+async function expectAnchor(page: Page, nodeId: string) {
+    await page.waitForFunction(({ selector, nodeId }) => {
+        const sprite = document.querySelector(`${selector} .canvas-agent-motion-sprite`)?.getBoundingClientRect();
+        const node = document.querySelector(`[data-node-id="${nodeId}"]`)?.getBoundingClientRect();
+        if (!sprite || !node) return false;
+        return Math.abs(sprite.left + sprite.width / 2 - (node.left + node.width / 2)) < 1 &&
+            Math.abs(sprite.top + sprite.height / 2 - (node.top - 8)) < 1;
+    }, { selector: writing, nodeId }, { timeout: 2000 });
+}
+
+test("left rail icons launch in the body overlay and land on nodes through live zoom and drag", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 620 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(server.url.toString());
+        await page.evaluate(() => {
+            const starts = new Map<string, number>();
+            (window as Window & { starts?: Map<string, number> }).starts = starts;
+            new MutationObserver(() => {
+                for (const badge of document.querySelectorAll<HTMLElement>('[data-motion-state="flying"]')) {
+                    if (badge.dataset.agentBadge && !starts.has(badge.dataset.agentBadge)) starts.set(badge.dataset.agentBadge, performance.now());
+                }
+            }).observe(document.body, { attributes: true, childList: true, subtree: true });
+        });
+        await page.locator("#dispatch").click();
+        const source = page.locator('[data-agent-source-id="writing"]');
+        await source.and(page.locator("[data-agent-dispatched]")).waitFor();
+        const flying = page.locator(`body > .canvas-agent-motion-flight > ${writing}[data-motion-state="flying"] .canvas-agent-motion-sprite`);
+        await flying.waitFor();
+        expect(await flying.locator("img").getAttribute("src")).toBe(await source.locator("img").getAttribute("src"));
+        await page.locator(`#viewport ${writing}[data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        const gap = await page.evaluate(() => {
+            const times = (window as Window & { starts: Map<string, number> }).starts;
+            return times.get("parallel")! - times.get("writing")!;
+        });
+        expect(gap).toBeGreaterThanOrEqual(120);
+        expect(gap).toBeLessThan(235);
+        for (const zoom of [50, 100, 150]) {
+            await page.locator(`#zoom-${zoom}`).click();
+            await expectAnchor(page, "a");
+        }
+        await page.locator("#drag").click();
+        await expectAnchor(page, "a");
+    } finally {
+        await page.close();
+    }
+});
+
+test("a queued placeholder yields to a real card, with a camera pan, same badge, and completion hold", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 620 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(server.url.toString());
+        await page.locator("#queue").click();
+        await page.locator('[data-agent-placeholder="writing"]').waitFor();
+        expect(await page.locator(writing).count()).toBe(0);
+        await page.locator("#start-ghost").click();
+        const initialBadge = await page.locator(`${writing}[data-motion-state="landed"]`).elementHandle();
+        await page.locator("#real").click();
+        await page.locator('[data-agent-placeholder="writing"]').waitFor({ state: "detached" });
+        await page.locator(`${writing}[data-motion-state="hopping"] .canvas-agent-motion-sprite`).waitFor();
+        await page.locator(`${writing}[data-agent-target="b"][data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        expect(await initialBadge!.evaluate(element => element.isConnected && element.getAttribute("data-agent-target") === "b")).toBe(true);
+        await expectAnchor(page, "b");
+        await initialBadge!.evaluate(element => {
+            const times: Record<string, number> = {};
+            (window as Window & { completionTimes?: typeof times }).completionTimes = times;
+            new MutationObserver(() => {
+                const state = element.getAttribute("data-motion-state");
+                if (state) times[state] ??= performance.now();
+            }).observe(element, { attributes: true, attributeFilter: ["data-motion-state"] });
+        });
+        await page.locator("#done").click();
+        await page.locator(writing).waitFor({ state: "detached" });
+        const hold = await page.evaluate(() => {
+            const times = (window as Window & { completionTimes: Record<string, number> }).completionTimes;
+            return times.leaving - times.done;
+        });
+        expect(hold).toBeGreaterThanOrEqual(380);
+    } finally {
+        await page.close();
+    }
+});
+
+test("reduced motion lands directly and analysis stays off the canvas", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(server.url.toString());
+        await page.locator("#dispatch").click();
+        await page.locator(`${writing}[data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        expect(await page.locator(".canvas-agent-motion-flight [data-agent-badge]").count()).toBe(0);
+        await expectAnchor(page, "a");
+        await page.locator("#analysis").click();
+        await page.locator(writing).waitFor({ state: "detached" });
+        expect(await page.locator("[data-agent-badge]").count()).toBe(0);
+    } finally {
+        await page.close();
+    }
+});

@@ -318,6 +318,9 @@ export async function installDurableExtensions({
       if (entry.generation.pendingInput?.state === 'pending') throw fail('supplement_preparation_pending');
       await authorization(entry, entry.turn.turnId);
       try {
+        if (entry.superAgent && tool.name !== 'clarify_questions' && (await state(entry))?.active?.clarification) {
+          return { output: [{ type: 'text', text: '等用户回答澄清问题后继续。' }], control: { terminate: true } };
+        }
         const renderTeam = await goal.beforeTool(tool, args);
         const proposalCount = entry.turn.proposals.length;
         const revisionBeforeTool = entry.turn.revisionAfter;

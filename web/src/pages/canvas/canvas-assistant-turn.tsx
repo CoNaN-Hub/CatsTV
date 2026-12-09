@@ -12,7 +12,7 @@ import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-ass
 import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
-import { assistantPublicDecision, canvasAssistantGoalResult } from "./canvas-assistant-goal-result";
+import { assistantDispatchFallback, assistantDispatchTask, assistantPublicDecision, assistantPublicOpening, canvasAssistantGoalResult } from "./canvas-assistant-goal-result";
 import type { GoalTask, GoalTeam } from "@/services/api/assistant-goal-team";
 import { GoalDispatchDetails } from "./canvas-assistant-team";
 import { CanvasAssistantOutputs } from "./canvas-assistant-outputs";
@@ -23,6 +23,11 @@ import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
 import { extractCanvasAssistantMark } from "./canvas-assistant-mark";
+import { assistantClarification, clarificationEcho, stripClarificationMarker } from "./canvas-assistant-clarification";
+import { ClarificationCard, type ClarificationSubmit } from "./canvas-assistant-clarification-card";
+import { DeliveredNodeChips, GoalDispatchOpening, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
+import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import type { AssistantAttachment } from "@/services/api/agent-assistant";
 
 type Props = {
     canvasId?: string;
@@ -38,7 +43,7 @@ type Props = {
     /** Proposals whose 生成 click is still being checked or submitted. */
     runningProposalIds?: ReadonlySet<string>;
     generationDisabled?: boolean;
-    onLocate: (nodeIds: string[]) => void;
+    onLocate: LocateAssistantNodes;
     onUndo: (turnId: string) => void;
     undoDisabled?: boolean;
     onUndoSpecialist?: (turnId: string, taskId: string, revision: number) => void;
@@ -49,6 +54,12 @@ type Props = {
     scriptProposalFeedback?: Record<string, string>;
     onDismissProposal: (proposalId: string) => void;
     onContinue?: () => void;
+    clarificationInput?: {
+        references: CanvasResourceReference[];
+        disabled?: boolean;
+        onSubmit: ClarificationSubmit;
+        uploadFile?: (file: File, id: string) => Promise<AssistantAttachment>;
+    };
     nodes?: CanvasNodeData[];
     onReviseTask?: (task: GoalTask) => void;
     onCheckResults?: (nodeIds: string[]) => void;
@@ -65,7 +76,7 @@ const replyMarkdownComponents: Components = {
 
 /** 助手回复用 Markdown 渲染，只走 react-markdown 的安全默认值，不放开原始 HTML。 */
 export function CanvasAssistantReply({ text, agentLabel }: { text: string; agentLabel?: string }) {
-    const visible = assistantVisibleReply(text);
+    const visible = stripClarificationMarker(assistantVisibleReply(text));
     if (!visible) return null;
     return (
         <div className="canvas-assistant-reply">
@@ -80,6 +91,12 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
 }) {
     if (!text && !continuationId) return null;
     const automatic = Boolean(continuationId);
+    const echo = clarificationEcho(text, id => nodes?.find(node => node.id === id)?.title);
+    if (echo) return <div className="canvas-assistant-user" aria-label="澄清答复">
+        {echo.length ? <div className="canvas-assistant-clarification-echo">
+            {echo.map(({ question, answer }, index) => <span key={index}><strong>{question}</strong> · {answer}</span>)}
+        </div> : <span>已回复澄清问题</span>}
+    </div>;
     const message = extractCanvasAssistantMark(text);
     const displayText = nodes ? message.text.replace(/@\[node:([^\]\n]+)\]/g, (_, id: string) =>
         `@${nodes.find(node => node.id === id)?.title || "画布节点"}`) : message.text;
@@ -92,7 +109,7 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const automaticSummary = Boolean(turn.goalSummaryId || isGoalSummary);
     const relatedGoalId = turn.goalProjectId ?? turn.goalAdjustmentId;
@@ -107,10 +124,14 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     const goalProject = currentGoal ?? (fetchedGoal?.canvasId === canvasId && fetchedGoal?.sessionId === sessionId ? fetchedGoal : undefined);
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
+    const nextStep = turn.nextStep?.trim();
+    const showNextStep = nextStep && !turn.reply.includes(nextStep) && !turn.error && !turn.cancelled && !status?.undone;
     if (automaticSummary || goalProject?.summaryTurnId === turn.turnId) return (
         <div className="canvas-assistant-turn">
-            <span className="canvas-assistant-meta">自动总结</span>
+            {!turn.deliveredNodes ? <span className="canvas-assistant-meta">自动总结</span> : null}
             {turn.reply ? <CanvasAssistantReply text={turn.reply} agentLabel="Super Agent" /> : null}
+            {!status?.undone ? <DeliveredNodeChips items={turn.deliveredNodes} nodes={nodes} onLocate={onLocate} /> : null}
+            {showNextStep ? <p className="canvas-assistant-next-step">{nextStep}</p> : null}
             {turn.error ? <p role="status" className="canvas-assistant-meta">{turn.error}</p> : null}
         </div>
     );
@@ -128,7 +149,16 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     const awaitingSummary = goalProject?.summaryStatus === "pending" || goalProject?.summaryStatus === "running";
     const showProjectReceipts = !goalProject?.summaryStatus || goalProject.summaryStatus === "failed";
     const appliedAdjustment = turn.goalAdjustmentId && goalProject?.mutations.find(mutation => mutation.turnId === turn.turnId);
-    const reply = !appliedAdjustment && (decision || (!goalResult && (!hasGoalProject || turn.goalAdjustmentId) && !automaticFollowup ? turn.reply : ""));
+    const questions = assistantClarification(turn);
+    const goalStart = !turn.goalAdjustmentId && !turn.goalRevision && !turn.error && !turn.cancelled &&
+        Boolean(turn.dispatchOpening || goalProject?.sourceTurnId === turn.turnId ||
+            turn.toolCalls?.some(call => call.tool === "goal_project_start" && !call.isError));
+    const dispatchTask = goalStart ? assistantDispatchTask(turn.goalTeam, goalProject) : undefined;
+    const dispatchOpening = goalStart && !questions.length && !decision
+        ? assistantPublicOpening(turn.reply) || assistantPublicOpening(turn.dispatchOpening || "") || assistantDispatchFallback(Boolean(dispatchTask))
+        : "";
+    const reply = !appliedAdjustment && (decision || (!dispatchOpening && !goalResult &&
+        (!hasGoalProject || turn.goalAdjustmentId || questions.length) && !automaticFollowup ? turn.reply : ""));
     const taskFollowup = resultView && Boolean(turn.goalRevision && !turn.goalRevision.editedNode);
     const failedActions = resultView ? [] : assistantUnresolvedFailures(turn.toolCalls);
     const undone = Boolean(status?.undone);
@@ -150,7 +180,8 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
             {!taskFollowup && !automaticFollowup ? <CanvasAssistantUserMessage text={turn.userText} continuationId={turn.continuationId} nodes={nodes} /> : null}
             {turn.attachments?.length ? <CanvasAssistantAttachments attachments={turn.attachments} /> : null}
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
-            {turn.agentMode !== "super" && !resultView ? <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} /> : null}
+            <AssistantReasoning segments={readableAssistantReasoning(turn.reasoning || [])} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
+            {dispatchOpening ? <GoalDispatchOpening task={dispatchTask}><CanvasAssistantReply text={dispatchOpening} agentLabel="Super Agent" /></GoalDispatchOpening> : null}
             {goalResult?.text.map(({ id, title, output, script }, index) => (
                 <div key={id}>
                     {goalResult.text.length > 1 ? <strong>{title}</strong> : null}
@@ -161,6 +192,11 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
             {deliveryNodes.length ? <Button type="text" size="small" icon={<Crosshair className="size-3.5" />}
                 onClick={() => onLocate(deliveryNodes)}>在画布上查看交付</Button> : null}
             {reply ? <CanvasAssistantReply text={reply} agentLabel={turn.agentMode === "super" && !goalResult?.text.length ? "Super Agent" : undefined} /> : null}
+            {questions.length ? clarificationInput && !undone && !turn.error && !turn.cancelled
+                ? <ClarificationCard questions={questions} {...clarificationInput} />
+                : <p className="canvas-assistant-meta">{questions.map(item => item.question).join(" · ")}</p> : null}
+            {!undone ? <DeliveredNodeChips items={turn.deliveredNodes} nodes={nodes} onLocate={onLocate} /> : null}
+            {showNextStep ? <p className="canvas-assistant-next-step">{nextStep}</p> : null}
             {appliedAdjustment ? <div className="canvas-assistant-card" role="status">
                 <p>已调整工程 · 第 {appliedAdjustment.planVersion} 版</p>
                 <p>{appliedAdjustment.reason}</p>

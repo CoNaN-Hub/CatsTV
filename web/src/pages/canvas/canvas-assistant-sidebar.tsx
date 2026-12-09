@@ -20,7 +20,9 @@ import { GoalDispatchDetails, GoalTeamWelcome } from "./canvas-assistant-team";
 import type { GoalTaskLocation } from "./canvas-goal-progress";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
-import { assistantPublicDecision } from "./canvas-assistant-goal-result";
+import { assistantDispatchFallback, assistantDispatchTask, assistantPublicDecision, assistantPublicOpening } from "./canvas-assistant-goal-result";
+import { decodeClarificationResponse, encodeClarificationResponse, type ClarificationAnswer } from "./canvas-assistant-clarification";
+import { GoalDispatchOpening, ThinkingStatusTicker, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { ASSISTANT_LIVE_TURN_KEY, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
@@ -44,7 +46,7 @@ type Props = {
     readOnly: boolean;
     selectedNodeIds: string[];
     references: CanvasResourceReference[];
-    onLocateNodes: (nodeIds: string[]) => void;
+    onLocateNodes: LocateAssistantNodes;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
     onRetryProductionTarget?: RetryAssistantProductionTarget;
     onOpenModelSettings: () => void;
@@ -113,6 +115,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const logRef = useRef<HTMLDivElement | null>(null);
     const sidebarRef = useRef<HTMLDivElement | null>(null);
     const followLatestRef = useRef(true);
+    const submittedClarifications = useRef(new Set<string>());
     const sidePanelEntries = usePluginSlot("canvas.sidePanel");
     const [activeSidePanelId, setActiveSidePanelId] = useState("assistant");
     const activePluginPanel = sidePanelEntries.find((entry) => entry.payload.id === activeSidePanelId);
@@ -225,6 +228,44 @@ export function CanvasAssistantSidebar(props: Props) {
         panelRef.current?.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"]')?.focus();
     }, [goalAdjustment, inputReady, props.hidden]);
     const latest = assistant.turns.findLast(turn => !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId));
+    const latestClarificationSource = assistant.turns.findLast(turn =>
+        !turn.continuationId && !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId));
+    const answeredClarifications = useMemo(() => new Set(assistant.turns.flatMap(turn => {
+        const answer = decodeClarificationResponse(turn.userText || "");
+        return answer ? [answer.sourceTurnId] : [];
+    })), [assistant.turns]);
+    const clarificationBusy = readOnly || activeRun || assistant.sessionBusy || assistant.supplementBusy ||
+        !assistant.sessionId || !assistant.historyLoaded || Boolean(assistant.historyError);
+    const submitClarification = async (sourceTurnId: string, answers: ClarificationAnswer[], files: AssistantAttachment[]) => {
+        if (clarificationBusy || !assistant.sessionId || latestClarificationSource?.turnId !== sourceTurnId || answeredClarifications.has(sourceTurnId)) return false as const;
+        const submission = JSON.stringify([assistant.canvasId, assistant.sessionId, sourceTurnId]);
+        if (submittedClarifications.current.has(submission)) return false as const;
+        submittedClarifications.current.add(submission);
+        followLatestRef.current = true;
+        const message = encodeClarificationResponse({ sourceTurnId, answers });
+        const availableNodeIds = new Set(props.nodes?.map(node => node.id) ?? references.map(reference => reference.nodeId));
+        const originalNodeIds = latestClarificationSource.selectedNodeIds?.filter(id => availableNodeIds.has(id)) ?? [];
+        const nodeIds = [...new Set([...originalNodeIds, ...selectedNodeIds, ...answers.flatMap(answer => answer.nodeIds ?? [])])];
+        const assetReferences = [...new Set([...answers.flatMap(answer => referencedAssetIdsInPrompt(answer.answer || "")),
+            ...files.flatMap(file => file.assetId ? [file.assetId] : [])])].map(id => ({ kind: "asset" as const, id }));
+        try {
+            return await assistant.send(message, nodeIds, assetReferences, { agentMode: "super", attachments: files },
+                { onlyWhenIdleInSession: assistant.sessionId, canvasId: assistant.canvasId });
+        } finally {
+            submittedClarifications.current.delete(submission);
+        }
+    };
+    const uploadClarificationFile = async (file: File, id: string) => {
+        const attachment = await uploadAssistantAttachment(file, id);
+        void appQueryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() });
+        void appQueryClient.invalidateQueries({ queryKey: assetPickerQueryKey() });
+        return attachment;
+    };
+    const liveProject = assistant.activeTurnId ? sessionGoals?.find(goal => goal.sourceTurnId === assistant.activeTurnId) : undefined;
+    const liveDispatchTask = superLive ? assistantDispatchTask(assistant.goalTeam, liveProject) : undefined;
+    const liveReply = superLive ? assistantPublicDecision(assistant.streamed) || assistantPublicOpening(assistant.streamed) ||
+        (liveProject || assistant.goalTeam ? assistantDispatchFallback(Boolean(liveDispatchTask)) : "") : assistant.streamed;
+
     const handoffNode = latest?.nodeHandoff && !latest.cancelled && !latest.error &&
         !latest.goalTeam && !latest.proposals?.length && !revisionTarget && !goalAdjustment && !resultNodeIds.length &&
         (!selectedNodeIds.length || (selectedNodeIds.length === 1 && selectedNodeIds[0] === latest.selectedNodeIds[0])) && assistantPublicDecision(latest.reply)
@@ -448,6 +489,10 @@ export function CanvasAssistantSidebar(props: Props) {
                         onDismissProposal={assistant.markProposalDismissed}
                         nodes={props.nodes}
                         onCheckResults={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy ? prepareResultCheck : undefined}
+                        clarificationInput={turn.turnId === latestClarificationSource?.turnId && !answeredClarifications.has(turn.turnId)
+                            ? { references, disabled: clarificationBusy, onSubmit: (answers, files) => submitClarification(turn.turnId, answers, files),
+                                uploadFile: readOnly ? undefined : uploadClarificationFile }
+                            : undefined}
                         onContinue={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && turn.turnId === latest?.turnId ? () => setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)) : undefined}
                         reasoningOpen={assistant.reasoningOpen[turn.turnId]}
                         onReasoningOpenChange={(open) => assistant.setReasoningOpen(turn.turnId, open)}
@@ -473,15 +518,21 @@ export function CanvasAssistantSidebar(props: Props) {
                         <CanvasAssistantAttachments attachments={assistant.pendingAttachments} />
                         {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
                         {assistant.pendingSkills.map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
-                        {!superLive ? <AssistantReasoning segments={assistant.reasoning} open={assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY] === true} onOpenChange={(open) => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} /> : null}
+                        {superLive && assistant.streaming ?
+                            <ThinkingStatusTicker segments={assistant.reasoning} open={Boolean(assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY])}
+                                onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
+                            : <AssistantReasoning segments={readableAssistantReasoning(assistant.reasoning)} open={Boolean(assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY])}
+                                onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />}
                         {!separateDispatch ? <GoalDispatchDetails live team={assistant.goalTeam} /> : null}
-                        {!superLive && assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
+                        {assistantVisibleReply(liveReply) ? (superLive && liveDispatchTask
+                            ? <GoalDispatchOpening task={liveDispatchTask}><CanvasAssistantReply text={liveReply} /></GoalDispatchOpening>
+                            : <CanvasAssistantReply text={liveReply} />) : null}
                         {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                             <CanvasAssistantUserMessage text={item.text} />
                             <CanvasAssistantAttachments attachments={item.attachments || []} />
                             <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
                         </div>)}
-                        {assistant.streaming ? (
+                        {assistant.streaming && !superLive ? (
                             <>
                                 <div className="canvas-assistant-working" role="status" aria-live="polite">
                                     <span className="canvas-assistant-working-dots" aria-hidden="true">
@@ -489,7 +540,7 @@ export function CanvasAssistantSidebar(props: Props) {
                                         <span />
                                         <span />
                                     </span>
-                                    <span className="canvas-assistant-working-text">{superLive ? "正在处理创作目标…" : assistant.lifecycleNotice || "助手正在处理…"}</span>
+                                    <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
                                 </div>
                                 {slowStreamingHint && assistant.pendingAgentMode !== "super" ? <p className="canvas-assistant-meta" role="status">思考耗时较长，若开启了系统代理或 VPN 请检查网络连通性，也可点击下方停止后重试。</p> : null}
                             </>

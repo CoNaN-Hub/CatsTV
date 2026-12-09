@@ -9,7 +9,7 @@ const terminalSubmit = {
   goal_image_mock_unavailable: '这张原卡没有使用已授权的本机模拟图片模型。',
 };
 
-export async function runGoalProjectImage(job, { models, author, reviewer, signal, budget, save, imageRuntime, authorTools = [], reviewerTools = [] }) {
+export async function runGoalProjectImage(job, { models, author, reviewer, signal, budget, save, presence, imageRuntime, authorTools = [], reviewerTools = [] }) {
   if (!author || !reviewer?.input?.includes('image')) throw fail('缺少可读取实际图片的独立审稿模型');
   const { task, lease } = job;
   const run = (stage, model, prompt, data, image) => runGoalSpecialist({
@@ -56,6 +56,7 @@ export async function runGoalProjectImage(job, { models, author, reviewer, signa
       if (image.taskId !== admission.taskId || image.proposalId !== admission.proposalId || !image.data || !image.resourceId) {
         throw fail('原卡上保存的图片与本次生成单不一致。');
       }
+      await presence?.('polishing');
       const result = await run('image_review', reviewer,
         '独立审查实际附图，逐项对照交付要求。只根据图中可见内容判断，不能把提示词当作验收证据。返回 JSON {"approved":true,"feedback":"图上实际看到的证据"}。',
         { prompt }, { type: 'image', data: image.data, mimeType: image.mimeType });
