@@ -41,6 +41,7 @@
     --canvas-work-card-surface: color-mix(in srgb, var(--canvas-work-card-paper) 43%, var(--canvas-work-card-base));
     --canvas-work-card-rim: color-mix(in srgb, var(--canvas-work-card-text) 17%, transparent);
     --canvas-work-card-dock: color-mix(in srgb, var(--canvas-work-card-text) 7%, var(--canvas-work-card-surface));
+    --canvas-work-card-label: color-mix(in srgb, var(--canvas-work-card-muted) 70%, var(--canvas-work-card-text));
     border-radius: var(--r-lg);
 }
 
@@ -54,6 +55,9 @@
 
 .canvas-node-shell[data-canvas-work-card][data-node-selected="true"] {
     --canvas-work-card-rim: color-mix(in srgb, var(--canvas-work-card-ink) 74%, transparent);
+}
+
+.canvas-node-shell[data-canvas-work-card][data-node-selected="true"]:not([data-canvas-node-dragging="true"] *) {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-work-card-ink) 13%, transparent);
 }
 
@@ -74,19 +78,17 @@
 .canvas-node-starter-center {
     display: grid;
     justify-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     max-width: 100%;
 }
 
-.canvas-node-starter-glyph {
-    display: grid;
-    width: 48px;
-    height: 48px;
-    place-items: center;
-    border: 1px solid color-mix(in srgb, var(--canvas-work-card-ink) 22%, transparent);
-    border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--canvas-work-card-accent) 10%, transparent);
-    color: var(--canvas-work-card-ink);
+.canvas-node-starter-center > .canvas-team-avatar {
+    --sprite-size: 36px;
+    margin-block-end: var(--space-1);
+}
+
+.canvas-node-starter-center .canvas-team-avatar :is(.canvas-team-pose, img) {
+    animation: none;
 }
 
 .canvas-node-quiet-starter button {
@@ -104,20 +106,25 @@
 }
 
 .canvas-node-quiet-starter [data-canvas-node-starter-action="edit"] {
+    min-height: 24px;
+    color: var(--canvas-work-card-label);
+}
+
+.canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] {
+    padding-inline: var(--space-3);
+    border-color: color-mix(in srgb, var(--canvas-work-card-ink) 20%, transparent);
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--canvas-work-card-ink) 9%, var(--canvas-work-card-surface));
+    color: var(--canvas-work-card-text);
     font-size: var(--fs-body);
     font-weight: 550;
 }
 
-.canvas-node-quiet-starter [data-canvas-node-starter-action="edit"] > span {
-    padding-inline: var(--space-1);
-    border-radius: var(--r-sm);
-    background: var(--canvas-work-card-dock);
-    color: var(--canvas-work-card-muted);
-    font-size: var(--fs-caption);
-    font-weight: 400;
+.canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] svg {
+    color: var(--canvas-work-card-ink);
 }
 
-.canvas-node-quiet-starter button:is(:hover, :focus-visible) {
+.canvas-node-quiet-starter [data-canvas-node-starter-action]:is(:hover, :focus-visible) {
     background: var(--canvas-work-card-dock);
     border-color: var(--canvas-work-card-rim);
 }
@@ -128,29 +135,17 @@
     outline-offset: 2px;
 }
 
-.canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] {
-    position: absolute;
-    inset-block-start: var(--space-2);
-    inset-inline-end: var(--space-2);
-    background: var(--canvas-work-card-dock);
-    color: var(--canvas-work-card-muted);
-    opacity: 0;
-    pointer-events: none;
-}
-
-.node-element:is(:hover, [data-node-selected="true"]) [data-canvas-node-starter-action="agent"],
-.canvas-node-quiet-starter:focus-within [data-canvas-node-starter-action="agent"] {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-@container (max-height: 115px) {
-    .canvas-node-starter-glyph { display: none; }
-    .canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] {
-        inset-block-start: auto;
-        inset-block-end: var(--space-1);
-        min-height: 22px;
+@container (max-height: 130px) {
+    .canvas-node-starter-center > .canvas-team-avatar {
+        --sprite-size: 24px;
+        margin-block-end: 0;
     }
+
+    .canvas-node-quiet-starter [data-canvas-node-starter-action] { min-height: 21px; }
+}
+
+@container (max-height: 80px) {
+    .canvas-node-starter-center > .canvas-team-avatar { display: none; }
 }
 
 .canvas-node-inline-text-editor { padding: var(--space-1); }
@@ -166,7 +161,7 @@
     justify-content: space-between;
     gap: var(--space-1);
     padding-inline: var(--space-2);
-    color: var(--canvas-work-card-muted);
+    color: var(--canvas-work-card-label);
     font-size: var(--fs-caption);
 }
 
@@ -231,6 +226,8 @@
 }
 
 @container canvas-inline-composer (max-height: 148px) {
+    .canvas-node-composer--in-card { --canvas-work-dock-edge: calc(34px + var(--space-2)); }
+
     .canvas-node-inline-prompt-header .canvas-node-composer-header-action {
         width: 22px;
         height: 22px;
@@ -238,5 +235,21 @@
 
     .canvas-node-composer--in-card .canvas-node-composer-footer {
         padding-block: 1px;
+    }
+
+    .canvas-node-composer--in-card .canvas-node-composer-extra-tools:not([hidden]) {
+        position: absolute;
+        z-index: 1;
+        inset-inline-end: var(--space-1);
+        inset-block-end: var(--canvas-work-dock-edge);
+        width: max-content;
+        max-width: calc(100% - 2 * var(--space-1));
+        max-height: calc(100% - var(--canvas-work-dock-edge) - var(--space-1));
+        overflow: auto;
+        margin: 0;
+        padding: var(--space-1) var(--space-2);
+        border: 1px solid var(--canvas-work-card-rim);
+        border-radius: var(--r-md);
+        background: var(--canvas-work-card-dock);
     }
 }

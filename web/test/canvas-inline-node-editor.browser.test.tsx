@@ -27,10 +27,14 @@ beforeAll(async () => {
     if (!bundle.success) throw new Error(bundle.logs.join("\n"));
     const script = bundle.outputs.find(output => output.path.endsWith(".js"))!;
     const css = (await productCss()) + (await Promise.all(bundle.outputs.filter(output => output.path.endsWith(".css")).map(output => output.text()))).join("\n");
+    const avatars = new Map(bundle.outputs.filter(output => output.path.endsWith(".png"))
+        .map(output => ["/" + output.path.split("/").at(-1), output]));
     server = Bun.serve({ port: 0, fetch(request) {
         const path = new URL(request.url).pathname;
         if (path === "/harness.js") return new Response(script, { headers: { "Content-Type": "application/javascript" } });
         if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
+        const avatar = avatars.get(path);
+        if (avatar) return new Response(avatar, { headers: { "Content-Type": "image/png" } });
         if (path.startsWith("/api/")) return Response.json({ code: 0, data: { items: [], providers: [] } });
         return new Response('<!doctype html><link rel="stylesheet" href="/harness.css"><div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html" } });
     } });
@@ -55,7 +59,11 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
             const starter = card.locator(`[data-canvas-node-starter="${mode}"]`);
             const agentAction = starter.getByRole("button", { name: "交给 Agent", exact: true });
             await starter.waitFor();
-            expect(await agentAction.evaluate(button => getComputedStyle(button).pointerEvents)).toBe("none");
+            expect(await agentAction.evaluate(button => getComputedStyle(button).pointerEvents)).toBe("auto");
+            const avatar = starter.locator("img");
+            await avatar.evaluate(image => (image as HTMLImageElement).decode());
+            const avatarBox = (await avatar.boundingBox())!;
+            expect(avatarBox.y + avatarBox.height).toBeLessThanOrEqual((await agentAction.boundingBox())!.y);
             const idleLook = await shell.evaluate(element => ({
                 background: getComputedStyle(element).backgroundColor,
                 rim: getComputedStyle(element).borderColor,
@@ -92,6 +100,18 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 await popover.waitFor();
                 await settings.click();
                 await popover.waitFor({ state: "detached" });
+                if (mode === "audio") {
+                    const more = footer.getByRole("button", { name: "更多工具" });
+                    await more.click();
+                    const tools = editor.getByRole("group", { name: "提示词工具" });
+                    await tools.waitFor({ state: "visible" });
+                    expect((await input.boundingBox())!.height).toBe(inputBox.height);
+                    const toolsBox = (await tools.boundingBox())!;
+                    expect(toolsBox.y).toBeGreaterThanOrEqual(frame.y);
+                    expect(toolsBox.y + toolsBox.height).toBeLessThanOrEqual(footerBox.y);
+                    await more.click();
+                    await tools.waitFor({ state: "hidden" });
+                }
             }
             await input.press("Escape");
             await editor.waitFor({ state: "detached" });
