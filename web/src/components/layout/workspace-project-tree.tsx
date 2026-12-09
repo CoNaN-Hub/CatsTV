@@ -1,14 +1,15 @@
-import { App, Input, Tooltip } from "antd";
-import { ChevronRight, Folder, FolderOpen, Grid2X2, Hash, Plus } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { App, Dropdown, Input, Tooltip } from "antd";
+import { ChevronRight, Folder, FolderOpen, Grid2X2, Hash, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useMatch, useNavigate } from "react-router";
 
+import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getCanvasDispatchRoute, setCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { canvasWorkspaceProjectId, listCanvasWorkspaceProjectRoots } from "@/lib/canvas/canvas-workspace-project";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
-import { createWorkspaceCanvasProject } from "@/services/workspace-project-repository";
+import { createWorkspaceCanvasProject, deleteWorkspaceCanvasProjects } from "@/services/workspace-project-repository";
 import { useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { WorkspaceCanvasConversations } from "./workspace-canvas-conversations";
 
@@ -24,7 +25,8 @@ function compareCanvases(left: CanvasProject, right: CanvasProject, rootId: stri
 
 export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void }) {
     const { message } = App.useApp();
-    const { pathname, search } = useLocation();
+    const { search } = useLocation();
+    const currentCanvasId = useMatch("/canvas/:id")?.params.id;
     const params = new URLSearchParams(search);
     const hasConversations = !isEmbeddedRuntime();
     const navigate = useNavigate();
@@ -33,7 +35,13 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
     const [newProject, setNewProject] = useState(false);
     const [title, setTitle] = useState("");
     const [creatingId, setCreatingId] = useState<string | null>(null);
+    const [deletingCanvas, setDeletingCanvas] = useState<{ id: string; groupId: string; title: string } | null>(null);
+    const currentCanvasIdRef = useRef(currentCanvasId);
     const pending = useRef(false);
+
+    useLayoutEffect(() => {
+        currentCanvasIdRef.current = currentCanvasId;
+    }, [currentCanvasId]);
 
     const groups = useMemo(() => {
         const canvases = new Map<string, CanvasProject[]>();
@@ -72,6 +80,20 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
         }
     };
 
+    const confirmDeleteCanvas = async () => {
+        if (!deletingCanvas) return;
+        const { id, groupId } = deletingCanvas;
+        await deleteWorkspaceCanvasProjects([id]);
+        if (currentCanvasIdRef.current === id) {
+            const next = useCanvasStore.getState().projects
+                .filter((canvas) => canvasWorkspaceProjectId(canvas) === groupId)
+                .sort((a, b) => compareCanvases(a, b, groupId))[0];
+            onNavigate();
+            navigate(next ? canvasPath(next.id) : "/canvas", { replace: true });
+        }
+        message.success("画布已删除");
+    };
+
     return (
         <section className="workspace-project-tree" aria-label="项目">
             <header className="workspace-project-tree-heading">
@@ -84,7 +106,7 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
             <ul className="workspace-project-tree-list">
                 {groups.map((group) => {
                     const label = group.root.title || "未命名项目";
-                    const containsCurrentCanvas = group.items.some((canvas) => canvasPath(canvas.id) === pathname);
+                    const containsCurrentCanvas = group.items.some((canvas) => canvas.id === currentCanvasId);
                     const open = expanded[group.id] ?? containsCurrentCanvas;
                     return (
                         <li key={group.id}>
@@ -101,7 +123,8 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
                             </div>
                             {open ? <ul className="workspace-project-tree-canvases">
                                 {group.items.map(canvas => <WorkspaceCanvasRow key={canvas.id} canvas={canvas} rootId={group.id}
-                                    current={pathname === canvasPath(canvas.id)} search={params} hasConversations={hasConversations} onNavigate={onNavigate} />)}
+                                    current={canvas.id === currentCanvasId} search={params} hasConversations={hasConversations} onNavigate={onNavigate}
+                                    onDelete={(title) => setDeletingCanvas({ id: canvas.id, groupId: group.id, title })} />)}
                             </ul> : null}
                         </li>
                     );
@@ -113,13 +136,17 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
                 <Input autoFocus aria-label="项目名称" placeholder="输入项目名称" value={title} maxLength={100}
                     onChange={(event) => setTitle(event.target.value)} onPressEnter={() => void createProject()} />
             </AppModal>
+            {deletingCanvas ? <CanvasDeleteConfirmation title="删除画布？"
+                description={`将删除「${deletingCanvas.title}」，里面的节点和连线也会一起移除。`}
+                onConfirm={confirmDeleteCanvas} onCancel={() => setDeletingCanvas(null)} /> : null}
         </section>
     );
 }
 
 
-function WorkspaceCanvasRow({ canvas, rootId, current, search, hasConversations, onNavigate }: {
+function WorkspaceCanvasRow({ canvas, rootId, current, search, hasConversations, onNavigate, onDelete }: {
     canvas: CanvasProject; rootId: string; current: boolean; search: URLSearchParams; hasConversations: boolean; onNavigate: () => void;
+    onDelete: (title: string) => void;
 }) {
     const id = useId();
     const [expanded, setExpanded] = useState<boolean>();
@@ -138,10 +165,25 @@ function WorkspaceCanvasRow({ canvas, rootId, current, search, hasConversations,
                 onClick={() => { if (hasConversations) setExpanded(true); onNavigate(); }}>
                 <Hash size={14} aria-hidden /><span>{title}</span>
             </Link>
-            {hasConversations ? <button type="button" className="workspace-canvas-conversations-toggle" aria-label={label}
-                title={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setExpanded(!open)}>
-                <ChevronRight className="workspace-project-tree-chevron" size={13} aria-hidden />
-            </button> : null}
+            <div className="workspace-project-tree-canvas-actions">
+                {hasConversations ? <button type="button" className="workspace-canvas-conversations-toggle" aria-label={label}
+                    title={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setExpanded(!open)}>
+                    <ChevronRight className="workspace-project-tree-chevron" size={13} aria-hidden />
+                </button> : null}
+                <Dropdown trigger={["click"]} placement="bottomRight" autoFocus menu={{
+                    id: `${id}-actions`,
+                    items: [{ key: "delete", label: "删除画布", danger: true, icon: <Trash2 size={15} aria-hidden /> }],
+                    onClick: ({ domEvent }) => {
+                        // 阻止打开确认框的回车继续触发新获得焦点的按钮。
+                        domEvent.preventDefault();
+                        onDelete(title);
+                    },
+                }}>
+                    <button type="button" aria-label={`画布操作：${title}`} title="画布操作" aria-haspopup="menu">
+                        <MoreHorizontal size={16} aria-hidden />
+                    </button>
+                </Dropdown>
+            </div>
         </div>
         {hasConversations && open ? <WorkspaceCanvasConversations id={id} canvasId={canvas.id} canvasTitle={title}
             pathname={pathname} current={current} search={params} onNavigate={onNavigate} /> : null}

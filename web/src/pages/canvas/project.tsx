@@ -303,6 +303,8 @@ function InfiniteCanvasPage() {
         }, dispatchRoute?.kind === "project-task" ? dispatchRoute.goalId : undefined);
     const [goalAdjustment, setGoalAdjustment] = useState<GoalAdjustmentTarget>();
     const assistantLauncherEnabled = internalAssistantEnabled && !readOnly && !versions.preview;
+    const assistantLauncherVisible = assistantLauncherEnabled && !assistantVisible && !dispatchVisible && !focusMode;
+    const [launcherDictationReady, setLauncherDictationReady] = useState(false);
     const assistantLaunch = useCanvasAssistantLauncher(canvasMainRef, assistantLauncherEnabled, openAssistant, projectId, selectedNodeIds);
     const handoffNode = useCanvasNodeHandoff(assistant, openAssistant, () => void message.info("Agent 正在处理另一项任务，完成后可以再交接这张卡。"));
     const { panel: deliveryReviewPanel, canOpenDeliveryReview, openDeliveryReview, getGoalProgress, openGoalProgress, dispatch } =
@@ -506,9 +508,10 @@ function InfiniteCanvasPage() {
         selectedNodeIdsRef.current = selection;
         pageUi.getState().setSelectedNodeIds(selection);
     }, [pageUi, selectedNodeIdsRef]);
+    const nodeDictationAvailable = assistantLauncherVisible && launcherDictationReady;
     const nodeActions = useMemo(() => ({ ...mediaSelection.canvasNodeActions, onTextSaved: onGoalTextSaved, canOpenDeliveryReview, openDeliveryReview, getGoalProgress, openGoalProgress,
-        askAboutNode: assistantLauncherEnabled ? askAboutNode : undefined }),
-        [askAboutNode, assistantLauncherEnabled, canOpenDeliveryReview, getGoalProgress, mediaSelection.canvasNodeActions, onGoalTextSaved, openDeliveryReview, openGoalProgress]);
+        askAboutNode: assistantLauncherEnabled ? askAboutNode : undefined, nodeDictationAvailable }),
+        [askAboutNode, assistantLauncherEnabled, canOpenDeliveryReview, getGoalProgress, mediaSelection.canvasNodeActions, nodeDictationAvailable, onGoalTextSaved, openDeliveryReview, openGoalProgress]);
 
     const actions = useCanvasProjectActions({
         pageUi,
@@ -564,7 +567,6 @@ function InfiniteCanvasPage() {
         viewportController.focusNodesInView([{ id: "", type: CanvasNodeType.Text, title: "", position, width: 0, height: 0 }], viewportRef.current.k),
     [viewportController.focusNodesInView, viewportRef]);
     const { activateShortDramaStep, shortDramaGuide, skipShortDramaGuide, clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
-    const assistantLauncherVisible = assistantLauncherEnabled && !assistantVisible && !dispatchVisible && !focusMode;
 
     if (!projectLoaded && loadError)
         return (
@@ -744,6 +746,7 @@ function InfiniteCanvasPage() {
                                 workbenchChrome={workbenchChrome}
                                 assistantLauncher={assistantLauncherVisible ? <CanvasAssistantLauncher
                                     key={projectId} {...assistantLaunch.composer} assistant={assistant} references={assistantMentionReferences}
+                                    onDictationAvailabilityChange={setLauncherDictationReady}
                                     onLocateReferences={actions.locateLauncherReferences} onRemoveCanvasSelection={removeLauncherSelection} onOpen={openAssistant} /> : undefined}
                                 assistantNodeGeneration={assistantLauncherEnabled && !focusMode ? <CanvasAssistantNodeGeneration
                                     key={projectId} canvasId={projectId} assistant={assistant} nodes={nodes} viewportState={viewportState}

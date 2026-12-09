@@ -15,10 +15,13 @@ import type { CanvasAssistantController } from "./use-canvas-assistant";
 type Props = {
     value: string;
     onChange: (value: string) => void;
+    onDictation: (text: string, nodeId?: string) => void;
+    onDictationAvailabilityChange?: (available: boolean) => void;
     onSent: (value: string) => void;
     assistant: CanvasAssistantController;
     references: CanvasResourceReference[];
     referenceIds: string[];
+    selectedNodeIds: string[];
     onRemoveReference: (nodeId: string) => void;
     onRemoveCanvasSelection: (nodeId: string) => void;
     onLocateReferences: (nodeIds: string[]) => void;
@@ -30,7 +33,7 @@ type Props = {
     onMarkChange: (mark: CanvasAssistantMark | null) => void;
 };
 
-export function CanvasAssistantLauncher({ value, onChange, onSent, assistant, references, referenceIds, onOpen,
+export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictationAvailabilityChange, onSent, assistant, references, referenceIds, selectedNodeIds, onOpen,
     onRemoveReference, onLocateReferences, onRemoveCanvasSelection, scope, attachments, onAttachmentsChange, mark, onMarkChange }: Props) {
     const form = useRef<HTMLFormElement>(null);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -84,10 +87,15 @@ export function CanvasAssistantLauncher({ value, onChange, onSent, assistant, re
     }))], [references, skills]);
     const focusEditor = () => form.current?.querySelector<HTMLElement>("[role='textbox']")?.focus({ preventScroll: true });
     const busy = assistant.streaming || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy;
-    const voice = useCanvasAssistantDictation(scope, !markViewport && !busy && !skillsOpen, false, transcript => {
-        onChange([value.trimEnd(), transcript].filter(Boolean).join(" "));
+    const voiceEnabled = !markViewport && !busy && !skillsOpen;
+    const voice = useCanvasAssistantDictation(scope, voiceEnabled, selectedNodeIds, (transcript, nodeId) => {
+        onDictation(transcript, references.some(reference => reference.nodeId === nodeId) ? nodeId : undefined);
         requestAnimationFrame(focusEditor);
     });
+    useEffect(() => {
+        onDictationAvailabilityChange?.(voiceEnabled && voice.supported);
+        return () => onDictationAvailabilityChange?.(false);
+    }, [onDictationAvailabilityChange, voice.supported, voiceEnabled]);
     const canSend = Boolean(value.trim() && !uploading && !busy && voice.state === "idle" && !markViewport);
     const multi = attachedReferences.length > 1;
     const showEditorTools = focused || Boolean(value) || multi || skillsOpen || voice.state !== "idle";

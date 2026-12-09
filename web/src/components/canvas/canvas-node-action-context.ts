@@ -40,6 +40,7 @@ export type CanvasNodeActionContextValue = {
     editGenerationInput?: (node: CanvasNodeData) => void;
     canEditGenerationInput?: (node: CanvasNodeData) => boolean;
     askAboutNode?: (node: CanvasNodeData) => void;
+    nodeDictationAvailable?: boolean;
 };
 
 export const CanvasNodeActionContext = createContext<CanvasNodeActionContextValue>({});

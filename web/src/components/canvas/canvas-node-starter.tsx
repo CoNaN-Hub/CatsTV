@@ -7,32 +7,35 @@ import { useCanvasNodeActions } from "./canvas-node-action-context";
 import "./canvas-node-media-starter.css";
 
 const starterByType = {
-    [CanvasNodeType.Text]: { role: "writer", label: "写正文", hint: "双击编辑正文" },
-    [CanvasNodeType.Image]: { role: "visual", label: "写图片提示词", hint: "双击填写提示词" },
-    [CanvasNodeType.Video]: { role: "director", label: "写视频提示词", hint: "双击填写提示词" },
-    [CanvasNodeType.Audio]: { role: "sound", label: "写音频提示词", hint: "双击填写提示词" },
+    [CanvasNodeType.Text]: { role: "writer", label: "写正文", hint: "双击写正文" },
+    [CanvasNodeType.Image]: { role: "visual", label: "写图片提示词", hint: "双击写提示词" },
+    [CanvasNodeType.Video]: { role: "director", label: "写视频提示词", hint: "双击写提示词" },
+    [CanvasNodeType.Audio]: { role: "sound", label: "写音频提示词", hint: "双击写提示词" },
 } as const;
 
 export function CanvasNodeStarter({ node, readOnly, media, children, onOpen }: {
     node: CanvasNodeData; readOnly?: boolean; media?: boolean; children?: ReactNode; onOpen?: () => void;
 }) {
-    const { askAboutNode, editGenerationInput } = useCanvasNodeActions();
+    const { askAboutNode, editGenerationInput, nodeDictationAvailable } = useCanvasNodeActions();
+    const voiceAvailable = Boolean(askAboutNode && nodeDictationAvailable);
     const starter = starterByType[node.type as keyof typeof starterByType];
     if (!readOnly && starter && onOpen) return (
-        <div className="canvas-node-quiet-starter" data-canvas-node-starter={node.type}>
+        <div className="canvas-node-quiet-starter" data-canvas-node-starter={node.type}
+            data-canvas-node-voice-target={voiceAvailable ? node.id : undefined}>
             <div className="canvas-node-starter-center">
                 <AgentAvatar role={starter.role} state="idle" />
                 {askAboutNode ? (
-                    <button type="button" data-canvas-node-starter-action="agent" data-canvas-no-drag
+                    <button type="button" data-canvas-node-starter-action="agent" data-canvas-no-drag aria-label="交给 Agent"
+                        aria-description={voiceAvailable ? "指向或选中节点后，按住空格听写" : undefined}
                         onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => { event.stopPropagation(); askAboutNode(node); }}>
-                        交给 Agent<ArrowUpRight size={13} aria-hidden="true" />
+                        {voiceAvailable ? <>按住 <kbd>空格</kbd> 和 Agent 说</> : <>交给 Agent<ArrowUpRight size={13} aria-hidden="true" /></>}
                     </button>
                 ) : null}
                 <button type="button" data-canvas-node-starter-action="edit" data-canvas-no-drag aria-label={starter.label}
                     onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
                     onClick={(event) => { event.stopPropagation(); onOpen(); }}>
-                    {starter.hint}
+                    {askAboutNode ? "或" : ""}{starter.hint}
                 </button>
             </div>
         </div>

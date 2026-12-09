@@ -153,10 +153,16 @@
 }
 
 .workspace-project-tree-canvas-row a { padding-inline-end: 34px; }
+.workspace-project-tree-canvas-row:has(.workspace-canvas-conversations-toggle) a { padding-inline-end: 62px; }
 
-.workspace-canvas-conversations-toggle {
+.workspace-project-tree-canvas-actions {
     position: absolute;
     inset-inline-end: 3px;
+    display: flex;
+    align-items: center;
+}
+
+.workspace-project-tree-canvas-actions button {
     display: inline-grid;
     place-items: center;
     width: 28px;

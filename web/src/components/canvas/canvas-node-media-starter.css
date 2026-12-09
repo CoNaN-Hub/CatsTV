@@ -126,6 +126,17 @@
     color: var(--canvas-work-card-ink);
 }
 
+.canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] kbd {
+    flex: none;
+    padding-inline: var(--space-1);
+    border: 1px solid var(--canvas-work-card-rim);
+    border-radius: var(--r-sm);
+    background: var(--canvas-work-card-dock);
+    color: var(--canvas-work-card-label);
+    font: inherit;
+    font-size: .88em;
+}
+
 .canvas-node-quiet-starter [data-canvas-node-starter-action]:is(:hover, :focus-visible) {
     background: var(--canvas-work-card-dock);
     border-color: var(--canvas-work-card-rim);

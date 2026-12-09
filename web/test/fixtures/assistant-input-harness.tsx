@@ -50,6 +50,7 @@ Object.assign(window, { assistantInputFixture: {
 function Harness() {
     const [externalOpen, setExternalOpen] = useState(false);
     const [selection, setSelection] = useState<string[]>([]);
+    const [nodeDictationAvailable, setNodeDictationAvailable] = useState(false);
     const params = new URLSearchParams(location.search);
     const inline = params.has("inline");
     const workbench = params.has("workbench");
@@ -70,6 +71,7 @@ function Harness() {
         </App>;
     }
     const launcher = <CanvasAssistantLauncher {...launch.composer} assistant={assistant} references={references} onOpen={open}
+        onDictationAvailabilityChange={setNodeDictationAvailable}
         onLocateReferences={nodeIds => { locatedNodes.push(nodeIds); }}
         onRemoveCanvasSelection={nodeId => setSelection(current => current.filter(id => id !== nodeId))} />;
     return <App><div ref={surface} data-workbench-controls={workbench || undefined} style={{ height: "100vh", width: "100%", display: "flex" }}>
@@ -88,7 +90,13 @@ function Harness() {
             : <>
                 <div data-canvas-viewport style={{ position: "absolute", inset: 0 }} onClick={event => { if (event.target === event.currentTarget) setSelection([]); }}>
                     <div data-node-id="n1" onClick={event => setSelection(current => event.shiftKey ? [...new Set([...current, "n1"])] : ["n1"])} style={{ position: "absolute", top: 100, left: 100, width: 180, height: 100 }}>画布人像</div>
-                    <div data-node-id="n2" onClick={event => setSelection(current => event.shiftKey ? [...new Set([...current, "n2"])] : ["n2"])} style={{ position: "absolute", top: 100, left: 320, width: 180, height: 100 }}>雨夜片段</div>
+                    <div data-node-id="n2" className="node-element" data-node-selected={selection.includes("n2")}
+                        onClick={event => setSelection(current => event.shiftKey ? [...new Set([...current, "n2"])] : ["n2"])}
+                        style={{ position: "absolute", top: 100, left: 320, width: 180, height: 100 }}>
+                        {params.has("nodeDictation") ? <CanvasNodeActionContext.Provider value={{ askAboutNode: handoff, nodeDictationAvailable }}>
+                            <CanvasNodeStarter node={handoffNodes[1]} onOpen={() => {}} />
+                        </CanvasNodeActionContext.Provider> : "雨夜片段"}
+                    </div>
                 </div>
                 {workbench ? <div className="canvas-main-toolbar canvas-workbench-toolbar" style={{ position: "absolute", insetInline: 16, bottom: 16 }}>
                     <div className="canvas-workbench-create">{launcher}</div>

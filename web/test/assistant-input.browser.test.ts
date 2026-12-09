@@ -467,7 +467,7 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
             }
             Object.defineProperty(window, "SpeechRecognition", { value: BrowserSpeechStub });
         });
-        await page.goto(new URL("?inline", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        await page.goto(new URL("?inline&nodeDictation", server.url.toString().replace("localhost", "127.0.0.1")).toString());
         const composer = page.getByRole("textbox", { name: "输入创作目标" });
         await composer.waitFor();
         await page.keyboard.press("Space");
@@ -480,6 +480,32 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         await page.keyboard.up("Space");
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来");
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("1");
+        expect(await page.getByRole("complementary", { name: "BeefTV Agent" }).count()).toBe(0);
+
+        await page.locator("[data-node-id='n1']").click();
+        const videoStarter = page.locator("[data-canvas-node-voice-target='n2']");
+        await videoStarter.getByText("空格", { exact: true }).waitFor();
+        await videoStarter.getByText("或双击写提示词", { exact: true }).waitFor();
+        await videoStarter.hover();
+        await page.keyboard.down("Space");
+        await page.getByText("正在听写", { exact: true }).waitFor();
+        await page.keyboard.up("Space");
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来 港口 亮起来");
+        await page.getByRole("button", { name: "在画布上定位 雨夜片段", exact: true }).waitFor();
+        expect(await page.getByRole("button", { name: "在画布上定位 画布人像", exact: true }).count()).toBe(0);
+        expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("2");
+
+        await page.locator("[data-node-id='n2']").click({ position: { x: 5, y: 5 } });
+        await page.locator("[data-node-id='n1']").click();
+        await page.getByRole("button", { name: "在画布上定位 雨夜片段", exact: true }).waitFor();
+        expect(await page.getByRole("button", { name: "在画布上定位 画布人像", exact: true }).count()).toBe(0);
+
+        await videoStarter.getByRole("button", { name: "交给 Agent", exact: true }).focus();
+        await page.keyboard.down("Space");
+        await page.getByText("正在听写", { exact: true }).waitFor();
+        await page.keyboard.up("Space");
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来 港口 亮起来 港口 亮起来");
+        expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("3");
         expect(await page.getByRole("complementary", { name: "BeefTV Agent" }).count()).toBe(0);
     } finally { await page.close(); }
 }, 15000);

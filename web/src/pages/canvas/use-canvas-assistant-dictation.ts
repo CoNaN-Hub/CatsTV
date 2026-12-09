@@ -4,12 +4,20 @@ import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 
 type State = "idle" | "listening" | "transcribing";
 
-export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>, enabled: boolean, allowEmptyEditor: boolean, onTranscript: (text: string) => void) {
+function dictationNode(scope: HTMLElement | null, selectedNodeIds: readonly string[], focused: HTMLElement | null) {
+    const pointer = focused ?? scope?.querySelector<HTMLElement>("[data-canvas-node-voice-target]:hover");
+    if (pointer) return pointer.dataset.canvasNodeVoiceTarget;
+    if (selectedNodeIds.length !== 1) return undefined;
+    return scope?.querySelector<HTMLElement>(`[data-canvas-node-voice-target="${CSS.escape(selectedNodeIds[0])}"]`)?.dataset.canvasNodeVoiceTarget;
+}
+
+export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>, enabled: boolean, selectedNodeIds: readonly string[], onTranscript: (text: string, nodeId?: string) => void) {
     const speech = useSpeechRecognition();
     const [state, setState] = useState<State>("idle");
     const [notice, setNotice] = useState("");
     const current = useRef<State>("idle");
     const sequence = useRef(0);
+    const activeNodeId = useRef<string | undefined>(undefined);
     const held = useRef(false);
     const holdTimer = useRef<number | undefined>(undefined);
     const limitTimer = useRef<number | undefined>(undefined);
@@ -20,27 +28,31 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
         clearHold();
         window.clearTimeout(limitTimer.current);
         held.current = false;
+        activeNodeId.current = undefined;
         speech.cancel();
         setPhase("idle");
     };
     const finish = async () => {
         if (current.current !== "listening") return;
         const attempt = sequence.current;
+        const nodeId = activeNodeId.current;
         setPhase("transcribing");
         window.clearTimeout(limitTimer.current);
         const text = (await speech.stop()).trim();
         if (attempt !== sequence.current) return;
+        activeNodeId.current = undefined;
         setPhase("idle");
-        if (text) onTranscript(text);
+        if (text) onTranscript(text, nodeId);
         else setNotice("未识别到语音");
     };
-    const start = () => {
+    const start = (nodeId?: string) => {
         if (!enabled || current.current !== "idle") return;
         setNotice("");
         if (!speech.supported) { setNotice("当前浏览器不支持听写"); return; }
         try {
             sequence.current += 1;
             speech.start();
+            activeNodeId.current = nodeId;
             setPhase("listening");
             limitTimer.current = window.setTimeout(() => void finish(), 60_000);
         } catch {
@@ -50,8 +62,7 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
     const finishLatest = useEffectEvent(() => { void finish(); });
     const startLatest = useEffectEvent(start);
     const cancelLatest = useEffectEvent(cancel);
-    const canHoldInEditor = useEffectEvent((target: Element) =>
-        allowEmptyEditor && speech.supported && Boolean(target.closest(".canvas-assistant-launcher-input")));
+    const getNode = useEffectEvent((focused: HTMLElement | null) => dictationNode(scope.current, selectedNodeIds, focused));
     const showSpeechError = useEffectEvent((message: string) => {
         if (current.current === "idle") return;
         cancel();
@@ -67,18 +78,21 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
                 cancelLatest();
                 return;
             }
-            if (event.code !== "Space" || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || hasCanvasKeyboardHost()) return;
+            if (!speech.supported || event.code !== "Space" || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || hasCanvasKeyboardHost()) return;
             const target = event.target;
-            const emptyEditor = target instanceof Element && canHoldInEditor(target);
+            const voiceButton = target instanceof Element
+                ? target.closest("[data-canvas-node-starter-action='agent']")?.closest<HTMLElement>("[data-canvas-node-voice-target]") ?? null
+                : null;
             if (target instanceof Element && target !== document.body && target !== document.documentElement &&
-                (!scope.current?.contains(target) || (!emptyEditor && target.closest("input,textarea,select,button,[contenteditable],[role='menu'],[data-canvas-keyboard-scope]")))) return;
-            if (emptyEditor) event.preventDefault();
+                (!scope.current?.contains(target) || (!voiceButton && target.closest("input,textarea,select,button,[contenteditable],[role='menu'],[data-canvas-keyboard-scope]")))) return;
+            if (voiceButton) event.preventDefault();
             if (event.repeat) return;
             if (current.current !== "idle") return;
+            const nodeId = getNode(voiceButton);
             held.current = true;
             holdTimer.current = window.setTimeout(() => {
                 holdTimer.current = undefined;
-                startLatest();
+                startLatest(nodeId);
             }, 280);
         };
         const up = (event: KeyboardEvent) => {
@@ -106,7 +120,7 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
             window.removeEventListener("pointerdown", pointer, true);
             window.removeEventListener("blur", blur);
         };
-    }, [enabled, scope, speech.cancel]);
+    }, [enabled, scope, speech.cancel, speech.supported]);
 
-    return { state, notice, supported: speech.supported, cancel, toggle: state === "listening" ? finish : start };
+    return { state, notice, supported: speech.supported, cancel, toggle: state === "listening" ? finish : () => start() };
 }

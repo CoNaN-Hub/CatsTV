@@ -15,7 +15,7 @@ export { CanvasAssistantLauncher } from "./canvas-assistant-launcher";
 
 function emptyLauncherDraft(canvasId: string) {
     return { canvasId, text: "", attachments: [] as AssistantAttachment[], mark: null as CanvasAssistantMark | null,
-        referenceIds: [] as string[] };
+        referenceIds: [] as string[], dictationNodeId: undefined as string | undefined };
 }
 
 export function useCanvasAssistantLauncher(root: RefObject<HTMLElement | null>, enabled: boolean, openAssistant: () => void, canvasId: string,
@@ -28,6 +28,7 @@ export function useCanvasAssistantLauncher(root: RefObject<HTMLElement | null>, 
         if (!enabled || !selectionKey) return;
         setDraft(current => {
             const local = current.canvasId === canvasId ? current : emptyLauncherDraft(canvasId);
+            if (local.dictationNodeId) return local;
             const referenceIds = selectionKey.split("\0");
             return { ...local, referenceIds };
         });
@@ -65,11 +66,21 @@ export function useCanvasAssistantLauncher(root: RefObject<HTMLElement | null>, 
             attachments: activeDraft.attachments,
             mark: activeDraft.mark,
             referenceIds: activeDraft.referenceIds,
+            selectedNodeIds: selectionKey ? selectionKey.split("\0") : [],
             onRemoveReference: (nodeId: string) => setDraft(current => current.canvasId === canvasId ? {
                 ...current,
                 referenceIds: current.referenceIds.filter(id => id !== nodeId),
+                dictationNodeId: current.dictationNodeId === nodeId ? undefined : current.dictationNodeId,
             } : current),
-            onChange: (text: string) => setDraft(current => ({ ...(current.canvasId === canvasId ? current : emptyLauncherDraft(canvasId)), text })),
+            onChange: (text: string) => setDraft(current => {
+                const local = current.canvasId === canvasId ? current : emptyLauncherDraft(canvasId);
+                return { ...local, text, dictationNodeId: text.trim() ? local.dictationNodeId : undefined };
+            }),
+            onDictation: (transcript: string, nodeId?: string) => setDraft(current => {
+                const local = current.canvasId === canvasId ? current : emptyLauncherDraft(canvasId);
+                return { ...local, text: [local.text.trimEnd(), transcript].filter(Boolean).join(" "), dictationNodeId: nodeId ?? local.dictationNodeId,
+                    referenceIds: nodeId ? [nodeId] : local.referenceIds };
+            }),
             onAttachmentsChange: (update: (items: AssistantAttachment[]) => AssistantAttachment[]) => setDraft(current => {
                 const local = current.canvasId === canvasId ? current : emptyLauncherDraft(canvasId);
                 return { ...local, attachments: update(local.attachments) };
