@@ -167,6 +167,10 @@ func TestTransportTracePreservesDNSFailureAndRequestDispatch(t *testing.T) {
 
 func TestSeedanceUploadDNSValidationHonorsDeadline(t *testing.T) {
 	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	// Use explicit direct routing to avoid spending the DNS test deadline
+	// discovering desktop proxy settings before the local redirect is issued.
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	t.Setenv("NO_PROXY", "*")
 	previous := net.DefaultResolver
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		timer := time.NewTimer(250 * time.Millisecond)

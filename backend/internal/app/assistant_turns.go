@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 
 	"infinite-canvas/backend/internal/assistantturns"
-	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/supporttrace"
 
@@ -119,29 +118,7 @@ func (f assistantCanvasFactory) BoundTo(tx *gorm.DB) assistantturns.CanvasSessio
 		return nil
 	}
 	if tx == nil {
-		return assistantCanvasSession{canvas: f.service.canvasDomain()}
+		return f.service.canvasDomain()
 	}
-	return assistantCanvasSession{canvas: f.service.canvasDomainWithTx(tx)}
-}
-
-type assistantCanvasSession struct{ canvas *canvas.Service }
-
-func (s assistantCanvasSession) CreateUserCanvasNodes(userID, canvasID string, drafts []canvas.NodeDraft, revision int64) (canvas.UserDataSummary, []canvas.CreatedNode, error) {
-	return s.canvas.CreateUserCanvasNodes(userID, canvasID, drafts, revision)
-}
-
-func (s assistantCanvasSession) UpdateUserCanvasNodeFields(userID, canvasID, nodeID string, fields map[string]any, revision int64) (canvas.UserDataSummary, error) {
-	return s.canvas.UpdateUserCanvasNodeFields(userID, canvasID, nodeID, fields, revision)
-}
-
-func (s assistantCanvasSession) UserCanvasProject(userID, canvasID string) (json.RawMessage, error) {
-	return s.canvas.UserCanvasProject(userID, canvasID)
-}
-
-func (s assistantCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
-	summary, err := s.canvas.UpsertUserCanvasProject(userID, raw)
-	if err != nil {
-		return 0, err
-	}
-	return summary.Revision, nil
+	return f.service.canvasDomainWithTx(tx)
 }

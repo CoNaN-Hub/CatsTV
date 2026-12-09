@@ -223,10 +223,11 @@ func (s *Service) UndoSpecialist(userID, canvasID, turnID, taskID string, revisi
 		if err != nil {
 			return err
 		}
-		out.Revision, err = session.UpsertUserCanvasProject(userID, encoded)
+		summary, err := session.UpsertUserCanvasProject(userID, encoded)
 		if err != nil {
 			return err
 		}
+		out.Revision = summary.Revision
 		updated := tx.Model(&model.AgentOpRecord{}).Where("user_id = ? AND op_id IN ? AND status = ?", userID, changedRows, SpecialistJournalStatus).Update("result_json", gorm.Expr("json_set(result_json, '$.undone', json('true'), '$.undoneRevision', ?, '$.updatedAt', ?)", out.Revision, s.now().UTC().Format(time.RFC3339)))
 		if updated.Error != nil {
 			return updated.Error

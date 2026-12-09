@@ -209,13 +209,13 @@ func (s *Service) deliverGoalScript(tx *gorm.DB, project model.AssistantGoal, ro
 	if err != nil {
 		return nil, "", err
 	}
-	revision, err := session.UpsertUserCanvasProject(project.UserID, updated)
+	summary, err := session.UpsertUserCanvasProject(project.UserID, updated)
 	if err != nil {
 		message, retry := classifyGoalDeliveryError(err)
 		return nil, message, retry
 	}
 	delivered, err := json.Marshal(map[string]any{
-		"rows": receipt.Rows, "review": receipt.Review, "nodeId": target, "canvasRevision": revision,
+		"rows": receipt.Rows, "review": receipt.Review, "nodeId": target, "canvasRevision": summary.Revision,
 	})
 	return delivered, "", err
 }

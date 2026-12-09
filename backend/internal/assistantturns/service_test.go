@@ -31,29 +31,7 @@ func (f testCanvasFactory) BoundTo(tx *gorm.DB) assistantturns.CanvasSession {
 	if tx != nil {
 		svc = f.base.WithRepository(repository.New(tx))
 	}
-	return testCanvasSession{svc: svc}
-}
-
-type testCanvasSession struct{ svc *canvas.Service }
-
-func (s testCanvasSession) CreateUserCanvasNodes(userID, canvasID string, drafts []canvas.NodeDraft, revision int64) (canvas.UserDataSummary, []canvas.CreatedNode, error) {
-	return s.svc.CreateUserCanvasNodes(userID, canvasID, drafts, revision)
-}
-
-func (s testCanvasSession) UpdateUserCanvasNodeFields(userID, canvasID, nodeID string, fields map[string]any, revision int64) (canvas.UserDataSummary, error) {
-	return s.svc.UpdateUserCanvasNodeFields(userID, canvasID, nodeID, fields, revision)
-}
-
-func (s testCanvasSession) UserCanvasProject(userID, canvasID string) (json.RawMessage, error) {
-	return s.svc.UserCanvasProject(userID, canvasID)
-}
-
-func (s testCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
-	summary, err := s.svc.UpsertUserCanvasProject(userID, raw)
-	if err != nil {
-		return 0, err
-	}
-	return summary.Revision, nil
+	return svc
 }
 
 type turnFixture struct {

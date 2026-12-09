@@ -101,6 +101,10 @@ func HTTPSProxyEnvironment() []string {
 	bypass := strings.Split(config.NoProxy, ",")
 	for i, host := range bypass {
 		bypass[i] = strings.TrimSpace(host)
+		if bypass[i] == "*" {
+			bypass = []string{"*"}
+			break
+		}
 		if strings.HasPrefix(bypass[i], "*.") {
 			bypass[i] = bypass[i][1:]
 		}

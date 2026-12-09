@@ -441,8 +441,15 @@ func TestAssistantTurnsMigrationFromPreviewV9(t *testing.T) {
 	if err := db.Order("version").Find(&ledger).Error; err != nil {
 		t.Fatal(err)
 	}
-	if ledger[len(ledger)-1].Version != CurrentSchemaVersion || ledger[len(ledger)-1].Name != "assistant-goal-mutations" {
-		t.Fatalf("current identity: %+v", ledger[len(ledger)-1])
+	identities := make(map[int64]string, len(ledger))
+	for _, row := range ledger {
+		identities[row.Version] = row.Name
+	}
+	if len(ledger) == 0 || ledger[len(ledger)-1].Version != CurrentSchemaVersion {
+		t.Fatalf("migration ledger did not reach version %d: %+v", CurrentSchemaVersion, ledger)
+	}
+	if identities[36] != "assistant-goal-mutations" || identities[37] != "assistant-goal-media-targets" {
+		t.Fatalf("goal migration identities changed: v36=%q v37=%q", identities[36], identities[37])
 	}
 	if !db.Migrator().HasColumn("assistant_turns", "handoff_node_id") {
 		t.Fatal("v32 did not add assistant handoff scope")

@@ -170,12 +170,12 @@ func (s *Service) Undo(userID, canvasID, turnID string) (int64, error) {
 		}
 		// All targets pass before the first restore. Any later error rolls the group back.
 		for _, item := range restores {
-			revision, err := session.UpsertUserCanvasProject(userID, item.document)
+			summary, err := session.UpsertUserCanvasProject(userID, item.document)
 			if err != nil {
 				return err
 			}
 			if item.id == canvasID || restoredRevision == 0 {
-				restoredRevision = revision
+				restoredRevision = summary.Revision
 			}
 		}
 		if s.undoMarkerHook != nil {

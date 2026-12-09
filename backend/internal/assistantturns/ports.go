@@ -3,6 +3,8 @@ package assistantturns
 import (
 	"encoding/json"
 
+	"infinite-canvas/backend/internal/canvas"
+
 	"gorm.io/gorm"
 )
 
@@ -11,7 +13,7 @@ import (
 // marker share a commit.
 type CanvasSession interface {
 	UserCanvasProject(userID, canvasID string) (json.RawMessage, error)
-	UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error)
+	UpsertUserCanvasProject(userID string, raw json.RawMessage) (canvas.UserDataSummary, error)
 }
 
 // CanvasFactory produces a session on the root connection or inside a caller
