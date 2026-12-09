@@ -198,6 +198,7 @@ export function CanvasNodePromptComposerHeader({
 type PromptEditorSectionProps = {
     expanded: boolean;
     fill?: boolean;
+    inline?: boolean;
     editorActions?: ReactNode;
     bounds: { min: number; max: number };
     height: number;
@@ -239,6 +240,7 @@ type PromptEditorSectionProps = {
 export function CanvasNodePromptEditorSection({
     expanded,
     fill = false,
+    inline = false,
     editorActions,
     bounds,
     height,
@@ -278,7 +280,7 @@ export function CanvasNodePromptEditorSection({
 }: PromptEditorSectionProps) {
     return (
         <>
-            <div className={fill ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={fill ? { minHeight: bounds.min } : { height, ...(expanded ? { flexShrink: 0 } : null) }}>
+            <div className={fill ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={fill ? { minHeight: inline ? 0 : bounds.min } : { height, ...(expanded ? { flexShrink: 0 } : null) }}>
                 <ConnectedReferenceShelf
                     targetNodeId={node.id}
                     references={resolvedMentionReferences}
@@ -321,7 +323,7 @@ export function CanvasNodePromptEditorSection({
                     {editorActions ? <div className="flex shrink-0 items-center self-start">{editorActions}</div> : null}
                 </div>
             </div>
-            {!expanded && <PromptResizeHandle height={height} min={bounds.min} max={bounds.max} onResize={onManualResize} />}
+            {!expanded && !inline && <PromptResizeHandle height={height} min={bounds.min} max={bounds.max} onResize={onManualResize} />}
             <CanvasReferenceFeedback
                 {...referenceCheck}
                 onRetry={referenceCheck.retry}

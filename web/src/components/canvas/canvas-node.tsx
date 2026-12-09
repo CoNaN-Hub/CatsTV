@@ -23,7 +23,8 @@ import { CanvasImageCropEditor, type CanvasImageCropRect } from "./canvas-node-c
 import { CanvasImageAnnotationEditor } from "./canvas-node-annotation-dialog";
 import { CanvasImageMaskEditor, type CanvasImageMaskEditPayload } from "./canvas-node-mask-edit-dialog";
 import type { AiConfig } from "@/stores/use-config-store";
-import { canvasMediaNodeOrigin, canvasMediaNodeRole } from "@/lib/canvas/canvas-node-semantics";
+import { canvasMediaNodeOrigin, canvasMediaNodeRole, canShowCanvasMediaStarter, canShowCanvasTextStarter } from "@/lib/canvas/canvas-node-semantics";
+import { CanvasNodeStarter } from "./canvas-node-starter";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
@@ -45,6 +46,8 @@ type CanvasNodeProps = {
     resourceLabel?: CanvasResourceReference;
     mentionReferences?: CanvasResourceReference[];
     renderNodeContent?: (node: CanvasNodeData) => ReactNode;
+    inlinePrompt?: ReactNode;
+    onOpenNodeStarter?: (node: CanvasNodeData) => void;
     drawingProjectId?: string;
     batchCount?: number;
     batchPreviewNodes?: CanvasNodeData[];
@@ -91,6 +94,8 @@ type CanvasNodeProps = {
 
 export const CanvasNode = React.memo(function CanvasNode({
     data,
+    inlinePrompt,
+    onOpenNodeStarter,
     dragOffset,
     scale,
     isSelected,
@@ -184,6 +189,17 @@ export const CanvasNode = React.memo(function CanvasNode({
     const showInputConnection = canNodeAcceptInputConnection(data);
     const showOutputConnection = canNodeOutputConnection(data);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const isTextStarter = !readOnly && canShowCanvasTextStarter(data);
+    const isMediaStarter = !readOnly && !imageToolActive && Boolean(onOpenNodeStarter) && canShowCanvasMediaStarter(data);
+    const startEditingContent = () => {
+        const original = data.metadata?.content ?? "";
+        manualTextEdit.current ??= { before: original, after: original };
+        setIsEditingContent(true);
+    };
+    const openStarter = () => {
+        onOpenNodeStarter?.(data);
+        if (isTextStarter) startEditingContent();
+    };
 
     useEffect(() => {
         const textarea = textareaRef.current;
@@ -212,7 +228,7 @@ export const CanvasNode = React.memo(function CanvasNode({
         const handleOutsidePointerDown = (event: PointerEvent) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
-            if (isEditingContent && textareaRef.current?.contains(target)) return;
+            if (textareaRef.current?.closest('[data-canvas-node-inline-editor="content"]')?.contains(target)) return;
 
             finishEditingContent();
         };
@@ -351,14 +367,19 @@ export const CanvasNode = React.memo(function CanvasNode({
                 } as React.CSSProperties}
                 onMouseDown={(event) => onMouseDown(event, data.id)}
                 onDoubleClick={(event) => {
-                    if (imageToolActive) return;
+                    if (imageToolActive || event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return;
+                    if ((event.target as Element).closest("button, a, input, textarea, select, [contenteditable='true'], [data-canvas-node-inline-editor]")) return;
+                    if (isTextStarter || isMediaStarter) {
+                        event.stopPropagation();
+                        openStarter();
+                        return;
+                    }
                     if (isBatchRoot) {
                         event.stopPropagation();
                         onToggleBatch?.(data.id);
                         return;
                     }
                     if (data.type === CanvasNodeType.Image) {
-                        if ((event.target as Element).closest("button, a, input, textarea, select, [contenteditable='true']")) return;
                         if (canEditTitle) {
                             event.stopPropagation();
                             setIsEditingTitle(true);
@@ -386,9 +407,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     }
                     if (readOnly || data.type !== CanvasNodeType.Text) return;
                     event.stopPropagation();
-                    const original = data.metadata?.content ?? "";
-                    manualTextEdit.current ??= { before: original, after: original };
-                    setIsEditingContent(true);
+                    startEditingContent();
                 }}
             >
                 <div
@@ -408,7 +427,9 @@ export const CanvasNode = React.memo(function CanvasNode({
                     {data.metadata?.status && data.metadata.status !== "idle" && data.metadata.status !== "success" && data.type !== CanvasNodeType.Frame ? (
                         <NodeStatusBadge status={data.metadata.status} resultPending={failureView.canReload} />
                     ) : null}
-                    <CanvasNodeContent
+                    {inlinePrompt ?? ((isTextStarter || isMediaStarter) && !isEditingContent
+                        ? <CanvasNodeStarter node={data} onOpen={openStarter} />
+                        : <CanvasNodeContent
                         node={data}
                         theme={theme}
                         isEditingContent={isEditingContent}
@@ -438,7 +459,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         mediaActive={mediaActive}
                         scale={scale}
                         onMediaPlayRequest={onMediaPlayRequest}
-                    />
+                    />)}
                     {imageCropActive && hasImageContent ? (
                         <CanvasImageCropEditor
                             imageUrl={data.metadata?.content || ""}
@@ -611,6 +632,8 @@ function areCanvasNodePropsEqual(previous: CanvasNodeProps, next: CanvasNodeProp
         previous.onResize === next.onResize &&
         previous.onTitleChange === next.onTitleChange &&
         previous.onContentChange === next.onContentChange &&
+        previous.inlinePrompt === next.inlinePrompt &&
+        previous.onOpenNodeStarter === next.onOpenNodeStarter &&
         previous.onToggleBatch === next.onToggleBatch &&
         previous.onSetBatchPrimary === next.onSetBatchPrimary &&
         previous.onRetry === next.onRetry &&

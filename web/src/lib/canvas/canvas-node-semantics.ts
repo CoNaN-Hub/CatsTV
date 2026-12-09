@@ -120,12 +120,9 @@ export function canOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undef
     return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Skill;
 }
 
-/** Selecting a document doesn't start a generation edit. Agent writes and local
- * authoring can both populate content without recording a separate origin. */
 export function canAutoOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undefined): boolean {
     if (!node || !canOpenCanvasNodePromptPanel(node)) return false;
-    if (node.type !== CanvasNodeType.Text) return true;
-    return !(node.metadata?.content?.trim() || node.metadata?.richText);
+    return node.type !== CanvasNodeType.Text && !node.metadata?.locked && !isCanvasMediaResultNode(node) && !canShowCanvasMediaStarter(node);
 }
 
 export function canShowCanvasMediaStarter(node: CanvasNodeData): boolean {
@@ -133,8 +130,22 @@ export function canShowCanvasMediaStarter(node: CanvasNodeData): boolean {
     return isCanvasMediaNode(node)
         && (!status || status === "idle")
         && !node.metadata?.workflowKind
-        && !node.metadata?.prompt?.trim()
+        && !node.metadata?.locked
+        && !node.metadata?.directorSceneId
+        && !node.metadata?.isBatchRoot
         && !hasMediaResource(node)
+        && canOpenCanvasNodePromptPanel(node);
+}
+
+export function canShowCanvasTextStarter(node: CanvasNodeData): boolean {
+    const metadata = node.metadata;
+    return node.type === CanvasNodeType.Text
+        && (!metadata?.status || metadata.status === "idle" || metadata.status === "success")
+        && !metadata?.content?.trim()
+        && !metadata?.richText
+        && !metadata?.workflowKind
+        && !metadata?.locked
+        && !metadata?.directorSceneId
         && canOpenCanvasNodePromptPanel(node);
 }
 

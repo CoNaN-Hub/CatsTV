@@ -61,13 +61,14 @@ function renderNodeContent(node: CanvasNodeData, isEditingContent = false) {
 }
 
 describe("text node selection (#429)", () => {
-    test("media generators open the generation panel while all media results use tools", () => {
+    test("media drafts allow explicit editing and media results use tools", () => {
         const generator = makeCanvasNode("gen-img", CanvasNodeType.Image, { prompt: "海面" });
         const result = makeCanvasNode("res-img", CanvasNodeType.Image, { content: "https://example.com/a.png", status: "success" });
 
         expect(canOpenCanvasNodePromptPanel(generator)).toBe(true);
         expect(canOpenCanvasNodePromptPanel(result)).toBe(false);
-        expect(canvasNodeDragEndChrome(generator)).toEqual({ dialogNodeId: "gen-img" });
+        expect(canvasNodeDragEndChrome(generator).dialogNodeId).toBeNull();
+        expect(resolvePromptDialogNode(generator)).toBe(generator);
         expect(canvasNodeDragEndChrome(result)).toEqual({ dialogNodeId: null, toolbarNodeId: "res-img" });
     });
 

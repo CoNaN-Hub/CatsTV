@@ -130,7 +130,7 @@ export function useCanvasNodeClick({
                 setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio) {
                 const chrome = canvasNodeDragEndChrome(node);
-                setDialogNodeId(chrome.dialogNodeId);
+                setDialogNodeId(chrome.dialogNodeId, "automatic");
                 setToolbarNodeId(chrome.toolbarNodeId ?? null);
             } else {
                 // 选择参考媒体时保留当前工作流配置面板，避免点击图片后配置“返回/消失”。

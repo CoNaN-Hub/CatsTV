@@ -456,7 +456,7 @@ export function useCanvasProjectMediaAndSelection({
     const dialogNodeCandidate = dialogNodeId ? nodeById.get(dialogNodeId) || null : null;
     const dialogNode = resolvePromptDialogNode(dialogNodeCandidate, dialogAutoOpened);
     useEffect(() => {
-        if (!dialogAutoOpened || dialogNode || dialogNodeCandidate?.type !== CanvasNodeType.Text) return;
+        if (!dialogAutoOpened || dialogNode || !dialogNodeCandidate) return;
         const current = pageUi.getState();
         if (current.dialogAutoOpened && current.dialogNodeId === dialogNodeCandidate.id) current.setDialogNodeId(null);
     }, [dialogAutoOpened, dialogNode, dialogNodeCandidate, pageUi]);

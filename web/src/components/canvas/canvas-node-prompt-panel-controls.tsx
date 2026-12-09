@@ -464,7 +464,7 @@ export function CanvasNodePromptFooterControls({
 
     return (
         <>
-            <div className="canvas-node-composer-footer">
+            <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
                 {modelControl}
                 {actions}
             </div>

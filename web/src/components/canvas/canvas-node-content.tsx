@@ -336,22 +336,40 @@ function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, men
     return (
         <div className="flex h-full w-full flex-col overflow-hidden">
             {isEditingContent ? (
-                <CanvasResourceMentionTextarea
-                    ref={textareaRef}
-                    className="canvas-text-body thin-scrollbar m-0 h-full w-full resize-none appearance-none overflow-y-auto border-none bg-transparent outline-none select-text"
-                    style={textStyle}
-                    value={node.metadata?.content || ""}
-                    references={mentionReferences}
-                    highlightLabels={false}
-                    onChange={(value) => onContentChange(node.id, value)}
-                    onBlur={onStopEditing}
-                    onKeyDown={(event) => {
-                        if (event.key === "Escape") onStopEditing();
-                    }}
+                <div
+                    className="canvas-node-inline-text-editor flex min-h-0 flex-1 flex-col"
+                    data-canvas-node-inline-editor="content"
+                    data-canvas-keyboard-scope
                     onMouseDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}
                     onWheel={(event) => event.stopPropagation()}
-                />
+                    onContextMenu={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onStopEditing();
+                    }}
+                >
+                    <CanvasResourceMentionTextarea
+                        ref={textareaRef}
+                        className="canvas-text-body thin-scrollbar m-0 h-full w-full resize-none appearance-none overflow-y-auto border-none bg-transparent outline-none select-text"
+                        containerClassName="flex-1"
+                        style={textStyle}
+                        value={node.metadata?.content || ""}
+                        references={mentionReferences}
+                        highlightLabels={false}
+                        placeholder="输入正文"
+                        aria-label="文本正文"
+                        onChange={(value) => onContentChange(node.id, value)}
+                        onBlur={(event) => {
+                            if (!event.relatedTarget?.closest('[data-canvas-node-inline-editor="content"]')) onStopEditing();
+                        }}
+                    />
+                    <div className="canvas-node-inline-text-footer" style={{ borderColor: theme.node.edge, color: theme.node.text }}>
+                        <button type="button" className="canvas-node-composer-header-action rounded-md px-2 py-1" onClick={onStopEditing}>完成</button>
+                    </div>
+                </div>
             ) : richTextHTML ? (
                 <div
                     className={bodyClass}

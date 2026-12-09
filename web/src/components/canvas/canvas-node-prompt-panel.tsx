@@ -13,6 +13,7 @@ import { DEFAULT_PROMPT_FONT_SIZE, useCreationPreferencesStore } from "@/stores/
 import { isNodeRegenerateBlocked } from "@/lib/task-outcome";
 import { CanvasPresetPicker, type CanvasPromptPreset } from "./canvas-preset-picker";
 import { CanvasPromptOptimizerDrawer } from "./canvas-prompt-optimizer-drawer";
+import "./canvas-node-media-starter.css";
 import { CanvasNodeType, type CanvasConnection, type CanvasGenerationMode, type CanvasNodeData, type CanvasNodeMetadata, type CanvasWorkspaceMode } from "@/types/canvas";
 import { autoMentionCanvasResourceReferences, buildCanvasResourceReferences, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -65,12 +66,20 @@ type CanvasNodePromptPanelProps = {
     referenceConnections?: CanvasConnection[];
     onLocateReferenceNode?: (nodeId: string) => void;
     onClose?: () => void;
+    inline?: boolean;
     onNodeMouseDown?: (event: ReactPointerEvent, nodeId: string) => void;
     onImageSettingsOpenChange?: (open: boolean) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
 
-export function CanvasNodePromptPanel({ config: configProp, projectId, node, isRunning, onPromptChange, onConfigChange, onGenerate, onOpenGenerationHistory, onCreateGenerationReplacement, mentionReferences = [], onAddReference, onRemoveReference, onReorderReferences, onReplaceReference, onReplaceReferenceFiles, referenceNodes = [node], referenceConnections = [], onLocateReferenceNode, onClose, onNodeMouseDown, onImageSettingsOpenChange, workspaceMode = "professional" }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ config: configProp, projectId, node, isRunning, onPromptChange, onConfigChange, onGenerate, onOpenGenerationHistory, onCreateGenerationReplacement, mentionReferences = [], onAddReference, onRemoveReference, onReorderReferences, onReplaceReference, onReplaceReferenceFiles, referenceNodes = [node], referenceConnections = [], onLocateReferenceNode, onClose, inline = false, onNodeMouseDown, onImageSettingsOpenChange, workspaceMode = "professional" }: CanvasNodePromptPanelProps) {
+    const composerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!inline) return;
+        const input = composerRef.current?.querySelector<HTMLElement>('textarea, [contenteditable="true"][role="textbox"]');
+        input?.focus({ preventScroll: true });
+        if (input instanceof HTMLTextAreaElement) input.setSelectionRange(input.value.length, input.value.length);
+    }, [inline, node.id]);
     const effectiveConfig = useEffectiveConfig();
     const globalConfig = configProp || effectiveConfig;
     const themeName = useActiveTheme();
@@ -392,6 +401,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         <CanvasNodePromptEditorSection
             expanded={expanded}
             fill={fill}
+            inline={inline && !expanded}
             bounds={expanded ? expandedPromptBounds : promptBounds}
             height={expanded ? expandedComposerHeight : composerHeight}
             editorActions={expanded ? undefined : <>
@@ -436,6 +446,12 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         />
     );
 
+    const videoReferenceSwitch = videoModeState ? (
+        <div className="mb-1 flex min-w-0 shrink-0 items-center">
+            <VideoReferenceModeSwitch state={videoModeState} theme={theme} onSelectMode={handleSelectVideoReferenceMode} onChange={(patch) => onConfigChange(node.id, patch)} />
+        </div>
+    ) : null;
+
     return (
         <CanvasPromptOptimizerDrawer
             open={promptOptimizerOpen}
@@ -451,19 +467,25 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             onApply={(nextPrompt) => updatePrompt(nextPrompt)}
         >
             <div
-                className="canvas-node-composer canvas-node-composer--compact canvas-node-composer-type"
-                style={composerSurfaceStyle}
+                ref={composerRef}
+                className={`canvas-node-composer canvas-node-composer--compact canvas-node-composer-type${inline ? " canvas-node-composer--in-card" : ""}`}
+                data-canvas-node-inline-editor={inline ? "prompt" : undefined}
+                data-canvas-keyboard-scope={inline || undefined}
+                style={inline ? composerTokens : composerSurfaceStyle}
                 onMouseDown={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
                 onWheel={(event) => event.stopPropagation()}
+                onContextMenu={inline ? (event) => event.stopPropagation() : undefined}
+                onKeyDown={inline ? (event) => {
+                    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onClose?.();
+                } : undefined}
             >
-                {videoModeState ? (
-                    <div className="mb-1 flex min-w-0 items-center">
-                        <VideoReferenceModeSwitch state={videoModeState} theme={theme} onSelectMode={handleSelectVideoReferenceMode} onChange={(patch) => onConfigChange(node.id, patch)} />
-                    </div>
-                ) : null}
-
-                {renderPromptEditor(false)}
+                {!inline && videoReferenceSwitch}
+                {renderPromptEditor(false, inline)}
+                {inline && videoReferenceSwitch}
 
                 {/* B区 参数区（对应 #98 决策2：默认折叠，手风琴展开）*/}
                 {hasVideoPromptTools ? (

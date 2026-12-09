@@ -19,7 +19,7 @@ import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-
 import { AppModal } from "@/components/ui/product/app-modal";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
-import { isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { canShowCanvasMediaStarter, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType } from "@/types/canvas";
 import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
@@ -226,6 +226,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             ) : null}
 
             {dialogNode &&
+            !canShowCanvasMediaStarter(dialogNode) &&
             !maskEditNodeId &&
             !isCanvasImageSourceNode(dialogNode) &&
             !isFileUploadOverlayActive(dialogNode.metadata) &&

@@ -34,3 +34,82 @@
 }
 
 .canvas-node-media-starter > button:focus-visible { outline: 2px solid var(--ring); }
+
+.canvas-node-quiet-starter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--muted-foreground);
+}
+
+.canvas-node-quiet-starter > svg { opacity: .66; }
+
+.canvas-node-starter-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.canvas-node-starter-actions > button {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    font-size: var(--fs-caption);
+}
+
+.canvas-node-starter-actions > button:is(:hover, :focus-visible) {
+    border-color: var(--border);
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.canvas-node-starter-actions > [data-canvas-node-starter-action="agent"] {
+    width: 28px;
+    justify-content: center;
+    padding-inline: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.node-element:is(:hover, [data-node-selected="true"]) .canvas-node-starter-actions > [data-canvas-node-starter-action="agent"],
+.canvas-node-starter-actions:focus-within > [data-canvas-node-starter-action="agent"] {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.canvas-node-inline-text-footer {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    margin-inline: var(--space-3);
+    padding-block: var(--space-1);
+    border-top: 1px solid;
+    font-size: var(--fs-caption);
+}
+
+.canvas-node-composer.canvas-node-composer--in-card {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    padding: var(--space-2);
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+}
+
+.canvas-node-composer--in-card .canvas-node-composer-editor {
+    overflow: hidden;
+    background: transparent;
+    box-shadow: none;
+}
+
+.canvas-node-composer--in-card :is(.canvas-node-composer-footer, .canvas-node-composer-extra-tools) { flex: none; }
+.canvas-node-composer--in-card .canvas-node-composer-footer { border-top: 1px solid var(--border); }
+.canvas-node-composer--in-card .canvas-node-composer-parameters { max-height: 45%; overflow: auto; }

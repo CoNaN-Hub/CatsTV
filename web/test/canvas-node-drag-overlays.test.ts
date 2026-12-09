@@ -154,8 +154,8 @@ describe("canvas node drag overlays", () => {
         expect(selectionToolbars).toHaveLength(0);
     });
 
-    test("binds dialog or media toolbar after drag ends based on node editability", () => {
-        const generatorNode = makeCanvasNode("gen-1", CanvasNodeType.Text);
+    test("binds the workflow dialog or media toolbar after drag ends", () => {
+        const generatorNode = makeCanvasNode("gen-1", CanvasNodeType.Config);
         const resultNode = makeCanvasNode("res-1", CanvasNodeType.Image, { content: "url", taskId: "task-1", status: "success" });
         expect(canvasNodeDragEndChrome(generatorNode)).toEqual({ dialogNodeId: "gen-1" });
         expect(canvasNodeDragEndChrome(resultNode)).toEqual({ dialogNodeId: null, toolbarNodeId: "res-1" });

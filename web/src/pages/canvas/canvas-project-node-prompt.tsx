@@ -18,6 +18,7 @@ const EMPTY_TEXT_NODES: CanvasNodeData[] = [];
 
 type Props = {
     node: CanvasNodeData;
+    inline?: boolean;
     projectId: string;
     videoModel: string;
     document: ReturnType<typeof useCanvasDocumentState>;
@@ -32,7 +33,7 @@ type Props = {
     onNodeMouseDown: ReturnType<typeof useCanvasSelectionController>["handleNodeMouseDown"];
 };
 
-export function CanvasProjectNodePrompt({ node: panelNode, projectId, videoModel, document, dialogs,
+export function CanvasProjectNodePrompt({ node: panelNode, inline, projectId, videoModel, document, dialogs,
     renderModel, generation, nodeEditor, pageUi, referenceActions, onFocusNode: focusCanvasNode,
     onCreateReplacement: createGenerationReplacement, onNodeMouseDown: handleNodeMouseDown,
 }: Props) {
@@ -88,6 +89,7 @@ export function CanvasProjectNodePrompt({ node: panelNode, projectId, videoModel
         <CanvasNodePromptPanel
             projectId={projectId}
             node={panelNode}
+            inline={inline}
             referenceNodes={nodesRef.current}
             referenceConnections={connectionsRef.current}
             onLocateReferenceNode={focusCanvasNode}

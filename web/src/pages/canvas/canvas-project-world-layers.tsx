@@ -62,6 +62,8 @@ type CanvasProjectWorldLayersProps = {
     batchConnectionPreview: CanvasBatchConnectionPreview | null;
     selectionBoundsElementRef: RefObject<HTMLDivElement | null>;
     renderCanvasNodeContent: (node: CanvasNodeData) => ReactNode;
+    inlinePrompt?: { nodeId: string; editor: ReactNode };
+    onOpenNodeStarter?: (node: CanvasNodeData) => void;
     onConnectionSelect: (connectionId: string) => void;
     onConnectionContextMenu: (event: ReactMouseEvent<SVGPathElement>, connectionId: string) => void;
     onNodeMouseDown: (event: ReactMouseEvent, nodeId: string) => void;
@@ -295,6 +297,8 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         resourceLabel={props.resourceReferenceByNodeId.get(node.id)}
                         mentionReferences={props.mentionReferencesByNodeId.get(node.id) || EMPTY_RESOURCE_REFERENCES}
                         renderNodeContent={props.renderCanvasNodeContent}
+                        inlinePrompt={props.inlinePrompt?.nodeId === node.id ? props.inlinePrompt.editor : undefined}
+                        onOpenNodeStarter={props.onOpenNodeStarter}
                         drawingProjectId={props.projectId}
                         onMouseDown={props.onNodeMouseDown}
                         onHoverStart={props.onNodeHoverStart}

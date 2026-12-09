@@ -9,7 +9,8 @@ import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-
 import { CanvasNodeGraphContext, type CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
-import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
+import { canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
+import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -18,6 +19,7 @@ import { CanvasNodeType, type CanvasWorkspaceMode } from "@/types/canvas";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectStageOverlays } from "./canvas-project-overlays";
 import { CanvasProjectWorldLayers } from "./canvas-project-world-layers";
+import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
 import { CanvasSyncStatus } from "./canvas-sync-status";
 import type { CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import type { useCanvasVersionHistory } from "./canvas-version-history";
@@ -162,6 +164,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         renderModel,
         renderedConnections,
         isCanvasNodeMoving,
+        dialogNode,
         canvasNodeActions,
     } = mediaSelection;
     const {
@@ -254,9 +257,17 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         openCanvasNodeVersions,
         pasteAtPosition,
         renderCanvasNodeContent,
+        renderCanvasNodePanel,
+        openCanvasNodeStarter,
         retryCanvasNode,
         viewCanvasNodeImage,
     } = actions;
+    const pickTargetId = useCanvasPickConnectStore((state) => state.pickConnectTargetNodeId);
+    const inlinePrompt = !readOnly && !versions.preview && !maskEditNodeId && !selectionBox
+        && dialogNode && canShowCanvasMediaStarter(dialogNode)
+        && shouldMountCanvasPromptPanel(dialogNode.id, isCanvasNodeMoving, pickTargetId)
+        ? { nodeId: dialogNode.id, editor: renderCanvasNodePanel(dialogNode, true) }
+        : undefined;
 
     return (
         <>
@@ -360,6 +371,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     batchConnectionPreview={batchConnectionPreview}
                                     selectionBoundsElementRef={selectionBoundsElementRef}
                                     renderCanvasNodeContent={renderCanvasNodeContent}
+                                    inlinePrompt={inlinePrompt}
+                                    onOpenNodeStarter={openCanvasNodeStarter}
                                     onConnectionSelect={contextMenuHandlers.handleConnectionSelect}
                                     onConnectionContextMenu={contextMenuHandlers.handleConnectionContextMenu}
                                     onNodeMouseDown={handleNodeMouseDown}

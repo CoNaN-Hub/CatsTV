@@ -18,6 +18,7 @@ import { useCanvasStyleWorkflow } from "./use-canvas-style-workflow";
 import { useCanvasCreateCommands } from "@/components/canvas/use-canvas-create-commands";
 import { CanvasFreeformEmptyState, CanvasLinkedProjectEmptyState, CanvasShortDramaEmptyState } from "@/components/canvas/canvas-short-drama-entry";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
+import { canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
 import { canRecoverManagedToolNode, isVideoSubtitleEraseNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { resolveCanvasEmptyStateKind } from "@/lib/canvas/canvas-starter";
@@ -338,9 +339,10 @@ export function useCanvasProjectActions({
     const renderModelRef = useRef(renderModel);
     renderModelRef.current = renderModel;
 
-    const renderCanvasNodePanel = useCallback((node: CanvasNodeData) => (
+    const renderCanvasNodePanel = useCallback((node: CanvasNodeData, inline = false) => (
         <CanvasProjectNodePrompt
             node={node}
+            inline={inline}
             projectId={projectId}
             videoModel={config.videoModel}
             document={document}
@@ -355,6 +357,18 @@ export function useCanvasProjectActions({
             onNodeMouseDown={handleNodeMouseDown}
         />
     ), [projectId, config.videoModel, document, dialogs, generation, nodeEditor, pageUi, referenceActions, focusCanvasNode, createGenerationReplacement, handleNodeMouseDown]);
+
+    const openCanvasNodeStarter = useCallback((node: CanvasNodeData) => {
+        if (readOnly) return;
+        const selection = new Set([node.id]);
+        const ui = pageUi.getState();
+        selectedNodeIdsRef.current = selection;
+        ui.setSelectedNodeIds(selection);
+        ui.setSelectedConnectionId(null);
+        ui.setContextMenu(null);
+        ui.setToolbarNodeId(null);
+        ui.setDialogNodeId(canShowCanvasMediaStarter(node) ? node.id : null);
+    }, [pageUi, readOnly, selectedNodeIdsRef]);
 
     const renderCanvasNodeContent = useCallback((node: CanvasNodeData) => (
         <CanvasProjectNodeContent
@@ -492,9 +506,10 @@ export function useCanvasProjectActions({
         contextMenuHandlers.handleNodeContextMenu(event as unknown as ReactMouseEvent, nodeId);
     }, [contextMenuHandlers]);
     const handleLodNodeDoubleClick = useCallback((node: CanvasNodeData) => {
-        if (!readOnly && node.type === CanvasNodeType.Frame && node.metadata?.frame?.collapsed && node.metadata?.folder) handleFrameToggle(node.id);
+        if (!readOnly && canShowCanvasMediaStarter(node)) openCanvasNodeStarter(node);
+        else if (!readOnly && node.type === CanvasNodeType.Frame && node.metadata?.frame?.collapsed && node.metadata?.folder) handleFrameToggle(node.id);
         else if (node.type === CanvasNodeType.Image && node.metadata?.content) viewCanvasNodeImage(node);
-    }, [handleFrameToggle, readOnly, viewCanvasNodeImage]);
+    }, [handleFrameToggle, openCanvasNodeStarter, readOnly, viewCanvasNodeImage]);
     const locateProjectStyleNode = useCallback(() => {
         const styleNode = nodesRef.current.find((node) => node.type === CanvasNodeType.Text && node.metadata?.workflowKind === "styleboard");
         if (!styleNode) {
@@ -568,6 +583,7 @@ export function useCanvasProjectActions({
         mediaShareActions,
         contextMenuHandlers,
         renderCanvasNodePanel,
+        openCanvasNodeStarter,
         renderCanvasNodeContent,
         retryCanvasNode,
         locateAssistantNodes,
