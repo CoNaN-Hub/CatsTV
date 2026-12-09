@@ -677,7 +677,8 @@ async function issueAgentUiSession(generation: number): Promise<string> {
     return data.token;
 }
 
-export function resetAgentUiSession() {
+export function resetAgentUiSession(rejectedToken?: string) {
+    if (rejectedToken !== undefined && uiSession?.token !== rejectedToken) return;
     uiSession = null;
     uiSessionPending = null;
     uiSessionGeneration += 1;

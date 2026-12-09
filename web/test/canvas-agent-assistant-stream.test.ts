@@ -11,6 +11,7 @@ let sessionResponse: (() => Response) | null = null;
 
 const { ApiError, http, apiClient, configureApiRuntime } = await import("@/services/api/request");
 const requestRuntime = await import("@/services/api/request");
+const { watchAssistantGoalCollaboration } = await import("@/services/api/assistant-goal-collaboration");
 let previousFetch: typeof fetch;
 let previousBaseURL: string;
 let previousDesktopToken: unknown, previousBootstrapToken: unknown;
@@ -456,4 +457,32 @@ describe("撤销失败原因", () => {
         expect(assistantUndoFailure(failure("brand_new_reason"))).toBe("unknown");
         expect(assistantUndoFailure(new Error("boom"))).toBe("unknown");
     });
+});
+
+
+test("goal presence reconnect renews the UI session rejected after backend restart", async () => {
+    let issuances = 0;
+    sessionResponse = () => Response.json({ code: 0, data: {
+        token: `goal-session-${++issuances}`,
+        expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    } });
+    const event = { type: "task.presence", projectId: "project", taskId: "draft", phase: "writing", agentIconKey: "text", bubbleText: "正在写这张卡…" };
+    const usedTokens: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input, init) => {
+        if (!String(input).endsWith("/goal-collaboration")) return original(input, init);
+        const token = new Headers(init?.headers).get("X-Beeftv-Ui-Session") ?? "";
+        usedTokens.push(token);
+        if (token !== "goal-session-2") return Response.json({ reason: "unauthenticated" }, { status: 403 });
+        return new Response(`event: snapshot\ndata: ${JSON.stringify([event])}\n\n`, {
+            headers: { "Content-Type": "text/event-stream" },
+        });
+    }) as typeof fetch;
+    const snapshots: unknown[] = [];
+    const signal = new AbortController().signal;
+    const open = () => watchAssistantGoalCollaboration("canvas", snapshot => snapshots.push(snapshot), signal);
+    await expect(open()).rejects.toMatchObject({ status: 403 });
+    await open();
+    expect(usedTokens).toEqual(["goal-session-1", "goal-session-2"]);
+    expect(snapshots).toEqual([[event]]);
 });

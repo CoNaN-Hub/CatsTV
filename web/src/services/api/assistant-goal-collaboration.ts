@@ -1,4 +1,4 @@
-import { ensureAgentUiSession } from "./agent-assistant";
+import { ensureAgentUiSession, resetAgentUiSession } from "./agent-assistant";
 import { ApiError, apiBaseURL } from "./request";
 import { consumeTaskTextStream, createTaskTextStreamParser } from "./task-text-stream";
 
@@ -48,6 +48,7 @@ export async function watchAssistantGoalCollaboration(
         });
         if (!response.ok) {
             const failure = await response.json().catch(() => undefined);
+            if (response.status === 403 && failure?.reason === "unauthenticated") resetAgentUiSession(token);
             throw new ApiError("画布协作事件暂时不可用", { status: response.status, reason: failure?.reason });
         }
         if (!response.body || !response.headers.get("content-type")?.toLowerCase().startsWith("text/event-stream")) {
