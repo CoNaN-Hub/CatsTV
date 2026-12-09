@@ -115,9 +115,6 @@
 
 .canvas-node-quiet-starter [data-canvas-node-starter-action="agent"] {
     padding-inline: var(--space-3);
-    border-color: color-mix(in srgb, var(--canvas-work-card-ink) 20%, transparent);
-    border-radius: var(--r-full);
-    background: color-mix(in srgb, var(--canvas-work-card-ink) 9%, var(--canvas-work-card-surface));
     color: var(--canvas-work-card-text);
     font-weight: 600;
 }
@@ -137,7 +134,7 @@
     font-size: .88em;
 }
 
-.canvas-node-quiet-starter [data-canvas-node-starter-action]:is(:hover, :focus-visible) {
+.canvas-node-quiet-starter [data-canvas-node-starter-action="edit"]:is(:hover, :focus-visible) {
     background: var(--canvas-work-card-dock);
     border-color: var(--canvas-work-card-rim);
 }
