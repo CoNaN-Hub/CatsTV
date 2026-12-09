@@ -502,7 +502,11 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         return (
             <div ref={containerRef} data-canvas-no-zoom className={`relative w-full min-h-0 overflow-hidden ${containerClassName || "h-full"}`}>
                 {!value && props.placeholder ? (
-                    <div aria-hidden className={`${className || ""} pointer-events-none absolute inset-0 z-0`} style={{ ...style, color: style?.color || theme.node.text, opacity: 0.4 }}>
+                    <div aria-hidden className={`${className || ""} pointer-events-none absolute inset-0 z-0`} style={{
+                        ...style,
+                        color: `var(--canvas-mention-placeholder-color, ${style?.color || theme.node.text})`,
+                        opacity: "var(--canvas-mention-placeholder-opacity, 0.4)",
+                    }}>
                         {props.placeholder}
                     </div>
                 ) : null}

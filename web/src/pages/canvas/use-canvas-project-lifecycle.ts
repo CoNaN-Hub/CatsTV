@@ -11,6 +11,7 @@ import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanv
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
+import { fitCanvasStarterNodes } from "@/lib/canvas/canvas-node-size";
 import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { normalizeCanvasMediaNodeSemanticsList } from "@/lib/canvas/canvas-node-semantics";
 import { normalizeWorkflowContainers } from "@/lib/canvas/reusable-workflow-instance";
@@ -63,7 +64,9 @@ function openCanvasNodes(project: CanvasProject) {
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
     }));
-    return { nodes: fitCanvasTextNodes(nodes), migration, hasNodeMigration };
+    const startersFitted = fitCanvasStarterNodes(nodes);
+    const projectedStarterIds = new Set(startersFitted.filter((node, index) => node !== nodes[index]).map(node => node.id));
+    return { nodes: fitCanvasTextNodes(startersFitted), migration, hasNodeMigration, projectedStarterIds };
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -421,7 +424,7 @@ export function useCanvasProjectLifecycle({
             const restoredAppearance = targetProject.appearance
                 ? normalizeCanvasAppearance(targetProject.appearance, fallbackTheme)
                 : canvasAppearanceForTheme(fallbackTheme);
-            const { nodes: initialNodes, migration, hasNodeMigration } = openCanvasNodes(targetProject);
+            const { nodes: initialNodes, migration, hasNodeMigration, projectedStarterIds } = openCanvasNodes(targetProject);
             if (hasNodeMigration) updateProject(targetProject.id, migration);
             const restoredConnections = Array.isArray(targetProject.connections) ? targetProject.connections : [];
             const restoredViewport = targetProject.viewport || { x: 0, y: 0, k: 1 };
@@ -434,7 +437,13 @@ export function useCanvasProjectLifecycle({
                 backgroundMode: targetProject.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
                 showImageInfo: targetProject.showImageInfo || false,
             };
-            observedContentRef.current = hasNodeMigration ? { ...snapshot, nodes: fitCanvasTextNodes(Array.isArray(targetProject.nodes) ? targetProject.nodes : []) } : snapshot;
+            if (hasNodeMigration) {
+                const openedStarters = new Map(initialNodes.filter(node => projectedStarterIds.has(node.id)).map(node => [node.id, node]));
+                const oldNodes = fitCanvasTextNodes(Array.isArray(targetProject.nodes) ? targetProject.nodes : []);
+                observedContentRef.current = { ...snapshot, nodes: oldNodes.map(node => openedStarters.get(node.id) ?? node) };
+            } else {
+                observedContentRef.current = snapshot;
+            }
             observedStoreRef.current = hasNodeMigration ? (storedEditorProject() ?? targetProject) : targetProject;
             chatSessionsRef.current = snapshot.chatSessions;
             activeChatIdRef.current = snapshot.activeChatId;

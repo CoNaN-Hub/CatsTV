@@ -4,7 +4,7 @@ import { nanoid } from "nanoid";
 import { latchCanvasConnectionApproach, type CanvasConnectionApproach } from "@/lib/canvas/canvas-connection-tilt";
 
 import type { PendingConnectionCreate } from "@/components/canvas/canvas-workspace-overlays";
-import { getNodeSpec } from "@/constant/canvas";
+import { getCanvasStarterSize, getNodeSpec } from "@/constant/canvas";
 import { batchSourceRestriction, buildBatchConnectionCreateRequest, hasBatchConnectionCandidate, planBatchConnections, type CanvasBatchConnectionPreview } from "@/lib/canvas/canvas-batch-connection";
 import { batchReferenceHandleAtY } from "@/lib/canvas/canvas-batch-table";
 import { connectedNodeCenterFromEdgeDrop } from "@/lib/canvas/canvas-connected-node-placement";
@@ -406,7 +406,8 @@ export function useCanvasConnectionController({
         // A pin click has no dragged endpoint, so place its new node beside
         // the source. A dragged connection must use its recorded drop point.
         const sourceNodeForQuickCreate = nodesRef.current.find((node) => node.id === pending.connection.nodeId);
-        const spec = getNodeSpec(nodeType);
+        const starterSize = storyboardRow ? undefined : getCanvasStarterSize(nodeType);
+        const spec = starterSize ?? getNodeSpec(nodeType);
         const anchorY = sourceNodeForQuickCreate ? sourceNodeForQuickCreate.position.y + sourceNodeForQuickCreate.height * (pending.connection.anchorRatio ?? 0.5) : pending.position.y;
         const position = pending.quick && sourceNodeForQuickCreate
             ? placeConnectedNodeWithoutOverlap(
@@ -419,7 +420,7 @@ export function useCanvasConnectionController({
             : batchSourceNodeIds.length
               ? pending.position
               : connectedNodeCenterFromEdgeDrop(pending.position, spec, pending.connection.handleType);
-        const newNode = createCanvasNode(nodeType, position, metadata);
+        const newNode = createCanvasNode(nodeType, position, metadata, starterSize);
         if (storyboardRow) newNode.title = `镜头 ${storyboardRow.shotNumber} · 视频`;
         if (batchSourceNodeIds.length && nodeType === CanvasNodeType.Drawing) {
             message.error("批量连接暂不支持创建绘图，请先连接到普通节点");

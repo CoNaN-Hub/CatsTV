@@ -45,6 +45,23 @@ async function drag(page: Page, grip: Locator, dx: number, dy: number) {
     await page.mouse.up();
 }
 
+test("dragging a compact image corner does not snap to the larger result size", async () => {
+    const page = await browser.newPage({ viewport: { width: 1150, height: 850 } });
+    try {
+        await page.goto(new URL("?type=image&compact", server.url).toString());
+        const node = page.locator('[data-canvas-node-type="image"]');
+        await node.waitFor();
+        const initial = (await node.boundingBox())!;
+        const corner = node.locator('[class~="-right-[14px]"][class~="-bottom-[14px]"]');
+        await drag(page, corner, -14, -14);
+        const resized = (await node.boundingBox())!;
+        expect(resized.width).toBeLessThanOrEqual(initial.width);
+        expect(resized.height).toBeLessThanOrEqual(initial.height);
+        expect(resized.x).toBe(initial.x);
+        expect(resized.y).toBe(initial.y);
+    } finally { await page.close(); }
+}, 10_000);
+
 test("text fits legacy manual cards and protects the extra space from an explicit resize", async () => {
     const page = await browser.newPage({ viewport: { width: 1150, height: 850 } });
     try {

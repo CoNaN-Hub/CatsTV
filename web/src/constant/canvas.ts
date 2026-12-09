@@ -1,5 +1,5 @@
 import { CanvasNodeType } from "@/types/canvas";
-import type { CanvasNodeMetadata } from "@/types/canvas";
+import type { CanvasNodeMetadata, CanvasNodeTypeId } from "@/types/canvas";
 
 type CanvasNodeSpec = {
     width: number;
@@ -10,6 +10,17 @@ type CanvasNodeSpec = {
 
 export const CANVAS_TEXT_MIN_HEIGHT = 64;
 
+export const CANVAS_STARTER_SIZE = {
+    [CanvasNodeType.Text]: { width: 270, height: 270 },
+    [CanvasNodeType.Image]: { width: 270, height: 270 },
+    [CanvasNodeType.Video]: { width: 480, height: 270 },
+    [CanvasNodeType.Audio]: { width: 480, height: 270 },
+} as const;
+
+export function getCanvasStarterSize(type: CanvasNodeTypeId) {
+    return Object.hasOwn(CANVAS_STARTER_SIZE, type) ? CANVAS_STARTER_SIZE[type as keyof typeof CANVAS_STARTER_SIZE] : undefined;
+}
+
 export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Image]: { width: 720, height: 405, title: "图片" },
     [CanvasNodeType.Text]: { width: 350, height: 160, title: "文本节点" },
@@ -19,8 +30,6 @@ export const NODE_DEFAULT_SIZE = {
     // 配置节点同时承载模式、渠道、工作流和参数；预留稳定空间，避免控件和错误状态互相挤压。
     [CanvasNodeType.Config]: { width: 480, height: 390, title: "生成配置" },
     [CanvasNodeType.Video]: { width: 720, height: 405, title: "视频" },
-    // LibTV renders an empty audio node as a square media card, not a
-    // shallow waveform strip; this keeps the empty-state affordance visible.
     [CanvasNodeType.Audio]: { width: 320, height: 320, title: "音频" },
     [CanvasNodeType.Frame]: { width: 760, height: 520, title: "未命名背板" },
     [CanvasNodeType.Workflow]: { width: 1180, height: 1030, title: "工作流" },
@@ -41,7 +50,6 @@ export const NODE_DEFAULT_SIZE = {
 export const NODE_SPECS = {
     [CanvasNodeType.Image]: {
         ...NODE_DEFAULT_SIZE[CanvasNodeType.Image],
-        // The blank card starts square. Generated results use their own aspect ratio.
         width: 420,
         height: 420,
         metadata: { content: "", status: "idle" },

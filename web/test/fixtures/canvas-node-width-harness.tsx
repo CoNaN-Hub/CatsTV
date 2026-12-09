@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
 import { CanvasNode } from "@/components/canvas/canvas-node";
 import { connectionHandleY } from "@/components/canvas/canvas-connections";
+import { getCanvasStarterSize } from "@/constant/canvas";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { useCanvasNodeState } from "@/pages/canvas/use-canvas-document-state";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
@@ -15,7 +16,7 @@ const scale = 0.75;
 
 function Harness() {
     const [node, setNode] = useState(() => {
-        const fresh = createCanvasNode(type, { x: 580, y: 366 }, { size: "9:16" });
+        const fresh = createCanvasNode(type, { x: 580, y: 366 }, { size: "9:16" }, params.has("compact") ? getCanvasStarterSize(type) : undefined);
         return params.has("result") ? {
             ...fresh, title: "测试素材", width: 520, height: 380,
             metadata: {

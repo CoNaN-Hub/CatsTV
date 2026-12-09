@@ -3,7 +3,7 @@ import { App } from "antd";
 import copyToClipboard from "copy-to-clipboard";
 import { nanoid } from "nanoid";
 
-import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { getCanvasStarterSize, NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, packNodesIntoCollapsedFolder } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
@@ -176,7 +176,7 @@ export function useCanvasNodeOperations({
         // Only menu-created nodes use the implicit canvas center; explicit
         // canvas/connection coordinates remain untouched.
         const creationPosition = position || center;
-        const node = createCanvasNode(type, creationPosition, metadata);
+        const node = createCanvasNode(type, creationPosition, metadata, getCanvasStarterSize(type));
         // Keep the processing controls below the card within the initial view.
         if (type === CanvasNodeType.Upscale && !position) node.position.y -= 220 / Math.max(0.5, viewportScale || 1);
         if (type === CanvasNodeType.Text) {

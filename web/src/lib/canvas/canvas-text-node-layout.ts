@@ -1,4 +1,4 @@
-import { CANVAS_TEXT_MIN_HEIGHT, NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { CANVAS_STARTER_SIZE, CANVAS_TEXT_MIN_HEIGHT, NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
@@ -7,6 +7,7 @@ import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/
 
 // Standard text shells reserve a one-pixel border on each side in all states.
 const SHELL_BORDER = 2;
+const starterText = CANVAS_STARTER_SIZE[CanvasNodeType.Text];
 const heightCache = new WeakMap<CanvasNodeMetadata, { width: number; height: number }>();
 
 export function canFitCanvasTextNode(node: CanvasNodeData) {
@@ -21,6 +22,10 @@ export function canvasTextFontSize(node: CanvasNodeData) {
     return typeof size === "number" && Number.isFinite(size) ? Math.min(32, Math.max(10, size)) : 14;
 }
 
+function emptyTextHeight(node: CanvasNodeData) {
+    return node.width === starterText.width ? starterText.height : NODE_DEFAULT_SIZE[CanvasNodeType.Text].height;
+}
+
 /** Measure in world pixels using the same wrapping and typography as the card.
  * A detached batch is mounted once per content change, independent of the camera. */
 function measureCanvasTextNodeHeights(nodes: CanvasNodeData[]) {
@@ -30,7 +35,7 @@ function measureCanvasTextNodeHeights(nodes: CanvasNodeData[]) {
         if (!canFitCanvasTextNode(node) || node.metadata?.status === "loading" || node.metadata?.status === "error") continue;
         const metadata = node.metadata;
         if (!metadata?.content && !metadata?.richText) {
-            heights.set(node.id, metadata?.manualSize ? node.height : NODE_DEFAULT_SIZE[CanvasNodeType.Text].height);
+            heights.set(node.id, metadata?.manualSize ? node.height : emptyTextHeight(node));
             continue;
         }
         const cached = heightCache.get(metadata);
@@ -89,7 +94,7 @@ export function fitCanvasTextNodes(nodes: CanvasNodeData[], previous?: CanvasNod
         }
         if (!editingExistingGraph) continue;
         const old = before.get(node.id);
-        if (!old && naturalHeight !== undefined && naturalHeight > NODE_DEFAULT_SIZE[CanvasNodeType.Text].height) {
+        if (!old && naturalHeight !== undefined && naturalHeight > emptyTextHeight(node)) {
             newFootprints.add(node.id);
         }
         if (node.type === CanvasNodeType.Frame && !isCanvasFolderNode(node) &&

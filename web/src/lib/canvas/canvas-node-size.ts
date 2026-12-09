@@ -1,5 +1,6 @@
-import { getNodeSpec, NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { hasMediaResource } from "@/lib/canvas/canvas-node-semantics";
+import { getCanvasStarterSize, getNodeSpec, NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { canShowCanvasMediaStarter, canShowCanvasTextStarter, hasMediaResource } from "@/lib/canvas/canvas-node-semantics";
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export const MEDIA_NODE_MIN_SIZE = { width: 420, height: 236 } as const;
@@ -20,6 +21,35 @@ export function keepsSavedMediaGeometry(node: CanvasNodeData) {
 
 function isDamagedMediaSize(width: number, height: number) {
     return !(Number.isFinite(width) && Number.isFinite(height) && width >= DAMAGED_MEDIA_EDGE && height >= DAMAGED_MEDIA_EDGE);
+}
+
+export function getLegacyCanvasStarterSize(node: CanvasNodeData) {
+    const size = getCanvasStarterSize(node.type);
+    if (!size || node.parentId || node.metadata?.manualSize || node.metadata?.freeResize) return undefined;
+    if (!canShowCanvasTextStarter(node) && !canShowCanvasMediaStarter(node)) return undefined;
+    const legacy = getNodeSpec(node.type as CanvasNodeType);
+    return node.width === legacy.width && node.height === legacy.height ? size : undefined;
+}
+
+/** Old loose starters may move into free space. Existing content stays anchored. */
+export function fitCanvasStarterNodes(nodes: CanvasNodeData[]) {
+    const starters: CanvasNodeData[] = [];
+    const occupied: CanvasNodeData[] = [];
+    for (const node of nodes) {
+        const size = getLegacyCanvasStarterSize(node);
+        if (size) starters.push({ ...node, ...size });
+        else occupied.push(node);
+    }
+    if (!starters.length) return nodes;
+    const fitted = new Map<string, CanvasNodeData>();
+    starters.sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+    for (const starter of starters) {
+        const position = findAvailableGenerationGroupPosition(occupied, starter.position, starter);
+        const placed = { ...starter, position };
+        occupied.push(placed);
+        fitted.set(placed.id, placed);
+    }
+    return nodes.map(node => fitted.get(node.id) ?? node);
 }
 
 export function fitNodeSize(width: number, height: number, maxWidth: number = MEDIA_NODE_FIT_MAX_SIZE.width, maxHeight: number = MEDIA_NODE_FIT_MAX_SIZE.height, minWidth: number = MEDIA_NODE_MIN_SIZE.width, minHeight: number = MEDIA_NODE_MIN_SIZE.height) {
@@ -103,9 +133,11 @@ export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
     const damagedSize = isDamagedMediaSize(width, height);
 
     const placeholder = !hasMediaResource(node);
+    const starter = getCanvasStarterSize(type);
+    const matchesStarter = placeholder && width === starter?.width && height === starter?.height;
     const hasStartedGeneration = node.metadata?.status === "loading" || node.metadata?.status === "error";
     // A new card can inherit generation options without inheriting their aspect ratio.
-    if (placeholder && !keepGeometry && (hasStartedGeneration || damagedSize) && node.metadata?.size) {
+    if (placeholder && !matchesStarter && !keepGeometry && (hasStartedGeneration || damagedSize) && node.metadata?.size) {
         const stage = NODE_DEFAULT_SIZE[type];
         const targetSize = nodeSizeFromRatio(node.metadata.size, stage.width, stage.height);
         if (targetSize) {
@@ -135,7 +167,7 @@ export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
             width = repaired.width;
             height = repaired.height;
         }
-        if ((!node.metadata?.manualSize || damagedSize) && (width < MEDIA_NODE_MIN_SIZE.width || height < MEDIA_NODE_MIN_SIZE.height)) {
+        if (!matchesStarter && (!node.metadata?.manualSize || damagedSize) && (width < MEDIA_NODE_MIN_SIZE.width || height < MEDIA_NODE_MIN_SIZE.height)) {
             const scale = Math.max(1, MEDIA_NODE_MIN_SIZE.width / Math.max(1, width), MEDIA_NODE_MIN_SIZE.height / Math.max(1, height));
             width *= scale;
             height *= scale;

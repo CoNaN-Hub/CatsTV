@@ -1,5 +1,7 @@
 import { canonicalize } from "json-canonicalize";
 import { stripCanvasNodeBookkeeping } from "@/lib/canvas/canvas-content";
+import { getLegacyCanvasStarterSize } from "@/lib/canvas/canvas-node-size";
+import { canShowCanvasMediaStarter, canShowCanvasTextStarter } from "@/lib/canvas/canvas-node-semantics";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { CanvasDocumentPatchPayload } from "@/services/api/operations";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -143,8 +145,10 @@ export function preserveUntouchedStoredNodes(
         const observed = observedById.get(node.id);
         const stored = storedById.get(node.id);
         const positionChanged = Boolean(stored && (node.position.x !== stored.position.x || node.position.y !== stored.position.y));
+        const legacyStarter = stored && getLegacyCanvasStarterSize(stored);
+        const projectedStarter = legacyStarter !== undefined && legacyStarter.width === observed?.width && legacyStarter.height === observed?.height;
         if (observed && stored && (node === observed || sameSerialized(observed, node))) {
-            if (saveReflow && positionChanged) {
+            if (saveReflow && positionChanged && !projectedStarter) {
                 changed = true;
                 return { ...stored, position: node.position };
             }
@@ -155,9 +159,18 @@ export function preserveUntouchedStoredNodes(
         // A title or other unrelated edit does not commit layout projected
         // while opening a document. Changes made in this editor still save.
         const derivedSize = node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Frame;
-        const height = derivedSize && node.height === observed.height ? stored.height : node.height;
-        const position = !saveReflow && positionChanged && node.position.x === observed.position.x &&
+        const keepProjectedStarter = projectedStarter &&
+            node.width === observed.width && node.height === observed.height &&
+            !node.parentId && !node.metadata?.manualSize && !node.metadata?.freeResize &&
+            (canShowCanvasTextStarter(node) || canShowCanvasMediaStarter(node));
+        const preserveStoredGeometry = !projectedStarter || keepProjectedStarter;
+        const height = preserveStoredGeometry && derivedSize && node.height === observed.height ? stored.height : node.height;
+        const position = preserveStoredGeometry && (!saveReflow || keepProjectedStarter) && positionChanged && node.position.x === observed.position.x &&
             node.position.y === observed.position.y ? stored.position : node.position;
+        if (keepProjectedStarter) {
+            changed = true;
+            return { ...node, width: stored.width, height: stored.height, position };
+        }
         const frame = node.metadata?.frame;
         const storedFrame = stored.metadata?.frame;
         if (derivedSize && frame && storedFrame && frame.expandedHeight === observed.metadata?.frame?.expandedHeight &&
