@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { parseHostBaseUrlEnv, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl } from './canvas-turn.mjs';
+import { isGoogleOpenAIBase, parseHostBaseUrlEnv, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl } from './canvas-turn.mjs';
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 import { budgetError, spendModelRequest } from './request-budget.mjs';
@@ -16,6 +16,86 @@ import { resolveGoalTeamLimits } from './goal-workers.mjs';
 import { GOAL_SPECIALIST_TOOL_STEPS } from './goal-specialist.mjs';
 
 const PROVIDER_ID = 'beeftv';
+
+function completeToolCall(call) {
+  if (!call.id || !call.name) return false;
+  try {
+    const args = JSON.parse(call.arguments);
+    return args && typeof args === 'object' && !Array.isArray(args);
+  } catch {
+    return false;
+  }
+}
+
+// Preserve the provider's signature with the corresponding durable tool call.
+function replayGeminiSignatures(payload, context, model) {
+  const signatures = new Map();
+  for (const message of context.messages) {
+    if (message.role !== 'assistant' || message.model !== model.id || message.provider !== model.provider) continue;
+    for (const part of message.content) {
+      if (part.type === 'toolCall' && typeof part.thoughtSignature === 'string' && part.thoughtSignature) {
+        signatures.set(part.id, part.thoughtSignature);
+      }
+    }
+  }
+  for (const message of payload?.messages || []) {
+    if (message.role !== 'assistant') continue;
+    for (const tool of message.tool_calls || []) {
+      const signature = signatures.get(tool.id);
+      if (signature) tool.extra_content = { ...tool.extra_content,
+        google: { ...tool.extra_content?.google, thought_signature: signature } };
+    }
+  }
+  return payload;
+}
+
+// Gemini may label a streamed function response as an ordinary stop.
+// Only complete, named calls advance to the SDK's normal tool validation.
+function streamGeminiToolCalls(provider, fn, selected, context, options = {}) {
+  const calls = new Map();
+  const source = fn.call(provider, selected, context, {
+    ...options,
+    async onPayload(payload, model) {
+      const body = (await options.onPayload?.(payload, model)) ?? payload;
+      return replayGeminiSignatures(body, context, selected);
+    },
+    async onProviderStreamEvent(chunk, model) {
+      await options.onProviderStreamEvent?.(chunk, model);
+      const choice = chunk?.choices?.[0];
+      if (!choice) return;
+      for (const tool of choice.delta?.tool_calls || []) {
+        const key = tool.index ?? 0;
+        const previous = calls.get(key);
+        calls.set(key, {
+          id: tool.id || previous?.id,
+          name: tool.function?.name || previous?.name,
+          arguments: (previous?.arguments || '') + (tool.function?.arguments || ''),
+          signature: tool.extra_content?.google?.thought_signature || previous?.signature,
+        });
+      }
+      if (choice.finish_reason === 'stop' && calls.size && [...calls.values()].every(completeToolCall)) {
+        choice.finish_reason = 'tool_calls';
+      }
+    },
+  });
+  const attachSignatures = message => {
+    const signatures = new Map([...calls.values()].filter(call => typeof call.signature === 'string' && call.signature)
+      .map(call => [call.id, call.signature]));
+    for (const part of message.content) {
+      if (part.type === 'toolCall' && signatures.has(part.id)) part.thoughtSignature = signatures.get(part.id);
+    }
+    return message;
+  };
+  return {
+    async *[Symbol.asyncIterator]() {
+      for await (const event of source) {
+        if (event.type === 'done') attachSignatures(event.message);
+        yield event;
+      }
+    },
+    async result() { return attachSignatures(await source.result()); },
+  };
+}
 
 export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativePartStore, turnBudgetContext }) {
   const env = process.env;
@@ -90,7 +170,10 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const models = createModels();
     const provider = runtime?.getProvider(PROVIDER_ID);
     if (provider) {
-      const budgeted = fn => (...args) => runWithBudget(entry, () => fn.call(provider, ...args));
+      const normalizeGemini = api === 'openai-completions' && isGoogleOpenAIBase(baseUrl);
+      const budgeted = fn => (selected, context, options) => runWithBudget(entry, () => normalizeGemini
+        ? streamGeminiToolCalls(provider, fn, selected, context, options)
+        : fn.call(provider, selected, context, options));
       models.setProvider({ ...provider, stream: budgeted(provider.stream), streamSimple: budgeted(provider.streamSimple) });
     }
     return models;

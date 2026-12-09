@@ -246,6 +246,10 @@ export function turnContextPrefix({ canvasId, selectedNodeIds = [], references =
   return `[${parts.join('｜')}]`;
 }
 
+export function isGoogleOpenAIBase(baseUrl) {
+  return /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/openai\/?$/u.test(baseUrl);
+}
+
 // providerRegistration 构造要登记给 pi 的供应商：
 // 密钥以环境变量引用形式传入，宿主进程内解析，不写进 auth.json。
 // 从官方 pi-ai 模型目录继承 reasoning、thinkingLevelMap、compat 与 input，再用宿主环境变量覆盖。
@@ -255,7 +259,9 @@ export function providerRegistration({ api, baseUrl, modelId, maxTokens, context
   const catalogModel = catalog?.model;
   const catalogCompat = catalog?.sameApi && catalogModel?.compat ? catalogModel.compat : undefined;
   const compat = api === 'openai-completions'
-    ? { ...catalogCompat, promptCacheKeyMode: 'enabled' }
+    ? { ...catalogCompat, ...(isGoogleOpenAIBase(baseUrl)
+      ? { supportsStore: false, promptCacheKeyMode: 'disabled' }
+      : { promptCacheKeyMode: 'enabled' }) }
     : catalogCompat ? { ...catalogCompat } : undefined;
   return {
     name: 'BeefTV', baseUrl, apiKey: '$BEEFTV_AGENT_API_KEY', api,

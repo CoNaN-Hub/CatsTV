@@ -189,6 +189,7 @@ export async function runGoalProjectTask(job, options) {
   if (job.task.kind === 'image') return runGoalProjectImage(job, options);
   const { models, author, reviewer, signal, budget, authorTools = [], reviewerTools = [], save = async () => {} } = options;
   const { task } = job;
+  const prerequisite = Boolean(task.requestedByTaskId);
   const script = task.kind === 'script';
   const artifact = task.kind === 'text' || task.kind === 'markdown';
   if (!script && !artifact && task.kind !== 'analysis') throw failure('该媒体任务还没有接入后台执行');
@@ -213,13 +214,14 @@ export async function runGoalProjectTask(job, options) {
   if (mediaReview) checks[0] = { ...textOverallCheck, instruction: '核对报告覆盖各份原卡，实际观察、与要求的差异及未核实项均如实记录。' };
   const analysisPrompt = mediaReview
     ? '只核对当前任务指定的已交付原卡。系统会附带带来源标记的真实媒体。逐张说明实际所见所听及是否满足当前核对要求，每张原卡单独一行。只有确实看见或听清的内容才可确认。素材存在偏差时如实报告。'
-    : '只完成当前资料核对，指出实际依据和未核实项。';
+    : prerequisite ? '只交付当前补料要求的内容，按指定格式作答。'
+      : '只完成当前资料核对，指出实际依据和未核实项。';
   const workerPrompt = script ? scriptFormat : artifact ? `${artifactOnly}\n${sentenceCount ? shortTextFormat : cardTextFormat}` : analysisPrompt;
   const run = (mode, model, prompt, deliverable, acceptance, draftNumber, noTools = false) => runGoalSpecialist({
     model, models,
     prompt,
     brief: {
-      goal: job.userRequest || job.goal,
+      goal: prerequisite ? task.instruction : job.userRequest || job.goal,
       context: job.context,
       canvasId: job.canvasId,
       upstreamRefs: job.inputs,
