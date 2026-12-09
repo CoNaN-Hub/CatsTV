@@ -5,7 +5,7 @@ export const canvasThemes = {
     light: {
         canvas: {
             background: "#f0f0f0",
-            dot: "rgba(0,0,0,.80)",
+            dot: "rgba(0,0,0,.34)",
             line: "rgba(0,0,0,.80)",
             selectionFill: "rgba(17,17,17,.10)",
         },
@@ -73,9 +73,8 @@ export const canvasThemes = {
     },
     dark: {
         canvas: {
-            // LibTV 原版画布采样基线为 #141414，而不是纯黑；点阵保持低对比度。
             background: "#141414",
-            dot: "rgba(175,175,175,.24)",
+            dot: "rgba(175,175,175,.46)",
             line: "rgba(175,175,175,.24)",
             selectionFill: "rgba(255,255,255,.12)",
         },

@@ -2,7 +2,7 @@ import { canonicalize } from "json-canonicalize";
 import { stripCanvasNodeBookkeeping } from "@/lib/canvas/canvas-content";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { CanvasDocumentPatchPayload } from "@/services/api/operations";
-import type { CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const NON_PATCHABLE_DOC_FIELDS = new Set<string>([
     "id",
@@ -138,6 +138,22 @@ export function preserveUntouchedStoredNodes(
         if (observed && stored && (node === observed || sameSerialized(observed, node))) {
             if (stored !== node) changed = true;
             return stored;
+        }
+        if (observed?.type !== node.type || stored?.type !== node.type ||
+            (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Frame)) return node;
+        // A title or other unrelated edit should not turn the measured height
+        // from opening the canvas into a saved, manually chosen height.
+        const height = node.height === observed.height ? stored.height : node.height;
+        const frame = node.metadata?.frame;
+        const storedFrame = stored.metadata?.frame;
+        if (frame && storedFrame && frame.expandedHeight === observed.metadata?.frame?.expandedHeight &&
+            frame.expandedHeight !== storedFrame.expandedHeight) {
+            changed = true;
+            return { ...node, height, metadata: { ...node.metadata, frame: { ...frame, expandedHeight: storedFrame.expandedHeight } } };
+        }
+        if (height !== node.height) {
+            changed = true;
+            return { ...node, height };
         }
         return node;
     });

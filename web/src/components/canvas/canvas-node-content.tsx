@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type CSSProperties, type ErrorInfo, type ReactNode, type RefObject } from "react";
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ErrorInfo, type ReactNode, type RefObject, type WheelEvent } from "react";
 import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Pencil, Play, RefreshCw, Video } from "lucide-react";
 
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
@@ -8,6 +8,7 @@ import { explainGenerationError } from "@/lib/generation-error";
 import { canvasNodeOperation } from "@/lib/operation-progress";
 import { useOperationProgress } from "@/stores/use-operation-progress";
 import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
+import { canFitCanvasTextNode, canvasTextFontSize } from "@/lib/canvas/canvas-text-node-layout";
 import { fitImageNodeToDecodedSize, fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { activeImageHistoryIndex, resolveCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { loadCanvasDrawingPreview } from "@/lib/canvas/canvas-drawing-storage";
@@ -326,16 +327,18 @@ function UnknownNodeContent({ theme }: Pick<CanvasNodeContentProps, "theme">) {
 }
 
 function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
-    const fontSize = node.metadata?.fontSize || 14;
-    const textStyle = { fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.65)}px`, color: theme.node.text, boxSizing: "border-box" } as CSSProperties;
+    const textStyle = { fontSize: canvasTextFontSize(node), color: theme.node.text };
     const richTextHTML = useMemo(() => canvasRichTextHTML(node.metadata?.richText), [node.metadata?.richText]);
+    const fixed = !canFitCanvasTextNode(node);
+    const stopWheel = fixed ? (event: WheelEvent) => event.stopPropagation() : undefined;
+    const bodyClass = `canvas-text-body w-full select-text ${fixed ? "thin-scrollbar overflow-y-auto" : "shrink-0"}`;
 
     return (
-        <div className="flex h-full w-full flex-col overflow-hidden pt-10">
+        <div className="flex h-full w-full flex-col overflow-hidden">
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea
                     ref={textareaRef}
-                    className="thin-scrollbar m-0 block h-full w-full resize-none appearance-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent px-4 pb-4 pt-0 font-mono outline-none select-text"
+                    className="canvas-text-body thin-scrollbar m-0 h-full w-full resize-none appearance-none overflow-y-auto border-none bg-transparent outline-none select-text"
                     style={textStyle}
                     value={node.metadata?.content || ""}
                     references={mentionReferences}
@@ -351,13 +354,15 @@ function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, men
                 />
             ) : richTextHTML ? (
                 <div
-                    className="thin-scrollbar block h-full w-full select-text overflow-y-auto break-words bg-transparent px-4 pb-4 font-mono [&_a]:underline [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:opacity-70 [&_code]:rounded [&_code]:bg-black/6 [&_code]:px-1 dark:[&_code]:bg-white/8 [&_h1]:my-2 [&_h1]:text-[1.55em] [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:text-[1.3em] [&_h2]:font-semibold [&_h3]:my-1.5 [&_h3]:text-[1.12em] [&_h3]:font-semibold [&_hr]:my-3 [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-black/90 [&_pre]:p-2 [&_pre]:text-white [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5"
+                    className={bodyClass}
+                    data-rich-text
+                    data-canvas-wheel-scroll={fixed || undefined}
                     style={textStyle}
-                    onWheel={(event) => event.stopPropagation()}
+                    onWheel={stopWheel}
                     dangerouslySetInnerHTML={{ __html: richTextHTML }}
                 />
             ) : node.metadata?.content ? (
-                <div className="thin-scrollbar block h-full w-full select-text overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 pb-4 pt-0 font-mono" style={textStyle} onWheel={(event) => event.stopPropagation()}>
+                <div className={bodyClass} data-canvas-wheel-scroll={fixed || undefined} style={textStyle} onWheel={stopWheel}>
                     {node.metadata.content}
                 </div>
             ) : <CanvasNodeStarter node={node} readOnly={readOnly}>

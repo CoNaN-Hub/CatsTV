@@ -120,6 +120,14 @@ export function canOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undef
     return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Skill;
 }
 
+/** Selecting a document doesn't start a generation edit. Agent writes and local
+ * authoring can both populate content without recording a separate origin. */
+export function canAutoOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undefined): boolean {
+    if (!node || !canOpenCanvasNodePromptPanel(node)) return false;
+    if (node.type !== CanvasNodeType.Text) return true;
+    return !(node.metadata?.content?.trim() || node.metadata?.richText);
+}
+
 export function canShowCanvasMediaStarter(node: CanvasNodeData): boolean {
     const status = node.metadata?.status;
     return isCanvasMediaNode(node)

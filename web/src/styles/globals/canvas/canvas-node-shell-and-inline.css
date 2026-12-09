@@ -37,15 +37,49 @@
        pointer-events-auto on `.canvas-node-inline-edit`. */
     .canvas-node-inline-action {
         border: 0;
-        border-radius: var(--r-md);
-        background: var(--canvas-composer-surface);
+        border-radius: var(--r-sm);
+        background: transparent;
         color: var(--cn-text);
-        box-shadow: var(--elevation-card);
     }
 
     .canvas-node-text-footer {
         pointer-events: none;
     }
+
+    .canvas-text-measure {
+        position: fixed;
+        inset: 0 auto auto 0;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        contain: strict;
+        pointer-events: none;
+    }
+
+    .canvas-text-body {
+        display: flow-root;
+        box-sizing: border-box;
+        padding: var(--space-3) var(--space-4);
+        font-family: system-ui, sans-serif;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .canvas-text-body[data-rich-text] { white-space: normal; }
+    .canvas-text-body :where(h1, h2, h3) { margin: var(--space-2) 0; font-weight: 600; line-height: 1.35; }
+    .canvas-text-body h1 { font-size: 1.5em; }
+    .canvas-text-body h2 { font-size: 1.3em; }
+    .canvas-text-body h3 { font-size: 1.15em; }
+    .canvas-text-body p { margin: var(--space-1) 0; }
+    .canvas-text-body :where(ul, ol) { margin: var(--space-2) 0; padding-inline-start: var(--space-5); }
+    .canvas-text-body ul { list-style: disc; }
+    .canvas-text-body ol { list-style: decimal; }
+    .canvas-text-body blockquote { margin: var(--space-2) 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--border); }
+    .canvas-text-body a { text-decoration: underline; }
+    .canvas-text-body hr { margin: var(--space-3) 0; border-color: var(--border); }
+    .canvas-text-body pre { margin: var(--space-2) 0; padding: var(--space-2); border-radius: var(--r-sm); background: var(--user-surface-muted); white-space: pre-wrap; }
 
     .canvas-node-inline-action:hover {
         background: var(--canvas-composer-control-hover);

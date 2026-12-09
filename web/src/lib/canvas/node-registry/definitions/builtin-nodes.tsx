@@ -1,6 +1,6 @@
 import { ChartColumn, Clapperboard, Code, Columns2, FileText, Globe, Image as ImageIcon, Music2, PanelTop, Palette, Pencil, Settings2, Shapes, Sparkles, Table2, Type, Video, WandSparkles } from "lucide-react";
 
-import { NODE_SPECS } from "@/constant/canvas";
+import { CANVAS_TEXT_MIN_HEIGHT, NODE_SPECS } from "@/constant/canvas";
 import { MEDIA_NODE_MIN_SIZE } from "@/lib/canvas/canvas-node-size";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -34,7 +34,7 @@ const BUILTIN_NODE_TRAITS = {
     [CanvasNodeType.Text]: {
         label: "文本",
         icon: <Type />,
-        minSize: DEFAULT_MIN_SIZE,
+        minSize: { ...DEFAULT_MIN_SIZE, height: CANVAS_TEXT_MIN_HEIGHT },
         showInCreateMenu: true,
         resourceKind: (node: CanvasNodeData) => (node.metadata?.content || node.metadata?.prompt ? "text" : null),
         generationMode: () => "text",

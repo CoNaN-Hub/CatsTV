@@ -11,7 +11,7 @@ import { createCanvasNode, isHiddenBatchChild, removeCanvasNodes } from "@/lib/c
 import { CANVAS_NODES_CLIPBOARD_PREFIX, CANVAS_NODES_JSON_CLIPBOARD_PREFIX } from "@/lib/canvas/canvas-clipboard";
 import { isolateCopiedDirectorScenes, isolateCopiedNodeMetadata, nextCopiedNodeTitle } from "@/lib/canvas/canvas-node-copy";
 import { preferredMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
-import { canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
+import { canAutoOpenCanvasNodePromptPanel, canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
 import { getCanvasNodeCreationDisabledReason } from "@/lib/canvas/canvas-feature-availability";
 import { CanvasNodeType, type CanvasConnection, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId, type Position } from "@/types/canvas";
 import { cloneCanvasDrawing, removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
@@ -538,7 +538,7 @@ export function useCanvasNodeOperations({
             const sourceNode = sourceByTargetId.get(targetNode.id);
             if (sourceNode) cloneDrawingForNode(sourceNode, targetNode, "绘图副本保存失败，请重新复制");
         });
-        pageUi.getState().setDialogNodeId(canOpenCanvasNodePromptPanel(copiedNodes.find((node) => node.id === id)) ? id : null);
+        pageUi.getState().setDialogNodeId(canAutoOpenCanvasNodePromptPanel(copiedNodes.find((node) => node.id === id)) ? id : null, "automatic");
     }, [pageUi, cloneDrawingForNode, commitConnections, commitNodes, connectionsRef, isolateDirectorCopies, nodesRef, projectId, selectNodes]);
 
     const createGenerationReplacement = useCallback((nodeId: string) => {
@@ -664,7 +664,7 @@ export function useCanvasNodeOperations({
         const ui = pageUi.getState();
         ui.setContextMenu(null);
         const primaryNode = nextNodes.find((node) => !node.parentId);
-        ui.setDialogNodeId(canOpenCanvasNodePromptPanel(primaryNode) ? primaryNode!.id : null);
+        ui.setDialogNodeId(canAutoOpenCanvasNodePromptPanel(primaryNode) ? primaryNode!.id : null, "automatic");
         return Array.from(topLevelIds);
     }, [pageUi, cloneDrawingForNode, commitConnections, commitNodes, connectionsRef, isolateDirectorCopies, nodesRef, selectNodes]);
 

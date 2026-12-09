@@ -127,7 +127,7 @@ test("graphics events stay synchronous and optional overlay/scroll notifications
     expect(result).toEqual({ graphics: ["translate3d(15px, 25px, 0px) scale(2)", "translate3d(35px, -45px, 0px) scale(2)"], overlays: 1, scrolls: 1 });
 });
 
-test("default dots follow each live camera frame, fade with scale and stay at most a CSS pixel wide", async () => {
+test("default dots follow the camera and fade at low zoom", async () => {
     await mount("theme=dark&scale=0.85");
     const result = await page.evaluate(() => {
         const grid = document.querySelector<HTMLElement>("[data-canvas-grid-layer]")!;
@@ -160,7 +160,8 @@ test("default dots follow each live camera frame, fade with scale and stay at mo
     expect(result.out.pitch).toBeLessThan(result.pan.pitch);
     expect(result.out.opacity).toBeLessThan(result.pan.opacity);
     expect(result.zoom.pitch).toBeGreaterThan(result.pan.pitch);
-    expect(result.zoom.diameter).toBeGreaterThan(0);
-    expect(result.zoom.diameter).toBeLessThanOrEqual(1);
+    expect(result.pan.diameter).toBeGreaterThan(1.3);
+    expect(result.out.diameter).toBeLessThan(result.pan.diameter);
+    expect(result.zoom.diameter).toBeLessThanOrEqual(1.65);
     expect(result.commit).toEqual(result.zoom);
 });

@@ -138,6 +138,7 @@ export function useCanvasProjectMediaAndSelection({
         clearDeletedNodeIds,
     } = dialogs;
     const dialogNodeId = pageUi((state) => state.dialogNodeId);
+    const dialogAutoOpened = pageUi((state) => state.dialogAutoOpened);
     const setDialogNodeId = pageUi((state) => state.setDialogNodeId);
     const setToolbarNodeId = pageUi((state) => state.setToolbarNodeId);
     const setSelectedNodeIds = pageUi((state) => state.setSelectedNodeIds);
@@ -453,7 +454,12 @@ export function useCanvasProjectMediaAndSelection({
     lodEnterScaleRef.current = lodEnterScale;
     const renderedConnections = useMemo(() => resolveRenderedCanvasConnections(displayConnections, showConnections, selectedNodeIds, selectedConnectionId), [displayConnections, selectedConnectionId, selectedNodeIds, showConnections]);
     const dialogNodeCandidate = dialogNodeId ? nodeById.get(dialogNodeId) || null : null;
-    const dialogNode = resolvePromptDialogNode(dialogNodeCandidate);
+    const dialogNode = resolvePromptDialogNode(dialogNodeCandidate, dialogAutoOpened);
+    useEffect(() => {
+        if (!dialogAutoOpened || dialogNode || dialogNodeCandidate?.type !== CanvasNodeType.Text) return;
+        const current = pageUi.getState();
+        if (current.dialogAutoOpened && current.dialogNodeId === dialogNodeCandidate.id) current.setDialogNodeId(null);
+    }, [dialogAutoOpened, dialogNode, dialogNodeCandidate, pageUi]);
     // dragPreview is published on the same pointer-down frame as isNodeDragging.
     // Treat either signal as moving so floating editors disappear before the
     // first preview transform is painted and never affect drag layout.

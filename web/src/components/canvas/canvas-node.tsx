@@ -343,9 +343,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                 data-state={data.metadata?.status || (isActive ? "active" : isRelated ? "related" : "idle")}
                 style={{
                     background: hasImageContent || hasVideoContent || isDirectorNode ? "transparent" : theme.node.fill,
-                    // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
-                    border: isComposerNode || isDirectorNode ? "0" : `1px solid ${isSelected || isFocusRelated || isConnectionTarget ? theme.node.activeStroke : "transparent"}`,
-                    boxShadow: isComposerNode || isDirectorNode ? "none" : isSelected || isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
+                    border: isComposerNode || isDirectorNode ? "0" : `1px solid ${isActive ? theme.node.activeStroke : theme.node.edge}`,
+                    boxShadow: isComposerNode || isDirectorNode ? "none" : undefined,
                     "--connection-tilt-x": `${connectionTilt?.rotateX || 0}deg`,
                     "--connection-tilt-y": `${connectionTilt?.rotateY || 0}deg`,
                     transformOrigin: connectionTilt?.origin,
@@ -480,21 +479,21 @@ export const CanvasNode = React.memo(function CanvasNode({
 
                 {data.type === CanvasNodeType.Text && data.metadata?.workflowKind !== "character" && !readOnly ? (
                     <div
-                        className={`canvas-node-inline-edit absolute bottom-[10%] left-1/2 z-[var(--node-z-overlay)] -translate-x-1/2 motion-safe:transition motion-safe:duration-200 ${isSelected ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}
+                        className={`canvas-node-inline-edit absolute bottom-full right-0 z-[var(--node-z-overlay)] motion-safe:transition-opacity motion-safe:duration-200 ${isSelected ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
                         aria-hidden={!isSelected}
                         onMouseDown={(event) => event.stopPropagation()}
                         onPointerDown={(event) => event.stopPropagation()}
                     >
                         <button
                             type="button"
-                            className="canvas-node-inline-action inline-flex h-9 items-center gap-2 px-3 text-xs font-medium backdrop-blur-xl transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                            className="canvas-node-inline-action inline-grid size-6 place-items-center focus-visible:outline focus-visible:outline-2"
                             style={{ outlineColor: theme.accent.primary }}
                             tabIndex={isSelected ? 0 : -1}
                             onClick={(event) => { event.stopPropagation(); onOpenTextEditor?.(data); }}
                             aria-label="放大编辑文本"
+                            title="放大编辑文本"
                         >
                             <Maximize2 className="size-3.5" />
-                            放大编辑
                         </button>
                     </div>
                 ) : null}

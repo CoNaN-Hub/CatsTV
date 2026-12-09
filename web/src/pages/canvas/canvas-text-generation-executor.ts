@@ -4,7 +4,7 @@ import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { getGenerationCount, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { projectCanvasGenerationSubmission } from "@/lib/canvas/canvas-generation-live-target";
-import { planTextGenerationTargets } from "@/lib/canvas/canvas-generation-layout";
+import { findAvailableGenerationGroupPosition, planTextGenerationTargets } from "@/lib/canvas/canvas-generation-layout";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 
@@ -42,26 +42,35 @@ export async function executeTextGeneration({
     const isDirectTextTarget = sourceNode?.type === CanvasNodeType.Text && !sourceNode.metadata?.content?.trim() && !editingTextNode;
     // 独立文本份数（textCount），默认 1，不再复用餐图片数量 count（对齐上游 v0.16 语义）
     const textCount = getGenerationCount(String(sourceNode?.metadata?.textCount ?? 1));
-    const parentConfig = NODE_DEFAULT_SIZE[isConfigNode ? CanvasNodeType.Config : CanvasNodeType.Text];
+    const parentConfig = sourceNode ?? NODE_DEFAULT_SIZE[isConfigNode ? CanvasNodeType.Config : CanvasNodeType.Text];
     const textConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Text];
     const parentPosition = sourceNode?.position || { x: 0, y: 0 };
     const { generateInPlace, childIds, targetIds: textTargetIds } = planTextGenerationTargets({ nodeId, sourceNode, isConfigNode, count: textCount, createId: nanoid });
     registerPendingNodeIds(childIds);
     if (childIds.length || generateInPlace) {
+        const project = useCanvasStore.getState().openProject(projectId);
+        const currentNodes = nodesRef.current.length ? nodesRef.current : project?.nodes || canvasNodes;
+        const columnGap = 36;
+        const childOrigin = childIds.length ? findAvailableGenerationGroupPosition(currentNodes, {
+            x: parentPosition.x + parentConfig.width + 96,
+            y: parentPosition.y + (parentConfig.height - textConfig.height) / 2,
+        }, {
+            width: childIds.length * (textConfig.width + columnGap) - columnGap,
+            height: textConfig.height,
+        }) : parentPosition;
         const childNodes: CanvasNodeData[] = childIds.map((id, index) => ({
             id,
             type: CanvasNodeType.Text,
             title: effectivePrompt.slice(0, 32) || "Generated Text",
             position: {
-                x: parentPosition.x + parentConfig.width + 96,
-                y: parentPosition.y + parentConfig.height / 2 - textConfig.height / 2 + (index - (childIds.length - 1) / 2) * (textConfig.height + 36),
+                // Keep sibling columns independent so long results can grow down.
+                x: childOrigin.x + index * (textConfig.width + columnGap),
+                y: childOrigin.y,
             },
             width: textConfig.width,
             height: textConfig.height,
             metadata: { ...canvasGenerationPromptMetadata(prompt, effectivePrompt), status: NODE_STATUS_LOADING, generatedFromNodeId: nodeId, fontSize: 14, ...skillMetadata },
         }));
-        const project = useCanvasStore.getState().openProject(projectId);
-        const currentNodes = nodesRef.current.length ? nodesRef.current : project?.nodes || canvasNodes;
         const nextNodes = [
             ...currentNodes.map((node) => {
                 if (node.id !== nodeId || (!isConfigNode && !generateInPlace)) return node;

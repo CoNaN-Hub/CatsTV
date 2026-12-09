@@ -45,6 +45,67 @@ async function drag(page: Page, grip: Locator, dx: number, dy: number) {
     await page.mouse.up();
 }
 
+test("text fits legacy manual cards and protects the extra space from an explicit resize", async () => {
+    const page = await browser.newPage({ viewport: { width: 1150, height: 850 } });
+    try {
+        await page.goto(new URL("?type=text", server.url).toString());
+        const frame = page.locator('[data-node-id="frame"]');
+        const long = page.locator('[data-node-id="long-text"]');
+        const short = page.locator('[data-node-id="short-text"]');
+        await long.getByRole("heading", { name: "制作方案" }).waitFor();
+        const initial = (await long.boundingBox())!;
+        const richBody = (await long.locator("ul").boundingBox())!;
+        const anchor = (await page.locator('[data-test-anchor="long-text"]').boundingBox())!;
+        expect(richBody.y + richBody.height).toBeLessThan(initial.y + initial.height);
+        expect(initial.height).toBeGreaterThan(240 * 0.75);
+        expect(initial.width).toBeCloseTo(340 * 0.75, 1);
+        expect(anchor.y).toBeCloseTo(initial.y + initial.height / 2, 1);
+        expect(anchor.x).toBeCloseTo(initial.x + initial.width, 1);
+
+        const empty = (await short.boundingBox())!;
+        await page.getByRole("button", { name: "输入长文本" }).click();
+        const typed = (await short.boundingBox())!;
+        const enclosing = (await frame.boundingBox())!;
+        expect(typed.y).toBeCloseTo(empty.y, 1);
+        expect(typed.height).toBeGreaterThan(empty.height);
+        expect(enclosing.y + enclosing.height).toBeGreaterThan(typed.y + typed.height);
+        const body = short.locator(".canvas-text-body");
+        expect(await body.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+
+        await page.getByRole("button", { name: "输入短文本" }).click();
+        expect((await short.boundingBox())!.height).toBeLessThan(empty.height);
+        await page.getByRole("button", { name: "输入长文本" }).click();
+
+        const corner = short.locator('[class~="-right-[14px]"][class~="-bottom-[14px]"]');
+        await drag(page, corner, 16, 45);
+        const manuallySized = (await short.boundingBox())!;
+        expect(manuallySized.height).toBeCloseTo(typed.height + 45, 1);
+        await page.getByRole("button", { name: "输入短文本" }).click();
+        expect((await short.boundingBox())!.height).toBeCloseTo(manuallySized.height, 1);
+        expect(await body.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+    } finally { await page.close(); }
+}, 10_000);
+
+test("top corners keep the opposite edges anchored when wrapped text limits the height", async () => {
+    for (const side of ["left", "right"] as const) {
+        const page = await browser.newPage({ viewport: { width: 1150, height: 850 } });
+        try {
+            await page.goto(new URL("?type=text", server.url).toString());
+            const node = page.locator('[data-node-id="long-text"]');
+            await node.getByRole("heading", { name: "制作方案" }).waitFor();
+            const initial = (await node.boundingBox())!;
+            const grip = node.locator(`[class~="-${side}-[14px]"][class~="-top-[14px]"]`);
+            await drag(page, grip, side === "left" ? 26 : -26, 65);
+            const resized = (await node.boundingBox())!;
+            expect(resized.width).toBeCloseTo(initial.width - 26, 1);
+            expect(resized.y + resized.height).toBeCloseTo(initial.y + initial.height, 1);
+            if (side === "left") expect(resized.x + resized.width).toBeCloseTo(initial.x + initial.width, 1);
+            else expect(resized.x).toBeCloseTo(initial.x, 1);
+            expect(resized.height).toBeGreaterThanOrEqual(initial.height);
+        } finally { await page.close(); }
+    }
+}, 10_000);
+
 for (const [type, ratio] of [["image", 1], ["video", 16 / 9]] as const) {
     test(`${type} 刚加入时宽高正确，左右拖动各自固定另一侧`, async () => {
         const page = await browser.newPage({ viewport: { width: 1150, height: 720 } });

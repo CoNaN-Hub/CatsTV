@@ -33,17 +33,12 @@ describe("canvas visual contrast", () => {
         expect(canvasThemes.dark.spatial.elevated).toBe("rgba(15,15,15,.97)");
     });
 
-    test("pins intentional grid tokens while retaining canvas grid opacity", async () => {
-        expect(canvasThemes.light.canvas.dot).toBe("rgba(0,0,0,.80)");
+    test("preserves line-grid colors in both themes", () => {
         expect(canvasThemes.light.canvas.line).toBe("rgba(0,0,0,.80)");
-        expect(canvasThemes.dark.canvas.dot).toBe("rgba(175,175,175,.24)");
         expect(canvasThemes.dark.canvas.line).toBe("rgba(175,175,175,.24)");
-
-        const source = await Bun.file(new URL("../src/components/canvas/infinite-canvas.tsx", import.meta.url)).text();
-        expect(source).toContain('opacity: mode === "dots" ? 0.34 : 0.46');
     });
 
-    test("keeps the original transparent edge for standard canvas nodes", () => {
+    test("renders the theme edge on standard canvas nodes at rest", () => {
         const node: CanvasNodeData = { id: "ordinary-video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 300, height: 200, metadata: {} };
         const markup = renderToStaticMarkup(createElement(CanvasNode, {
             data: node, scale: 1, isSelected: false, isRelated: false, isFocusRelated: false,
@@ -52,7 +47,7 @@ describe("canvas visual contrast", () => {
             onConnectStart: () => {}, onResize: () => {}, onContentChange: () => {}, onContextMenu: () => {},
         }));
         const shell = markup.match(/class="canvas-node-shell[^\"]*"[^>]*style="([^"]*)"/)?.[1];
-        expect(shell).toContain("border:1px solid transparent");
+        expect(shell).toContain(`border:1px solid ${canvasThemes.dark.node.edge}`);
         expect(shell).toContain(`background:${canvasThemes.dark.node.fill}`);
     });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { stampCanvasNodeChanges } from "@/lib/canvas/canvas-node-timestamps";
+import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { bringCanvasNodeToFront, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import { refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import { notifyExternalCanvasEvent, subscribeCanvasEventsStream } from "@/services/canvas-external-writes";
@@ -29,7 +30,7 @@ export function useCanvasNodeState() {
     const setNodesState = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         setCommittedNodes(current => {
             const candidate = typeof value === "function" ? value(current) : value;
-            const next = captureFailures(candidate, current);
+            const next = captureFailures(fitCanvasTextNodes(candidate), current);
             nodesRef.current = next;
             return next;
         });
@@ -37,14 +38,14 @@ export function useCanvasNodeState() {
     const setNodes = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         if (typeof value === "function") {
             setCommittedNodes(current => {
-                const next = captureFailures(stampCanvasNodeChanges(current, value(current)), current);
+                const next = captureFailures(stampCanvasNodeChanges(current, fitCanvasTextNodes(value(current))), current);
                 nodesRef.current = next;
                 return next;
             });
         } else {
             // Synchronous producers can already have advanced nodesRef. Capture
             // derived failure fields independently of timestamp identity checks.
-            const next = captureFailures(stampCanvasNodeChanges(nodesRef.current, value));
+            const next = captureFailures(stampCanvasNodeChanges(nodesRef.current, fitCanvasTextNodes(value)));
             nodesRef.current = next;
             setCommittedNodes(next);
         }

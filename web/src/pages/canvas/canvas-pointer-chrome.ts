@@ -1,5 +1,5 @@
-import { canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
-import type { CanvasNodeData } from "@/types/canvas";
+import { canAutoOpenCanvasNodePromptPanel, canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export type CanvasNodeDragEndChrome = {
     dialogNodeId: string | null;
@@ -7,7 +7,7 @@ export type CanvasNodeDragEndChrome = {
 };
 
 export function canvasNodeDragEndChrome(node: CanvasNodeData | undefined): CanvasNodeDragEndChrome {
-    if (!node || isCanvasMediaResultNode(node) || canShowCanvasMediaStarter(node) || !canOpenCanvasNodePromptPanel(node)) {
+    if (!node || isCanvasMediaResultNode(node) || canShowCanvasMediaStarter(node) || !canAutoOpenCanvasNodePromptPanel(node)) {
         return {
             dialogNodeId: null,
             toolbarNodeId: node && isCanvasMediaResultNode(node) ? node.id : undefined,
@@ -23,8 +23,9 @@ export function canvasNodeInteractionStartChrome(input: { segmentRunningAudio: b
     return { ignore: false as const, closeToolbar: true, closeDialog: input.selectionModifier };
 }
 
-export function resolvePromptDialogNode(candidate: CanvasNodeData | null | undefined): CanvasNodeData | null {
+export function resolvePromptDialogNode(candidate: CanvasNodeData | null | undefined, autoOpened = false): CanvasNodeData | null {
     if (!candidate) return null;
+    if (autoOpened && candidate.type === CanvasNodeType.Text && !canAutoOpenCanvasNodePromptPanel(candidate)) return null;
     return canOpenCanvasNodePromptPanel(candidate) ? candidate : null;
 }
 

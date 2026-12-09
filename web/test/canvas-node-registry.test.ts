@@ -49,7 +49,7 @@ describe("节点注册表——几何", () => {
         expect(getNodeMinSize(CanvasNodeType.Image)).toEqual({ width: 420, height: 236 });
         expect(getNodeMinSize(CanvasNodeType.Video)).toEqual({ width: 420, height: 236 });
         expect(getNodeMinSize(CanvasNodeType.Script).width).toBe(800);
-        expect(getNodeMinSize(CanvasNodeType.Text)).toEqual({ width: 220, height: 160 });
+        expect(getNodeMinSize(CanvasNodeType.Text)).toEqual({ width: 220, height: 64 });
     });
 
     test("仅图片（未开自由比例）与视频锁定宽高比", () => {

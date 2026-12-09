@@ -9,6 +9,7 @@ import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-
 import { CanvasNodeGraphContext, type CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
+import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -535,6 +536,9 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onViewMedia={(node) => setPreviewNodeId(node.id)}
                 onInfoNode={readOnly ? undefined : (node) => setInfoNodeId(node.id)}
                 onEditText={openTextNodeEditor}
+                onEditTextPrompt={!readOnly && contextMenuNode?.type === CanvasNodeType.Text && canOpenCanvasNodePromptPanel(contextMenuNode) && canvasNodeActions.canEditGenerationInput?.(contextMenuNode)
+                    ? (node) => pageUi.getState().setDialogNodeId(node.id)
+                    : undefined}
                 onOpenDrawing={openDrawingNode}
                 onGenerateImage={generation.generateImageFromTextNode}
                 onCopyContent={(node) => void mediaShareActions.copyNodeContentToClipboard(node)}

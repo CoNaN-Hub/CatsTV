@@ -21,6 +21,7 @@ import {
     Pencil,
     Plus,
     Redo2,
+    Sparkles,
     Tags,
     Trash2,
     Undo2,
@@ -76,6 +77,7 @@ type CanvasNodeContextMenuProps = {
     onViewMedia: () => void;
     onNodeInfo?: () => void;
     onEditText: () => void;
+    onEditTextPrompt?: () => void;
     onOpenDrawing: () => void;
     onGenerateImage: () => void;
     onCopyContent: () => void;
@@ -129,6 +131,7 @@ export function CanvasNodeContextMenu({
     onViewMedia,
     onNodeInfo,
     onEditText,
+    onEditTextPrompt,
     onOpenDrawing,
     onGenerateImage,
     onCopyContent,
@@ -377,6 +380,7 @@ export function CanvasNodeContextMenu({
                                     )}
                                     {isAudio || isDrawing ? storyboardMenuButton : null}
                                     {isText ? <MenuButton icon={<Maximize2 />} label="放大编辑" onClick={() => runAction(onEditText)} /> : null}
+                                    {isText && onEditTextPrompt ? <MenuButton icon={<Sparkles />} label="生成文本…" onClick={() => runAction(onEditTextPrompt)} /> : null}
                                     {isDrawing ? <MenuButton icon={<Pencil />} label="打开绘图" onClick={() => runAction(onOpenDrawing)} /> : null}
                                     {isText ? <MenuButton icon={<ImageIcon />} label="用文本生图" disabled={!canGenerateFromText} onClick={() => runAction(onGenerateImage)} /> : null}
                                     <MenuDivider />

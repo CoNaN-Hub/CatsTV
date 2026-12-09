@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { getNodeMinSize, shouldKeepAspectRatio } from "@/lib/canvas/node-registry";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
+import { fitCanvasTextResizeHeight } from "@/lib/canvas/canvas-text-node-layout";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 
 const cornerStyles = {
@@ -37,6 +38,9 @@ function resizeFrom(node: CanvasNodeData, handle: Handle, dx: number, dy: number
             height = width / ratio;
         }
     }
+
+    // Resolve the wrapped-text minimum before positioning the edge opposite the drag.
+    if (fromTop) height = fitCanvasTextResizeHeight(node, width, height);
 
     onResize(node.id, width, height, {
         x: fromLeft ? node.position.x + node.width - width : node.position.x,

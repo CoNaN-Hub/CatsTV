@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { App } from "antd";
-import { ChevronDown, ChevronRight, Download, FolderOpen, Layers3, Video } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FolderOpen, Layers3, Pencil, Video } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { CometCard } from "@/components/ui/aceternity/comet-card";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
 import { FRAME_HEADER_HEIGHT, FRAME_PADDING, isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
@@ -170,7 +169,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
 
     const header = (
                 <div data-canvas-frame-header data-canvas-live-scale={workflow || undefined}
-                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-1.5 ${floatingHeader ? "bottom-full" : "inset-x-0 top-0"}`}
+                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-2.5 ${floatingHeader ? "bottom-full" : "inset-x-0 top-0"}`}
                     style={{
                         height: FRAME_HEADER_HEIGHT,
                         width: workflow ? `calc(${data.width}px * var(--canvas-live-scale, ${scale}))` : headerInverseScale !== 1 ? data.width * scale : undefined,
@@ -179,9 +178,9 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         transformOrigin: floatingHeader ? "left bottom" : "left top",
                     }}
                 >
-                    <button
+                    {!readOnly ? <button
                         type="button"
-                        className="grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
+                        className="canvas-frame-control grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)] focus-visible:outline focus-visible:outline-2"
                         style={{ outlineColor: theme.frame.activeStroke }}
                         aria-label={collapsed ? "展开背板" : "折叠背板"}
                         onMouseDown={(event) => event.stopPropagation()}
@@ -191,11 +190,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         }}
                     >
                         {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                    </button>
+                    </button> : null}
                     {editing ? (
                         <input
                             autoFocus
-                            className="h-7 min-w-0 flex-1 rounded border bg-transparent px-1.5 text-sm font-semibold outline-none"
+                            className="h-7 min-w-0 flex-1 rounded border bg-transparent px-1.5 text-sm font-medium outline-none"
                             style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
                             value={title}
                             onChange={(event) => setTitle(event.target.value)}
@@ -210,18 +209,22 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             }}
                         />
                     ) : (
-                        <button
-                            type="button"
-                            className="min-w-0 truncate text-left text-sm font-semibold"
-                            title={data.title}
-                            onDoubleClick={(event) => {
+                        <>
+                            <span className="min-w-0 truncate text-sm font-medium" title={data.title} onDoubleClick={(event) => {
+                                if (readOnly || data.metadata?.locked) return;
                                 event.stopPropagation();
-                                if (readOnly) return;
                                 setEditing(true);
-                            }}
-                        >
-                            {compactFrameTitle}
-                        </button>
+                            }}>
+                                {compactFrameTitle}
+                            </span>
+                            {!readOnly && !data.metadata?.locked ? <button type="button"
+                                aria-label={`编辑背板名称：${data.title}`}
+                                title="编辑名称"
+                                className="canvas-frame-control grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)] focus-visible:outline focus-visible:outline-2"
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onClick={(event) => { event.stopPropagation(); setEditing(true); }}
+                            ><Pencil className="size-3" aria-hidden /></button> : null}
+                        </>
                     )}
                     {workflowLabel ? (
                         <span
@@ -246,6 +249,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             data-canvas-frame-kind={folder ? "folder" : "frame"}
             data-canvas-frame-collapsed={collapsed ? "true" : "false"}
             data-canvas-child-count={String(childNodes.length)}
+            data-canvas-frame-active={active || undefined}
             role={folder && collapsed ? "group" : undefined}
             tabIndex={folder && collapsed ? 0 : undefined}
             aria-label={folder && collapsed ? `${data.title}，文件夹，${childNodes.length} 项内容。按回车打开` : undefined}
@@ -333,19 +337,12 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     ) : null}
                 </div>
             ) : null}
-            {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
-            <CometCard
-                containerClassName="h-full w-full"
-                className={folder && collapsed ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
-                disabled
-                data-canvas-frame-hover-locked={!collapsed || editing || Boolean(dragOffset) || scale < 0.32 ? "true" : "false"}
+            <div
+                className={folder && collapsed ? "canvas-folder-shell relative h-full w-full overflow-visible" : `canvas-frame-shell relative h-full w-full overflow-hidden rounded-[var(--node-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
                 style={{
-                    background: folder && collapsed ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
-                    borderColor: folder && collapsed ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
-                    borderWidth: folder && collapsed ? 0 : 1 / Math.max(scale, 0.05),
-                    // 原版公开画布的分组更接近“空间分区”而不是浮起的卡片：
-                    // 默认只保留很轻的环境阴影，选中时再用描边承担反馈，避免密集节点被大面积阴影吞掉。
-                    boxShadow: folder && collapsed ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 10px 28px color-mix(in srgb, ${theme.spatial.shadow} 52%, transparent)` : `0 8px 24px color-mix(in srgb, ${theme.spatial.shadow} 40%, transparent)`,
+                    background: folder && collapsed ? "transparent" : theme.frame.fill,
+                    borderColor: active ? `color-mix(in srgb, ${theme.frame.activeStroke} 50%, ${theme.frame.stroke})` : theme.frame.stroke,
+                    borderWidth: folder && collapsed ? 0 : 1 / Math.max(scale, 0.5),
                 }}
             >
                 {folder && collapsed ? (
@@ -362,15 +359,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         onStyleChange={onFolderStyleChange}
                         onThemeChange={onFolderThemeChange}
                     />
-                ) : (
-                    <>
-                {!floatingHeader && header}
-
-
-                {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}
-                    </>
-                )}
-            </CometCard>
+                ) : <>
+                    {!floatingHeader && header}
+                    {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}
+                </>}
+            </div>
             {!readOnly && !collapsed && isSelected && !data.metadata?.locked ? (
                 <>
                     <ResizeHandle corner="top-left" scale={scale} theme={theme} onMouseDown={startResize} />

@@ -11,6 +11,7 @@ import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanv
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
+import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { normalizeCanvasMediaNodeSemanticsList } from "@/lib/canvas/canvas-node-semantics";
 import { normalizeWorkflowContainers } from "@/lib/canvas/reusable-workflow-instance";
 import { migrateDirectorCanvas } from "@/lib/canvas/director/director-node-migration";
@@ -62,7 +63,7 @@ function openCanvasNodes(project: CanvasProject) {
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
     }));
-    return { nodes, migration, hasNodeMigration };
+    return { nodes: fitCanvasTextNodes(nodes), migration, hasNodeMigration };
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -144,7 +145,7 @@ function mergeIncomingEditorDocument(
     live: EditorDocument,
     options: { observed?: CanvasNodeData[] | null; adopted?: CanvasNodeData[]; onConflict?: () => void } = {},
 ): EditorDocument {
-    const adopted = options.adopted ?? incoming.nodes;
+    const adopted = options.adopted ?? fitCanvasTextNodes(incoming.nodes);
     const graph = mergeCanvasRefreshPatch(
         { ...project, nodes: mergeBaseNodes(base.nodes, options.observed ?? null, incoming.nodes, adopted), connections: base.connections },
         { ...project, nodes: adopted, connections: incoming.connections },
@@ -153,7 +154,7 @@ function mergeIncomingEditorDocument(
         { onConflict: options.onConflict },
     );
     return {
-        nodes: carryGenerationRecoveryRestore(graph.nodes, adopted),
+        nodes: fitCanvasTextNodes(carryGenerationRecoveryRestore(graph.nodes, adopted)),
         connections: graph.connections,
         chatSessions: mergeIncomingChatSessions(project, base.chatSessions, incoming.chatSessions, live.chatSessions, options.onConflict),
         activeChatId: live.activeChatId === base.activeChatId ? incoming.activeChatId : live.activeChatId,
@@ -336,7 +337,7 @@ export function useCanvasProjectLifecycle({
             // differ from this baseline and must be persisted by the autosave effect.
             if (observed) baseline = mergeIncomingEditorDocument(incoming, baseDocument, incomingDocument, editorDocumentOf(observed), nodes);
         } else {
-            merged = editorDocumentOf(incoming);
+            merged = { ...editorDocumentOf(incoming), nodes: fitCanvasTextNodes(incoming.nodes) };
             baseline = merged;
         }
         traceCanvasGraph("editor.refresh", { previous: base, incoming, live: { id: projectId, nodes: live.nodes, connections: live.connections }, merged: { id: projectId, nodes: merged.nodes, connections: merged.connections } });
@@ -433,7 +434,7 @@ export function useCanvasProjectLifecycle({
                 backgroundMode: targetProject.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
                 showImageInfo: targetProject.showImageInfo || false,
             };
-            observedContentRef.current = hasNodeMigration ? { ...snapshot, nodes: Array.isArray(targetProject.nodes) ? targetProject.nodes : [] } : snapshot;
+            observedContentRef.current = hasNodeMigration ? { ...snapshot, nodes: fitCanvasTextNodes(Array.isArray(targetProject.nodes) ? targetProject.nodes : []) } : snapshot;
             observedStoreRef.current = hasNodeMigration ? (storedEditorProject() ?? targetProject) : targetProject;
             chatSessionsRef.current = snapshot.chatSessions;
             activeChatIdRef.current = snapshot.activeChatId;

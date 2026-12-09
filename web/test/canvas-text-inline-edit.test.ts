@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-context";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { canvasNodeDragEndChrome } from "@/pages/canvas/canvas-pointer-chrome";
+import { resolvePromptDialogNode } from "@/pages/canvas/canvas-pointer-chrome";
 import { CanvasNodeType } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
 
@@ -124,7 +124,7 @@ describe("canvas text inline edit and empty card", () => {
         expect(renderTextNode(true, true)).not.toContain("canvas-node-inline-edit");
     });
 
-    test("wires toolbar text edit action and keeps text nodes opening prompt panel on selection", () => {
+    test("wires text editing and preserves explicit prompt editing for populated cards", () => {
         const textNode = makeCanvasNode("text-edit", CanvasNodeType.Text, { content: "内容" });
         const opened: string[] = [];
         const props = createCanvasStageOverlayProps({ toolbarNode: textNode });
@@ -136,6 +136,6 @@ describe("canvas text inline edit and empty card", () => {
         expect(toolbarCalls).toHaveLength(1);
         (toolbarCalls[0]?.onEditText as (node: typeof textNode) => void)(textNode);
         expect(opened).toEqual(["text-edit"]);
-        expect(canvasNodeDragEndChrome(textNode)).toEqual({ dialogNodeId: "text-edit" });
+        expect(resolvePromptDialogNode(textNode)).toBe(textNode);
     });
 });

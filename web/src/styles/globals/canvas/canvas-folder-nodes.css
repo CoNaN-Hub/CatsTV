@@ -490,6 +490,20 @@
         transition: transform 160ms ease-out;
     }
 
+    [data-canvas-frame-kind] .canvas-frame-control {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    [data-canvas-frame-kind]:is(:hover, :focus-within, [data-canvas-frame-active], [data-canvas-frame-collapsed="true"]) .canvas-frame-control {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .canvas-frame-control:is(:hover, :focus-visible) {
+        background: var(--user-surface-hover);
+    }
+
     /* The editor surface replaces the inline text action while open. Keep the
        control out of hit-testing and the accessibility tree; opacity:0 still
        leaves an unclickable 放大编辑 in snapshots. */

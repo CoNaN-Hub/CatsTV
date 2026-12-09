@@ -8,10 +8,11 @@ type CanvasNodeSpec = {
     metadata?: CanvasNodeMetadata;
 };
 
+export const CANVAS_TEXT_MIN_HEIGHT = 64;
+
 export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Image]: { width: 720, height: 405, title: "图片" },
-    // LibTV 的文本节点以近似正方形卡片承载提示词与生成入口，作为首屏复刻基准固定为 350×350。
-    [CanvasNodeType.Text]: { width: 350, height: 350, title: "文本节点" },
+    [CanvasNodeType.Text]: { width: 350, height: 160, title: "文本节点" },
     [CanvasNodeType.Drawing]: { width: 440, height: 300, title: "绘图" },
     [CanvasNodeType.Script]: { width: 920, height: 360, title: "分镜脚本" },
     [CanvasNodeType.Skill]: { width: 360, height: 220, title: "技能" },

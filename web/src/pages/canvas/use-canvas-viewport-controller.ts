@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type Mo
 import { isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
 import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { applyCanvasLiveViewport } from "@/lib/canvas/canvas-live-viewport";
-import { canOpenCanvasNodePromptPanel, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { canAutoOpenCanvasNodePromptPanel, canOpenCanvasNodePromptPanel, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { getCanvasNodesBounds, viewportAtScale, viewportForBounds, type CanvasViewportSize } from "@/lib/canvas/canvas-viewport";
 import { sameCanvasViewport } from "@/lib/canvas/canvas-leafer-viewport";
 import { canvasGestureRenderPadding, CANVAS_VIRTUALIZATION_REFRESH_INTERVAL_MS, shouldRefreshCanvasVirtualization, type CanvasVirtualizationViewport } from "@/lib/canvas/canvas-viewport-render-sync";
@@ -163,7 +163,10 @@ export function useCanvasViewportController({
         const scale = Math.min(1.18, Math.max(viewportRef.current.k, 0.72));
         transitionViewportTo({ x: size.width / 2 - (node.position.x + node.width / 2) * scale, y: size.height / 2 - (node.position.y + node.height / 2) * scale, k: scale });
         selectFocusedNode(node.id);
-        pageUi.getState().setDialogNodeId(options?.openPromptPanel !== false && canOpenCanvasNodePromptPanel(node) ? node.id : null);
+        const openPrompt = options?.openPromptPanel === true
+            ? canOpenCanvasNodePromptPanel(node)
+            : options?.openPromptPanel !== false && canAutoOpenCanvasNodePromptPanel(node);
+        pageUi.getState().setDialogNodeId(openPrompt ? node.id : null, options?.openPromptPanel === true ? undefined : "automatic");
         pageUi.getState().setToolbarNodeId(options?.openToolbar !== false && isCanvasMediaResultNode(node) ? node.id : null);
     }, [pageUi, projectId, nodesRef, selectFocusedNode, size.height, size.width, transitionViewportTo, viewportRef]);
 

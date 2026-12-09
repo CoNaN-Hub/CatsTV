@@ -96,7 +96,7 @@ export function useCanvasNodeClick({
                 if (targetNode && (canOpenCanvasNodePromptPanel(targetNode) || targetNode.type === CanvasNodeType.Text || targetNode.type === CanvasNodeType.Config)) {
                     (onPickConnect ?? getCanvasPickConnectHandler(projectId))?.(targetNodeId, node.id);
                     setToolbarNodeId(null);
-                    setDialogNodeId(targetNodeId);
+                    setDialogNodeId((current) => current === targetNodeId ? current : targetNodeId);
                     setSelectedNodeIds?.(new Set([targetNodeId]));
                     return;
                 }
@@ -116,7 +116,7 @@ export function useCanvasNodeClick({
             } else if (node.type === CanvasNodeType.Script) {
                 setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Text) {
-                setDialogNodeId(node.id);
+                setDialogNodeId(canvasNodeDragEndChrome(node).dialogNodeId, "automatic");
             } else if (isFrameNode(node)) {
                 setDialogNodeId(null);
             } else if (getPluginCanvasNodeOwner(node.type)) {

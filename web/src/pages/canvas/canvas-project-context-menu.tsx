@@ -44,6 +44,7 @@ type CanvasProjectContextMenuProps = {
     onViewMedia: (node: CanvasNodeData) => void;
     onInfoNode?: (node: CanvasNodeData) => void;
     onEditText: (node: CanvasNodeData) => void;
+    onEditTextPrompt?: (node: CanvasNodeData) => void;
     onOpenDrawing: (node: CanvasNodeData) => void;
     onGenerateImage: (node: CanvasNodeData) => void;
     onCopyContent: (node: CanvasNodeData | null) => void;
@@ -141,6 +142,7 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onEditText={() => {
                 if (node) props.onEditText(node);
             }}
+            onEditTextPrompt={props.onEditTextPrompt && node ? () => props.onEditTextPrompt?.(node) : undefined}
             onOpenDrawing={() => {
                 if (node) props.onOpenDrawing(node);
             }}

@@ -19,6 +19,7 @@ export type CanvasPageUiState = {
     contextMenu: ContextMenuState | null;
     toolbarNodeId: string | null;
     dialogNodeId: string | null;
+    dialogAutoOpened: boolean;
     scriptScrollTopById: Record<string, number>;
     uploadProgressByNodeId: Record<string, number>;
     nodeImageSettingsOpen: boolean;
@@ -33,7 +34,7 @@ type CanvasPageUiActions = {
     setActiveMediaNodeId: (value: string | null | ((current: string | null) => string | null)) => void;
     setContextMenu: (value: ContextMenuState | null | ((current: ContextMenuState | null) => ContextMenuState | null)) => void;
     setToolbarNodeId: (value: string | null | ((current: string | null) => string | null)) => void;
-    setDialogNodeId: (value: string | null | ((current: string | null) => string | null)) => void;
+    setDialogNodeId: (value: string | null | ((current: string | null) => string | null), source?: "automatic") => void;
     setScriptScrollTopById: (value: Record<string, number> | ((current: Record<string, number>) => Record<string, number>)) => void;
     setUploadProgress: (nodeId: string, percent: number | undefined) => void;
     setNodeImageSettingsOpen: (value: boolean | ((current: boolean) => boolean)) => void;
@@ -58,6 +59,7 @@ export function emptyCanvasPageUiState(): CanvasPageUiState {
         contextMenu: null,
         toolbarNodeId: null,
         dialogNodeId: null,
+        dialogAutoOpened: false,
         scriptScrollTopById: {},
         uploadProgressByNodeId: {},
         nodeImageSettingsOpen: false,
@@ -105,9 +107,12 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
             const next = resolve(value, state.toolbarNodeId);
             return sameId(next, state.toolbarNodeId) ? state : { toolbarNodeId: next };
         }),
-        setDialogNodeId: (value) => set((state) => {
+        setDialogNodeId: (value, source) => set((state) => {
             const next = resolve(value, state.dialogNodeId);
-            return sameId(next, state.dialogNodeId) ? state : { dialogNodeId: next };
+            const unchanged = sameId(next, state.dialogNodeId);
+            if (unchanged && source === undefined && typeof value === "function") return state;
+            const dialogAutoOpened = next !== null && source === "automatic";
+            return unchanged && dialogAutoOpened === state.dialogAutoOpened ? state : { dialogNodeId: next, dialogAutoOpened };
         }),
         setScriptScrollTopById: (value) => set((state) => {
             const next = resolve(value, state.scriptScrollTopById);
@@ -166,6 +171,7 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
                 hoveredNodeId,
                 toolbarNodeId,
                 dialogNodeId,
+                dialogAutoOpened: dialogNodeId !== null && state.dialogAutoOpened,
                 contextMenu,
                 scriptScrollTopById: scriptScrollChanged ? scriptScrollTopById : state.scriptScrollTopById,
                 uploadProgressByNodeId: uploadProgressChanged ? uploadProgressByNodeId : state.uploadProgressByNodeId,

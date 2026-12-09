@@ -90,6 +90,39 @@ beforeEach(() => {
     manifests = [];
 });
 
+test("opening and receiving text fits the editor without writing back derived geometry", async () => {
+    const textNode = {
+        ...backend.nodes[0], id: "text-opened", type: "text", height: 240,
+        metadata: { content: "交付正文", manualSize: true, richText: {
+            type: "doc", content: Array.from({ length: 18 }, () => ({ type: "paragraph", content: [{ type: "text", text: "交付正文" }] })),
+        } },
+    };
+    backend.nodes.push(textNode);
+    release();
+    const page = await browser.newPage();
+    try {
+        await page.goto(server.url.toString());
+        await page.waitForFunction(() => document.querySelector('[data-testid="graph"]')?.textContent === "true:11:6");
+        const opened = await page.evaluate(() => (window as any).__lifecycle.nodeState("text-opened"));
+        expect(opened.height).toBeGreaterThan(textNode.height);
+        expect(opened.position).toEqual(textNode.position);
+
+        backend = { ...backend, revision: 112, nodes: [...backend.nodes, { ...textNode, id: "text-delivered" }] };
+        await page.evaluate(() => (window as any).__lifecycle.refresh());
+        await page.waitForFunction(() => document.querySelector('[data-testid="graph"]')?.textContent === "true:12:6");
+        const delivered = await page.evaluate(() => (window as any).__lifecycle.nodeState("text-delivered"));
+        expect(delivered.height).toBe(opened.height);
+        await page.evaluate(() => (window as any).__lifecycle.pulse());
+        await page.evaluate(() => (window as any).__lifecycle.save());
+        expect(commits).toHaveLength(0);
+        expect(backend.nodes.slice(-2).map(node => node.height)).toEqual([240, 240]);
+        await page.evaluate(() => (window as any).__lifecycle.editTitle("text-delivered"));
+        await page.waitForFunction(() => (window as any).__lifecycle.nodeState("text-delivered").title === "Local unsaved text");
+        await page.evaluate(() => (window as any).__lifecycle.save());
+        expect(backend.nodes.find(node => node.id === "text-delivered")).toMatchObject({ title: "Local unsaved text", height: 240 });
+    } finally { await page.close(); }
+}, 30_000);
+
 test("opening an old taskless failure saves its classification and local outcome without a manual edit", async () => {
     backend.nodes[0].metadata = { status: "error", errorDetails: "too many requests" } as never;
     release();

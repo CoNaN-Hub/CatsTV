@@ -8,6 +8,7 @@ import type { NodeGenerationInput } from "@/components/canvas/canvas-node-genera
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
 import { NODE_MODEL_GENERATION_PARAMS, TRANSIENT_TASK_TELEMETRY_KEYS } from "@/lib/canvas/canvas-node-metadata-contract";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
+import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { canvasNodeMentionToken, canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
@@ -40,7 +41,7 @@ export function createCanvasNode(type: CanvasNodeTypeId, position: Position, met
     const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const now = new Date().toISOString();
 
-    return normalizeCanvasMediaNodeSemantics({
+    const node = normalizeCanvasMediaNodeSemantics({
         id,
         type,
         title: spec.title,
@@ -56,6 +57,9 @@ export function createCanvasNode(type: CanvasNodeTypeId, position: Position, met
             ? { ...spec.metadata, ...metadata, storyboard: metadata?.storyboard || { rows: [1, 2, 3].map((shotNumber) => createStoryboardRow(shotNumber)), visibleColumns: ["shotNumber", "durationSeconds", "videoMotionPrompt", "dialogue", "assets"], referenceNodeIds: [] } }
             : { ...spec.metadata, ...metadata, ...(type === CanvasNodeType.Drawing ? { drawingId: metadata?.drawingId || `${id}-document` } : {}) },
     });
+    if (type !== CanvasNodeType.Text) return node;
+    const [fitted] = fitCanvasTextNodes([node]);
+    return fitted === node ? node : { ...fitted, position: { x: node.position.x, y: position.y - fitted.height / 2 } };
 }
 
 export function createStoryboardRow(shotNumber: number, patch: Partial<StoryboardRow> = {}): StoryboardRow {

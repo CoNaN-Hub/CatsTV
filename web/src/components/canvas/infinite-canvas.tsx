@@ -120,7 +120,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             const normal = dotGridEase(k, 0.3, 0.85);
             const close = dotGridEase(k, 0.85, 1.55);
             grid.style.setProperty("--canvas-dot-spacing", `${spacing}px`);
-            grid.style.setProperty("--canvas-dot-radius", `${(0.26 + 0.17 * normal + 0.07 * close).toFixed(3)}px`);
+            grid.style.setProperty("--canvas-dot-radius", `${(0.32 + 0.4 * normal + 0.08 * close).toFixed(3)}px`);
             grid.style.setProperty("--canvas-dot-opacity", String(0.32 + 0.39 * normal + 0.08 * close));
         };
         updateGrid(viewportRef.current);
@@ -542,8 +542,7 @@ function CanvasGrid({ gridRef, appearance, colorTheme, mode }: { gridRef: React.
     const gridColor = resolveCanvasGridColor(appearance, colorTheme, mode);
     const dots = mode === "dots";
     const dotSpacing = `var(--canvas-dot-spacing, ${DOT_WORLD_SPACING}px)`;
-    const dotRadius = "var(--canvas-dot-radius, 0.43px)";
-    const dotIntensity = colorTheme === "light" && appearance?.mode !== "custom" ? 0.29 : 1;
+    const dotRadius = "var(--canvas-dot-radius, 0.73px)";
 
     return (
         <div
@@ -558,7 +557,7 @@ function CanvasGrid({ gridRef, appearance, colorTheme, mode }: { gridRef: React.
                     : `linear-gradient(${gridColor} 1px, transparent 1px), linear-gradient(90deg, ${gridColor} 1px, transparent 1px)`,
                 backgroundSize: dots ? `${dotSpacing} ${dotSpacing}` : "48px 48px",
                 backgroundPosition: dots ? "var(--canvas-dot-position)" : undefined,
-                opacity: dots ? `calc(var(--canvas-dot-opacity, 0.71) * ${dotIntensity})` : 0.46,
+                opacity: dots ? "var(--canvas-dot-opacity, 0.71)" : 0.46,
             }}
         />
     );

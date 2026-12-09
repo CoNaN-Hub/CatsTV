@@ -118,7 +118,7 @@ function Harness() {
     harness.media = () => setNodes(current => current.map((node, i) => i === 1 ? { ...node, width: node.width + 1 } : node));
     harness.restartLoad = async (remote: unknown) => { await recordConfirmedCanvasCommit(remote as never); useCanvasStore.setState({ projects: [remote as never] }); useUserStore.getState().setHydrated(false); harness.media(); };
     harness.deleteEdges = () => setConnections([]);
-    (harness as any).editTitle = () => setNodes(current => current.map(node => node.id === "n0" ? { ...node, title: "Local unsaved text" } : node));
+    (harness as any).editTitle = (id = "n0") => setNodes(current => current.map(node => node.id === id ? { ...node, title: "Local unsaved text" } : node));
     // Same pattern as the canvas page: the live ref moves synchronously with the edit.
     const editTitleNow = () => {
         const next = nodesRef.current.map(node => node.id === "n0" ? { ...node, title: "Local unsaved text" } : node);
@@ -144,7 +144,7 @@ function Harness() {
     (harness as any).chatIds = () => chatSessionsRef.current.map(session => session.id);
     (harness as any).held = () => ({ paused: projectSyncProgress("c1")?.phase === "conflict", candidateTitle: null });
     (harness as any).title = () => nodesRef.current.find(node => node.id === "n0")?.title;
-    (harness as any).nodeState = (id: string) => { const node = nodesRef.current.find(item => item.id === id); return node ? { title: node.title, metadata: node.metadata } : null; };
+    (harness as any).nodeState = (id: string) => { const node = nodesRef.current.find(item => item.id === id); return node ? { title: node.title, metadata: node.metadata, height: node.height, position: node.position } : null; };
     // Another writer adds a node to the stored canvas without telling the editor.
     (harness as any).addStoredNode = (node: CanvasNodeData) => { const project = useCanvasStore.getState().projects.find(p => p.id === "c1")!; useCanvasStore.getState().updateProject("c1", { nodes: [...project.nodes, node] }); };
     // A node drag holds history (and with it autosave) until the drag ends.
