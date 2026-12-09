@@ -19,7 +19,9 @@ export function createDispatchDiagnostics(file, launchId, { maxBytes = 1024 * 10
       }
       const value = { id: crypto.randomUUID(), launchId: safe(launchId), at: new Date().toISOString(),
         turnId: safe(entry.turnId), canvasId: safe(entry.canvasId), sessionId: safe(entry.sessionId),
-        requestId: safe(entry.requestId), model: safe(entry.model), dispatchIndex: Number.isSafeInteger(entry.dispatchIndex) ? entry.dispatchIndex : undefined };
+        requestId: safe(entry.requestId), model: safe(entry.model), dispatchIndex: Number.isSafeInteger(entry.dispatchIndex) ? entry.dispatchIndex : undefined,
+        ...(Number.isSafeInteger(entry.retryAttempt) && entry.retryFromStatus === 503
+          ? { retryAttempt: entry.retryAttempt, retryFromStatus: 503 } : {}) };
       const line = JSON.stringify(value) + '\n';
       let size = 0;
       try { size = fs.statSync(file).size; } catch (error) { if (error.code !== 'ENOENT') throw error; }

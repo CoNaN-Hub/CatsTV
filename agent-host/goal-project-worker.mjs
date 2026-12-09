@@ -255,6 +255,7 @@ export async function runGoalProjectTask(job, options) {
       },
       tools: mediaReview || noTools || mode === 'repair' ? [] : mode === 'author' ? authorTools : reviewerTools, budget,
       finishAtToolLimit: true,
+      recoverIncompleteText: task.kind === 'text' && !mediaReview,
       maxOutputTokens: mode === 'review' ? 2000 : script ? 6000 : 3000, signal,
       guard: () => signal?.throwIfAborted(), identity: [job.runId, mode, draftNumber],
     });

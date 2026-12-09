@@ -18,11 +18,11 @@ function runTaskWithReplies(task, reply, extra = {}, options = {}) {
     const brief = JSON.parse(typeof user.content === 'string' ? user.content : user.content[0].text);
     calls.push(brief);
     const replyValue = reply(brief, calls.length, getCurrentTools(context.messages), context.messages);
-    const { body, toolCalls, stopReason = toolCalls ? 'toolUse' : 'stop' } = typeof replyValue === 'string' ? { body: replyValue } : replyValue;
+    const { body, toolCalls, errorMessage, stopReason = toolCalls ? 'toolUse' : 'stop' } = typeof replyValue === 'string' ? { body: replyValue } : replyValue;
     const stream = createAssistantMessageEventStream();
     const message = { role: 'assistant', api: current.api, provider: 'fixture', model: current.id,
-      stopReason, content: toolCalls || [{ type: 'text', text: body }], timestamp: Date.now() };
-    stream.push({ type: 'done', reason: stopReason, message });
+      stopReason, content: toolCalls || [{ type: 'text', text: body }], timestamp: Date.now(), errorMessage };
+    stream.push(stopReason === 'error' ? { type: 'error', reason: stopReason, error: message } : { type: 'done', reason: stopReason, message });
     return stream;
   } };
   const outcome = runGoalProjectTask({ task, runId: 'run-1', inputs: [], ...extra }, { models, author: model, reviewer: model, ...options });
@@ -31,6 +31,34 @@ function runTaskWithReplies(task, reply, extra = {}, options = {}) {
 
 const grantText = (brief, evidence = brief.deliverable.draft) => JSON.stringify({ checks: brief.acceptance.map(({ id }) => ({ id, status: 'pass', evidence })) });
 const grantScript = JSON.stringify({ pass: true, reasons: [], unchecked: [] });
+
+test('a truncated Gemini text response restarts only its current model step and still requires review', async () => {
+  const saved = [];
+  const draft = '她为了向守了三十年书店的老板道谢，赶在闭店前来还书。';
+  const { calls, outcome } = runTaskWithReplies(
+    { kind: 'text', title: '人物动机', instruction: '写归还书籍的原因' },
+    (brief, attempt) => {
+      if (attempt === 1) return { body: '还没写完的半句', stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' };
+      if (brief.deliverable.phase === 'review') return grantText(brief);
+      return draft;
+    }, {}, { model: { id: 'gemini-3.5-flash-lite', api: 'google-generative-ai' }, save: async checkpoint => saved.push(checkpoint) });
+  const result = await outcome;
+  assert.equal(result.text, draft);
+  assert.equal(result.review.approved, true);
+  assert.deepEqual(calls.map(brief => brief.deliverable.phase), ['work', 'work', 'review']);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(saved, [{ version: 1, text: draft }]);
+});
+
+test('an unfinished Gemini response with a tool call is not replayed as a text draft', async () => {
+  const { calls, outcome } = runTaskWithReplies(
+    { kind: 'text', title: '人物动机', instruction: '写归还书籍的原因' },
+    () => ({ toolCalls: [{ type: 'toolCall', name: 'canvas_get', id: 'read', arguments: {} }],
+      stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' }),
+    {}, { model: { id: 'gemini-3.5-flash-lite', api: 'google-generative-ai' } });
+  await assert.rejects(outcome);
+  assert.equal(calls.length, 1);
+});
 
 test('paid goal media parks after its prompt and only accepts the original product receipt on resume', async () => {
   const media = { kind: 'audio', title: '台词', targetNodeId: 'original', mediaMode: 'confirm', instruction: '朗读“先喝杯热茶。”' };

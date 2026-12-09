@@ -12,6 +12,7 @@
 //   SSE 心跳（`: ping`）同样算一段，识别不出「只有心跳、没有内容」。
 // 因此保留本实现：只有实际文本/工具进展才重置计时（Durable 路径经 globalThis.fetch 包装生效）。
 export const DEFAULT_MODEL_STREAM_IDLE_MS = 95000;
+const sseSeparator = new TextEncoder().encode('\n\n');
 
 function protocolFor(input, options) {
   try {
@@ -79,7 +80,7 @@ function observer(protocol, progress) {
     } else if (!oversized && line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
     line = '';
   };
-  return chunk => {
+  const observe = chunk => {
     for (const char of decoder.decode(chunk, {stream: true})) {
       if (char === '\n' && previousCR) { previousCR = false; continue; }
       previousCR = char === '\r';
@@ -88,6 +89,18 @@ function observer(protocol, progress) {
       else if (!oversized) line += char;
     }
   };
+  function hasCompleteGeminiTail() {
+    if (protocol !== 'gemini' || oversized || (line.trim() && !line.startsWith('data:'))) return false;
+    const trailing = line.startsWith('data:') ? [...data, line.slice(5).trimStart()] : data;
+    if (trailing.length !== 1) return false;
+    try {
+      const event = JSON.parse(trailing[0]);
+      return Array.isArray(event?.candidates) || Boolean(event?.usageMetadata && typeof event.usageMetadata === 'object');
+    } catch {
+      return false;
+    }
+  }
+  return { observe, hasCompleteGeminiTail };
 }
 
 export async function fetchModelWithProgressIdle(input, options = {}, {fetch: transport = globalThis.fetch, timeoutMs = DEFAULT_MODEL_STREAM_IDLE_MS} = {}) {
@@ -127,13 +140,19 @@ export async function fetchModelWithProgressIdle(input, options = {}, {fetch: tr
     timer = setTimeout(() => terminate(new Error(`Model stream idle timeout: no text or tool progress for ${timeoutMs} ms`)), timeoutMs);
     timer.unref?.();
   };
-  const observe = observer(protocol, arm);
+  const { observe, hasCompleteGeminiTail } = observer(protocol, arm);
   const body = new ReadableStream({
     start(value) { controller = value; caller?.addEventListener('abort', onAbort, {once: true}); if (caller?.aborted) onAbort(); else arm(); },
     async pull() {
       try {
         const next = await reader.read(); if (finished) return;
-        if (next.done) { finished = true; cleanup(); controller.close(); return; }
+        if (next.done) {
+          finished = true; cleanup();
+          // The native Gemini SDK requires a blank line even after a complete last JSON record.
+          if (hasCompleteGeminiTail()) controller.enqueue(sseSeparator);
+          controller.close();
+          return;
+        }
         observe(next.value); controller.enqueue(next.value);
       } catch (error) { terminate(error); }
     },

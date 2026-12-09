@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { runAgentLoop } from '@earendil-works/pi-agent-core';
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 import { goalWorkerError } from './goal-workers.mjs';
 import { spendToolStep } from './request-budget.mjs';
 import { scriptDraftSchema } from './goal-delivery.mjs';
@@ -102,9 +103,27 @@ export function createSpecialistArtifacts(upstreamRefs) {
   };
 }
 
+function incompleteGeminiResponse(message) {
+  return message?.stopReason === 'error' && message.errorMessage === 'Incomplete JSON segment at the end';
+}
+
+async function recoverGeminiTextStream(open, beforeRetry) {
+  let message = await (await open()).result();
+  if (incompleteGeminiResponse(message) && !message.content.some(part => part.type === 'toolCall') && await beforeRetry()) {
+    console.warn('agent-host: Gemini 文本专员重试了不完整的模型响应');
+    message = await (await open()).result();
+  }
+  // Goal specialists publish task presence and verified receipts, so partial
+  // text from a broken attempt never enters the tool loop or canvas.
+  const result = createAssistantMessageEventStream();
+  result.end(message);
+  return result;
+}
+
 // Each invocation starts a new Pi context containing one TaskBrief. Pi owns
 // the tool-call loop, argument validation and unknown-tool rejection.
-export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens, image, finishAtToolLimit }) {
+export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens, image, finishAtToolLimit,
+  recoverIncompleteText = false }) {
   let toolSteps = 0, denied, interruption, finalRequest;
   const responseFormat = localStoryboardDraftFormat(model, brief, tools);
   const finalInstruction = '资料查阅步骤已用完。根据已核实的资料和原验收格式给出最终答复。';
@@ -176,13 +195,22 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     } else if (++toolSteps > GOAL_SPECIALIST_TOOL_STEPS && !finishAtToolLimit) {
       denied = `单次专员工具步骤达到上限（${GOAL_SPECIALIST_TOOL_STEPS}）`;
     }
-  }, signal, (activeModel, context, options) => models.streamSimple(activeModel, context, responseFormat ? {
-    ...options,
-    onPayload: async (payload, currentModel) => {
-      const body = (await options?.onPayload?.(payload, currentModel)) ?? payload;
-      return { ...body, response_format: responseFormat, chat_template_kwargs: { ...body.chat_template_kwargs, enable_thinking: false } };
-    },
-  } : options)).catch(error => { throw interruption ?? error; });
+  }, signal, (activeModel, context, options) => {
+    const open = () => models.streamSimple(activeModel, context, responseFormat ? {
+      ...options,
+      onPayload: async (payload, currentModel) => {
+        const body = (await options?.onPayload?.(payload, currentModel)) ?? payload;
+        return { ...body, response_format: responseFormat, chat_template_kwargs: { ...body.chat_template_kwargs, enable_thinking: false } };
+      },
+    } : options);
+    if (!recoverIncompleteText || activeModel.api !== 'google-generative-ai') return open();
+    return recoverGeminiTextStream(open, async () => {
+      if (budget?.failure || interruption) return false;
+      signal?.throwIfAborted();
+      await guard(signal);
+      return true;
+    });
+  }).catch(error => { throw interruption ?? error; });
   if (interruption) throw interruption;
   await guard(signal);
   if (denied) throw goalWorkerError(denied);
@@ -190,6 +218,9 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
   const output = message?.content.filter(part => part.type === 'text').map(part => part.text).join('\n').trim() || '';
   if (message?.stopReason === 'length') {
     throw Object.assign(goalWorkerError('模型输出已达上限，本稿未经验收'), { reason: 'goal_output_truncated', partialOutput: output });
+  }
+  if (model.api === 'google-generative-ai' && incompleteGeminiResponse(message)) {
+    throw goalWorkerError(budget?.failure?.message || 'Gemini 的文字响应中途截断，当前稿件未验收');
   }
   if (message?.stopReason !== 'stop') throw goalWorkerError(budget?.failure?.message || '模型未完成回复');
   return output;

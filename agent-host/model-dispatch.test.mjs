@@ -8,6 +8,102 @@ import test from 'node:test';
 import { mediaToolResult } from './media-content.mjs';
 import { createModelDispatch } from './model-dispatch.mjs';
 
+function geminiTextDispatch(t, provider) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-text-dispatch-'));
+  const originalFetch = globalThis.fetch;
+  const originalBase = process.env.BEEFTV_AGENT_BASE_URL;
+  const base = 'https://generativelanguage.googleapis.com/v1beta';
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalBase === undefined) delete process.env.BEEFTV_AGENT_BASE_URL;
+    else process.env.BEEFTV_AGENT_BASE_URL = originalBase;
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  process.env.BEEFTV_AGENT_BASE_URL = base;
+  globalThis.fetch = provider;
+  const dispatch = createModelDispatch({ dataDir: directory, runId: 'runtime', api: 'google-generative-ai',
+    modelId: 'gemini-3.5-flash-lite', turnBudgetContext: new AsyncLocalStorage(), ops: {} });
+  const entry = { turn: { turnId: 'goal:draft:1' }, budgetDirectory: directory, generation: { durable: true } };
+  const infer = signal => dispatch.runWithBudget(entry, () => fetch(`${base}/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, {
+    method: 'POST', body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: '写一份人物动机便条' }] }] }), signal,
+  }), 'goal');
+  const ledger = () => fs.readFileSync(path.join(directory, 'agent-requests.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  return { dispatch, entry, infer, ledger };
+}
+
+const busyGemini = (seconds = '0') => Response.json({ error: { code: 503, status: 'UNAVAILABLE', message: 'Temporary provider overload' } },
+  { status: 503, headers: { 'Retry-After': seconds } });
+
+test('an explicit Gemini 503 retries the model request in the same task and charges each dispatch to its budget', async t => {
+  const requests = [];
+  const { entry, infer, ledger } = geminiTextDispatch(t, async (url, options) => {
+    requests.push({ url, body: options.body });
+    if (requests.length < 3) return busyGemini();
+    return new Response('data: {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"交付"}]}}]}\n\n',
+      { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  const response = await infer();
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /交付/u);
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(request => request.url === requests[0].url && request.body === requests[0].body));
+  assert.equal(entry.budget.goal.requests, 3);
+  assert.deepEqual(ledger().map(row => [row.turnId, row.retryAttempt]), [
+    ['goal:draft:1', undefined], ['goal:draft:1', 1], ['goal:draft:1', 2],
+  ]);
+});
+
+test('Gemini overload retries are bounded and permanent HTTP failures are returned once', async t => {
+  let status = 503, calls = 0;
+  const { infer } = geminiTextDispatch(t, async () => {
+    calls++;
+    return status === 503 ? busyGemini() : Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status });
+  });
+  assert.equal((await infer()).status, 503);
+  assert.equal(calls, 3);
+  status = 403;
+  assert.equal((await infer()).status, 403);
+  assert.equal(calls, 4);
+});
+
+test('aborting a Gemini retry during backoff does not send another request', async t => {
+  const controller = new AbortController();
+  let calls = 0;
+  const { infer } = geminiTextDispatch(t, async () => {
+    calls++;
+    setTimeout(() => controller.abort(), 20);
+    return busyGemini('5');
+  });
+  await assert.rejects(infer(controller.signal), { name: 'AbortError' });
+  assert.equal(calls, 1);
+});
+
+test('an accepted Gemini stream is not retried if it disconnects', async t => {
+  let calls = 0;
+  const { infer } = geminiTextDispatch(t, async () => {
+    calls++;
+    return new Response(new ReadableStream({ start(controller) {
+      controller.error(new Error('stream interrupted'));
+    } }), { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  const response = await infer();
+  await assert.rejects(response.text(), /stream interrupted/u);
+  assert.equal(calls, 1);
+});
+
+test('Gemini transport restores the separator only for a complete trailing event', async t => {
+  const complete = 'data: {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"完成"}]}}]}';
+  const truncated = complete.slice(0, -7);
+  let content = complete;
+  const { infer } = geminiTextDispatch(t, async () =>
+    new Response(content, { headers: { 'Content-Type': 'text/event-stream' } }));
+  assert.equal(await (await infer()).text(), complete + '\n\n');
+  content = truncated;
+  assert.equal(await (await infer()).text(), truncated);
+  content = complete + '\n\n';
+  assert.equal(await (await infer()).text(), content);
+});
+
 test('background native media is checked under the current task lease before inference', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-native-dispatch-'));
   const originalFetch = globalThis.fetch;

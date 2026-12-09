@@ -11,6 +11,7 @@ import { loadGoalMediaEvidence } from './goal-media-evidence.mjs';
 import { fetchVegaMediaCompletion } from './vega-media-completion.mjs';
 import { nativeSourceKey } from './native-history.mjs';
 import { fetchModelWithProgressIdle } from './model-stream-idle.mjs';
+import { retryGeminiOverload } from './gemini-overload.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
 import { resolveGoalTeamLimits } from './goal-workers.mjs';
 import { GOAL_SPECIALIST_TOOL_STEPS } from './goal-specialist.mjs';
@@ -246,23 +247,32 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
       return new Response(JSON.stringify({ error: { message: failure.message, type: 'invalid_request_error', code: failure.reason } }),
         { status: 400, headers: { 'Content-Type': 'application/json' } });
     }
-    if (budget?.generation?.aborted || options.signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
-    if (budget?.generation && !budget.generation.durable) budget.generation.modelEpoch = budget.generation.intentEpoch;
-    const turn = spendModelRequest(budget);
-    if (!turn.allowed) {
-      budget.failure = turn;
-      throw budgetError(turn);
+    const signal = options.signal ?? (input instanceof Request ? input.signal : undefined);
+    const send = (retryAttempt = 0) => {
+      if (budget?.generation?.aborted || signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      if (budget?.generation && !budget.generation.durable) budget.generation.modelEpoch = budget.generation.intentEpoch;
+      const turn = spendModelRequest(budget);
+      if (!turn.allowed) {
+        budget.failure = turn;
+        throw budgetError(turn);
+      }
+      const lifetime = lifetimeBudget.reserve();
+      if (!lifetime.allowed) {
+        if (budget) { budget.requests -= 1; budget.failure = lifetime; }
+        throw budgetError(lifetime);
+      }
+      lastOutbound = { at: new Date().toISOString(), dispatchIndex: ++dispatched, origin: parsed.origin, path: parsed.pathname,
+        model: requestModel || modelId, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId,
+        requestId: budget?.requestId, ...(retryAttempt ? { retryAttempt, retryFromStatus: 503 } : {}) };
+      diagnostics.record(lastOutbound);
+      if (completeVegaMedia) return fetchVegaMediaCompletion(input, options, realFetch);
+      return fetchModelWithProgressIdle(input, options, { fetch: realFetch });
+    };
+    if (budget && api === 'google-generative-ai' && (options.method || input.method) === 'POST' &&
+        parsed.pathname.endsWith(':streamGenerateContent') && typeof options.body === 'string') {
+      return retryGeminiOverload(send, signal);
     }
-    const lifetime = lifetimeBudget.reserve();
-    if (!lifetime.allowed) {
-      if (budget) { budget.requests -= 1; budget.failure = lifetime; }
-      throw budgetError(lifetime);
-    }
-    lastOutbound = { at: new Date().toISOString(), dispatchIndex: ++dispatched, origin: parsed.origin, path: parsed.pathname,
-      model: requestModel, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId, requestId: budget?.requestId };
-    diagnostics.record(lastOutbound);
-    if (completeVegaMedia) return fetchVegaMediaCompletion(input, options, realFetch);
-    return fetchModelWithProgressIdle(input, options, { fetch: realFetch });
+    return send();
   };
 
   function status() {
