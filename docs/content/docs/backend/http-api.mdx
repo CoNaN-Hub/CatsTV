@@ -247,6 +247,10 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 - `goal.node_placeholder` 包含 `agentId`、`role`、`title`、`dependsOn` 和可选的 `targetNodeId`。没有已存在目标时显示临时占位，正式交付仍以持久化画布为准。
 - `task.presence` 包含 `agentIconKey`、可选的 `targetNodeId`、`phase` 和 `bubbleText`。阶段值为 `reading`、`writing`、`layout`、`polishing` 和 `done`。独立审稿和返工都投影为 `polishing`，该流只提供动作短语和锚点。
 
+`POST /assistant/goals/:goalId/tasks/:taskId/steer` 由 BeefTV 所有者界面调用，提交 `{canvasId, revision, instruction, requestId}`。补充最多 300 字，`requestId` 可包含 1 至 64 个字母、数字、下划线或连字符。同一次提交可以按原请求 ID 重试。后端校验画布归属和正在运行的稿次，将补充写入该任务的新稿次，并通过原有依赖关系将新结果传给下游。其他并行分支继续使用现有的租约和稿次。
+
+目标工程的任务可通过 `groupTitle` 指定同主题交付。工程收敛时，同一标题下至少两张已验收、由本次工程创建的卡片会横向放入一个原生画布背板。已经属于背板的卡片和已有原卡保留原来的归属。分组保存在画布文档里，重新打开画布会恢复背板和卡片位置。
+
 主会话需要补充关键信息时，`turn_end` 与历史轮次可带 `clarification.questions`，每题包含 `question`、`options: [{label, desc}]` 和 `allowCustom`。界面在同一会话提交来源轮次和结构化答案，宿主结合原请求继续。自动交付摘要附带已核实的 `deliveredNodes: [{nodeId, title, kind, snippet}]` 和可选的 `nextStep`，绝对位置由画布自行读取。
 
 ### 助手回合归属

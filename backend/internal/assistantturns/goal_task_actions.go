@@ -157,7 +157,7 @@ func (s *Service) changeGoalTask(userID, goalID, taskID string, cancel bool) (Go
 					return err
 				}
 			}
-			if err := persistGoalSettlement(tx, &goal, tasks, now); err != nil {
+			if err := s.persistGoalSettlement(tx, &goal, tasks, now); err != nil {
 				return err
 			}
 			result, err = readGoal(tx, goal)

@@ -215,6 +215,7 @@ func goalResumeJSON(resume goalResumeCheckpoint) string {
 type goalGraphMutation struct {
 	GoalProjectMutation
 	prerequisite *GoalPrerequisiteRequest
+	steer        *goalTaskSteer
 	actor        string
 }
 
@@ -249,7 +250,15 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 			return err
 		}
 		var source Record
-		if change.TurnID != "" {
+		if steer := change.steer; steer != nil {
+			if steer.CanvasID != goal.CanvasID {
+				return goalError("goal_source_denied", "请在这个任务所属的画布上补充")
+			}
+			if _, err := s.canvas.BoundTo(tx).UserCanvasProject(userID, goal.CanvasID); err != nil {
+				return err
+			}
+		}
+		if change.TurnID != "" || change.steer != nil {
 			source, err = s.goalMutationSource(tx, goal, change.TurnID)
 			if err != nil {
 				return err
@@ -275,12 +284,12 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 				return err
 			}
 		}
-		if change.TurnID == "" {
+		if change.TurnID == "" && change.steer == nil {
 			source, err = s.goalMutationSource(tx, goal, "")
 			if err != nil {
 				return err
 			}
-		} else if source.effectiveState() != StateOpen {
+		} else if change.TurnID != "" && source.effectiveState() != StateOpen {
 			return goalError("goal_source_closed", "请在当前回合调整目标工程")
 		}
 		if goal.MutationCount >= goalMaxMutations {
@@ -289,14 +298,21 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 		if caller.SpawnDepth >= goalMaxSpawnDepth {
 			return goalError("goal_spawn_depth_exceeded", "补料任务已达到 2 层派生上限")
 		}
+		tasks, err := loadGoalTaskStates(tx, goalID)
+		if err != nil {
+			return err
+		}
+		if change.steer != nil {
+			amendment, err := change.steer.amendment(tasks, now)
+			if err != nil {
+				return err
+			}
+			change.AmendTasks = []GoalTaskAmend{amendment}
+		}
 		change.Reason = strings.TrimSpace(change.Reason)
 		if change.Reason == "" || len(change.Reason) > 2400 || len(change.AddTasks) > goalMaxTasksPerMutation ||
 			len(change.AddTasks)+len(change.RewireDeps)+len(change.AmendTasks)+len(change.CancelTaskIDs) == 0 {
 			return invalidGoalProject()
-		}
-		tasks, err := loadGoalTaskStates(tx, goalID)
-		if err != nil {
-			return err
 		}
 		if len(tasks)+len(change.AddTasks) > goalTaskHardLimit {
 			return goalError("goal_task_limit_reached", "动态改图后工程任务数不能超过 24")
@@ -308,7 +324,7 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 		if err := s.applyGoalGraphMutation(tx, goal, source, tasks, caller, change, now); err != nil {
 			return err
 		}
-		if err := recordGoalMutation(tx, &goal, change, actorTitle, now); err != nil {
+		if err := s.recordGoalMutation(tx, &goal, change, actorTitle, now); err != nil {
 			return err
 		}
 		result, err = readGoal(tx, goal)
@@ -317,7 +333,7 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 	return result, err
 }
 
-func recordGoalMutation(tx *gorm.DB, goal *model.AssistantGoal, change goalGraphMutation, actorTitle string, now time.Time) error {
+func (s *Service) recordGoalMutation(tx *gorm.DB, goal *model.AssistantGoal, change goalGraphMutation, actorTitle string, now time.Time) error {
 	// The audit keeps the patch without the lease token or its expiration.
 	patch, err := json.Marshal(goalMutationAuditPatch{
 		GoalProjectMutation: change.GoalProjectMutation,
@@ -340,7 +356,7 @@ func recordGoalMutation(tx *gorm.DB, goal *model.AssistantGoal, change goalGraph
 	// Any earlier claim refers to the previous graph, even if this patch
 	// only cancels tasks and leaves the new graph terminal.
 	goal.SummaryStatus, goal.SummaryTurnID, goal.SummaryClaimedAt = "", "", nil
-	return refreshGoalSettlement(tx, goal, now)
+	return s.refreshGoalSettlement(tx, goal, now)
 }
 
 func (m goalGraphMutation) resumeHint() string {

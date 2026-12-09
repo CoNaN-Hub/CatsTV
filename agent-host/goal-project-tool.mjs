@@ -97,7 +97,8 @@ export function goalProjectMediaDefaults(task, imageEnabled) {
 export function goalProjectInstruction(imageEnabled) {
   const common = '多步调研、文字、Markdown、分镜、实际媒体生成或需要独立审稿时，用 goal_project_start 立项；只有真实依赖才填 dependsOn，无依赖可并行。多场次或长分镜按场次、镜头组分成独立子任务，让无关镜头继续执行。运行中用 goal_project_mutate 按真实工程和任务 ID 增补、重连或调整未验收任务，保留已验收交付。稿件用 text、markdown 或 script，资料核对用 analysis。用户明确要求一句话或指定句数时，为对应文字子任务填写 acceptance.sentenceCount。分镜的逐镜秒数填 acceptance.storyboard.shotDurations，固定对白填 exactDialogue，必填行字段填 acceptance.requiredFields。仅在多个合理对象或缺少必要信息时问一句。';
   const media = '实际图片、视频、音频用 image/video/audio 和 mediaMode="confirm"，每项提供同类型原卡 targetNodeId（无卡时先创建空白卡）。配音的 mediaOperation 填 synthesize，音乐填 generate。配音有用户指定的固定台词时逐字复制到 speechText，只填写要朗读的原文。用户在调度总台查阅数量、费用与生成输入后确认，立项后等待实际素材回填，再跑依赖任务。';
-  return `${goalClarificationInstruction} ${common} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
+  const grouping = '本次要新建两张或以上彼此相关的交付卡时（例如同一场景的方案 A 和 B），给这些任务填写完全相同的 groupTitle。用简短主题给分组命名。不同主题、用户要求分开摆放、资料核对和更新已有卡片的任务省略 groupTitle。';
+  return `${goalClarificationInstruction} ${common} ${grouping} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
 }
 
 const text = { type: 'string' };
@@ -123,6 +124,7 @@ function taskFields() {
 function taskSchema(deliveryControl = false) {
   return { type: 'object', additionalProperties: false, required: ['id', 'kind', 'title', 'instruction'], properties: {
     id: taskKey, ...taskFields(), dependsOn: taskIds,
+    groupTitle: { ...text, maxLength: 80, description: '同主题的新交付卡共用的简短分组标题。无关任务或已有卡片省略。' },
     ...(deliveryControl ? { deliverToCanvas: { type: 'boolean' } } : {}),
   } };
 }

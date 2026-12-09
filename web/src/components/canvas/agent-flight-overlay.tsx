@@ -1,6 +1,6 @@
 import { animate } from "motion";
 import { AnimatePresence, motion } from "motion/react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
     canvasNodeDragGeometry, subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview,
@@ -9,6 +9,7 @@ import {
 import type { CanvasNodeData, Position, ViewportTransform } from "@/types/canvas";
 import { AgentAvatar } from "./canvas-agent-avatar";
 import { CanvasAgentRadar } from "./canvas-agent-radar";
+import { CanvasAgentInlineSteer } from "./canvas-agent-inline-steer";
 import {
     AGENT_DONE_HOLD_MS, AGENT_FLIGHT_MS, AGENT_HOP_MS, AGENT_STAGGER_MS, AGENT_WIND_UP_MS,
     agentFlightFrame, layoutCanvasAgentPlaceholders, type AgentNodeBounds, type CanvasAgentWork,
@@ -22,6 +23,7 @@ type Props = {
     work: readonly CanvasAgentWork[];
     getCanvasCenter: () => Position;
     revealPoint: (point: Position) => boolean;
+    onSteer?: (item: CanvasAgentWork, instruction: string, requestId: string) => Promise<void>;
 };
 
 const RADIUS = 13;
@@ -55,17 +57,30 @@ export function AgentFlightOverlay(props: Props) {
     return layers ? <CanvasAgentMotionScene {...props} layers={layers} /> : null;
 }
 
-function CanvasAgentMotionScene({ layers, work, nodes, viewportRef, getCanvasCenter, revealPoint }: Props & { layers: Layers }) {
+function badgeKey(item: CanvasAgentWork) {
+    return JSON.stringify([item.key, item.revision]);
+}
+
+function CanvasAgentMotionScene({ layers, work, nodes, viewportRef, getCanvasCenter, revealPoint, onSteer }: Props & { layers: Layers }) {
     const previous = useRef<ReadonlyMap<string, AgentNodeBounds>>(new Map());
     const [ghosts, setGhosts] = useState<ReadonlyMap<string, AgentNodeBounds>>(previous.current);
     const revealOwner = useRef<string | null>(null);
     const nextLaunchAt = useRef(0);
+    const [openSteer, setOpenSteer] = useState<string | null>(null);
+    const closeSteer = useCallback((key: string) => {
+        setOpenSteer(open => open === key ? null : open);
+    }, []);
     useLayoutEffect(() => {
         const layout = layoutCanvasAgentPlaceholders(work, previous.current, nodes, getCanvasCenter());
         if (layout.size === previous.current.size && Array.from(layout).every(([key, value]) => previous.current.get(key) === value)) return;
         previous.current = layout;
         setGhosts(layout);
     }, [work, nodes, getCanvasCenter]);
+    useLayoutEffect(() => {
+        if (openSteer && (!onSteer || !work.some(item => item.phase && item.phase !== "done" && badgeKey(item) === openSteer))) {
+            closeSteer(openSteer);
+        }
+    }, [work, onSteer, openSteer, closeSteer]);
 
     const world = layers.canvas.querySelector("[data-canvas-world-raster-layer]");
     return <>
@@ -80,12 +95,16 @@ function CanvasAgentMotionScene({ layers, work, nodes, viewportRef, getCanvasCen
             </motion.div> : null;
         })}</AnimatePresence>, world)}
         {work.filter(item => item.phase).map(item => <CanvasNodeAgentBadge
-            key={JSON.stringify([item.key, item.revision])}
+            key={badgeKey(item)}
             item={item}
             layers={layers}
             nodes={nodes}
             ghost={item.placeholder ? ghosts.get(item.key) : undefined}
             viewportRef={viewportRef}
+            onSteer={onSteer}
+            steerOpen={openSteer === badgeKey(item)}
+            openSteer={setOpenSteer}
+            closeSteer={closeSteer}
             requestReveal={(point) => {
                 if (revealOwner.current === item.key) return true;
                 if (revealOwner.current || layers.canvas.dataset.canvasViewportInteracting === "true" ||
@@ -144,6 +163,10 @@ type BadgeProps = {
     requestReveal: (point: Position) => boolean;
     releaseReveal: () => void;
     nextLaunch: () => number;
+    onSteer?: Props["onSteer"];
+    steerOpen: boolean;
+    openSteer: (key: string) => void;
+    closeSteer: (key: string) => void;
 };
 
 function CanvasNodeAgentBadge(props: BadgeProps) {
@@ -160,6 +183,7 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
     const current = useRef(props);
     const wake = useRef<() => void>(() => {});
     const [role, setRole] = useState(item.role);
+    const [landed, setLanded] = useState(false);
     useLayoutEffect(() => {
         current.current = props;
         wake.current();
@@ -217,7 +241,9 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
         }
 
         function park(target: Anchor, rect: DOMRect, canvasRect: DOMRect, moved: boolean) {
-            draw(badgePoint(rect), canvasRect);
+            const point = badgePoint(rect);
+            draw(point, canvasRect);
+            setLanded(inView(point, canvasRect));
             if (moved) host.dataset.motionState = "landed";
             host.dataset.agentTarget = target.id;
             settled = target;
@@ -229,7 +255,6 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
                 }
             }
             if (glow.getAnimations().length) {
-                const point = badgePoint(rect);
                 Object.assign(glow.style, {
                     left: `${rect.left - point.x}px`, top: `${rect.top - point.y}px`,
                     width: `${rect.width}px`, height: `${rect.height}px`,
@@ -373,6 +398,7 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
                 scale: settled || !origin ? 1 : origin.width / (RADIUS * 2),
             };
             host.dataset.motionState = settled ? "hopping" : "flying";
+            setLanded(false);
             draw(from, canvasRect, flight.scale, true);
             schedule();
         }
@@ -419,10 +445,16 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
         };
     }, [host, layers]);
 
+    const avatar = <AgentAvatar role={role} state={item.phase === "done" ? "completed" : "running"} />;
+    const steer = item.phase !== "done" && item.role !== "reviewer" ? props.onSteer : undefined;
     return createPortal(<>
         <div ref={glowRef} className="canvas-agent-motion-glow" aria-hidden="true" />
         <div className="canvas-agent-motion-sprite" ref={spriteRef}>
-            <AgentAvatar role={role} state={item.phase === "done" ? "completed" : "running"} />
+            {steer ? <CanvasAgentInlineSteer
+                item={item} identity={badgeKey(item)} anchor={host} canvas={layers.canvas} layer={layers.flight}
+                landed={landed} open={props.steerOpen} onOpen={props.openSteer} onClose={props.closeSteer}
+                onSubmit={steer}
+            >{avatar}</CanvasAgentInlineSteer> : avatar}
         </div>
         <span className="canvas-agent-motion-bubble" role="status">
             <span key={item.bubbleText}>{item.bubbleText}</span>

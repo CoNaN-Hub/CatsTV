@@ -355,8 +355,8 @@ test('a persisted goal releases the main chat and two specialist jobs can overla
   const finishJobs = Promise.withResolvers();
   const completed = Promise.withResolvers();
   const tasks = [
-    { id: 'note', kind: 'text', title: '创作便条', instruction: '写一句便条' },
-    { id: 'voice', kind: 'text', title: '撰写口播', instruction: '写一句口播' },
+    { id: 'note', kind: 'text', title: '创作便条', instruction: '写一句便条', groupTitle: '海港开场' },
+    { id: 'voice', kind: 'text', title: '撰写口播', instruction: '写一句口播', groupTitle: '海港开场' },
   ];
   let fixture, worker;
   const running = [], saved = [];

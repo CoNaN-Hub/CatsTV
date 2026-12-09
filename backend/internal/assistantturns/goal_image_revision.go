@@ -108,7 +108,7 @@ func (s *Service) ReviseGoalImage(userID, turnID string, input GoalImageRevision
 		if err := tx.Create(&model.AssistantGoalRevision{TurnID: turnID, GoalID: goal.ID, TaskID: target.TaskID, Request: input.Request, CreatedAt: now}).Error; err != nil {
 			return err
 		}
-		if err := refreshGoalSettlement(tx, &goal, now); err != nil {
+		if err := s.refreshGoalSettlement(tx, &goal, now); err != nil {
 			return err
 		}
 		out, err = readGoal(tx, goal)

@@ -4,6 +4,7 @@ import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
 import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
 import { createWorkflowInstance } from "@/lib/canvas/reusable-workflow-instance";
 import type { CanvasWorkflow, WorkflowRun } from "@/services/api/canvas-workflows";
+import { CanvasNodeType } from "@/types/canvas";
 
 const template: CanvasWorkflow = { id: "test", name: "人物替换", description: "", createdAt: "", updatedAt: "", definition: { version: 1, nodes: [
     { id: "in", role: "input", title: "动作参考", mediaType: "video", resourceId: "old" },
@@ -17,6 +18,14 @@ test("workflow header sits outside the frame and keeps its screen size", () => {
     const html = renderToStaticMarkup(<CanvasFrameNode data={graph.frame} scale={0.25} childNodes={graph.nodes.slice(1)} isSelected={false} isDropTarget={false} readOnly onMouseDown={noop} onResize={noop} onToggleCollapsed={noop} onFolderStyleChange={noop} onTitleChange={noop} onContextMenu={noop} />);
     expect(html).toMatch(/data-canvas-frame-header[^>]*bottom-full[^>]*transform:scale\(var\(--canvas-live-inverse-scale, 4\)\)/);
     expect(html).not.toContain("data-canvas-frame-count");
+});
+
+test("a populated canvas frame clears the card titles at overview zoom", () => {
+    const graph = createWorkflowInstance(template, { x: 0, y: 0 });
+    const frame = { ...graph.frame, type: CanvasNodeType.Frame, metadata: { frame: { collapsed: false } } };
+    const html = renderToStaticMarkup(<CanvasFrameNode data={frame} scale={0.35} childNodes={graph.nodes.slice(1)} isSelected={false} isDropTarget={false} readOnly onMouseDown={noop} onResize={noop} onToggleCollapsed={noop} onFolderStyleChange={noop} onTitleChange={noop} onContextMenu={noop} />);
+    expect(html).toMatch(/data-canvas-frame-header[^>]*bottom-full[^>]*transform-origin:left bottom/);
+    expect(html).toContain("data-canvas-frame-count");
 });
 
 test("workflow progress counts executable steps and presents a running command", () => {

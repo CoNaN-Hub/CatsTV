@@ -16,7 +16,7 @@ export function useCanvasGoalProjects(
     onDelivery: (nodeIds: string[]) => void,
     detailGoalId?: string,
 ) {
-    const seen = useRef({ canvasId, nodes: new Set<string>() });
+    const seen = useRef({ canvasId, nodes: new Set<string>(), groupedPlans: new Set<string>() });
     const onDeliveryRef = useRef(onDelivery);
     onDeliveryRef.current = onDelivery;
     const client = useQueryClient();
@@ -45,10 +45,18 @@ export function useCanvasGoalProjects(
         if (detailGoalId) void client.invalidateQueries({ queryKey: assistantGoalProjectKey(detailGoalId) });
     }, [canvasId, client, detailGoalId, enabled, latestGoalTurn]);
     useEffect(() => {
-        if (seen.current.canvasId !== canvasId) seen.current = { canvasId, nodes: new Set() };
+        if (seen.current.canvasId !== canvasId) seen.current = { canvasId, nodes: new Set(), groupedPlans: new Set() };
         if (!enabled) return;
         const changed = new Set<string>();
+        let groupingSettled = false;
         for (const goal of observed) {
+            if (goal.status !== "running" && goal.tasks.some(task => task.groupTitle)) {
+                const plan = `${goal.id}:${goal.planVersion}`;
+                if (!seen.current.groupedPlans.has(plan)) {
+                    seen.current.groupedPlans.add(plan);
+                    groupingSettled = true;
+                }
+            }
             for (const task of goal.tasks) {
                 const nodeId = task.output?.nodeId;
                 if (task.status !== "completed" || !nodeId) continue;
@@ -58,7 +66,7 @@ export function useCanvasGoalProjects(
                 changed.add(nodeId);
             }
         }
-        if (changed.size) onDeliveryRef.current([...changed]);
+        if (changed.size || groupingSettled) onDeliveryRef.current([...changed]);
     }, [canvasId, enabled, observed]);
 
     const observingIdleHistory = assistant.observingHistory && assistant.historyLoaded && !assistant.streaming &&

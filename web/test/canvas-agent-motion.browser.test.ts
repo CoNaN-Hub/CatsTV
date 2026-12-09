@@ -43,6 +43,20 @@ afterAll(async () => {
 });
 
 const writing = '[data-agent-badge="writing"]';
+const steerTrigger = `${writing} [data-agent-steer-trigger]`;
+const steerForm = "[data-agent-steer-form]";
+const steerInput = "[data-agent-steer-input]";
+
+async function steerPage(reducedMotion: "reduce" | "no-preference" = "reduce") {
+    const page = await browser.newPage({ viewport: { width: 650, height: 620 }, reducedMotion });
+    page.setDefaultTimeout(3500);
+    await page.goto(new URL("?steer", server.url).toString());
+    return page;
+}
+
+function streamUpdate(page: Page, id: string) {
+    return page.locator(`#${id}`).evaluate(button => (button as HTMLButtonElement).click());
+}
 
 async function expectAnchor(page: Page, nodeId: string) {
     await page.waitForFunction(({ selector, nodeId }) => {
@@ -75,6 +89,7 @@ test("left rail icons launch in the body overlay and land on nodes through live 
         await flying.waitFor();
         expect(await flying.locator("img").getAttribute("src")).toBe(await source.locator("img").getAttribute("src"));
         await page.locator(`#viewport ${writing}[data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        expect(await page.locator(steerTrigger).count()).toBe(0);
         const gap = await page.evaluate(() => {
             const times = (window as Window & { starts: Map<string, number> }).starts;
             return times.get("parallel")! - times.get("writing")!;
@@ -223,6 +238,152 @@ test("crew radar shows active members and focuses placeholders and saved nodes",
         await radar.waitFor({ state: "detached" });
         await page.locator("#analysis").click();
         expect(await radar.count()).toBe(0);
+    } finally {
+        await page.close();
+    }
+});
+
+test("the landed sprite opens with the keyboard and shields canvas shortcuts until Escape", async () => {
+    const page = await steerPage();
+    try {
+        await streamUpdate(page, "start-ghost");
+        const trigger = page.getByRole("button", { name: /插话.*即将创建的卡/ });
+        await trigger.waitFor();
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+        const input = page.getByRole("textbox", { name: "给当前任务的指令" });
+        expect(await input.evaluate(element => document.activeElement === element)).toBe(true);
+        expect(await trigger.getAttribute("aria-expanded")).toBe("true");
+        await input.fill("abc");
+        await input.press("End");
+        await input.press("Backspace");
+        await input.press("Delete");
+        await input.press("Control+s");
+        await input.hover();
+        await page.mouse.wheel(0, 120);
+        expect(await input.inputValue()).toBe("ab");
+        const cancel = page.getByRole("button", { name: "取消插话" });
+        await cancel.focus();
+        await cancel.dispatchEvent("paste", { bubbles: true, cancelable: true });
+        await input.press("Escape");
+        expect(await page.locator(steerForm).count()).toBe(0);
+        expect(await trigger.evaluate(element => document.activeElement === element)).toBe(true);
+        expect(await page.locator("#canvas-events").textContent()).toBe("[]");
+
+        await trigger.click();
+        expect(await page.locator(steerInput).inputValue()).toBe("");
+        await page.locator("#canvas-main").focus();
+        await page.keyboard.press("Delete");
+        expect(await page.locator("#canvas-events").textContent()).toBe("[]");
+        await page.locator(steerInput).press("Escape");
+        await page.locator("#canvas-main").focus();
+        await page.keyboard.press("Delete");
+        await page.waitForFunction(() => document.querySelector("#canvas-events")?.textContent === '["delete"]');
+    } finally {
+        await page.close();
+    }
+});
+
+test("an unresolved submission blocks repeats and a failed retry reuses its request ID", async () => {
+    const page = await steerPage();
+    try {
+        await streamUpdate(page, "start-ghost");
+        await page.locator(steerTrigger).click();
+        const input = page.locator(steerInput);
+        const form = page.locator(steerForm);
+        const send = form.getByRole("button", { name: "发送指令" });
+        await input.fill("   ");
+        await input.press("Enter");
+        expect(await page.locator("#steer-calls").textContent()).toBe("[]");
+        await input.fill("  保留原有标题  ");
+        await input.press("Enter");
+        expect(await form.getAttribute("aria-busy")).toBe("true");
+        expect(await send.isDisabled()).toBe(true);
+        await input.press("Enter");
+        const calls = async () => JSON.parse((await page.locator("#steer-calls").textContent())!);
+        const firstCall = (await calls())[0];
+        expect(firstCall).toEqual({
+            projectId: "goal", taskId: "writing", revision: 1, instruction: "保留原有标题", requestId: expect.any(String),
+        });
+        expect(firstCall.requestId.length).toBeGreaterThan(0);
+        expect(await calls()).toHaveLength(1);
+
+        await streamUpdate(page, "steer-fail");
+        await form.getByRole("alert").getByText("任务暂时无法修改").waitFor();
+        await send.click();
+        expect(await calls()).toEqual([firstCall, firstCall]);
+        await streamUpdate(page, "steer-fail");
+        await form.getByRole("alert").waitFor();
+        await input.fill("缩短第二段");
+        await input.press("Enter");
+        const updated = (await calls())[2];
+        expect(updated.instruction).toBe("缩短第二段");
+        expect(updated.requestId).not.toBe(firstCall.requestId);
+        await streamUpdate(page, "steer-success");
+        await form.waitFor({ state: "detached" });
+        expect(await page.locator(steerTrigger).evaluate(element => document.activeElement === element)).toBe(true);
+    } finally {
+        await page.close();
+    }
+});
+
+test("the open draft follows a new target and submits against the latest card", async () => {
+    const page = await steerPage("no-preference");
+    try {
+        await streamUpdate(page, "start-ghost");
+        await page.locator(steerTrigger).click();
+        const input = page.locator(steerInput);
+        await input.fill("保留镜头长度");
+        await streamUpdate(page, "real");
+        await page.locator(`${writing}[data-motion-state="hopping"] .canvas-agent-motion-sprite`).waitFor();
+        expect(await input.evaluate(element => document.activeElement === element)).toBe(true);
+        await page.locator(`${writing}[data-agent-target="b"] [data-agent-steer-trigger]`).waitFor();
+        await expectAnchor(page, "b");
+        expect(await input.inputValue()).toBe("保留镜头长度");
+        expect(await input.evaluate(element => document.activeElement === element)).toBe(true);
+        await page.waitForFunction(({ form, trigger }) => {
+            const panel = document.querySelector(form)?.getBoundingClientRect();
+            const badge = document.querySelector(trigger)?.getBoundingClientRect();
+            const canvas = document.querySelector("#viewport")?.getBoundingClientRect();
+            return panel && badge && canvas && panel.top > badge.bottom &&
+                panel.left >= canvas.left && panel.right <= canvas.right &&
+                Math.abs((panel.left + panel.right) / 2 - (badge.left + badge.right) / 2) < 2 &&
+                document.elementFromPoint(panel.left + panel.width / 2, panel.top + panel.height / 2)?.closest(form);
+        }, { form: steerForm, trigger: steerTrigger });
+        await input.press("Enter");
+        expect(JSON.parse((await page.locator("#steer-calls").textContent())!)[0]).toMatchObject({
+            taskId: "writing", revision: 1, targetNodeId: "b", instruction: "保留镜头长度",
+        });
+    } finally {
+        await page.close();
+    }
+});
+
+test("revision changes, completion and cancellation close the editor even with a request in flight", async () => {
+    const page = await steerPage();
+    try {
+        await streamUpdate(page, "start-ghost");
+        await page.locator(steerTrigger).click();
+        await page.locator(steerInput).fill("旧修订的指令");
+        await page.locator(steerInput).press("Enter");
+        expect(await page.locator(steerForm).getAttribute("aria-busy")).toBe("true");
+        await streamUpdate(page, "revision");
+        await page.locator(steerForm).waitFor({ state: "detached" });
+        expect(await page.locator("#canvas-main").evaluate(element => document.activeElement === element)).toBe(true);
+        await page.locator(steerTrigger).click();
+        await streamUpdate(page, "steer-fail");
+        expect(await page.locator(steerInput).inputValue()).toBe("");
+        expect(await page.locator(steerForm).getByRole("alert").count()).toBe(0);
+        await streamUpdate(page, "done");
+        await page.locator(steerForm).waitFor({ state: "detached" });
+        expect(await page.locator(steerTrigger).count()).toBe(0);
+
+        await streamUpdate(page, "start-ghost");
+        await page.locator(steerTrigger).click();
+        await streamUpdate(page, "cancel-task");
+        await page.locator(steerForm).waitFor({ state: "detached" });
+        await streamUpdate(page, "analysis");
+        expect(await page.locator("[data-agent-steer-trigger]").count()).toBe(0);
     } finally {
         await page.close();
     }

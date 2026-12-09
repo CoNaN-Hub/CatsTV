@@ -41,7 +41,7 @@ import { CanvasWorkflowWorkspace, type CanvasWorkflowsHandle } from "./canvas-wo
 import { CanvasAssistantLauncher, useCanvasAssistantLauncher, useCanvasDeliveryReviewPanel } from "./canvas-workbench-assistant";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
-import { useCanvasAgentMotion } from "./use-canvas-agent-motion";
+import { useCanvasAgentMotion, useCanvasAgentSteering } from "./use-canvas-agent-motion";
 import { useCanvasGoalProjects } from "./use-canvas-goal-projects";
 import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
 import { useCanvasGoalTextEdit } from "./use-canvas-goal-text-edit";
@@ -559,6 +559,7 @@ function InfiniteCanvasPage() {
     const { deleteNodes, setPrimaryVersion } = nodeOperations;
     const { nodeById, toolbarNode } = renderModel;
     const agentWork = useCanvasAgentMotion(projectId, projectLoaded && assistantLauncherEnabled && isLocalWorkspaceMode(), goalData.projects, nodeById);
+    const steerAgent = useCanvasAgentSteering(projectId);
     const revealAgentAnchor = useCallback((position: Position) =>
         viewportController.focusNodesInView([{ id: "", type: CanvasNodeType.Text, title: "", position, width: 0, height: 0 }], viewportRef.current.k),
     [viewportController.focusNodesInView, viewportRef]);
@@ -751,7 +752,8 @@ function InfiniteCanvasPage() {
                             />
 
                             {agentWork.length ? <AgentFlightOverlay key={projectId} work={agentWork} nodes={nodeById}
-                                containerRef={containerRef} viewportRef={viewportRef} getCanvasCenter={getCanvasCenter} revealPoint={revealAgentAnchor} /> : null}
+                                containerRef={containerRef} viewportRef={viewportRef} getCanvasCenter={getCanvasCenter} revealPoint={revealAgentAnchor}
+                                onSteer={assistant.permissionMode === "read-only" ? undefined : steerAgent} /> : null}
 
                             <CanvasUploadModal open={uploads.uploadModalOpen} onClose={uploads.closeUploadModal} onUpload={uploads.handleUploadFiles} onImportUrl={uploads.handleImportUrl} />
                             <input ref={uploads.imageInputRef} type="file" accept="image/*,video/*,.mp4,.mov,.m4v,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav,.txt,.md,.markdown" multiple className="hidden" onChange={uploads.handleImageInputChange} />

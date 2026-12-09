@@ -79,7 +79,7 @@ func (s *Service) claimProjectTasks(tx *gorm.DB, goal model.AssistantGoal, permi
 		return nil, err
 	}
 	if changed || blocked {
-		if err := persistGoalSettlement(tx, &goal, tasks, now); err != nil {
+		if err := s.persistGoalSettlement(tx, &goal, tasks, now); err != nil {
 			return nil, err
 		}
 	}

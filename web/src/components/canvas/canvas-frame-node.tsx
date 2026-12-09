@@ -157,6 +157,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
     const workflowLabel = frameWorkflowLabel(data.metadata?.workflowKind);
     const workflow = data.type === CanvasNodeType.Workflow;
+    const floatingHeader = workflow || (!folder && !collapsed && childNodes.length > 0 && scale < 0.5);
     const headerInverseScale = workflow || scale < 0.5 ? 1 / Math.max(scale, 0.05) : 1;
     const folderInverseScale = 1 / Math.max(scale, 0.05);
     const downloadableFolderNodes = useMemo(
@@ -169,13 +170,13 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
 
     const header = (
                 <div data-canvas-frame-header data-canvas-live-scale={workflow || undefined}
-                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-1.5 ${workflow ? "bottom-full" : "inset-x-0 top-0"}`}
+                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-1.5 ${floatingHeader ? "bottom-full" : "inset-x-0 top-0"}`}
                     style={{
                         height: FRAME_HEADER_HEIGHT,
                         width: workflow ? `calc(${data.width}px * var(--canvas-live-scale, ${scale}))` : headerInverseScale !== 1 ? data.width * scale : undefined,
                         color: theme.node.text,
                         transform: workflow ? `scale(var(--canvas-live-inverse-scale, ${headerInverseScale}))` : `scale(${headerInverseScale})`,
-                        transformOrigin: workflow ? "left bottom" : "left top",
+                        transformOrigin: floatingHeader ? "left bottom" : "left top",
                     }}
                 >
                     <button
@@ -266,7 +267,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             onMouseEnter={() => onHoverStart?.(data.id)}
             onMouseLeave={() => onHoverEnd?.(data.id)}
         >
-            {workflow && header}
+            {floatingHeader && header}
             {folder && collapsed && scale < 0.55 ? (
                 <div
                     data-canvas-folder-low-zoom-title
@@ -363,7 +364,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     />
                 ) : (
                     <>
-                {!workflow && header}
+                {!floatingHeader && header}
 
 
                 {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}

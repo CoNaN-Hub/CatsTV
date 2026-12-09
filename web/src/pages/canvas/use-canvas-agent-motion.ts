@@ -1,7 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { canvasAgentTaskKey, collectCanvasAgentWork } from "@/components/canvas/canvas-agent-motion";
-import { assistantGoalProjectsKey, type AssistantGoalProject, type AssistantGoalTask } from "@/services/api/agent-assistant";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { canvasAgentTaskKey, collectCanvasAgentWork, type CanvasAgentWork } from "@/components/canvas/canvas-agent-motion";
+import {
+    assistantGoalProjectKey, assistantGoalProjectsKey, steerAssistantGoalTask,
+    type AssistantGoalProject, type AssistantGoalTask,
+} from "@/services/api/agent-assistant";
 import { watchAssistantGoalCollaboration, type AssistantGoalCollaborationEvent } from "@/services/api/assistant-goal-collaboration";
 import { ApiError } from "@/services/api/request";
 import { refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
@@ -80,4 +83,26 @@ export function useCanvasAgentMotion(
     }, [canvasId, goals]);
     const events = enabled && snapshot.canvasId === canvasId ? snapshot.events : EMPTY_EVENTS;
     return useMemo(() => collectCanvasAgentWork(events, tasks, nodes), [events, nodes, tasks]);
+}
+
+export function useCanvasAgentSteering(canvasId: string) {
+    const client = useQueryClient();
+    return useCallback(async (item: CanvasAgentWork, instruction: string, requestId: string) => {
+        if (item.revision === undefined) throw new Error("任务状态已变化，请查看最新进度");
+        const detailKey = assistantGoalProjectKey(item.projectId);
+        const listKey = assistantGoalProjectsKey(canvasId);
+        try {
+            const updated = await steerAssistantGoalTask(item.projectId, item.taskId, {
+                canvasId, revision: item.revision, instruction, requestId,
+            });
+            await Promise.all([client.cancelQueries({ queryKey: detailKey }), client.cancelQueries({ queryKey: listKey })]);
+            const newest = (current?: AssistantGoalProject) => current && current.planVersion >= updated.planVersion ? current : updated;
+            client.setQueryData<AssistantGoalProject>(detailKey, newest);
+            client.setQueryData<AssistantGoalProject[]>(listKey, projects =>
+                projects?.map(goal => goal.id === item.projectId ? newest(goal) : goal));
+        } finally {
+            void client.invalidateQueries({ queryKey: listKey });
+            void client.invalidateQueries({ queryKey: detailKey });
+        }
+    }, [canvasId, client]);
 }

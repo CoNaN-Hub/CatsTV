@@ -41,6 +41,7 @@ type GoalProjectSpec struct {
 type GoalTaskSpec struct {
 	ID              string          `json:"id"`
 	Title           string          `json:"title"`
+	GroupTitle      string          `json:"groupTitle,omitempty"`
 	Instruction     string          `json:"instruction"`
 	Kind            string          `json:"kind"`
 	MediaMode       string          `json:"mediaMode,omitempty"`
@@ -134,6 +135,7 @@ func validateGoal(spec GoalProjectSpec) error {
 func validateGoalTaskSpec(task GoalTaskSpec, instructionLimit int) error {
 	if !goalTaskKey.MatchString(task.ID) ||
 		strings.TrimSpace(task.Title) == "" || utf8.RuneCountInString(task.Title) > 80 ||
+		utf8.RuneCountInString(task.GroupTitle) > 80 ||
 		strings.TrimSpace(task.Instruction) == "" || len(task.Instruction) > instructionLimit ||
 		len(task.TargetNodeID) > 160 || len(task.Acceptance) > 12000 {
 		return invalidGoalProject()
@@ -462,6 +464,7 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 		if failure == "" && saved.TargetChanged {
 			output, failure = nil, goalTargetChanged
 		}
+		var checkpoint string
 		if failure == "" {
 			task, parseErr := goalTaskView(saved)
 			if parseErr != nil {
@@ -477,8 +480,14 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 			if err != nil {
 				return err
 			}
+			if failure == "" {
+				checkpoint, err = s.recordGoalGroupPlacement(tx, goal, task, output)
+				if err != nil {
+					return err
+				}
+			}
 		}
-		status, checkpoint := goalCompleted, ""
+		status := goalCompleted
 		if failure != "" {
 			status = goalFailed
 			checkpoint = goalResumeJSON(readGoalResume(saved.CheckpointJSON))
@@ -491,7 +500,7 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 			return update.Error
 		}
 		if update.RowsAffected == 1 {
-			return refreshGoalSettlement(tx, &goal, now)
+			return s.refreshGoalSettlement(tx, &goal, now)
 		}
 		return leaseLost()
 	})

@@ -428,6 +428,7 @@ export type AssistantGoalTask = {
     revision?: number;
     title: string;
     instruction: string;
+    groupTitle?: string;
     status: "queued" | "running" | "completed" | "failed" | "blocked";
     dependsOn?: string[];
     requestedByTaskId?: string;
@@ -502,6 +503,13 @@ export async function readAssistantGoalProject(goalId: string, signal?: AbortSig
 
 export async function updateAssistantGoalTask(goalId: string, taskId: string, action: "retry" | "cancel") {
     return http.post<AssistantGoalProject>(`${assistantGoalProjectPath(goalId)}/tasks/${encodeURIComponent(taskId)}/${action}`, {}, await assistantMutationConfig());
+}
+
+export async function steerAssistantGoalTask(
+    goalId: string, taskId: string,
+    request: { canvasId: string; revision: number; instruction: string; requestId: string },
+) {
+    return http.post<AssistantGoalProject>(`${assistantGoalProjectPath(goalId)}/tasks/${encodeURIComponent(taskId)}/steer`, request, await assistantMutationConfig());
 }
 
 export type CanvasGoalImageGrant = { modelKey: string; limit: number; remaining: number; expiresAt: string };

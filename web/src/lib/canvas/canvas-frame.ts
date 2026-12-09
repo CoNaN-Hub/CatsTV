@@ -18,7 +18,8 @@ export function isCanvasFolderNode(node?: CanvasNodeData | null) {
 
 export function canFrameContain(node: CanvasNodeData) {
     if (node.metadata?.workflowSlot || node.metadata?.reusableWorkflow) return true;
-    return node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script || node.type === CanvasNodeType.Video;
+    return node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Markdown ||
+        node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script || node.type === CanvasNodeType.Video;
 }
 
 export function canFolderContain(node: CanvasNodeData) {

@@ -76,13 +76,19 @@ func registerAssistantGoalTaskUI(r gin.IRouter, svc interface {
 	AssistantTurns() *assistantturns.Service
 }, guard func(*gin.Context, bool) bool) {
 	const route = "/assistant/goals/:goalId/tasks/:taskId"
+	requireOwnerUI := func(c *gin.Context) bool {
+		if !guard(c, true) {
+			return false
+		}
+		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
+			writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_task_owner_required"), "请在 BeefTV 界面管理目标任务")
+			return false
+		}
+		return true
+	}
 	run := func(action func(*assistantturns.Service, string, string, string) (assistantturns.GoalProjectView, error)) gin.HandlerFunc {
 		return func(c *gin.Context) {
-			if !guard(c, true) {
-				return
-			}
-			if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
-				writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_task_owner_required"), "请在 BeefTV 界面管理目标任务")
+			if !requireOwnerUI(c) {
 				return
 			}
 			project, err := action(svc.AssistantTurns(), c.GetString("agentUserId"), c.Param("goalId"), c.Param("taskId"))
@@ -91,6 +97,14 @@ func registerAssistantGoalTaskUI(r gin.IRouter, svc interface {
 	}
 	r.POST(route+"/cancel", run((*assistantturns.Service).CancelGoalTask))
 	r.POST(route+"/retry", run((*assistantturns.Service).RetryGoalTask))
+	r.POST(route+"/steer", func(c *gin.Context) {
+		var input assistantturns.GoalTaskSteerRequest
+		if !requireOwnerUI(c) || !decodeGoalBody(c, &input) {
+			return
+		}
+		project, err := svc.AssistantTurns().SteerGoalTask(c.GetString("agentUserId"), c.Param("goalId"), c.Param("taskId"), input)
+		goalRuntimeReply(c, project, err)
+	})
 }
 
 func registerAssistantGoalRuntime(r gin.IRouter, svc assistantRuntimeRouteService) {
@@ -288,7 +302,7 @@ func goalRuntimeReply(c *gin.Context, value any, err error) {
 		status = http.StatusNotFound
 	case "goal_source_denied", "goal_target_out_of_scope":
 		status = http.StatusForbidden
-	case "invalid_goal_project", "invalid_goal_claim", "invalid_goal_receipt", "invalid_goal_image_grant":
+	case "invalid_goal_project", "invalid_goal_claim", "invalid_goal_receipt", "invalid_goal_image_grant", "invalid_goal_steer":
 		status = http.StatusBadRequest
 	}
 	writeFailure(c, status, status, app.ErrorReason(goalErr.Reason), goalErr.Message)

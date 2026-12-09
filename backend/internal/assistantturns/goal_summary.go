@@ -24,7 +24,7 @@ func latestGoalPlanningTurn(tx *gorm.DB, goalID any) *gorm.DB {
 	) ORDER BY created_at DESC, dynamic DESC, sequence DESC LIMIT 1`, goalID, goalID)
 }
 
-func refreshGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, now time.Time) error {
+func (s *Service) refreshGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, now time.Time) error {
 	tasks, err := loadGoalTaskStates(tx, goal.ID)
 	if err != nil {
 		return err
@@ -32,10 +32,10 @@ func refreshGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, now time.Time
 	if _, err := propagateGoalBlocks(tx, tasks, now); err != nil {
 		return err
 	}
-	return persistGoalSettlement(tx, goal, tasks, now)
+	return s.persistGoalSettlement(tx, goal, tasks, now)
 }
 
-func persistGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, tasks []goalTaskState, now time.Time) error {
+func (s *Service) persistGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, tasks []goalTaskState, now time.Time) error {
 	fields := map[string]any{"updated_at": now}
 	live := false
 	for _, task := range tasks {
@@ -45,6 +45,9 @@ func persistGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, tasks []goalT
 	case live && goal.SummaryStatus != "":
 		goal.SummaryStatus, goal.SummaryTurnID, goal.SummaryClaimedAt = "", "", nil
 	case !live && len(tasks) > 0 && goal.SummaryStatus == "":
+		if err := s.groupGoalDeliveries(tx, *goal, tasks, now); err != nil {
+			return err
+		}
 		var id [8]byte
 		if _, err := rand.Read(id[:]); err != nil {
 			return err
