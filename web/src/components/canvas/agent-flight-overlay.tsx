@@ -180,24 +180,29 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
         let flight: { from: Position; target: Anchor; started: number; length: number; scale: number } | undefined;
         let completionAt: number | undefined;
         let awaitingDeliveryAt: number | undefined;
-        let lastPoint: Position | undefined;
-        let hopOrigin: Position | undefined;
         let hasWorked = false;
         let finished = false;
 
+        function findNodeAnchor(id: string): Anchor | undefined {
+            const node = current.current.nodes.get(id);
+            if (!node) return;
+            const element = layers.canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+            return { id, bounds: node, element, node };
+        }
+
         function findAnchor(): Anchor | undefined {
-            const { item, nodes, ghost } = current.current;
-            const target = item.targetNodeId;
-            if (target) {
-                const element = layers.canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(target)}"]`);
-                const bounds = nodes.get(target);
-                if (bounds) return { id: target, bounds, element, node: bounds };
-            }
+            const { item, ghost } = current.current;
+            const target = item.targetNodeId ? findNodeAnchor(item.targetNodeId) : undefined;
+            if (target) return target;
             return ghost ? {
                 id: item.key,
                 bounds: ghost,
                 element: layers.canvas.querySelector<HTMLElement>(`[data-agent-placeholder-key="${CSS.escape(item.key)}"]`),
             } : undefined;
+        }
+
+        function refreshParkedAnchor(anchor: Anchor): Anchor {
+            return anchor.node ? findNodeAnchor(anchor.id) ?? anchor : anchor;
         }
 
         function draw(point: Position, canvasRect: DOMRect, scale = 1, flying = false) {
@@ -207,7 +212,6 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
             const y = point.y - (flying ? 0 : canvasRect.top);
             const transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
             if (host.style.transform !== transform) host.style.transform = transform;
-            lastPoint = point;
         }
 
         function park(target: Anchor, rect: DOMRect, canvasRect: DOMRect, moved: boolean) {
@@ -308,14 +312,12 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
                     return;
                 }
                 flight = undefined;
-                hopOrigin = undefined;
                 park(currentAnchor, rect, canvasRect, true);
                 current.current.releaseReveal();
                 if (done || (target && target.id !== currentAnchor.id)) schedule();
                 return;
             }
 
-            if (moves && settled && !hopOrigin && lastPoint) hopOrigin = lastPoint;
             if (now < cameraUntil) {
                 schedule();
                 return;
@@ -351,9 +353,9 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
             }
 
             const origin = source?.isConnected ? source.getBoundingClientRect() : undefined;
-            const from = settled ? hopOrigin : origin?.width ? {
-                x: origin.left + origin.width / 2, y: origin.top + origin.height / 2,
-            } : undefined;
+            const from = settled
+                ? badgePoint(anchorRect(refreshParkedAnchor(settled), canvasRect, viewportRef.current, drag))
+                : origin?.width ? { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 } : undefined;
             sourcePulse?.cancel();
             cameraUntil = 0;
             if (!from || media.matches) {
@@ -378,11 +380,11 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
             if (finished) return;
             if (settled && !flight && !completionAt && host.dataset.motionState === "landed") {
                 const latest = findAnchor();
-                if (latest?.id === settled.id) {
-                    const canvasRect = layers.canvas.getBoundingClientRect();
-                    park(latest, anchorRect(latest, canvasRect, current.current.viewportRef.current, drag), canvasRect, false);
-                    return;
-                }
+                // Keep following the current card while a new target waits for the camera.
+                const parked = latest?.id === settled.id ? latest : refreshParkedAnchor(settled);
+                const canvasRect = layers.canvas.getBoundingClientRect();
+                park(parked, anchorRect(parked, canvasRect, current.current.viewportRef.current, drag), canvasRect, false);
+                if (latest?.id === parked.id) return;
             }
             schedule();
         }

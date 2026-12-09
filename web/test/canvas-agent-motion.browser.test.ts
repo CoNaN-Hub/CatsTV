@@ -92,6 +92,45 @@ test("left rail icons launch in the body overlay and land on nodes through live 
     }
 });
 
+test("a badge follows its dragged card while waiting for an offscreen hop", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 620 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(server.url.toString());
+        await page.locator("#dispatch").click();
+        const atA = page.locator(`${writing}[data-agent-target="a"][data-motion-state="landed"]`);
+        await atA.locator(".canvas-agent-motion-sprite").waitFor();
+        await page.locator("#drag").click();
+        await expectAnchor(page, "a");
+        await page.locator("#real").click();
+        await page.getByText("接着整理这张", { exact: true }).waitFor();
+        await page.locator("#drag-further").click();
+        await expectAnchor(page, "a");
+
+        const launchOffset = await atA.evaluateHandle(element => {
+            const offset = { x: Infinity, y: Infinity };
+            const observer = new MutationObserver(() => {
+                if (element.getAttribute("data-motion-state") !== "hopping") return;
+                const badge = element.getBoundingClientRect();
+                const card = document.querySelector('[data-node-id="a"]')!.getBoundingClientRect();
+                offset.x = badge.left - card.left - card.width / 2;
+                offset.y = badge.top - card.top + 8;
+                observer.disconnect();
+            });
+            observer.observe(element, { attributes: true, attributeFilter: ["data-motion-state"] });
+            return offset;
+        });
+        await page.locator("#drop").click();
+        await page.locator(`${writing}[data-agent-target="b"][data-motion-state="landed"] .canvas-agent-motion-sprite`).waitFor();
+        await expectAnchor(page, "b");
+        const offset = await launchOffset.jsonValue();
+        expect(Math.abs(offset.x)).toBeLessThan(1);
+        expect(Math.abs(offset.y)).toBeLessThan(1);
+    } finally {
+        await page.close();
+    }
+});
+
 test("a queued placeholder yields to a real card, with a camera pan, same badge, and completion hold", async () => {
     const page = await browser.newPage({ viewport: { width: 1120, height: 620 } });
     page.setDefaultTimeout(3500);

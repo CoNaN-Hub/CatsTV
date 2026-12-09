@@ -24,7 +24,8 @@ function Harness() {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<ViewportTransform>({ x: 0, y: 0, k: 1 });
     const [events, setEvents] = useState<AssistantGoalCollaborationEvent[]>([]);
-    const nodes = baseNodes;
+    const [nodes, setNodes] = useState(baseNodes);
+    const dragOffset = useRef<Position | null>(null);
     const nodesById = useMemo(() => new Map(nodes.map(item => [item.id, item])), [nodes]);
     const work = useMemo(() => collectCanvasAgentWork(events, new Map(), nodesById), [events, nodesById]);
     const viewportChange = useCallback((next: ViewportTransform) => {
@@ -37,6 +38,18 @@ function Harness() {
         const { k } = viewportRef.current;
         transitionViewportTo({ x: viewport.clientWidth / 2 - point.x * k, y: viewport.clientHeight / 2 - point.y * k, k });
         return true;
+    };
+    const dragA = (offset: Position) => {
+        dragOffset.current = offset;
+        applyCanvasNodeDragPreview(containerRef.current, { ...offset, nodeIds: new Set(["a"]) });
+    };
+    const dropA = () => {
+        const offset = dragOffset.current;
+        dragOffset.current = null;
+        applyCanvasNodeDragPreview(containerRef.current, null);
+        if (offset) setNodes(current => current.map(item => item.id === "a" ? {
+            ...item, position: { x: item.position.x + offset.x, y: item.position.y + offset.y },
+        } : item));
     };
 
     return <div className="motion-harness">
@@ -66,7 +79,9 @@ function Harness() {
             <button id="done" onClick={() => setEvents([{ ...first, targetNodeId: "b", phase: "done", bubbleText: "交付好了" }])}>Done</button>
             <button id="analysis" onClick={() => setEvents([{ ...first, taskId: "review", agentIconKey: "analysis" }])}>Review</button>
             {[0.5, 1, 1.5].map(k => <button key={k} id={`zoom-${k * 100}`} onClick={() => viewportChange({ x: 10, y: 25, k })}>{k}</button>)}
-            <button id="drag" onClick={() => applyCanvasNodeDragPreview(containerRef.current, { x: 44, y: 30, nodeIds: new Set(["a"]) })}>Drag preview</button>
+            <button id="drag" onClick={() => dragA({ x: 44, y: 30 })}>Drag preview</button>
+            <button id="drag-further" onClick={() => dragA({ x: 112, y: 70 })}>Continue drag</button>
+            <button id="drop" onClick={dropA}>Drop card</button>
         </footer>
     </div>;
 }

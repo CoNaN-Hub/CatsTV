@@ -427,7 +427,7 @@ test("live dispatch shows the assignee and preserves the task address when its r
         await page.goto(new URL("/canvas/stream?stream&dispatchFixture&treeFixture", server.url).href);
         const main = page.getByRole("complementary", { name: "BeefTV Agent" });
         await page.getByRole("button", { name: "启动测试回合" }).click();
-        await main.getByText("正在处理创作目标…").waitFor();
+        await main.getByRole("status", { name: "助手正在思考" }).waitFor();
         const activeTask = page.getByRole("navigation", { name: "工作区" }).getByRole("link", { name: "港口生成", exact: true });
         await activeTask.click();
         const thread = page.getByRole("complementary", { name: "子 Agent 会话" });
@@ -649,14 +649,15 @@ test("a completed goal summary refreshes main history without replacing the draf
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/assistant/chat"),
             page.getByRole("button", { name: "启动测试回合" }).click(),
         ]);
-        await main.getByText("正在处理创作目标…").waitFor();
+        const thinking = main.getByRole("status", { name: "助手正在思考" });
+        await thinking.waitFor();
         const reads = engineHistoryReads;
         engineProject = { ...engineProject, summaryStatus: "completed", summaryTurnId: "auto-summary" };
         engineHistory.push({ ...settlement("auto-summary", []), goalTeam: undefined, goalSummaryId: "goal",
             userText: "合成的内部总结要求", reply: "自动汇报已完成的分镜" });
         await main.getByText("正在整理交付总结。").waitFor({ state: "hidden" });
         expect(engineHistoryReads).toBe(reads);
-        await main.getByText("正在处理创作目标…").waitFor();
+        await thinking.waitFor();
         finishEngineStream!();
         await main.getByText("新问题已回答").waitFor();
         await main.getByText("自动汇报已完成的分镜").waitFor();
