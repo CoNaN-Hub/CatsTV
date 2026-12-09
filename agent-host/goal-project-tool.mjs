@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { GOAL_ACCEPTANCE_SCHEMA } from './goal-rule-checks.mjs';
+import { goalTaskTextLength, withoutPlannerSentenceCount } from './goal-text-review.mjs';
 
 export const GOAL_PROJECT_START = 'goal_project_start';
 export const GOAL_PROJECT_MUTATE = 'goal_project_mutate';
@@ -95,7 +96,7 @@ export function goalProjectMediaDefaults(task, imageEnabled) {
 }
 
 export function goalProjectInstruction(imageEnabled) {
-  const common = '多步调研、文字、Markdown、分镜、实际媒体生成或需要独立审稿时，用 goal_project_start 立项；只有真实依赖才填 dependsOn，无依赖可并行。多场次或长分镜按场次、镜头组分成独立子任务，让无关镜头继续执行。运行中用 goal_project_mutate 按真实工程和任务 ID 增补、重连或调整未验收任务，保留已验收交付。稿件用 text、markdown 或 script，资料核对用 analysis。用户明确要求一句话或指定句数时，为对应文字子任务填写 acceptance.sentenceCount。分镜的逐镜秒数填 acceptance.storyboard.shotDurations，固定对白填 exactDialogue，必填行字段填 acceptance.requiredFields。仅在多个合理对象或缺少必要信息时问一句。';
+  const common = '多步调研、文字、Markdown、分镜、实际媒体生成或需要独立审稿时，用 goal_project_start 立项；只有真实依赖才填 dependsOn，无依赖可并行。多场次或长分镜按场次、镜头组分成独立子任务，让无关镜头继续执行。运行中用 goal_project_mutate 按真实工程和任务 ID 增补、重连或调整未验收任务，保留已验收交付。稿件用 text、markdown 或 script，资料核对用 analysis。用户明确给出字数范围时，在适用的子任务保留原字数并填写 acceptance.minChars 和 acceptance.maxChars。只有用户明确指定句数时才填 acceptance.sentenceCount，禁止把字数换算为句数或将额外句数写进任务指令和验收项。新建文字卡时省略 targetNodeId，由宿主创建交付卡。分镜的逐镜秒数填 acceptance.storyboard.shotDurations，固定对白填 exactDialogue，必填行字段填 acceptance.requiredFields。仅在多个合理对象或缺少必要信息时问一句。';
   const media = '实际图片、视频、音频用 image/video/audio 和 mediaMode="confirm"，每项提供同类型原卡 targetNodeId（无卡时先创建空白卡）。配音的 mediaOperation 填 synthesize，音乐填 generate。配音有用户指定的固定台词时逐字复制到 speechText，只填写要朗读的原文。用户在调度总台查阅数量、费用与生成输入后确认，立项后等待实际素材回填，再跑依赖任务。';
   const grouping = '本次要新建两张或以上彼此相关的交付卡时（例如同一场景的方案 A 和 B），给这些任务填写完全相同的 groupTitle。用简短主题给分组命名。不同主题、用户要求分开摆放、资料核对和更新已有卡片的任务省略 groupTitle。';
   return `${goalClarificationInstruction} ${common} ${grouping} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
@@ -111,9 +112,11 @@ function taskFields() {
     mediaMode: { type: 'string', enum: ['confirm'], description: '生成单待用户确认后执行。' },
     mediaOperation: { type: 'string', enum: ['synthesize', 'generate'], description: '仅音频使用。配音或朗读填 synthesize，音乐填 generate。' },
     speechText: { ...text, maxLength: 12000, description: '仅固定台词配音使用。完整照抄要读的原文，不要附说明。其他情况省略。' },
-    title: text, instruction: text, targetNodeId: text,
+    title: text, instruction: text, targetNodeId: { ...text, description: '已有原卡的真实 ID。新建文字或 Markdown 交付时省略，由宿主创建。' },
     acceptance: { type: 'object', additionalProperties: false, properties: {
-      sentenceCount: { type: 'integer', minimum: 1, maximum: 30, description: '当前任务完整正文的确切句数；一句话用 1。' },
+      sentenceCount: { type: 'integer', minimum: 1, maximum: 30, description: '仅在用户明确指定句数时填写。一句话用 1；字数范围不能换算成句数。' },
+      minChars: { type: 'integer', minimum: 1, description: '用户明确指定的当前卡片正文字数下限。' },
+      maxChars: { type: 'integer', minimum: 1, description: '用户明确指定的当前卡片正文字数上限。' },
       checks: { type: 'array', items: text, maxItems: 8 },
       storyboard: GOAL_ACCEPTANCE_SCHEMA.properties.storyboard,
       requiredFields: GOAL_ACCEPTANCE_SCHEMA.properties.requiredFields,
@@ -209,7 +212,15 @@ export function goalProjectTool({ entry, state, update, projects }) {
       }
       if (active.clarification) throw new Error('先等待用户提交澄清答复');
       const { opening, ...plan } = spec;
-      const project = await projects.start(entry, { ...plan, userRequest: active.clarifiedGoal || active.userText?.trim() || plan.goal }, signal);
+      const userRequest = active.clarifiedGoal || active.userText?.trim() || '';
+      const tasks = plan.tasks.map(task => {
+        const range = goalTaskTextLength(userRequest, task);
+        const planned = range && !range.sentenceCount ? withoutPlannerSentenceCount(task) : task;
+        const { minChars, maxChars, ...acceptance } = planned.acceptance ?? {};
+        if (range) return { ...planned, acceptance: { ...acceptance, minChars: range.min, maxChars: range.max } };
+        return minChars !== undefined || maxChars !== undefined ? { ...planned, acceptance } : planned;
+      });
+      const project = await projects.start(entry, { ...plan, tasks, userRequest: userRequest || plan.goal }, signal);
       if (!project?.id) throw new Error('目标工程未能保存');
       await update(entry, doc => {
         if (doc.active?.turnId !== active.turnId) return;

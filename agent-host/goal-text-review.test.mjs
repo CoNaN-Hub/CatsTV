@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { requestedSentenceCount, reviewTextDraft, sourceTextChecks } from './goal-text-review.mjs';
+import { requestedCharacterRange, requestedSentenceCount, reviewTextDraft, sourceTextChecks } from './goal-text-review.mjs';
 
 test('quoted prose does not override the requested sentence count', () => {
   assert.equal(requestedSentenceCount('保留原稿里的「全文一句话」，输出三句说明。'), 3);
+  assert.equal(requestedSentenceCount('每张卡正好十二句，正文 250 到 400 字。'), 12);
+});
+
+test('a shared character range can be read without treating aggregate or ambiguous ranges as a per-card rule', () => {
+  assert.deepEqual(requestedCharacterRange('各写 ２５０ 字至 ４００ 字。'), { min: 250, max: 400 });
+  assert.equal(requestedCharacterRange('两张卡加起来 250 到 400 字。'), undefined);
+  assert.equal(requestedCharacterRange('分别写 250 到 400 字和 100 到 150 字。'), undefined);
+  assert.equal(requestedCharacterRange('示例「各写 250 到 400 字」只用于排版。'), undefined);
 });
 
 test('long drafts use a source excerpt without preventing deterministic checks on the full draft', async () => {

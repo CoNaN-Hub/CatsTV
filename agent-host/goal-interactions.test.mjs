@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation';
 import { clarifiedGoalRequest, createGoalClarificationTool, goalProjectTool } from './goal-project-tool.mjs';
 import { createGoalProjectWorker } from './goal-project-worker.mjs';
 import { publicDurableTurn } from './durable-turn-projection.mjs';
@@ -37,6 +38,24 @@ test('a persisted goal uses the planner opening and does not pass presentation t
   } } });
   await start.execute('start', { goal: 'two', tasks, opening });
   assert.equal(publicDurableTurn(state.doc.active).dispatchOpening, opening);
+});
+
+test('dispatch drops planner-added sentence requirements from character-range cards', async () => {
+  const state = goalTurn();
+  state.doc.active.userText = '两张文字卡各写 250 到 400 字。';
+  const tasks = [{ id: 'space', kind: 'text', title: '空间设定',
+    instruction: '描写门口的暖黄灯，句数要求：12 句。',
+    acceptance: { minChars: 200, maxChars: 500, sentenceCount: 12, checks: ['句数要求：12 句。', '必须提到门口的暖黄灯。'] },
+  }];
+  const start = goalProjectTool({ ...state, projects: { async start(_entry, plan) {
+    assert.equal(plan.userRequest, state.doc.active.userText);
+    assert.deepEqual(plan.tasks, [{ ...tasks[0], instruction: '描写门口的暖黄灯',
+      acceptance: { minChars: 250, maxChars: 400, checks: ['必须提到门口的暖黄灯。'] },
+    }]);
+    return { id: 'goal', tasks: plan.tasks };
+  } } });
+  const plan = validateToolArguments(start, { name: start.name, arguments: { goal: '两张旧书店的文字卡', tasks } });
+  await start.execute('start', plan);
 });
 
 test('presence-only checkpoints preserve the previously saved draft and publish the final anchor', async () => {

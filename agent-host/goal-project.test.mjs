@@ -32,22 +32,32 @@ function runTaskWithReplies(task, reply, extra = {}, options = {}) {
 const grantText = (brief, evidence = brief.deliverable.draft) => JSON.stringify({ checks: brief.acceptance.map(({ id }) => ({ id, status: 'pass', evidence })) });
 const grantScript = JSON.stringify({ pass: true, reasons: [], unchecked: [] });
 
-test('a truncated Gemini text response restarts only its current model step and still requires review', async () => {
+test('two truncated Gemini text responses restart only the current model step and still require review', async () => {
   const saved = [];
   const draft = '她为了向守了三十年书店的老板道谢，赶在闭店前来还书。';
   const { calls, outcome } = runTaskWithReplies(
     { kind: 'text', title: '人物动机', instruction: '写归还书籍的原因' },
     (brief, attempt) => {
-      if (attempt === 1) return { body: '还没写完的半句', stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' };
+      if (attempt <= 2) return { body: '还没写完的半句', stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' };
       if (brief.deliverable.phase === 'review') return grantText(brief);
       return draft;
     }, {}, { model: { id: 'gemini-3.5-flash-lite', api: 'google-generative-ai' }, save: async checkpoint => saved.push(checkpoint) });
   const result = await outcome;
   assert.equal(result.text, draft);
   assert.equal(result.review.approved, true);
-  assert.deepEqual(calls.map(brief => brief.deliverable.phase), ['work', 'work', 'review']);
+  assert.deepEqual(calls.map(brief => brief.deliverable.phase), ['work', 'work', 'work', 'review']);
   assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(calls[0], calls[2]);
   assert.deepEqual(saved, [{ version: 1, text: draft }]);
+});
+
+test('three consecutive incomplete Gemini streams stop without submitting the partial draft', async () => {
+  const { calls, outcome } = runTaskWithReplies(
+    { kind: 'text', title: '人物动机', instruction: '写归还书籍的原因' },
+    () => ({ body: '还没写完的半句', stopReason: 'error', errorMessage: 'Incomplete JSON segment at the end' }),
+    {}, { model: { id: 'gemini-3.5-flash-lite', api: 'google-generative-ai' }, save: async () => assert.fail('partial draft saved') });
+  await assert.rejects(outcome, { goalFeedback: 'Gemini 的文字响应中途截断，当前稿件未验收' });
+  assert.equal(calls.length, 3);
 });
 
 test('an unfinished Gemini response with a tool call is not replayed as a text draft', async () => {
@@ -187,6 +197,68 @@ test('multi-paragraph cards review the complete artifact after a model-authored 
     assert.equal((await outcome).text, draft);
     assert.equal(calls[1].deliverable.draft, draft);
   }
+});
+
+test('a card with a user character range passes on the first draft regardless of the planner sentence count', async () => {
+  const draft = `${'暮'.repeat(248)}。𠮷。`;
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '空间设定', instruction: '写旧书店的傍晚，恰好 12 句。',
+    acceptance: { sentenceCount: 12, checks: ['正文恰好 12 句且必须体现门口的暖光。'] },
+  }, brief => brief.deliverable.phase === 'review' ? grantText(brief) : draft,
+  { userRequest: '两张文字卡各写 250 到 400 字；示例中的「正文恰好 12 句」仅供讨论。' });
+  const result = await outcome;
+  assert.equal(result.review.draftNumber, 1);
+  assert.match(result.review.feedback, /251 字/u);
+  assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['work', 'review']);
+  for (const brief of calls) {
+    assert.doesNotMatch(brief.deliverable.instruction, /12 句/u);
+    assert.doesNotMatch(JSON.stringify(brief.acceptance), /12 句|sentence-count/u);
+    assert.match(JSON.stringify(brief.acceptance), /体现门口的暖光/u);
+  }
+});
+
+test('a user character range checks both bounds on the extracted card before review', async () => {
+  for (const boundary of [250, 400]) {
+    const drafts = [249, 401, boundary].map(length => ` ${'𠮷'.repeat(length - 1)}。 `);
+    const { outcome, calls } = runTaskWithReplies({
+      kind: 'markdown', title: '人物动机', instruction: '写读者来还书的原因',
+    }, (brief, index) => brief.deliverable.phase === 'review' ? grantText(brief, '𠮷') : JSON.stringify({ deliverableText: drafts[index - 1] }),
+    { userRequest: '每张卡正文 250～400 字。' });
+    const result = await outcome;
+    assert.equal(result.text, drafts[2].trim());
+    assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['work', 'work', 'work', 'review']);
+    assert.match(calls[1].deliverable.revisionDraft.feedback, /249 字/u);
+    assert.match(calls[2].deliverable.revisionDraft.feedback, /401 字/u);
+  }
+});
+
+test('an explicitly requested sentence count remains in effect together with a character range', async () => {
+  const draft = '灯亮了。人走了。';
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '空间设定', instruction: '描写灯光，正文恰好 2 句。',
+    acceptance: { sentenceCount: 2 },
+  }, (brief, index) => brief.deliverable.phase === 'review' ? grantText(brief) : index === 1 ? '照明熄灭了。' : draft,
+  { userRequest: '各写 6 至 10 字，每张卡各 2 句。' });
+  assert.equal((await outcome).text, draft);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /2 句/u);
+  assert.ok(calls.at(-1).acceptance.some(check => check.id === 'sentence-count'));
+});
+
+test('an introduction keeps the shared range while a separate slogan keeps its requested sentence count', async () => {
+  const userRequest = '两张简介各写 250 到 400 字，另写一句宣传语。';
+  const slogan = '旧城书灯，读者未散。';
+  const { outcome: sloganOutcome, calls: sloganCalls } = runTaskWithReplies({
+    kind: 'text', title: '宣传语', instruction: '写一句话宣传语', acceptance: { sentenceCount: 1 },
+  }, brief => brief.deliverable.phase === 'review' ? grantText(brief) : slogan, { userRequest });
+  assert.equal((await sloganOutcome).text, slogan);
+  assert.ok(sloganCalls.at(-1).acceptance.some(check => check.id === 'sentence-count'));
+  const introduction = '灯'.repeat(248) + '。光。';
+  const { outcome, calls } = runTaskWithReplies({
+    kind: 'text', title: '地点简介', instruction: '介绍书店位置', acceptance: { sentenceCount: 12 },
+  }, (brief, index) => brief.deliverable.phase === 'review' ? grantText(brief) : index === 1 ? slogan : introduction, { userRequest });
+  assert.equal((await outcome).text, introduction);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /250 至 400 字/u);
+  assert.ok(calls.at(-1).acceptance.every(check => check.id !== 'sentence-count'));
 });
 
 test('the author gets a final drafting turn without tools after using its read-only tool allowance', async () => {

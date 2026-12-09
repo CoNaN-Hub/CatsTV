@@ -6,7 +6,7 @@ import { runGoalProjectMedia } from './goal-project-media.mjs';
 import { goalPrerequisiteInstruction, goalResumeContext } from './goal-project-tool.mjs';
 import { normalizeGoalAcceptance } from './goal-rule-checks.mjs';
 import { goalResultObject, runGoalSpecialist } from './goal-specialist.mjs';
-import { locationEvidence, matchesGoalSentenceCount, requestedSentenceCount, reviewTextDraft, sourceLocationChecks, sourceTextChecks, textOverallCheck, TEXT_REVIEW_QUOTE_LIMIT } from './goal-text-review.mjs';
+import { goalTaskTextLength, locationEvidence, matchesGoalSentenceCount, requestedSentenceCount, reviewTextDraft, sourceLocationChecks, sourceTextChecks, textOverallCheck, TEXT_REVIEW_QUOTE_LIMIT, withoutPlannerSentenceCount } from './goal-text-review.mjs';
 import { precheckGoalDraft } from './goal-workers.mjs';
 import { supportsNativeMedia } from './media-content.mjs';
 import { goalMediaReceipts } from './goal-media-evidence.mjs';
@@ -210,16 +210,20 @@ export async function runGoalProjectTask(job, options) {
     return job.task.mediaMode === 'confirm' ? runGoalProjectMedia(job, options) : runGoalProjectImage(job, options);
   }
   const { models, author, reviewer, signal, budget, authorTools = [], reviewerTools = [], save = async () => {} } = options;
-  const { task } = job;
-  const prerequisite = Boolean(task.requestedByTaskId);
-  const script = task.kind === 'script';
-  const artifact = task.kind === 'text' || task.kind === 'markdown';
+  const prerequisite = Boolean(job.task.requestedByTaskId);
+  const script = job.task.kind === 'script';
+  const artifact = job.task.kind === 'text' || job.task.kind === 'markdown';
+  const request = job.userRequest || '';
+  const characterRange = goalTaskTextLength(request, job.task);
+  const rangeOnly = characterRange && !characterRange.sentenceCount;
+  const task = rangeOnly ? withoutPlannerSentenceCount(job.task) : job.task;
   if (!script && !artifact && task.kind !== 'analysis') throw failure('该媒体任务还没有接入后台执行');
   if (!author || !reviewer) throw failure('没有可用的创作或独立审稿模型');
   const facts = sourceLocationChecks(task.instruction);
   const sourceChecks = sourceTextChecks(task.instruction);
   const guide = Array.isArray(task.acceptance?.checks) ? task.acceptance.checks : [];
-  const sentenceCount = artifact ? task.acceptance?.sentenceCount ?? [task.instruction, ...guide].map(requestedSentenceCount).find(Boolean) : undefined;
+  const sentenceCount = artifact && !rangeOnly
+    ? characterRange?.sentenceCount ?? task.acceptance?.sentenceCount ?? [task.instruction, ...guide].map(requestedSentenceCount).find(Boolean) : undefined;
   const rules = script ? normalizeGoalAcceptance({
     ...(task.acceptance?.storyboard ? { storyboard: task.acceptance.storyboard } : {}),
     ...(task.acceptance?.requiredFields ? { requiredFields: task.acceptance.requiredFields } : {}),
@@ -229,6 +233,9 @@ export async function runGoalProjectTask(job, options) {
   if (sentenceCount) checks.push({ id: 'sentence-count', required: true, sentenceCount,
     instruction: `全文恰好 ${sentenceCount} 句。${TEXT_REVIEW_QUOTE_LIMIT} 字符以内引用完整正文，超过时引用相关片段。` });
   checks.push(...guide.slice(0, 8).map((instruction, index) => ({ id: `criterion-${index + 1}`, required: true, instruction })));
+  const rangeLabel = characterRange ? `${characterRange.min} 至 ${characterRange.max} 字` : '';
+  const authorChecks = characterRange ? [...checks, { id: 'character-range', required: true,
+    instruction: `完整正文须为 ${rangeLabel}（含标点），尽量写在区间中部，写完后提交完整稿。` }] : checks;
   const mediaReview = goalMediaReceipts(job).length > 0;
   if (mediaReview && [author, reviewer].some(model => !supportsNativeMedia({ api: model.api, modelId: model.id }))) {
     throw failure('这项核对需要能读取原生音视频的专员和审稿模型。请为 Super Agent 选择支持音视频的模型再重试。');
@@ -276,7 +283,7 @@ export async function runGoalProjectTask(job, options) {
     if (raw === undefined) {
       try {
         raw = await run(repair ? 'repair' : 'author', author, `${authorRole}\n${revisionPrompt}\n${workerPrompt}`,
-          { phase: 'work', revisionDraft }, checks, version);
+          { phase: 'work', revisionDraft }, authorChecks, version);
       } catch (error) {
         if (mediaReview && revisionDraft?.feedback && error?.goalFeedback) {
           throw failure(`${revisionDraft.feedback}\n返工未完成 · ${error.goalFeedback}`);
@@ -306,21 +313,27 @@ export async function runGoalProjectTask(job, options) {
     const countWrong = !matchesGoalSentenceCount(text, sentenceCount);
     const factWrong = facts.some(fact => !locationEvidence(fact, text));
     const missingPhrase = sourceChecks.quoted && !text.includes(sourceChecks.quoted);
-    const tooLong = sourceChecks.limit && [...text.trim()].length > sourceChecks.limit;
-    if (!text.trim() || countWrong || factWrong || missingPhrase || tooLong) {
+    const characterCount = characterRange || sourceChecks.limit ? [...text.trim()].length : undefined;
+    const tooLong = sourceChecks.limit && characterCount > sourceChecks.limit;
+    const outsideRange = characterRange && (characterCount < characterRange.min || characterCount > characterRange.max);
+    if (!text.trim() || countWrong || factWrong || missingPhrase || tooLong || outsideRange) {
       const mistakes = [];
       if (countWrong) mistakes.push(`完整正文必须恰好 ${sentenceCount} 句，只交付正文。`);
       if (factWrong) mistakes.push('逐项核对物品和地点。');
       if (missingPhrase) mistakes.push(`正文必须逐字包含「${sourceChecks.quoted}」。`);
       if (tooLong) mistakes.push(`正文不能超过 ${sourceChecks.limit} 个字。`);
-      await revise(version, raw, mistakes.join('') || '补齐正文。', Boolean(countWrong && !factWrong && !missingPhrase && !tooLong));
+      if (outsideRange) mistakes.push(`完整正文须为 ${rangeLabel}，当前 ${characterCount} 字。`);
+      await revise(version, raw, mistakes.join('') || '补齐正文。', Boolean(countWrong && !factWrong && !missingPhrase && !tooLong && !outsideRange));
       continue;
     }
     if (savedDraft === undefined) await save({ version, text });
     const review = await reviewTextDraft({
       checklist: checks, output: text, facts, feedbackLimit: 1100, useLineCitations: mediaReview, mediaReview,
-      ask: (prompt, acceptance) => run('review', reviewer, prompt, { phase: 'review', draft: text }, acceptance, version),
+      ask: (prompt, acceptance) => run('review', reviewer, characterRange
+        ? `${prompt}\n系统已核对字数，正文为 ${characterCount} 字，符合 ${rangeLabel} 的要求。按清单审查其余要求。${rangeOnly ? '用户没有指定句数。' : ''}`
+        : prompt, { phase: 'review', draft: text }, acceptance, version),
     });
+    if (characterRange) review.feedback = `通过 · 正文 ${characterCount} 字（要求 ${rangeLabel}）\n${review.feedback}`.slice(0, 1100);
     if (review.approved) return { text, review: { ...review, draftNumber: version, sameModel: reviewer.id === author.id } };
     if (review.pause) throw failure(review.feedback || '独立审稿仍有必验项未核实');
     await revise(version, text, review.feedback);

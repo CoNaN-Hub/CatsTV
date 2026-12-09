@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { runAgentLoop } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 import { goalWorkerError } from './goal-workers.mjs';
@@ -107,9 +108,12 @@ function incompleteGeminiResponse(message) {
   return message?.stopReason === 'error' && message.errorMessage === 'Incomplete JSON segment at the end';
 }
 
-async function recoverGeminiTextStream(open, beforeRetry) {
+async function recoverGeminiTextStream(open, beforeRetry, signal) {
   let message = await (await open()).result();
-  if (incompleteGeminiResponse(message) && !message.content.some(part => part.type === 'toolCall') && await beforeRetry()) {
+  for (const backoff of [150, 450]) {
+    if (!incompleteGeminiResponse(message) || message.content.some(part => part.type === 'toolCall')) break;
+    await delay(backoff, undefined, { signal });
+    if (!await beforeRetry()) break;
     console.warn('agent-host: Gemini 文本专员重试了不完整的模型响应');
     message = await (await open()).result();
   }
@@ -209,7 +213,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
       signal?.throwIfAborted();
       await guard(signal);
       return true;
-    });
+    }, signal);
   }).catch(error => { throw interruption ?? error; });
   if (interruption) throw interruption;
   await guard(signal);

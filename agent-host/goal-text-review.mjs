@@ -6,12 +6,64 @@ export const TEXT_REVIEW_QUOTE_LIMIT = 300;
 export const textSentences = text => text.split(/[。！？!?]+|\.(?=\s|$|[”’"'\]])/u)
   .filter(piece => piece.replace(/^[\s）」』”’"'\])]+/u, '').trim()).length;
 
-const chineseSentenceCounts = '一二三四五六七八九十';
+const chineseSentenceDigits = '一二三四五六七八九';
+const quotedText = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"|`[^`\n]*`/gu;
+const unquotedText = text => text.replace(quotedText, quote => ' '.repeat(quote.length));
 export function requestedSentenceCount(text) {
-  const instructions = text.replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"|`[^`\n]*`/gu, ' ');
-  const count = instructions.match(/(?:^\s*|(?:正文|全文|写成|写|续写|改写|(?<!保)留(?:下)?|只需|只用|仅用|交付|制作|输出)\s*(?:恰好\s*)?(?:一[张份条段](?:的)?\s*)?)(\d{1,2}|[一二两三四五六七八九十])\s*句/u)?.[1];
-  const value = Number(count) || (count === '两' ? 2 : chineseSentenceCounts.indexOf(count) + 1);
+  const instructions = unquotedText(text).normalize('NFKC');
+  const count = instructions.match(/(?:^|[，,。；;！!？?\n]|正文|全文|每[篇张段](?:卡)?|写成|写|续写|改写|(?<!保)留(?:下)?|只需|只用|仅用|交付|制作|输出|句数(?:要求|限制)?\s*:)\s*(?:(?:各|必须|恰好|正好|刚好)\s*)*(?:一[张份条段](?:的)?\s*)?(\d{1,2}|[一二三]?十[一二三四五六七八九]?|[一二两三四五六七八九])\s*句/u)?.[1];
+  if (!count) return undefined;
+  const [first, units] = count.split('十');
+  const digit = char => char === '两' ? 2 : char ? chineseSentenceDigits.indexOf(char) + 1 : 0;
+  const value = /^\d/u.test(count) ? Number(count) : units === undefined ? digit(first) : (digit(first) || 1) * 10 + digit(units);
   return value >= 1 && value <= 30 ? value : undefined;
+}
+
+export function requestedCharacterRange(text) {
+  const instructions = unquotedText(text).normalize('NFKC');
+  const matches = [...instructions.matchAll(/(?<![\d.])(\d+)\s*(?:(?:个\s*)?字(?:符)?\s*)?(?:到|至|[-~–—−])\s*(\d+)\s*(?:个\s*)?字(?:符)?/gu)];
+  if (matches.length !== 1) return undefined;
+  const [match] = matches;
+  const clause = instructions.slice(0, match.index).split(/[，,。；;！!？?\n]/u).at(-1);
+  if (/合计|共计|总共|总计|总字数|总长度|合起来|加起来|一共|共写/u.test(clause)) return undefined;
+  const min = Number(match[1]), max = Number(match[2]);
+  return Number.isSafeInteger(max) && min > 0 && min <= max ? { min, max } : undefined;
+}
+
+export function goalTaskTextLength(request, task) {
+  if ((task.kind !== 'text' && task.kind !== 'markdown') || task.requestedByTaskId) return undefined;
+  const range = requestedCharacterRange(request);
+  if (!range) return undefined;
+  const separateTask = /[，,。；;！!？?\n]\s*(?:同时)?(?:另外(?:再)?|另|再)(?:做|写|加|给|交付|提供|输出|新建)/u.exec(unquotedText(request));
+  const scope = separateTask ? request.slice(0, separateTask.index) : request;
+  if (separateTask) {
+    const bounds = requestedCharacterRange(scope);
+    if (!bounds) return undefined;
+    const cardType = unquotedText(scope).match(/(?:[二两三四五六七八九十]|[2-9])\s*[张份篇段条]\s*([\p{L}]{1,12}?)\s*(?:各(?:写|用|为)|分别写)/u)?.[1];
+    const assigned = requestedCharacterRange(task.instruction ?? '');
+    const assignedInPlan = task.acceptance?.minChars === range.min && task.acceptance?.maxChars === range.max;
+    const assignedInBrief = assigned?.min === range.min && assigned.max === range.max;
+    if (!assignedInPlan && !assignedInBrief && !(cardType && task.title?.includes(cardType))) return undefined;
+  }
+  return { ...range, sentenceCount: requestedSentenceCount(scope) };
+}
+
+const plannerSentenceRule = /(^|[。；;，,、\n]\s*|(?:写成|写|输出|控制在|使用)\s*|(?:且|并且|同时)\s*(?=正文|全文|句数|恰好|正好|刚好)|(?=正文|全文|句数|恰好|正好|刚好))(?:(?:正文|全文|每张(?:卡)?|句数(?:要求|限制)?\s*[:：])\s*)?(?:(?:各|必须|要求|应为|限为|恰好|正好|刚好|固定(?:为)?|共|仅|只(?:写|用)?)\s*)*[0-9０-９一二两三四五六七八九十]{1,3}\s*句(?:话)?(?:\s*(?:且|并且)\s*|(?=$|[\s。；;，,、！!？?的]|关于))/gu;
+const ruleOrQuote = new RegExp('(' + quotedText.source + ')|' + plannerSentenceRule.source, 'gu');
+
+// Preserve the task's content instructions and remove the unsupported length rule.
+export function withoutPlannerSentenceCount(task) {
+  if (task.kind !== 'text' && task.kind !== 'markdown') return task;
+  const strip = text => {
+    const revised = text.replace(ruleOrQuote, (_match, quote, prefix) => quote ?? (/^(?:且|并且|同时)\s*$/u.test(prefix) ? '' : prefix));
+    return revised === text ? text : revised.replace(/^[\s。；;，,、]+|[\s；;，,、]+[。]?\s*$/gu, '').trim();
+  };
+  const instruction = typeof task.instruction === 'string' ? strip(task.instruction) || task.title : task.instruction;
+  if (!task.acceptance) return { ...task, instruction };
+  const { sentenceCount: _count, checks, ...otherChecks } = task.acceptance;
+  const remaining = Array.isArray(checks) ? checks.map(strip).filter(Boolean) : [];
+  const acceptance = { ...otherChecks, ...(remaining.length ? { checks: remaining } : {}) };
+  return { ...task, instruction, acceptance };
 }
 
 export function matchesGoalSentenceCount(text, count) {
