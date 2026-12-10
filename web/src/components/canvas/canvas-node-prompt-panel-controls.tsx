@@ -97,7 +97,9 @@ export function useCanvasNodeGenerationPreview({
     const costRefreshing = Boolean(previousImagePrice?.label);
     const costDisplay = useMemo(() => {
         const display = formatInlineCostEstimate(estimate || previousImagePrice);
-        return display && costRefreshing ? { ...display, tooltip: `正在更新，上一笔预估为 ${display.label}` } : display;
+        if (!display) return null;
+        const label = display.label.replace(/^预计\s*/, "");
+        return { label, tooltip: costRefreshing ? `正在更新，上一笔预估为 ${label}` : display.tooltip };
     }, [estimate, previousImagePrice, costRefreshing]);
     const isSubmitDisabled = !isRunning && (!prompt.trim() || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
     return {
