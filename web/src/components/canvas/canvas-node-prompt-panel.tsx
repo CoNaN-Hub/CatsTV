@@ -355,10 +355,12 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         />
     );
 
+    const inlineVideo = inline && mode === "video";
     const renderComposerControls = (expanded: boolean) => (
         <CanvasNodePromptFooterControls
             key={node.id}
             expanded={expanded}
+            inlineVideo={inlineVideo && !expanded}
             simpleMode={simpleMode}
             mode={mode}
             node={node}
@@ -409,7 +411,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             inline={inline && !expanded}
             bounds={expanded ? expandedPromptBounds : promptBounds}
             height={expanded ? expandedComposerHeight : composerHeight}
-            editorActions={expanded || inline ? undefined : promptEditorActions}
+            editorActions={expanded || (inline && !inlineVideo) ? undefined : promptEditorActions}
             fontSize={expanded ? expandedFontSize : promptFontSize}
             node={node}
             mode={mode}
@@ -472,6 +474,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                 ref={composerRef}
                 className={`canvas-node-composer canvas-node-composer--compact canvas-node-composer-type${inline ? " canvas-node-composer--in-card" : ""}`}
                 data-canvas-node-inline-editor={inline ? "prompt" : undefined}
+                data-canvas-inline-mode={inline ? mode : undefined}
                 data-canvas-keyboard-scope={inline || undefined}
                 style={inline ? composerTokens : composerSurfaceStyle}
                 onMouseDown={(event) => event.stopPropagation()}
@@ -485,7 +488,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     onClose?.();
                 } : undefined}
             >
-                {inline ? <div className="canvas-node-inline-prompt-header">
+                {inline && !inlineVideo ? <div className="canvas-node-inline-prompt-header">
                     <span>编辑提示词</span>
                     <div className="flex shrink-0 items-center">{promptEditorActions}</div>
                 </div> : null}

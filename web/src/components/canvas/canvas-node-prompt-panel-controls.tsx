@@ -164,6 +164,7 @@ export function CanvasNodePromptWarnings({
 
 export function CanvasNodePromptFooterControls({
     expanded,
+    inlineVideo = false,
     simpleMode,
     mode,
     node,
@@ -190,6 +191,7 @@ export function CanvasNodePromptFooterControls({
     onSubmit,
 }: {
     expanded: boolean;
+    inlineVideo?: boolean;
     simpleMode: boolean;
     mode: CanvasGenerationMode;
     node: CanvasNodeData;
@@ -352,39 +354,35 @@ export function CanvasNodePromptFooterControls({
         />
     ) : null;
 
-    const actions = (
-        <div className="canvas-node-composer-actions ml-auto flex min-w-0 items-center gap-1">
-            {!expanded ? (
-                <Tooltip title={pickConnectActive ? "点击画布节点引用，按 Esc 退出" : "点选连线引用"}>
-                    <button
-                        type="button"
-                        aria-pressed={pickConnectActive}
-                        aria-label="点选连线引用"
-                        className="canvas-node-composer-header-action grid size-7 shrink-0 place-items-center rounded-md"
-                        style={pickConnectActive ? { background: monochromeAccent, color: theme.canvas.background } : undefined}
-                        onClick={onTogglePickConnect}
-                    >
-                        <Link2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                </Tooltip>
-            ) : null}
+    const referenceControl = !expanded && (
+        <Tooltip title={pickConnectActive ? "点击画布节点引用，按 Esc 退出" : "点选连线引用"}>
             <button
                 type="button"
+                aria-pressed={pickConnectActive}
+                aria-label="点选连线引用"
                 className="canvas-node-composer-header-action grid size-7 shrink-0 place-items-center rounded-md"
-                aria-label="更多工具"
-                aria-expanded={showTools}
-                aria-controls={toolsId}
-                title="更多工具"
-                onClick={() => {
-                    if (presetOpen) onClosePreset();
-                    setToolsOpen(!showTools);
-                }}
+                style={pickConnectActive ? { background: monochromeAccent, color: theme.canvas.background } : undefined}
+                onClick={onTogglePickConnect}
             >
-                <Ellipsis className="size-4" aria-hidden="true" />
+                <Link2 className="size-3.5" aria-hidden="true" />
             </button>
-            {settingsControl}
-            {submitControl}
-        </div>
+        </Tooltip>
+    );
+    const toolsControl = (
+        <button
+            type="button"
+            className="canvas-node-composer-header-action grid size-7 shrink-0 place-items-center rounded-md"
+            aria-label="更多工具"
+            aria-expanded={showTools}
+            aria-controls={toolsId}
+            title="更多工具"
+            onClick={() => {
+                if (presetOpen) onClosePreset();
+                setToolsOpen(!showTools);
+            }}
+        >
+            <Ellipsis className="size-4" aria-hidden="true" />
+        </button>
     );
 
     const tools = (
@@ -465,8 +463,29 @@ export function CanvasNodePromptFooterControls({
     return (
         <>
             <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
-                {modelControl}
-                {actions}
+                {inlineVideo ? (
+                    <>
+                        <div className="canvas-inline-video-input-controls">
+                            {referenceControl}
+                            {toolsControl}
+                            {settingsControl}
+                        </div>
+                        <div className="canvas-inline-video-output-controls">
+                            {modelControl}
+                            {submitControl}
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        {modelControl}
+                        <div className="canvas-node-composer-actions ml-auto flex min-w-0 items-center gap-1">
+                            {referenceControl}
+                            {toolsControl}
+                            {settingsControl}
+                            {submitControl}
+                        </div>
+                    </>
+                )}
             </div>
             {tools}
         </>
