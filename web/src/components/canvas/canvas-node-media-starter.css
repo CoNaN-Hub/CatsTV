@@ -165,8 +165,7 @@
 .canvas-node-inline-text-editor > :first-child { min-height: 0; }
 .canvas-node-inline-text-editor .canvas-text-body { padding: var(--space-2) var(--space-3); }
 
-.canvas-node-inline-text-footer,
-.canvas-node-inline-prompt-header {
+.canvas-node-inline-text-footer {
     display: flex;
     flex: none;
     min-width: 0;
@@ -176,9 +175,6 @@
     padding-inline: var(--space-2);
     color: var(--canvas-work-card-label);
     font-size: var(--fs-caption);
-}
-
-.canvas-node-inline-text-footer {
     border-radius: var(--r-sm);
     background: var(--canvas-work-card-dock);
 }
@@ -201,14 +197,12 @@
     min-height: 0;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-1);
+    padding: var(--space-2);
     container: canvas-inline-composer / size;
     border-radius: inherit;
     background: transparent;
     box-shadow: none;
 }
-
-.canvas-node-inline-prompt-header { padding-inline-end: var(--space-1); }
 
 .canvas-node-composer--in-card .canvas-node-composer-editor {
     overflow: hidden;
@@ -223,16 +217,6 @@
 
 .canvas-node-composer--in-card :is(.canvas-node-composer-footer, .canvas-node-composer-extra-tools) { flex: none; }
 .canvas-node-composer--in-card .canvas-node-composer-footer {
-    padding: var(--space-1);
-    border-radius: var(--r-sm);
-    background: var(--canvas-work-card-dock);
-}
-
-.canvas-node-composer--in-card[data-canvas-inline-mode="video"] {
-    padding: var(--space-2);
-}
-
-.canvas-node-composer--in-card[data-canvas-inline-mode="video"] .canvas-node-composer-footer {
     flex-wrap: nowrap;
     padding: var(--space-1) 0 0;
     border-top: 1px solid color-mix(in srgb, var(--canvas-work-card-text) 12%, transparent);
@@ -240,19 +224,19 @@
     background: transparent;
 }
 
-:is(.canvas-inline-video-input-controls, .canvas-inline-video-output-controls) {
+:is(.canvas-inline-media-settings, .canvas-inline-media-submit) {
     display: flex;
     min-width: 0;
     align-items: center;
     gap: var(--space-1);
 }
 
-.canvas-inline-video-output-controls {
+.canvas-inline-media-submit {
     justify-content: flex-end;
     max-width: 62%;
 }
 
-.canvas-inline-video-output-controls .canvas-composer-model-picker {
+.canvas-inline-media-submit .canvas-composer-model-picker {
     max-width: 100%;
 }
 
@@ -275,7 +259,7 @@
 @container canvas-inline-composer (max-height: 148px) {
     .canvas-node-composer--in-card { --canvas-work-dock-edge: calc(34px + var(--space-2)); }
 
-    .canvas-node-inline-prompt-header .canvas-node-composer-header-action {
+    .canvas-node-composer--in-card .canvas-node-composer-editor .canvas-node-composer-header-action {
         width: 22px;
         height: 22px;
     }

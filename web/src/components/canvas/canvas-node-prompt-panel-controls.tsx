@@ -164,7 +164,7 @@ export function CanvasNodePromptWarnings({
 
 export function CanvasNodePromptFooterControls({
     expanded,
-    inlineVideo = false,
+    inline,
     simpleMode,
     mode,
     node,
@@ -191,7 +191,7 @@ export function CanvasNodePromptFooterControls({
     onSubmit,
 }: {
     expanded: boolean;
-    inlineVideo?: boolean;
+    inline: boolean;
     simpleMode: boolean;
     mode: CanvasGenerationMode;
     node: CanvasNodeData;
@@ -354,7 +354,7 @@ export function CanvasNodePromptFooterControls({
         />
     ) : null;
 
-    const referenceControl = !expanded && (
+    const referenceControl = !expanded && !inline && (
         <Tooltip title={pickConnectActive ? "点击画布节点引用，按 Esc 退出" : "点选连线引用"}>
             <button
                 type="button"
@@ -410,7 +410,7 @@ export function CanvasNodePromptFooterControls({
                             label={mode === "video" ? "运镜" : undefined}
                         />
                     ) : null}
-                    <CanvasPromptFontControl />
+                    {!inline && <CanvasPromptFontControl />}
                 </>
             ) : null}
         </div>
@@ -463,14 +463,13 @@ export function CanvasNodePromptFooterControls({
     return (
         <>
             <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
-                {inlineVideo ? (
+                {inline ? (
                     <>
-                        <div className="canvas-inline-video-input-controls">
-                            {referenceControl}
+                        <div className="canvas-inline-media-settings">
                             {toolsControl}
                             {settingsControl}
                         </div>
-                        <div className="canvas-inline-video-output-controls">
+                        <div className="canvas-inline-media-submit">
                             {modelControl}
                             {submitControl}
                         </div>

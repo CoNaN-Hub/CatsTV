@@ -355,12 +355,11 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         />
     );
 
-    const inlineVideo = inline && mode === "video";
     const renderComposerControls = (expanded: boolean) => (
         <CanvasNodePromptFooterControls
             key={node.id}
             expanded={expanded}
-            inlineVideo={inlineVideo && !expanded}
+            inline={inline && !expanded}
             simpleMode={simpleMode}
             mode={mode}
             node={node}
@@ -411,7 +410,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             inline={inline && !expanded}
             bounds={expanded ? expandedPromptBounds : promptBounds}
             height={expanded ? expandedComposerHeight : composerHeight}
-            editorActions={expanded || (inline && !inlineVideo) ? undefined : promptEditorActions}
+            editorActions={expanded ? undefined : promptEditorActions}
             fontSize={expanded ? expandedFontSize : promptFontSize}
             node={node}
             mode={mode}
@@ -488,10 +487,6 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     onClose?.();
                 } : undefined}
             >
-                {inline && !inlineVideo ? <div className="canvas-node-inline-prompt-header">
-                    <span>编辑提示词</span>
-                    <div className="flex shrink-0 items-center">{promptEditorActions}</div>
-                </div> : null}
                 {!inline && videoReferenceSwitch}
                 {renderPromptEditor(false, inline)}
                 {inline && videoReferenceSwitch}

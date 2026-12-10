@@ -96,11 +96,10 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 const modelPicker = footer.getByRole("button", { name: modelName, exact: true });
                 await modelPicker.waitFor();
                 const settings = footer.getByRole("button", { name: /^高级设置/ });
-                if (mode === "video") {
-                    const settingsBox = (await settings.boundingBox())!;
-                    const modelBox = (await modelPicker.boundingBox())!;
-                    expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(modelBox.x);
-                }
+                const settingsBox = (await settings.boundingBox())!;
+                const modelBox = (await modelPicker.boundingBox())!;
+                expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(modelBox.x);
+                expect(await footer.getByRole("button", { name: "点选连线引用", exact: true }).count()).toBe(0);
                 await settings.click();
                 const popover = page.locator("[data-canvas-settings-popover]");
                 await popover.waitFor();
@@ -111,6 +110,7 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                     await more.click();
                     const tools = editor.getByRole("group", { name: "提示词工具" });
                     await tools.waitFor({ state: "visible" });
+                    expect(await tools.getByRole("group", { name: "提示词字号" }).count()).toBe(0);
                     expect((await input.boundingBox())!.height).toBe(inputBox.height);
                     const toolsBox = (await tools.boundingBox())!;
                     expect(toolsBox.y).toBeGreaterThanOrEqual(frame.y);
