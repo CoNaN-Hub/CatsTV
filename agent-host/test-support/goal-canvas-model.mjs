@@ -149,6 +149,9 @@ function respond(messages, tools, model) {
     return answer(previous?.tasks?.find(item => item.id === 'shots')?.output ?? '没有读到原目标的验收成果。');
   }
   const manualEdit = messages.some(m => m.role === 'user' && asText(m).includes('我已手动保存文本节点'));
+  if (manualEdit && tools?.some(item => item.function?.name === 'canvas_document_commit')) {
+    throw Error('the current-canvas assistant was offered whole-document commit');
+  }
   const userChanged = manualEdit || messages.some(m => m.role === 'user' && asText(m).includes('8.5'));
   const stage = manualEdit ? 'manual' : userChanged ? 'revised' : 'initial';
   const receipt = id => messages.find(m => m.role === 'tool' && m.tool_call_id === id);
@@ -192,12 +195,8 @@ function respond(messages, tools, model) {
       return tool('canvas_node_update', { expectedRevision: canvas.revision, nodeId: source.id,
         patch: { content: '主 Agent 试图改写手工稿' } }, 'overwrite_manual_draft');
     }
-    if (manualEdit && !receipt('replace_manual_canvas')) {
-      return tool('canvas_document_commit', { expectedRevision: canvas.revision, canvasId: canvas.id,
-        document: { ...canvas, nodes: canvas.nodes.filter(n => n.id !== source.id) } }, 'replace_manual_canvas');
-    }
-    if (manualEdit && !asText(receipt('replace_manual_canvas')).includes('只复检用户手工保存的节点')) {
-      throw Error('manual draft protection did not reject the full document write');
+    if (manualEdit && !asText(receipt('overwrite_manual_draft')).includes('只复检用户手工保存的节点')) {
+      throw Error('manual draft protection did not reject the attempt to overwrite the node');
     }
     const updateSourceId = 'write_sound_' + stage;
     let revision = canvas.revision;

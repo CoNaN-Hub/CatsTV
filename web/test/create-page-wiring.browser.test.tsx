@@ -7,6 +7,8 @@ let server: ReturnType<typeof Bun.serve>;
 
 beforeAll(async () => {
     const stubModules: Record<string, string> = {
+        "@/lib/workspace-route-modules": "export function preloadWorkspaceRoute() {}",
+        "ffmpeg-fixture-url": 'export default "/fixture-ffmpeg";',
         "@/pages/create/creation-runtime": `
             const store = window.__wiringCalls || (window.__wiringCalls = {
                 submits: [],
@@ -90,9 +92,12 @@ beforeAll(async () => {
         import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
         import { useEffect, useRef, useState } from "react";
         import { createRoot } from "react-dom/client";
-        import { MemoryRouter } from "react-router";
+        import { MemoryRouter, Route, Routes } from "react-router";
 
+        import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
+        import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
         import { WorkspaceTopBarExtensionProvider, WorkspaceTopBarExtensionSlot } from "@/components/layout/workspace-top-bar-extension";
+        import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
         import CreatePage, { CreatePageView } from "@/pages/create/index";
         import { useCreateConversations } from "@/pages/create/use-create-conversations";
         import { useCreatePageController } from "@/pages/create/use-create-page-controller";
@@ -110,7 +115,14 @@ beforeAll(async () => {
                 name: "测试渠道",
                 apiFormat: "openai",
                 enabled: true,
-                models: ["gpt-4o", "seedance-1-0"],
+                models: scenario === "stale-video-model" ? ["gpt-4o", "fixture-image"] : ["gpt-4o", "seedance-1-0", "fixture-image"],
+                modelProfiles: [{
+                    model: "fixture-image",
+                    capability: "image",
+                    protocol: "openai-image",
+                    imageCapabilitiesVersion: "server-v2",
+                    capabilityConfig: { version: 1, image: defaultModelCapabilityConfig("openai-image", "fixture-image").image },
+                }],
             });
             useUserStore.setState({
                 hydrated: true,
@@ -118,13 +130,15 @@ beforeAll(async () => {
                 user: null,
                 features: { ...useUserStore.getState().features, customChannelsEnabled: true },
             });
-            useCreationPreferencesStore.setState({ hydrated: true, preferences: {} });
+            useCreationPreferencesStore.setState({ hydrated: true, preferences: scenario === "stale-video-model"
+                ? { mode: "video" } : scenario === "image-profile" ? { mode: "image" } : {} });
             useConfigStore.setState({
                 config: {
                     ...defaultConfig,
                     channels: [{ ...channel, scope: "system" }],
                     textModel: "ch-test::gpt-4o",
-                    videoModel: "ch-test::seedance-1-0",
+                    imageModel: "ch-test::fixture-image",
+                    videoModel: scenario === "stale-video-model" ? "ch-test::fixture-image" : "ch-test::seedance-1-0",
                     model: "ch-test::gpt-4o",
                 },
             });
@@ -203,13 +217,21 @@ beforeAll(async () => {
         const rootElement = document.getElementById("root")!;
         createRoot(rootElement).render(
             <QueryClientProvider client={queryClient}>
-                <MemoryRouter>
+                <MemoryRouter initialEntries={["/create"]}>
                     <App>
                         <WorkspaceTopBarExtensionProvider>
                             <div data-testid="topbar-host">
                                 <WorkspaceTopBarExtensionSlot />
                             </div>
-                            {scenario === "recovery" ? <RecoveryHarness /> : <CreatePage />}
+                            {scenario === "recovery" ? <RecoveryHarness /> : <BeefTVConnectionProvider>
+                                <AppWorkspaceShell>
+                                    <Routes>
+                                        <Route path="/" element={<main aria-label="Canvas 首页"><h1>Canvas 首页</h1></main>} />
+                                        <Route path="/create" element={<CreatePage />} />
+                                        <Route path="/tools" element={<main><h1>工具</h1></main>} />
+                                    </Routes>
+                                </AppWorkspaceShell>
+                            </BeefTVConnectionProvider>}
                         </WorkspaceTopBarExtensionProvider>
                     </App>
                 </MemoryRouter>
@@ -239,6 +261,14 @@ beforeAll(async () => {
                     builder.onResolve({ filter: /\.css$/ }, (args) => ({ path: args.path, namespace: "css-noop" }));
                     builder.onResolve({ filter: /^@\/pages\/create\/creation-runtime$|^\.\/creation-runtime$/ }, () => ({
                         path: "@/pages/create/creation-runtime",
+                        namespace: "stub-mod",
+                    }));
+                    builder.onResolve({ filter: /^@\/lib\/workspace-route-modules$/ }, (args) => ({
+                        path: args.path,
+                        namespace: "stub-mod",
+                    }));
+                    builder.onResolve({ filter: /^@ffmpeg\/core(?:\/wasm)?\?url$/ }, () => ({
+                        path: "ffmpeg-fixture-url",
                         namespace: "stub-mod",
                     }));
                     builder.onResolve({ filter: /^@\// }, (args) => ({
@@ -322,6 +352,23 @@ afterAll(async () => {
     server?.stop(true);
 });
 
+test("tools stay accessible from the creation rail and the Canvas homepage sidebar", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(`${server.url}?scenario=main`);
+        const tools = page.getByRole("link", { name: "工具", exact: true });
+        await tools.click({ timeout: 4000 });
+        await page.getByRole("heading", { name: "工具", exact: true }).waitFor({ timeout: 4000 });
+        expect(await tools.getAttribute("aria-current")).toBe("page");
+        await page.getByRole("link", { name: "新建", exact: true }).click();
+        await page.getByRole("heading", { name: "Canvas 首页" }).waitFor({ timeout: 4000 });
+        await tools.waitFor({ timeout: 4000 });
+        expect(await tools.getAttribute("aria-current")).toBeNull();
+    } finally {
+        await page.close();
+    }
+});
+
 test("homepage defaults to defaultCreationMode, submit click never leaks event to retryContext, and thread toolbar portals into topbar", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors: string[] = [];
@@ -331,6 +378,13 @@ test("homepage defaults to defaultCreationMode, submit click never leaks event t
         const activeTabs = page.locator('.creation-mode-tabs[data-active-mode="video"]');
         await activeTabs.waitFor({ timeout: 5000 });
         expect(await page.locator('.creation-mode-button[data-mode="video"][aria-pressed="true"]').count()).toBe(1);
+        const spaceNav = page.getByRole("navigation", { name: "创作空间" });
+        const homeLink = spaceNav.getByRole("link", { name: "Canvas", exact: true });
+        await homeLink.waitFor({ timeout: 3000 });
+        expect(await spaceNav.getByRole("link", { name: "创作工作区", exact: true }).getAttribute("aria-current")).toBe("page");
+        const spaceNavNode = await spaceNav.elementHandle();
+        const rail = page.getByRole("complementary", { name: "工作区工具" });
+        expect(await rail.getByRole("link", { name: "新建", exact: true }).getAttribute("href")).toBe("/");
 
         expect(await page.locator('.creation-composer-shell input[type="file"]').count()).toBe(0);
         await page.locator(".creation-reference-add-button").click();
@@ -380,10 +434,48 @@ test("homepage defaults to defaultCreationMode, submit click never leaks event t
         await portaledToolbar.waitFor({ timeout: 5000 });
         expect(await portaledToolbar.count()).toBe(1);
         expect(await portaledToolbar.textContent()).toContain("画布中继续");
+        await homeLink.click();
+        await page.getByRole("main", { name: "Canvas 首页" }).waitFor({ timeout: 4000 });
+        expect(await homeLink.getAttribute("aria-current")).toBe("page");
+        expect(await spaceNavNode.evaluate((node) => node.isConnected)).toBe(true);
     } finally {
         await page.close();
     }
 });
+
+test("restoring image mode allows settings for a model with no video capabilities", async () => {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    try {
+        await page.goto(`${server.url}?scenario=image-profile`);
+        const settings = page.getByRole("button", { name: /生成设置：/ });
+        await settings.waitFor({ timeout: 4000 }).catch((error) => {
+            throw new Error(`${error.message}\n${errors.join("\n")}`);
+        });
+        expect(await page.getByRole("button", { name: "图片生成" }).getAttribute("aria-pressed")).toBe("true");
+        await settings.click();
+        expect(await page.getByRole("button", { name: /视频时长：/ }).count()).toBe(0);
+        expect(errors).toEqual([]);
+    } finally {
+        await page.close();
+    }
+});
+
+test("restoring video mode with an image-only model keeps the composer usable", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(`${server.url}?scenario=stale-video-model`);
+        const video = page.getByRole("button", { name: "视频生成", exact: true });
+        await video.waitFor({ timeout: 4000 });
+        expect(await video.getAttribute("aria-pressed")).toBe("true");
+        expect(await page.getByRole("button", { name: /视频时长：/ }).count()).toBe(0);
+        await page.getByRole("button", { name: "图片生成", exact: true }).click();
+        await page.getByRole("button", { name: /生成设置：/ }).waitFor({ timeout: 3000 });
+    } finally {
+        await page.close();
+    }
+}, 20000);
 
 test("useCreateConversations recovery reconciles pending tasks without aborting during concurrent conversation edits", async () => {
     await fetch(`${server.url}/api/__reset`);

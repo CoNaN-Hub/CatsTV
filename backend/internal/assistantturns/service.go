@@ -137,21 +137,22 @@ func (s *Service) Begin(userID, canvasID, turnID string, input Input) (int64, er
 		}
 		associatedAssets, associatedTasks := AssociatedReferences(raw)
 		rec = Record{
-			PermissionMode:      Mode(input.PermissionMode),
-			HandoffNodeID:       input.HandoffNodeID,
-			TurnID:              id,
-			UserID:              userID,
-			CanvasID:            canvasID,
-			RevisionBefore:      DocumentRevision(doc),
-			CreatedAt:           s.now(),
-			State:               StateOpen,
-			Document:            raw,
-			SelectedNodeIDs:     uniqueSorted(input.SelectedNodeIDs),
-			ReferencedAssetIDs:  uniqueSorted(input.AssetIDs),
-			ReferencedCanvasIDs: uniqueSorted(input.CanvasIDs),
-			AssociatedAssetIDs:  associatedAssets,
-			AssociatedTaskIDs:   associatedTasks,
-			SkillPins:           SortedSkillPins(input.SkillPins),
+			GenerationPreferences: input.GenerationPreferences,
+			PermissionMode:        Mode(input.PermissionMode),
+			HandoffNodeID:         input.HandoffNodeID,
+			TurnID:                id,
+			UserID:                userID,
+			CanvasID:              canvasID,
+			RevisionBefore:        DocumentRevision(doc),
+			CreatedAt:             s.now(),
+			State:                 StateOpen,
+			Document:              raw,
+			SelectedNodeIDs:       uniqueSorted(input.SelectedNodeIDs),
+			ReferencedAssetIDs:    uniqueSorted(input.AssetIDs),
+			ReferencedCanvasIDs:   uniqueSorted(input.CanvasIDs),
+			AssociatedAssetIDs:    associatedAssets,
+			AssociatedTaskIDs:     associatedTasks,
+			SkillPins:             SortedSkillPins(input.SkillPins),
 		}
 		inserted, insErr := s.store.Insert(tx, recordToModel(rec, s.now()))
 		if insErr != nil {
@@ -256,14 +257,15 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		}
 	}
 	return Scope{
-		PermissionMode:   Mode(rec.PermissionMode),
-		CanvasID:         rec.CanvasID,
-		AssetIDs:         uniqueSorted(append(append([]string{}, rec.ReferencedAssetIDs...), rec.AssociatedAssetIDs...)),
-		CanvasIDs:        uniqueSorted(rec.ReferencedCanvasIDs),
-		TaskIDs:          uniqueSorted(taskIDs),
-		SkillPins:        SortedSkillPins(rec.SkillPins),
-		ActiveSkillPins:  activePins,
-		SessionSkillPins: sessionPins,
+		PermissionMode:        Mode(rec.PermissionMode),
+		GenerationPreferences: rec.GenerationPreferences,
+		CanvasID:              rec.CanvasID,
+		AssetIDs:              uniqueSorted(append(append([]string{}, rec.ReferencedAssetIDs...), rec.AssociatedAssetIDs...)),
+		CanvasIDs:             uniqueSorted(rec.ReferencedCanvasIDs),
+		TaskIDs:               uniqueSorted(taskIDs),
+		SkillPins:             SortedSkillPins(rec.SkillPins),
+		ActiveSkillPins:       activePins,
+		SessionSkillPins:      sessionPins,
 	}, true, nil
 }
 

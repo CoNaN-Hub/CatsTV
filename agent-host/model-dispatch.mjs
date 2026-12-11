@@ -15,6 +15,7 @@ import { retryGeminiOverload } from './gemini-overload.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
 import { resolveGoalTeamLimits } from './goal-workers.mjs';
 import { GOAL_SPECIALIST_TOOL_STEPS } from './goal-specialist.mjs';
+import { dispatchLocalModel } from './local-model.mjs';
 
 const PROVIDER_ID = 'beeftv';
 
@@ -102,6 +103,8 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
   const env = process.env;
   const { baseUrl, isRaw } = parseHostBaseUrlEnv(env.BEEFTV_AGENT_BASE_URL || '');
   const apiKey = env.BEEFTV_AGENT_API_KEY || '';
+  const localRuntime = env.BEEFTV_AGENT_LOCAL_RUNTIME || '';
+  const localThinking = env.BEEFTV_AGENT_LOCAL_THINKING || '';
   const reviewerModelId = (env.BEEFTV_AGENT_GOAL_REVIEWER_MODEL || '').trim();
   // The SDK includes thinking tokens in the model's output ceiling.
   const maxTokens = Number(env.BEEFTV_AGENT_MAX_TOKENS || 16384);
@@ -160,7 +163,9 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const active = goal ? budget.goal : budget;
     Object.assign(active, { sessionId: entry.sessionId, nativeHistory: entry.nativeHistory, generation: entry.generation,
       goalLease: goal ? entry.goalLease : undefined, goalMediaReceipts: goal ? entry.goalMediaReceipts : undefined,
-      turnId: entry.turn.turnId, canvasId: entry.canvasId, requestId: entry.input?.requestId });
+      turnId: entry.turn.turnId, canvasId: entry.canvasId, requestId: entry.input?.requestId,
+      browserUserText: !goal && entry.input?.turnId === entry.turn.turnId && !entry.input?.attachments?.length
+        ? entry.input?.userText : undefined });
     if (goal) active.unpinnedSignatures = budget.unpinnedSignatures;
     return turnBudgetContext.run(active, fn);
   }
@@ -265,6 +270,10 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         model: requestModel || modelId, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId,
         requestId: budget?.requestId, ...(retryAttempt ? { retryAttempt, retryFromStatus: 503 } : {}) };
       diagnostics.record(lastOutbound);
+      if (localRuntime && parsed.hostname === 'beeftv-local-model.invalid') {
+        return dispatchLocalModel({ body: options.body, ops, runtime: localRuntime, model: modelId,
+          thinkingLevel: localThinking, budget, signal });
+      }
       if (completeVegaMedia) return fetchVegaMediaCompletion(input, options, realFetch);
       return fetchModelWithProgressIdle(input, options, { fetch: realFetch });
     };

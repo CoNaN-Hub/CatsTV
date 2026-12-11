@@ -66,6 +66,7 @@ export type CanvasProjectStageProps = {
     actions: ReturnType<typeof useCanvasProjectActions>;
     askSelectedNodes: () => void;
     workbenchChrome?: boolean;
+    onOpenCanvasSettings?: () => void;
     assistantLauncher?: ReactNode;
     assistantNodeGeneration?: ReactNode;
 };
@@ -448,6 +449,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                 isMiniMapOpen,
                                 onToggleMiniMap: toggleMiniMap,
                                 onOpenAssetTray: () => setAssetTrayOpen(true),
+                                onOpenCanvasSettings: props.onOpenCanvasSettings,
                                 onAutoArrange: mediaSelection.nodeOperations.autoArrangeCanvasNodes,
                             } : undefined}
                             workspaceMode={workspaceMode}
@@ -496,6 +498,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
             </div>
 
             <CanvasProjectStageOverlays
+                projectId={projectId}
                 currentProject={currentProject}
                 workspaceMode={workspaceMode}
                 readOnly={readOnly}

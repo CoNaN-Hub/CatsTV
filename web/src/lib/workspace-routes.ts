@@ -11,12 +11,16 @@ export function isSpatialWorkbenchPath(pathname: string) {
     return !isCanvasEditorPath(pathname) && !pathname.startsWith("/admin");
 }
 
-export function legacyApplicationsLocation(section: "skills" | "plugins", search: string, hash: string) {
+export function legacyApplicationsLocation(section: "applications" | "skills" | "plugins", search: string, hash: string) {
     const params = new URLSearchParams(search);
     if (section === "skills") {
         const skillTab = params.get("tab");
         if (skillTab === "mine" || skillTab === "publish") params.set("skillTab", skillTab);
     }
-    params.set("tab", section);
-    return { pathname: "/applications", search: `?${params}`, hash };
+    const formerTab = params.get("tab");
+    const tab = section === "applications"
+        ? formerTab === "featured" ? "inspiration" : formerTab || "builtin"
+        : section;
+    params.set("tab", tab);
+    return { pathname: "/tools", search: `?${params}`, hash };
 }

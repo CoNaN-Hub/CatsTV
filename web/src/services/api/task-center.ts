@@ -2,7 +2,7 @@ import { generationErrorMessage } from "@/lib/generation-error";
 import { GENERATION_RESULT_FETCH_STAGE } from "@/lib/generation-delivery-progress";
 import { triggerSoundForCompletedTask } from "@/lib/task-completion-sound";
 import { normalizeTaskOutcome, taskOutcomeCopy, type TaskOutcome } from "@/lib/task-outcome";
-import { ApiError, http, apiBaseURL, type BackendEnvelope, type HttpRequestConfig } from "@/services/api/request";
+import { ApiError, http, apiBaseURL, serializeApiParams, type BackendEnvelope, type HttpRequestConfig } from "@/services/api/request";
 import { consumeTaskTextStream, createTaskTextStreamParser, type TaskTextStreamEvent } from "@/services/api/task-text-stream";
 import { getDiagnosticTraceId, recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state";
@@ -155,11 +155,11 @@ export type GenerationTaskPageRequest = {
     cursor?: string;
 };
 
-/** A missing receipt never authorizes another paid generation. */
+/** An empty projectId looks up a standalone task. A missing receipt cannot authorize a new generation. */
 export async function findGenerationTaskByOperation(operationId: string, projectId: string, signal?: AbortSignal): Promise<GenerationTask | undefined> {
     if (typeof operationId !== "string" || !operationId.trim()) throw new Error("缺少提交标识，无法查询原任务");
     try {
-        return await http.get<GenerationTask>(`/tasks/by-operation/${encodeURIComponent(operationId)}`, { params: { projectId }, signal });
+        return await http.get<GenerationTask>(`/tasks/by-operation/${encodeURIComponent(operationId)}`, { params: serializeApiParams({ projectId }), signal });
     } catch (error) {
         if (error instanceof ApiError && error.status === 404) return undefined;
         throw error;

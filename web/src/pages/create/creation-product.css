@@ -1,4 +1,57 @@
 /* Creation-specific geometry. Shared controls still use the workspace tokens. */
+.creation-home {
+    --creation-workspace-header-height: var(--workspace-landing-header-height, 76px);
+    --creation-launchpad-width: 920px;
+    --creation-page-inset: clamp(20px, 4vw, 48px);
+}
+.creation-home.is-launchpad {
+    background: radial-gradient(ellipse 68% 54% at 50% 38%, color-mix(in srgb, var(--user-surface-raised) 52%, var(--user-page-bg)), transparent 80%);
+}
+.creation-home .creation-workspace-header {
+    display: flex;
+    flex: none;
+    height: var(--creation-workspace-header-height);
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline: 18px;
+}
+.creation-hero {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: 44px;
+    padding: clamp(56px, 15vh, 174px) var(--creation-page-inset) 24px;
+    box-sizing: border-box;
+}
+.creation-discovery-link {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    gap: 8px;
+    margin-block-start: auto;
+    padding-inline: 14px;
+    border-radius: var(--user-radius-control);
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    cursor: pointer;
+}
+.creation-discovery-link svg { width: 15px; height: 15px; }
+.creation-discovery-link:hover { background: var(--user-surface-hover); color: var(--user-ink); }
+.creation-discovery-link:focus-visible {
+    outline: 2px solid var(--user-accent);
+    outline-offset: 2px;
+}
+.creation-discovery {
+    width: min(1320px, calc(100% - 2 * var(--creation-page-inset)));
+    margin-inline: auto;
+    padding-block: clamp(72px, 10vh, 110px) 56px;
+    border-top: 1px solid var(--user-border);
+}
+@media (max-width: 900px) {
+    .creation-discovery { --creation-suggest-columns: 2; }
+}
+
 .creation-mode-tabs { position: relative; isolation: isolate; display: grid; width: min(456px, 100%); margin: 0 auto 20px; padding: 4px; border-radius: 18px; background: var(--user-surface-muted); }
 .creation-mode-indicator { position: absolute; z-index: -1; inset: 0; border-radius: 14px; background: var(--user-surface); box-shadow: 0 2px 8px color-mix(in srgb, var(--user-ink) 5%, transparent); }
 .creation-mode-button { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: var(--user-ink-muted); font-size: 14px; font-weight: 600; cursor: pointer; transition: color var(--user-motion), transform var(--user-motion); }
@@ -6,6 +59,37 @@
 .creation-mode-button[aria-pressed="true"], .creation-mode-button:hover { color: var(--user-ink); }
 .creation-mode-button:active { transform: scale(.97); }
 .creation-mode-button:focus-visible { outline: 2px solid var(--user-accent); outline-offset: 2px; }
+
+.creation-home .creation-start-mode-bar {
+    margin: 6px 0 0;
+    padding: 5px 10px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-control);
+    background: var(--user-surface);
+}
+.creation-home .creation-start-mode-bar .creation-mode-tabs {
+    width: max-content;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    gap: 3px;
+    background: transparent;
+}
+.creation-home .creation-start-mode-bar .creation-mode-button {
+    height: 34px;
+    padding-inline: 12px;
+    gap: 6px;
+    border-radius: var(--user-radius-control);
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+}
+.creation-home .creation-start-mode-bar .creation-mode-button svg { width: 15px; height: 15px; }
+.creation-home .creation-start-mode-bar .creation-mode-indicator {
+    border-radius: var(--user-radius-control);
+    background: var(--user-control-pressed);
+    box-shadow: none;
+}
 
 .creation-home .creation-empty-composer[hidden] { display: none; }
 .creation-submit-group { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; }
@@ -62,7 +146,11 @@
 .creation-inspiration-footer p { line-height: 1.7; margin: 8px 0; }
 .creation-inspiration-footer a { color: var(--user-accent); }
 @media (max-width: 620px) {
+    .creation-hero { gap: 32px; padding-block-start: clamp(28px, 8vh, 68px); }
+    .creation-discovery { --creation-suggest-columns: 1; padding-block-start: 72px; }
+    .creation-home .creation-workspace-header { padding-inline: 10px; }
     .creation-mode-button { padding-inline: 6px; font-size: 12px; gap: 6px; }
+    .creation-home .creation-start-mode-bar .creation-mode-button { padding-inline: 8px; }
     .creation-inspiration-filters { gap: 4px; }
     .creation-inspiration-filters button { padding-inline: 10px; }
     .creation-inspiration-footer { align-items: flex-start; flex-direction: column; }

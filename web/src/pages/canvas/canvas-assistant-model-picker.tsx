@@ -1,32 +1,88 @@
-import { Select } from "antd";
+import { ModelIcon } from "@/components/model-picker";
+import { browserCreationCatalogDetail, localCreationChannelId, localCreationModelLabel, localCreationProviderIcon } from "@/lib/creation-channels";
+import { useSearchParams } from "react-router";
+import { ChannelModelMenu, useChannelModelOptions, type ChannelModelEmptyState, type ChannelModelOption } from "@/components/channel-model-menu";
+import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
-import { modelDisplayName, resolveModelChannel, useConfigStore } from "@/stores/use-config-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { decodeChannelModel, encodeChannelModel, useConfigStore, type AiConfig } from "@/stores/use-config-store";
 
-export function CanvasAssistantModelPicker({ busy }: { busy: boolean }) {
-    const config = useConfigStore((state) => state.config);
+const thinkingLabels = { low: "低", medium: "中", high: "高" };
+type ThinkingLevel = keyof typeof thinkingLabels;
+
+export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; onManage?: () => void }) {
+    const config = useConfigStore(state => state.config);
+    const visibility = useCreationPreferencesStore(state => state.preferences.modelChannels);
+    const [, setSearchParams] = useSearchParams();
     const selected = resolveAssistantModel(config);
-    const options = assistantModelOptions(config).map((value) => ({
-        value,
-        label: modelDisplayName(config, value),
-        title: `${modelDisplayName(config, value)} · ${resolveModelChannel(config, value).name}`,
-    }));
-    return (
-        <Select
-            className="canvas-assistant-model"
-            aria-label="助手模型"
-            size="small"
-            variant="borderless"
-            value={selected || undefined}
-            placeholder={options.length ? "选择助手模型" : "暂无可用模型"}
-            options={options}
-            disabled={busy || options.length === 0}
-            placement="topLeft"
-            popupMatchSelectWidth={false}
-            onChange={(value) => {
-                if (!busy && assistantModelOptions(useConfigStore.getState().config).includes(value)) {
-                    useConfigStore.getState().updateConfig("assistantModel", value);
-                }
-            }}
-        />
-    );
+    const active = decodeChannelModel(selected);
+    const codex = useLocalCreationStatus("codex");
+    const antigravity = useLocalCreationStatus("antigravity");
+    const gemini = useLocalCreationStatus("gemini-web");
+    const options = useChannelModelOptions(config, assistantModelOptions(config), selected);
+    const emptyChannels: Record<string, ChannelModelEmptyState> = {};
+    const nativeOptions: ChannelModelOption[] = [];
+    for (const native of [
+        { provider: "codex", label: "Codex", query: codex },
+        { provider: "antigravity", label: "Antigravity", query: antigravity },
+        { provider: "gemini-web", label: "Gemini 网页", query: gemini },
+    ] as const) {
+        const id = localCreationChannelId(native.provider);
+        const isCurrent = active?.channelId === id;
+        const browser = native.provider === "gemini-web";
+        const showBrowserStatus = browser && !visibility?.hideUnconfigured;
+        if (!isCurrent && ((!native.query.data?.connected && !showBrowserStatus) || visibility?.hiddenChannelIds.includes(id))) continue;
+        const models = native.query.data?.connected ? native.query.data.models ?? [] : [];
+        for (const model of models) {
+            const value = encodeChannelModel(id, model);
+            nativeOptions.push({ value, label: localCreationModelLabel(model, native.query.data), channelId: id, channelLabel: native.label, icon: <ModelIcon icon={localCreationProviderIcon[native.provider]} /> });
+        }
+        if (!models.length && (isCurrent || showBrowserStatus || visibility?.hideEmpty === false)) {
+            emptyChannels[id] = {
+                label: native.label,
+                detail: native.query.isError && !native.query.data ? "暂时无法读取渠道，请重试检测。" :
+                    browser ? browserCreationCatalogDetail(native.provider, "text", native.query.data) :
+                    !native.query.isFetched ? "正在检查本机账号…" : native.query.data?.detail || "请先连接本机账号，再选择模型。",
+                action: `打开 ${native.label} 设置`,
+                onAction: () => setSearchParams(current => {
+                    const next = new URLSearchParams(current);
+                    next.set("canvasFeature", native.provider);
+                    return next;
+                }, { replace: true }),
+            };
+        }
+    }
+    const modelOptions = [...options, ...nativeOptions];
+    function thinkingFor(value: string): ThinkingLevel[] {
+        const model = decodeChannelModel(value);
+        if (model?.channelId !== "local-codex" || !codex.data?.connected) return [];
+        return codex.data.reasoningEfforts?.[model.model] ?? [];
+    }
+    const supportedThinking = thinkingFor(selected);
+    const thinking = config.assistantThinkingLevel;
+    const selectedThinking = thinking && supportedThinking.includes(thinking) ? thinking : "";
+    function selectModel(value: string) {
+        if (busy || !modelOptions.some(option => option.value === value)) return;
+        const store = useConfigStore.getState();
+        const current: AiConfig = store.config;
+        if (current.assistantThinkingLevel && !thinkingFor(value).includes(current.assistantThinkingLevel)) {
+            store.replaceConfig({ ...current, assistantModel: value, assistantThinkingLevel: undefined });
+        } else {
+            store.updateConfig("assistantModel", value);
+        }
+    }
+    return <ChannelModelMenu variant="assistant" label="助手模型" value={selected} options={modelOptions} disabled={busy}
+        emptyChannels={emptyChannels} onManage={onManage} placeholder={modelOptions.length ? "选择助手模型" : "暂无可用模型"}
+        triggerDetail={selectedThinking ? thinkingLabels[selectedThinking] : undefined}
+        footer={supportedThinking.length ? <label className="channel-model-thinking">
+            <span>思维强度</span>
+            <select aria-label="思维强度" value={selectedThinking} onChange={event => {
+                const next = supportedThinking.find(level => level === event.target.value);
+                useConfigStore.getState().updateConfig("assistantThinkingLevel", next);
+            }}>
+                <option value="">默认</option>
+                {supportedThinking.map(level => <option key={level} value={level}>{thinkingLabels[level]}</option>)}
+            </select>
+        </label> : undefined}
+        onSelect={selectModel} />;
 }

@@ -9,7 +9,8 @@ import { explainGenerationError, generationErrorMessage } from "@/lib/generation
 import { confirmCreationRetryIfNeeded } from "@/lib/generation-failure-ux";
 import { normalizeTaskOutcome } from "@/lib/task-outcome";
 import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
-import { modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue } from "@/lib/model-capabilities";
+import { defaultImageCapabilityConfig, modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue } from "@/lib/model-capabilities";
+import { defaultVideoCapabilityConfig } from "@/lib/model-capabilities-video";
 import { hasDeclaredModelCapability, resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
 import type { Skill } from "@/services/api/skills";
 import { modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
@@ -28,6 +29,8 @@ import { executeCreateSubmit, loadCreationRuntime, uploadCreationAsset, uploadCr
 import { useCreateConversations } from "./use-create-conversations";
 
 const TEXT_STREAMING_PREF_KEY = "creation.composer.text-streaming";
+const defaultCreationImage = defaultImageCapabilityConfig();
+const defaultCreationVideo = defaultVideoCapabilityConfig();
 const TEXT_THINKING_PREF_KEY = "creation.composer.text-thinking";
 
 function requestedCreationMode(value: string | null): CreationMode | null {
@@ -166,16 +169,18 @@ export function useCreatePageController() {
               ? { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality, videoGenerateAudio: config.videoGenerateAudio === "true", videoWatermark: config.videoWatermark === "true" }
               : {},
     }), [attachments, config.transparentBackground, config.videoGenerateAudio, config.videoWatermark, count, hasPrompt, mode, quality, ratio, seconds, videoQuality]);
-    const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
-    const imageProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).image!, [config, selectedModel]);
-    const videoProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).video!, [config, selectedModel]);
+    const candidate = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
+    const capabilities = useMemo(() => modelCapabilityConfigFor(config, candidate), [config, candidate]);
+    const selectedModel = mode === "video" && !capabilities.video ? "" : candidate;
+    const imageProfile = capabilities.image ?? defaultCreationImage;
+    const videoProfile = capabilities.video ?? defaultCreationVideo;
     const referenceLimits = useMemo(() => {
         const profile = resolveModelChannel(config, selectedModel).modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
         const textReferencesDeclared = Boolean(profile?.capabilityConfig?.text);
         const imageReferencesDeclared = hasDeclaredModelCapability(config, selectedModel, "image");
         const videoReferencesDeclared = hasDeclaredModelCapability(config, selectedModel, "video");
-        return creationReferenceLimitsFor(mode, modelCapabilityConfigFor(config, selectedModel), { textReferencesDeclared, imageReferencesDeclared, videoReferencesDeclared });
-    }, [config, mode, selectedModel]);
+        return creationReferenceLimitsFor(mode, capabilities, { textReferencesDeclared, imageReferencesDeclared, videoReferencesDeclared });
+    }, [capabilities, config, mode, selectedModel]);
     const referenceImageSize = useMemo(() => {
         const imageAttachments = attachments.filter(isImageAttachment);
         if (imageAttachments.length !== 1) return undefined;

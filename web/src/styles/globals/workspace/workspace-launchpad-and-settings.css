@@ -133,22 +133,21 @@
 }
 .app-user-workspace .creation-home > .creation-empty-workspace {
     display: block !important;
-    width: min(1680px, calc(100% - 72px)) !important;
+    width: 100% !important;
     height: 100% !important;
     max-width: none !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    padding: 28px 0 56px !important;
+    padding: 0 !important;
 }
 .app-user-workspace .creation-home > .creation-empty-workspace::-webkit-scrollbar { display: none; width: 0; }
 
-/* Reference page order: title → mode tabs → large composer → quick actions → works. */
 .app-user-workspace .creation-home-heading {
     width: 100% !important;
-    margin: 0 auto 24px !important;
-    text-align: center !important;
+    margin: 0 auto clamp(22px, 3vh, 34px) !important;
+    text-align: start !important;
 }
 .app-user-workspace .creation-home-heading-mark {
     width: 48px !important;
@@ -162,7 +161,7 @@
 .app-user-workspace .creation-home-heading h1 {
     margin: 0 !important;
     color: var(--user-ink) !important;
-    font-size: clamp(26px, 2vw, 32px) !important;
+    font-size: clamp(25px, 3.1vw, 44px) !important;
     font-weight: 600 !important;
     letter-spacing: -.04em !important;
     line-height: 1.12 !important;
@@ -174,7 +173,7 @@
     line-height: 1.5 !important;
 }
 .creation-launchpad {
-    width: min(100%, 960px);
+    width: min(100%, var(--creation-launchpad-width));
     margin-inline: auto;
     container-type: inline-size;
 }
@@ -210,7 +209,7 @@
 .app-user-workspace .creation-launchpad > .creation-mode-capsule .creation-chat-control:hover:not([aria-selected="true"]) { background: var(--user-surface-hover) !important; color: var(--user-ink) !important; }
 .app-user-workspace .creation-launchpad > .creation-mode-capsule .creation-chat-control svg { width: 16px !important; height: 16px !important; }
 
-.app-user-workspace .creation-empty-composer { width: 100% !important; margin: 0 0 20px !important; }
+.app-user-workspace .creation-empty-composer { width: 100% !important; margin: 0 !important; }
 .app-user-workspace .creation-composer-shell {
     width: 100%;
     overflow: hidden;
@@ -227,7 +226,7 @@
     overflow: hidden;
     border: 0 !important;
     border-radius: 21px !important;
-    background: var(--user-surface) !important;
+    background: var(--creation-composer-bg, var(--user-surface)) !important;
     box-shadow: none !important;
     transition: box-shadow var(--user-motion), transform var(--user-motion) !important;
 }
@@ -255,7 +254,7 @@
 .app-user-workspace .creation-chat-editor textarea,
 .app-user-workspace .creation-chat-mention-editor { min-height: 112px !important; font-size: 18px !important; line-height: 1.55 !important; caret-color: var(--user-accent); }
 .app-user-workspace .creation-chat-editor textarea::placeholder,
-.app-user-workspace .creation-chat-mention-editor:empty::before { color: var(--user-ink-soft) !important; opacity: .86 !important; }
+.app-user-workspace .creation-chat-mention-editor:empty::before { color: var(--creation-placeholder, var(--user-ink-soft)) !important; opacity: .86 !important; }
 .app-user-workspace .creation-reference-panel { margin-top: auto !important; }
 .app-user-workspace .creation-chat-dock {
     min-height: 64px !important;
@@ -284,19 +283,26 @@
 .app-user-workspace .creation-home .canvas-node-composer-submit-action { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; }
 
 .app-user-workspace .creation-launchpad .creation-chat-composer {
+    --creation-composer-bg: var(--user-surface-raised);
+    --creation-placeholder: var(--user-ink-muted);
     border-radius: 22px !important;
+    outline: 1px solid var(--user-border-strong);
+    outline-offset: -1px;
+}
+.app-user-workspace .creation-launchpad .creation-chat-composer:focus-within {
+    outline-color: color-mix(in srgb, var(--user-accent) 42%, var(--user-border-strong));
 }
 .app-user-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-writing-surface {
-    min-height: 152px !important;
-    padding: 22px 24px 10px !important;
+    min-height: 144px !important;
+    padding: 20px 22px 8px !important;
 }
 .app-user-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-mention-editor {
-    min-height: 64px !important;
-    font-size: 18px !important;
+    min-height: 86px !important;
+    font-size: 16px !important;
 }
 .app-user-workspace .creation-launchpad .creation-chat-dock {
-    min-height: 64px !important;
-    padding: 8px 16px 16px !important;
+    min-height: 56px !important;
+    padding: 6px 14px 10px !important;
     border-top: 0 !important;
 }
 .app-user-workspace .creation-launchpad .creation-chat-controls .creation-chat-control,
@@ -352,7 +358,7 @@
 .dark .app-user-workspace .creation-model-picker-menu .canvas-model-picker-option .text-amber-600,
 .dark .app-user-workspace .creation-model-picker-menu .canvas-model-picker-option .dark\:text-amber-300 { color: #f0a943 !important; background: color-mix(in srgb, #e28a17 18%, var(--user-surface)) !important; }
 .app-user-workspace .creation-launchpad .creation-mode-capsule .creation-chat-control:focus-visible,
-.app-user-workspace .creation-launchpad .suggest-card:focus-visible {
+.app-user-workspace .creation-discovery .suggest-card:focus-visible {
     outline: 2px solid var(--user-accent);
     outline-offset: 3px;
 }
@@ -361,7 +367,7 @@
     display: grid !important;
     width: 100% !important;
     margin: 0 0 0 !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(var(--creation-suggest-columns, 4), minmax(0, 1fr)) !important;
     gap: 8px !important;
 }
 .app-user-workspace .creation-empty-suggest .creation-hero-prompt,

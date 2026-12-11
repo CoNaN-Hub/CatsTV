@@ -72,6 +72,12 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 				http.Error(w, "invalid request", http.StatusBadRequest)
 				return
 			}
+			if input.MediaType == "image" && (input.Options["size"] != "1024x1536" || input.Options["quality"] != "high") {
+				t.Errorf("image provider received the wrong preferences: %+v", input.Options)
+			}
+			if input.MediaType == "video" && (input.Options["aspect_ratio"] != "9:16" || input.Options["resolution"] != "1080p") {
+				t.Errorf("video provider received the wrong preferences: %+v", input.Options)
+			}
 			provider.record(asset.prompt)
 			settled, usage := "settled", "completed"
 			result := beeftv.MediaTask{TaskRef: input.TaskRef, MediaType: input.MediaType, Status: "completed", BillingState: &settled, UsageState: &usage,
@@ -157,14 +163,19 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 		"channels": []any{map[string]any{"id": "beeftv", "enabled": true,
 			"models": []string{"image", "video", "speech"}, "modelProfiles": []any{
 				map[string]any{"model": "image", "capability": "image", "protocol": "openai-image", "pricing": map[string]any{"mode": "per_request", "per_request_cny": 0.4}},
-				map[string]any{"model": "video", "capability": "video", "protocol": "openai-videos", "videoPricing": map[string]any{"mode": "seconds", "currency": "CNY", "rates": map[string]any{"720p": map[string]any{"output": 0.3}}}},
+				map[string]any{"model": "video", "capability": "video", "protocol": "openai-videos", "videoPricing": map[string]any{"mode": "seconds", "currency": "CNY", "rates": map[string]any{"1080p": map[string]any{"output": 0.3}}}},
 				map[string]any{"model": "speech", "capability": "audio", "protocol": "openai-audio", "pricing": map[string]any{"mode": "per_request", "per_request_cny": 0.2}},
 			}}},
 	})); err != nil {
 		t.Fatal(err)
 	}
 	const source = "aabbccee00112234"
-	env.beginTurn(t, source, assistantTurnInput(nil, nil))
+	input := assistantTurnInput(nil, nil)
+	input.GenerationPreferences = model.AssistantGenerationPreferences{
+		Image: model.AssistantMediaPreference{Model: "beeftv::image", Size: "1024x1536", Resolution: "high"},
+		Video: model.AssistantMediaPreference{Model: "beeftv::video", Size: "9:16", Resolution: "1080p"},
+	}
+	env.beginTurn(t, source, input)
 	turns := env.service.AssistantTurns()
 	if err := turns.BindDurableSession(owner.ID, source, "durable:00000000-0000-4000-8000-000000000001", false); err != nil {
 		t.Fatal(err)

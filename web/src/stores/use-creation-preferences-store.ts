@@ -43,10 +43,15 @@ export type CreationComposerPreferences = {
     image?: CreationImagePreferences;
     video?: CreationVideoPreferences;
     providers?: Partial<Record<ModelCapability | "transcription", string>>;
+    modelChannels?: ModelChannelDisplayPreferences;
     videoReferenceMode?: CanvasVideoReferenceMode;
     videoByModel?: Record<string, CreationVideoPreferences>;
     customPresets?: CreationCustomPreset[];
 };
+
+export const MODEL_CHANNEL_STYLES = ["split", "pills", "grouped", "bubbles"] as const;
+export type ModelChannelStyle = typeof MODEL_CHANNEL_STYLES[number];
+export type ModelChannelDisplayPreferences = { hideUnconfigured: boolean; hiddenChannelIds: string[]; hideEmpty?: boolean; style?: ModelChannelStyle };
 
 export type CreationPreferences = CreationComposerPreferences;
 
@@ -57,6 +62,7 @@ type CreationPreferencesStore = {
     rememberPromptFontSize: (fontSize: number) => void;
     rememberImageSettings: (settings: CreationImagePreferences) => void;
     rememberModelProvider: (capability: ModelCapability | "transcription", providerId: string) => void;
+    setModelChannelDisplay: (preferences?: ModelChannelDisplayPreferences) => void;
     rememberVideoReferenceMode: (mode: CanvasVideoReferenceMode) => void;
     confirmVideoSettings: (config: AiConfig, h3Options?: VideoGenerationControls) => void;
     resetImageSettings: () => void;
@@ -154,6 +160,7 @@ export function normalizeCreationComposerPreferences(value: unknown): CreationCo
         }
     }
     const customPresets = normalizeCustomPresets(raw.customPresets);
+    const channelDisplay = raw.modelChannels as Partial<ModelChannelDisplayPreferences> | undefined;
     return {
         ...(typeof raw.promptFontSize === "number" && Number.isFinite(raw.promptFontSize) ? { promptFontSize: normalizePromptFontSize(raw.promptFontSize) } : {}),
         ...(raw.mode === "text" || raw.mode === "image" || raw.mode === "video" ? { mode: raw.mode } : {}),
@@ -161,6 +168,12 @@ export function normalizeCreationComposerPreferences(value: unknown): CreationCo
         ...(video ? { video } : {}),
         ...(raw.videoReferenceMode === "all" || raw.videoReferenceMode === "frames" ? { videoReferenceMode: raw.videoReferenceMode } : {}),
         ...(Object.keys(providers).length ? { providers } : {}),
+        ...(channelDisplay && typeof channelDisplay === "object" ? { modelChannels: {
+            hideUnconfigured: channelDisplay.hideUnconfigured === true,
+            hiddenChannelIds: Array.isArray(channelDisplay.hiddenChannelIds) ? channelDisplay.hiddenChannelIds.filter(nonEmptyString) : [],
+            hideEmpty: channelDisplay.hideEmpty !== false,
+            style: channelDisplay.style && MODEL_CHANNEL_STYLES.includes(channelDisplay.style) ? channelDisplay.style : "split",
+        } } : {}),
         ...(Object.keys(videoByModel).length ? { videoByModel } : {}),
         ...(customPresets ? { customPresets } : {}),
     };
@@ -186,6 +199,7 @@ export const useCreationPreferencesStore = create<CreationPreferencesStore>()(
             rememberModelProvider: (capability, providerId) => set(({ preferences }) => ({
                 preferences: { ...preferences, providers: { ...preferences.providers, [capability]: providerId } },
             })),
+            setModelChannelDisplay: modelChannels => set(({ preferences }) => ({ preferences: { ...preferences, modelChannels } })),
             rememberVideoReferenceMode: (mode) => set(({ preferences }) => ({ preferences: { ...preferences, videoReferenceMode: mode } })),
             confirmVideoSettings: (config, h3Options) => set(({ preferences }) => {
                 if (!config.model) return { preferences };

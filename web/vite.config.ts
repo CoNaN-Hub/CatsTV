@@ -72,7 +72,7 @@ function licenseNoticesPlugin(): Plugin {
     };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
     base: "./",
     plugins: [react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
     define: {
@@ -105,6 +105,8 @@ export default defineConfig({
         },
     },
     build: {
+        // Open preview tabs can still import hashed chunks from the previous build.
+        emptyOutDir: mode !== "preview",
         // Keep the SPA route `/assets` distinct from Vite's emitted static files.
         // Otherwise vite preview treats `/assets` as the physical asset directory
         // and a direct refresh of the asset library can return 404.
@@ -150,4 +152,4 @@ export default defineConfig({
             },
         },
     },
-});
+}));

@@ -13,18 +13,18 @@ export const UPSCALE_CREATE_TIMEOUT_MS = 30_000;
 export const UPSCALE_RECOVER_TIMEOUT_MS = 60_000;
 
 export const getUpscaleCapabilities = (signal?: AbortSignal) => http.get<UpscaleCapabilities>("/media-upscale/capabilities", { timeout: UPSCALE_CAPABILITIES_TIMEOUT_MS, signal });
-export const estimateUpscale = (params: UpscaleParams) => http.post<UpscaleEstimate>("/media-upscale/estimate", params, { timeout: UPSCALE_ESTIMATE_TIMEOUT_MS }).then(quote => {
+export const estimateUpscale = (params: UpscaleParams, signal?: AbortSignal) => http.post<UpscaleEstimate>("/media-upscale/estimate", params, { timeout: UPSCALE_ESTIMATE_TIMEOUT_MS, signal }).then(quote => {
     if (quote.currency !== "CNY" || !Number.isFinite(quote.reservation) || quote.reservation <= 0 || quote.generationSubmitted !== false) throw new Error("超分费用未能确认，请重新获取");
     return quote;
 });
-export function createUpscaleTask(params: UpscaleParams & { clientOperationId: string; projectId: string; nodeId: string }) {
-    return http.post<GenerationTask>("/media-upscale/tasks", params, { timeout: UPSCALE_CREATE_TIMEOUT_MS }).then(task => {
-        window.dispatchEvent(new CustomEvent("canvas:task-created", { detail: { task } }));
+export function createUpscaleTask(params: UpscaleParams & { clientOperationId: string; projectId?: string; nodeId?: string }, signal?: AbortSignal) {
+    return http.post<GenerationTask>("/media-upscale/tasks", params, { timeout: UPSCALE_CREATE_TIMEOUT_MS, signal }).then(task => {
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("canvas:task-created", { detail: { task } }));
         return task;
     });
 }
-export function recoverUpscaleTask(taskId: string) {
-    return http.post<GenerationTask>(`/media-upscale/tasks/${encodeURIComponent(taskId)}/recover`, {}, { timeout: UPSCALE_RECOVER_TIMEOUT_MS }).then(task => {
+export function recoverUpscaleTask(taskId: string, signal?: AbortSignal) {
+    return http.post<GenerationTask>(`/media-upscale/tasks/${encodeURIComponent(taskId)}/recover`, {}, { timeout: UPSCALE_RECOVER_TIMEOUT_MS, signal }).then(task => {
         if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("canvas:task-updated", { detail: { task } }));
         return task;
     });

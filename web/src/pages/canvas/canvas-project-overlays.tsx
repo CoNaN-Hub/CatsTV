@@ -5,6 +5,7 @@ import { localAssetToInsertPayload } from "@/lib/canvas/asset-insert-payload";
 import { CanvasAssetTray } from "@/components/canvas/canvas-asset-tray";
 import { CanvasEmotionWorkspace } from "@/components/canvas/canvas-emotion-workspace";
 import { CanvasNodeAnglePanel } from "@/components/canvas/canvas-node-angle-dialog";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
 
 const CanvasNodeLightingPanel = lazy(() =>
@@ -25,9 +26,11 @@ import { CanvasNodeType } from "@/types/canvas";
 import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
 import { CanvasProjectSelectionToolbar } from "./canvas-project-selection-toolbar";
 import type { CanvasProjectStageProps } from "./canvas-project-stage";
+import { useCanvasToolsLaunch } from "./use-canvas-tools-launch";
 
 export type CanvasProjectStageOverlaysProps = Pick<
     CanvasProjectStageProps,
+    | "projectId"
     | "currentProject"
     | "workspaceMode"
     | "readOnly"
@@ -49,6 +52,7 @@ export type CanvasProjectStageOverlaysProps = Pick<
 
 export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProps) {
     const {
+        projectId,
         currentProject,
         workspaceMode,
         readOnly,
@@ -72,6 +76,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
     const { fitCanvasContent, handleViewportChange, previewViewport, setZoomScale } = viewportController;
     const { nodes } = document;
     const selectedNodeIds = pageUi((state) => state.selectedNodeIds);
+    const showHoverTools = useCanvasBehaviorStore((state) => state.settings.nodeHoverTools);
     const nodeImageSettingsOpen = pageUi((state) => state.nodeImageSettingsOpen);
     const setDialogNodeId = pageUi((state) => state.setDialogNodeId);
     const pickTargetId = useCanvasPickConnectStore((state) => state.pickConnectTargetNodeId);
@@ -119,6 +124,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         selectedVideoNodes,
         toolbarNode,
     } = renderModel;
+    const openSelectedMediaInTools = useCanvasToolsLaunch(projectId, toolbarNode);
     const {
         beginBatchConnectionMode,
         cancelPendingConnectionCreate,
@@ -302,7 +308,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             ) : null}
 
             <CanvasNodeToolbar
-                node={isCanvasNodeMoving || nodeImageSettingsOpen || annotationNodeId || maskEditNodeId || emotionNodeId || angleNodeId || (dialogNode && !isCanvasMediaResultNode(dialogNode)) || textEditorNodeId ? null : toolbarNode}
+                node={(!showHoverTools && toolbarNode && !selectedNodeIds.has(toolbarNode.id)) || isCanvasNodeMoving || nodeImageSettingsOpen || annotationNodeId || maskEditNodeId || emotionNodeId || angleNodeId || (dialogNode && !isCanvasMediaResultNode(dialogNode)) || textEditorNodeId ? null : toolbarNode}
                 workspaceMode={workspaceMode}
                 viewport={viewport}
                 containerRef={containerRef}
@@ -331,6 +337,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onLighting={(node) => { setDialogNodeId(null); setLightingNodeId((current) => (current === node.id ? null : node.id)); }}
                 onPanorama={openPanoramaConfig}
                 onViewImage={(node) => setPreviewNodeId(node.id)}
+                onOpenInTools={openSelectedMediaInTools}
                 onExtractVideoFrames={extractVideoFrameAt}
                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
                 // 视频剪辑使用视频节点下方的内嵌时间轴，不再打开旧的片段重拍弹窗。
@@ -351,6 +358,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             />
 
             {isMiniMapOpen && !focusMode ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} canvasContainerRef={containerRef} onViewportPreviewChange={previewViewport} onViewportChange={handleViewportChange} align={compactAssetTray ? "end" : "start"} /> : null}
+
 
             {!focusMode ? (
                 <CanvasOverlayLayerContainer

@@ -38,6 +38,39 @@ func TestArchiveFromMarkdownInfersMetadata(t *testing.T) {
 	}
 }
 
+func TestEditSkillBundleRetainsPinnedVersion(t *testing.T) {
+	svc, _ := agentSkillFixture(t)
+	original, err := svc.CreateSkill("owner", SkillMutationRequest{
+		SkillName: "镜头检查", Description: "逐镜检查", Instruction: "# 镜头检查\n\n原始说明。", Tag: "others", IsPrivate: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := skillZip(t, map[string]string{
+		"SKILL.md":             "# 镜头检查\n\n参照 references/camera.md 和 templates/shot.md。",
+		"references/camera.md": "镜头参考",
+		"templates/shot.md":    "分镜模板",
+	})
+	edited, err := svc.ReplaceSkillBundle("owner", original.SkillID, original.VersionID, archive)
+	if err != nil || edited.VersionID == original.VersionID || !edited.IsPrivate {
+		t.Fatalf("edited skill = %+v, err = %v", edited, err)
+	}
+	bundle, err := svc.SkillPackageBundle("owner", edited.SkillID)
+	if err != nil || len(bundle.Files) != 3 {
+		t.Fatalf("bundle = %+v, err = %v", bundle, err)
+	}
+	if _, err := svc.ReplaceSkillBundle("owner", original.SkillID, original.VersionID, archive); err == nil {
+		t.Fatal("editing a stale version must be rejected")
+	}
+	if _, err := svc.ReplaceSkillBundle("other", original.SkillID, edited.VersionID, archive); err == nil {
+		t.Fatal("another user cannot replace the bundle")
+	}
+	_, version, files, err := svc.agentPackage("owner", Pin{SkillID: original.SkillID, VersionID: original.VersionID, ContentHash: original.ContentHash})
+	if err != nil || len(files) != 1 || version.ID != original.VersionID {
+		t.Fatalf("old pin no longer resolves: version=%+v files=%v err=%v", version, files, err)
+	}
+}
+
 func TestArchiveFromZipNormalizesWrapperAndNestedFiles(t *testing.T) {
 	data := skillZip(t, map[string]string{
 		"director-main/SKILL.md":             "---\nname: AI 导演\ndescription: 导演工作流\nmetadata:\n  version: 2.1\n---\n",

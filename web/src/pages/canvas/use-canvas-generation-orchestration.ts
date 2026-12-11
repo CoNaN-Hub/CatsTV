@@ -33,6 +33,7 @@ import { useCanvasGeneration } from "./use-canvas-generation";
 import { useCanvasGenerationBatches } from "./use-canvas-generation-batches";
 import { useCanvasGenerationExecutor } from "./use-canvas-generation-executor";
 import { useCanvasGenerationRetry } from "./use-canvas-generation-retry";
+import { useCanvasNativeNodeGeneration } from "./use-canvas-native-node-generation";
 import { useCanvasStoryboard } from "./use-canvas-storyboard";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
@@ -86,6 +87,8 @@ export function useCanvasGenerationOrchestration({
     const projectIdRef = useRef(projectId);
     projectIdRef.current = projectId;
     const { lifetime } = useCanvasOwnerLifetime(projectId);
+    const nativeGeneration = useCanvasNativeNodeGeneration({ canvasId: projectId,
+        enabled: !readOnly && localOnly && projectLoaded, nodesRef, setNodes });
 
     const {
         applyGenerationTaskResult,
@@ -479,6 +482,7 @@ export function useCanvasGenerationOrchestration({
     );
 
     return {
+        nativeGeneration,
         applyGenerationTaskResult,
         bindGenerationTask,
         cancelNodeGeneration,

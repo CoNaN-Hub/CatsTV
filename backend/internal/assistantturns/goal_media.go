@@ -20,15 +20,16 @@ type GoalMediaRef struct {
 }
 
 type GoalMediaWork struct {
-	Ref          GoalMediaRef
-	ProposalID   string
-	CanvasID     string
-	SourceTurnID string
-	NodeID       string
-	Kind         string
-	Operation    string
-	Title        string
-	Prompt       string
+	GenerationPreferences model.AssistantGenerationPreferences
+	Ref                   GoalMediaRef
+	ProposalID            string
+	CanvasID              string
+	SourceTurnID          string
+	NodeID                string
+	Kind                  string
+	Operation             string
+	Title                 string
+	Prompt                string
 }
 
 type goalMediaOrder struct {
@@ -94,13 +95,14 @@ func (s *Service) goalMediaWork(tx *gorm.DB, goal model.AssistantGoal, task mode
 	if view.MediaMode != GoalMediaConfirm || !view.DeliverToCanvas || !goalMediaKind(view.Kind) || task.TargetNodeID == "" || task.TargetChanged {
 		return GoalMediaWork{}, goalError("goal_media_stale", "媒体任务或原卡已变化")
 	}
-	if _, err := s.goalMutationSource(tx, goal, ""); err != nil {
+	source, err := s.goalMutationSource(tx, goal, "")
+	if err != nil {
 		return GoalMediaWork{}, err
 	}
 	ref := mediaGoalRef(goal, task)
 	return GoalMediaWork{Ref: ref, ProposalID: goalMediaProposalID(ref), CanvasID: goal.CanvasID,
 		SourceTurnID: goal.SourceTurnID, NodeID: task.TargetNodeID, Kind: view.Kind, Operation: view.MediaOperation,
-		Title: view.Title, Prompt: view.SpeechText}, nil
+		Title: view.Title, Prompt: view.SpeechText, GenerationPreferences: source.GenerationPreferences}, nil
 }
 
 func (s *Service) checkGoalMediaTarget(tx *gorm.DB, goal model.AssistantGoal, task model.AssistantGoalTask, kind string) error {

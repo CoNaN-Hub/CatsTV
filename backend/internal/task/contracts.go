@@ -33,6 +33,7 @@ type CreateRequest struct {
 // whisper.cpp transcription task. ClientOperationID is optional.
 type TimelineTranscriptionCreateRequest struct {
 	Model             string `json:"model,omitempty"`
+	LocalModel        string `json:"localModel,omitempty"`
 	ResourceID        string `json:"resourceId"`
 	Language          string `json:"language"`
 	ProjectID         string `json:"projectId"`
@@ -78,6 +79,7 @@ type TimelineRenderInput struct {
 // transcription tasks.
 type TimelineTranscriptionInput struct {
 	Model          string `json:"model,omitempty"`
+	LocalModel     string `json:"localModel,omitempty"`
 	ManagedTokenID string `json:"managedTokenId,omitempty"`
 	ResourceID     string `json:"resourceId"`
 	Language       string `json:"language"`

@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { App, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
+import enUS from "antd/locale/en_US";
+import { useInterfaceLanguage } from "@/stores/use-interface-language";
 
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
@@ -28,6 +30,8 @@ function ClientRootBoundary({ children }: { children: ReactNode }) {
 export function AppProviders({ children }: { children: ReactNode }) {
     const theme = useActiveTheme();
     const dark = theme === "dark";
+    const language = useInterfaceLanguage(state => state.language);
+    useEffect(() => { document.documentElement.lang = language; }, [language]);
     const appearance = useAppearanceStore((state) => state.appearance);
     useEffect(() => watchSystemTheme(), []);
 
@@ -44,7 +48,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     const isolateDevRepro = import.meta.env.DEV && typeof window !== "undefined" && isIsolatedDevReproPath(appPathname());
 
     return (
-        <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)} modal={{ centered: true }}>
+        <ConfigProvider locale={language === "en-US" ? enUS : zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)} modal={{ centered: true }}>
             <App message={{ duration: 3, maxCount: 3 }} notification={{ duration: 4.5, maxCount: 3, placement: "topRight" }}>
                 <QueryClientProvider client={appQueryClient}>
                     {isolateDevRepro ? (

@@ -18,7 +18,8 @@ let startCalls = 0;
 let disconnectCalls = 0;
 let catalogReadFailures = 0;
 let failFirstStartCatalogRead = false;
-beforeEach(() => { saved = structuredClone(initial); writes = 0; submitted = []; failSave = false; holdSave = false; release = undefined; connectionState = "disconnected"; startCalls = 0; disconnectCalls = 0; catalogReadFailures = 0; failFirstStartCatalogRead = false; });
+let codexConnected = false;
+beforeEach(() => { saved = structuredClone(initial); writes = 0; submitted = []; failSave = false; holdSave = false; release = undefined; connectionState = "disconnected"; startCalls = 0; disconnectCalls = 0; catalogReadFailures = 0; failFirstStartCatalogRead = false; codexConnected = false; });
 beforeAll(async () => {
     const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-model-picker-harness.tsx"], target: "browser", define: { "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"', "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"', "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"' }, plugins: [{ name: "source", setup(builder) {
         // Vite owns icon glob expansion; this Bun harness covers selection and persistence.
@@ -47,7 +48,13 @@ beforeAll(async () => {
         if (path.endsWith("/beeftv/connection/disconnect")) { disconnectCalls++; connectionState = "disconnected"; return ok({ state: connectionState }); }
         if (path.endsWith("/beeftv/connection")) return ok({ state: connectionState, hasCredential: connectionState === "connected" || connectionState === "connection_error", catalogFailed: connectionState === "connection_error" });
         if (path.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
-        if (path.endsWith("/assistant/status")) return ok({ available: true, model: { id: saved.assistantModel.split("::")[1], channelId: "beeftv" } });
+        if (path.endsWith("/local-creation/providers/codex")) return ok({ available: true, connected: codexConnected,
+            models: codexConnected ? ["gpt-6.2-sol", "gpt-6.1-terra"] : [], reasoningEfforts: { "gpt-6.2-sol": ["medium", "high"] } });
+        if (path.endsWith("/local-creation/providers/antigravity")) return ok({ available: true, connected: false });
+        if (path.endsWith("/assistant/status")) {
+            const [channelId, id] = saved.assistantModel.split("::");
+            return ok({ available: true, model: { channelId, id } });
+        }
         if (path.endsWith("/assistant/history")) return ok({ sessionId: "s1", turns: [] });
         if (path.endsWith("/assistant/sessions")) return ok({ sessionId: "s1", sessions: [] });
         if (path.endsWith("/assistant/chat")) { submitted.push(saved.assistantModel); return new Response(JSON.stringify({ type: "turn_end", turnId: "t1", reply: "synthetic", toolCalls: [], proposals: [] }) + "\n"); }
@@ -87,6 +94,65 @@ test("default multimodal selection and explicit off persist without changing the
     } finally { await page.close(); }
 }, 30000);
 
+test("assistant opens a searchable dual-column menu and switches channels", async () => {
+    saved.channels.push(createModelChannel({ id: "studio", name: "测试渠道", enabled: true, models: ["studio-chat"], modelProfiles: [{ model: "studio-chat", capability: "text", protocol: "chat-completion" }] }));
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    try {
+        await page.goto(server.url.toString());
+        await page.getByRole("combobox", { name: "助手模型" }).click();
+        const menu = page.getByRole("dialog", { name: "选择助手模型" });
+        await menu.getByRole("button", { name: "测试渠道" }).click({ timeout: 2500 });
+        await menu.getByRole("searchbox", { name: "筛选模型" }).fill("studio");
+        await menu.getByRole("option", { name: "studio-chat" }).click();
+        await menu.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.querySelector('[aria-label="助手模型"]')?.textContent?.includes('studio-chat'));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await page.close(); }
+}, 30000);
+
+test("assistant selects grouped Codex models, saves supported effort, and excludes disconnected channels", async () => {
+    codexConnected = true;
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    try {
+        await page.goto(server.url.toString());
+        const picker = page.getByRole("combobox", { name: "助手模型" });
+        const menu = page.getByRole("dialog", { name: "选择助手模型" });
+        await picker.click();
+        await menu.getByRole("group", { name: "官方与本地工具" }).getByRole("button", { name: "Codex", exact: true }).click();
+        await menu.getByRole("searchbox", { name: "筛选模型" }).fill("6.2");
+        await menu.getByRole("option", { name: "gpt-6.2-sol", exact: true }).click();
+        await page.waitForFunction(() => document.querySelector('[aria-label="助手模型"]')?.textContent?.includes("gpt-6.2-sol"));
+        await picker.click();
+        const thinking = menu.getByLabel("思维强度", { exact: true });
+        expect(await thinking.locator("option").allTextContents()).toEqual(["默认", "中", "高"]);
+        const savedThinking = page.waitForResponse(response => response.url().includes("model-config") && response.request().method() !== "GET");
+        await thinking.selectOption("high");
+        await savedThinking;
+        expect(saved.assistantThinkingLevel).toBe("high");
+        const switched = page.waitForResponse(response => response.url().includes("model-config") && response.request().method() !== "GET");
+        await menu.getByRole("option", { name: "gpt-6.1-terra", exact: true }).click();
+        await switched;
+        expect(saved.assistantModel).toBe("local-codex::gpt-6.1-terra");
+        expect(saved.assistantThinkingLevel).toBeUndefined();
+        await picker.click();
+        await menu.waitFor();
+        expect(await menu.getByRole("button", { name: "Antigravity", exact: true }).count()).toBe(0);
+    } finally { await page.close(); }
+}, 30000);
+
+test("API access searches services and shows the selected connection in the detail pane", async () => {
+    saved.channels.push(createModelChannel({ id: "studio", name: "测试渠道", baseUrl: "https://example.test/v1", enabled: true, models: ["studio-chat"] }));
+    const page = await browser.newPage({ viewport: { width: 1060, height: 760 } });
+    try {
+        await page.goto(new URL("/settings", server.url).toString());
+        await page.getByRole("searchbox", { name: "搜索服务商" }).fill("测试渠道", { timeout: 2500 });
+        await page.getByRole("button", { name: /^测试渠道/ }).click();
+        const detail = page.getByRole("region", { name: "测试渠道" });
+        expect(await detail.getByRole("button", { name: "编辑", exact: true }).isVisible()).toBe(true);
+        expect(await detail.getByRole("button", { name: "拉取模型", exact: true }).isVisible()).toBe(true);
+    } finally { await page.close(); }
+}, 30000);
+
 test("connected account can disconnect and expose the authorization action again", async () => {
     connectionState = "connected"; catalogReadFailures = 0; disconnectCalls = 0;
     const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
@@ -109,7 +175,7 @@ test("settings retries failed connected catalog read and retains authorization d
     await retry.waitFor(); await retry.click();
     await retry.waitFor({ state: "hidden" });
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    expect(await page.locator('.ant-select-item-option-selected').innerText()).toContain("gpt-6-astra");
+    expect(await page.getByRole('option', { selected: true }).innerText()).toContain("gpt-6-astra");
     await page.close();
 }, 30000);
 
@@ -120,8 +186,9 @@ test("settings channel retry button finalizes saved credential when connection_e
         await page.goto(new URL("/settings", server.url).toString());
         const retry = page.getByRole("button", { name: "重试更新模型列表" });
         await retry.waitFor();
+        const finalized = page.waitForResponse(response => response.url().endsWith("/beeftv/connection/start"));
         await retry.click();
-        await retry.waitFor({ state: "hidden" });
+        await finalized;
         expect(startCalls).toBe(1);
     } finally {
         await page.close();
@@ -133,12 +200,15 @@ test("picker keyboard selection persists, respects busy and fits both themes at 
     await page.goto(server.url.toString());
     const picker = page.getByRole("combobox", { name: "助手模型" });
     await picker.focus(); await picker.press("ArrowDown");
-    expect(await page.locator('.ant-select-item-option-content').allTextContents()).toEqual(ids);
-    await picker.press("ArrowUp"); await picker.press("Enter");
+    const menu = page.getByRole('dialog', { name: '选择助手模型' });
+    await page.getByRole('option', { selected: true }).waitFor();
+    expect(await menu.getByRole('option').allTextContents()).toEqual(ids);
+    await page.getByRole('option', { selected: true }).focus();
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     expect(saved.assistantModel).toBe("beeftv::gpt-6-astra");
     await picker.click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^qwen3.8-flash$/ }).click();
+    await page.getByRole('option', { name: 'qwen3.8-flash', exact: true }).click();
     await page.waitForTimeout(100);
     expect(saved.assistantModel).toBe("beeftv::qwen3.8-flash");
     await page.reload(); await page.getByRole("button", { name: "切换忙碌" }).click();
@@ -158,10 +228,10 @@ test("models-only local default is selectable and survives reload", async () => 
     for (let i = 0; i < 2; i++) {
         await picker.click();
         expect(await picker.isDisabled()).toBe(false);
-        const option = page.locator('.ant-select-item-option-content');
+        const option = page.getByRole('dialog', { name: '选择助手模型' }).getByRole('option');
         expect(await option.allTextContents()).toEqual(["deepseek-v4-flash:free"]);
         await option.click();
-        await page.waitForFunction(() => !document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)'));
+        await page.getByRole('dialog', { name: '选择助手模型' }).waitFor({ state: 'hidden' });
         await page.getByRole("button", { name: "切换主题" }).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.reload();
@@ -175,7 +245,7 @@ test("next turn waits for saved selection; failed save cannot dispatch", async (
     const page = await browser.newPage(); await page.goto(server.url.toString());
     holdSave = true;
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^glm-5.3$/ }).click();
+    await page.getByRole('option', { name: 'glm-5.3', exact: true }).click();
     await page.getByRole("button", { name: "发送测试消息" }).click();
     await page.waitForTimeout(100); expect(submitted).toEqual([]);
     expect(await page.getByRole("combobox", { name: "助手模型" }).isDisabled()).toBe(true);
@@ -183,7 +253,7 @@ test("next turn waits for saved selection; failed save cannot dispatch", async (
     await page.waitForTimeout(500); expect({ submitted, error: await page.locator('output').textContent(), saved: saved.assistantModel }).toEqual({ submitted: ["beeftv::glm-5.3"], error: "", saved: "beeftv::glm-5.3" });
     failSave = true;
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^gpt-6-astra$/ }).click();
+    await page.getByRole('option', { name: 'gpt-6-astra', exact: true }).click();
     await page.getByRole("button", { name: "发送测试消息" }).click();
     await page.waitForFunction(() => document.querySelector('output')?.textContent?.includes('没保存成功'));
     expect(submitted).toHaveLength(1); await page.close();

@@ -155,6 +155,7 @@ describe("canvas timeline persistence", () => {
         let closeCount = 0;
         const html = renderToStaticMarkup(
             createElement(CanvasTimelineDialog, {
+                projectId: "fixture",
                 node: tlNode,
                 open: true,
                 nodes: [],

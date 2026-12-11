@@ -34,6 +34,8 @@ func (h *Host) buildEnv(provider assistant.Provider, pin childPin) []string {
 	set("BEEFTV_AGENT_HOST_TOKEN", h.hostToken())
 	set("BEEFTV_AGENT_DESKTOP_TOKEN", pin.DesktopTok)
 	set("BEEFTV_AGENT_API_KEY", provider.APIKey)
+	set("BEEFTV_AGENT_LOCAL_RUNTIME", provider.LocalRuntime)
+	set("BEEFTV_AGENT_LOCAL_THINKING", provider.ThinkingLevel)
 	if provider.ContextWindow > 0 {
 		set("BEEFTV_AGENT_CONTEXT_WINDOW", strconv.Itoa(provider.ContextWindow))
 	}

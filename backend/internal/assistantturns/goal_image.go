@@ -23,6 +23,7 @@ type GoalImageAuthorizationView struct {
 
 type GoalImageWork struct {
 	CanvasID, NodeID, Prompt, ProposalID, SourceTurnID, PriorProviderID string
+	GenerationPreference                                                model.AssistantMediaPreference
 }
 
 type GoalImageAdmission struct {
@@ -206,7 +207,12 @@ func (s *Service) SubmitGoalImage(userID string, lease GoalTaskLease, prompt str
 		if reserve.RowsAffected != 1 {
 			return goalError("goal_image_authorization_required", "本画布的模拟图片额度已失效")
 		}
-		work := GoalImageWork{CanvasID: goal.CanvasID, NodeID: task.TargetNodeID, Prompt: prompt, SourceTurnID: goal.SourceTurnID, PriorProviderID: previous.ProviderID}
+		source, err := s.goalMutationSource(tx, goal, "")
+		if err != nil {
+			return err
+		}
+		work := GoalImageWork{CanvasID: goal.CanvasID, NodeID: task.TargetNodeID, Prompt: prompt,
+			SourceTurnID: goal.SourceTurnID, PriorProviderID: previous.ProviderID, GenerationPreference: source.GenerationPreferences.Image}
 		digest := sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%d", goal.ID, task.TaskID, task.Revision)))
 		work.ProposalID = "goal-image-" + hex.EncodeToString(digest[:16])
 		providerID, revision, err := admit(tx, work, grant.ModelKey)

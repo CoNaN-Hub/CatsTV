@@ -1,13 +1,12 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { History, Maximize2, Sparkles } from "lucide-react";
+import { ArrowDown, History, Maximize2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
-import { cn } from "@/lib/utils";
-import { creationUploadAccept } from "./creation-assets";
+import { creationUploadAccept, type CreationMode } from "./creation-assets";
 import { creationVideoShotOrdinal } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationFeaturedWorks, CreationHistoryDrawer, CreationMessageView, CreationModeTabs, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationEmptySuggest, CreationFeaturedWorks, CreationHistoryDrawer, CreationMessageView, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { useCreatePageController } from "./use-create-page-controller";
 
 const AssetLibraryPickerModal = lazy(() => import("@/components/assets/asset-library-picker-modal").then((module) => ({ default: module.AssetLibraryPickerModal })));
@@ -61,14 +60,28 @@ export function CreatePageView({ controller }: { controller: CreatePageControlle
         jumpToShot,
     } = controller;
 
-    if (!hydrated || !activeConversation) return <div className="grid h-full place-items-center"><Spin /></div>;
+    const conversation = hydrated ? activeConversation : null;
+    const discoveryRef = useRef<HTMLElement>(null);
+
+    const focusLaunchpad = () => {
+        threadScrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+        launchpadRef.current?.querySelector<HTMLElement>('[role="textbox"], textarea')?.focus({ preventScroll: true });
+    };
+
+    const startFromExample = (nextMode: CreationMode, nextPrompt: string) => {
+        selectMode(nextMode);
+        setPrompt(nextPrompt);
+        focusLaunchpad();
+    };
 
     return <>
-        <div className="creation-home relative flex h-full min-h-0 flex-col overflow-hidden">
-            {isEmpty ? <>
-                <div className="creation-top-actions">
+        <div className={`creation-home relative flex h-full min-h-0 flex-col overflow-hidden${isEmpty ? " is-launchpad" : ""}`}>
+            <header className="creation-workspace-header">
+                {conversation && isEmpty ? <div className="creation-workspace-actions">
                     <Tooltip title="历史对话"><button type="button" aria-label="查看历史对话" aria-expanded={historyOpen} className="creation-top-action" onClick={() => setHistoryOpen(true)}><History /></button></Tooltip>
-                </div>
+                </div> : null}
+            </header>
+            {!conversation ? <div className="grid flex-1 place-items-center"><Spin /></div> : isEmpty ? <>
                 <AnimatePresence>
                     {launchpadCondensed ? <motion.div className="creation-floating-prompt" key="floating-prompt"
                         style={{ x: "-50%" }}
@@ -76,35 +89,39 @@ export function CreatePageView({ controller }: { controller: CreatePageControlle
                         transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 32, mass: .8 }}>
                         <Sparkles aria-hidden="true" />
                         <input aria-label="快捷编辑提示词" placeholder="继续描述你的创作想法…" value={prompt} disabled={busy || referenceReplacementBusy} onChange={(event) => setPrompt(event.target.value)} />
-                        <Tooltip title="展开完整创作区"><button type="button" aria-label="展开完整创作区" onClick={() => {
-                            threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-                            composerFocusRef.current?.focus({ preventScroll: true });
-                        }}><Maximize2 /></button></Tooltip>
+                        <Tooltip title="展开完整创作区"><button type="button" aria-label="展开完整创作区" onClick={focusLaunchpad}><Maximize2 /></button></Tooltip>
                     </motion.div> : null}
                 </AnimatePresence>
                 <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-empty-workspace creation-scrollbar">
-                    <div className="creation-home-heading">
-                        <h1>和 {brandName} 一起创作</h1>
-                    </div>
-                    <section ref={launchpadRef} className="creation-launchpad" aria-label="开始创作">
-                        <div className={cn("creation-composer-stage is-home-mode")}>
-                            <CreationModeTabs mode={mode} onModeChange={selectMode} />
+                    <div className="creation-hero">
+                        <section ref={launchpadRef} className="creation-launchpad" aria-label="开始创作">
+                            <header className="creation-home-heading"><h1>和 {brandName} 一起创作</h1></header>
                             <div className="creation-empty-composer"><CreationComposer {...composerProps} variant="empty" /></div>
-                        </div>
+                        </section>
+                        <button type="button" className="creation-discovery-link" aria-controls="creation-discovery" onClick={() => {
+                            discoveryRef.current?.focus({ preventScroll: true });
+                            discoveryRef.current?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth" });
+                        }}>
+                            浏览灵感与 Skill <ArrowDown aria-hidden="true" />
+                        </button>
+                    </div>
+                    <section ref={discoveryRef} id="creation-discovery" className="creation-discovery" aria-label="创作灵感与 Skill" tabIndex={-1}>
                         <CreationEmptySuggest
-                            onStartPrompt={(nextMode, nextPrompt) => { selectMode(nextMode); setPrompt(nextPrompt); window.requestAnimationFrame(() => composerFocusRef.current?.focus()); }}
-                            onOpenLibrary={() => { selectMode("image"); setLibraryOpen(true); }}
+                            onStartPrompt={startFromExample}
+                            onOpenLibrary={() => {
+                                selectMode("image");
+                                threadScrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+                                setLibraryOpen(true);
+                            }}
                         />
+                        <CreationFeaturedWorks onStartPrompt={startFromExample} />
                     </section>
-                    <CreationFeaturedWorks
-                        onStartPrompt={(nextMode, nextPrompt) => { selectMode(nextMode); setPrompt(nextPrompt); window.requestAnimationFrame(() => composerFocusRef.current?.focus()); }}
-                    />
                 </main>
             </> : <div className="creation-thread-workbench">
                 {demoConversation ? <div className="creation-demo-banner" role="status"><Sparkles />模拟对话流 · 固定数据演示，不会调用真实生成接口</div> : null}
                 <CreationWorkspaceToolbar onNewConversation={startNewConversation} onOpenHistory={() => setHistoryOpen(true)} shots={videoShots} onJumpToShot={jumpToShot} onContinueCanvas={() => void continueOnCanvas()} openingCanvas={openingCanvas} />
                 <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-thread-scroll creation-scrollbar">
-                    <section className="creation-thread-stage"><div className="creation-results">{activeConversation.messages.map((item, index) => <div key={item.id} id={`creation-shot-${item.id}`} className="creation-thread-message"><CreationMessageView
+                    <section className="creation-thread-stage"><div className="creation-results">{conversation.messages.map((item, index) => <div key={item.id} id={`creation-shot-${item.id}`} className="creation-thread-message"><CreationMessageView
                         item={item}
                         shotNumber={creationVideoShotOrdinal(videoShots, item)}
                         onRetryFailure={() => retryFailedMessage(item, index)}
@@ -117,7 +134,7 @@ export function CreatePageView({ controller }: { controller: CreatePageControlle
                 <section className="creation-thread-composer"><CreationComposer {...composerProps} variant="thread" /></section>
             </div>}
         </div>
-        <CreationHistoryDrawer open={historyOpen} conversations={historyConversations} activeId={activeConversation.id} onNew={startNewConversation} onClose={() => setHistoryOpen(false)} onSelect={selectConversation} onDelete={confirmDeleteConversation} onRename={renameConversationTitle} />
+        {conversation ? <CreationHistoryDrawer open={historyOpen} conversations={historyConversations} activeId={conversation.id} onNew={startNewConversation} onClose={() => setHistoryOpen(false)} onSelect={selectConversation} onDelete={confirmDeleteConversation} onRename={renameConversationTitle} /> : null}
         {libraryOpen ? <Suspense fallback={null}><AssetLibraryPickerModal
             remoteLibrary
             open={libraryOpen}

@@ -2,6 +2,7 @@ package assistantturns
 
 import (
 	"encoding/json"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/skills"
 	"reflect"
 	"sort"
@@ -80,23 +81,25 @@ type Change struct {
 // Input is the backend-verified explicit context at Begin. The model cannot
 // grant extra references.
 type Input struct {
-	PermissionMode  string
-	HandoffNodeID   string
-	SelectedNodeIDs []string
-	AssetIDs        []string
-	CanvasIDs       []string
-	SkillPins       []skills.Pin
+	GenerationPreferences model.AssistantGenerationPreferences
+	PermissionMode        string
+	HandoffNodeID         string
+	SelectedNodeIDs       []string
+	AssetIDs              []string
+	CanvasIDs             []string
+	SkillPins             []skills.Pin
 }
 
 // Scope is the backend-verified read/write range for an open round.
 type Scope struct {
-	PermissionMode  string
-	CanvasID        string
-	AssetIDs        []string
-	CanvasIDs       []string
-	TaskIDs         []string
-	SkillPins       []skills.Pin
-	ActiveSkillPins []skills.Pin
+	GenerationPreferences model.AssistantGenerationPreferences
+	PermissionMode        string
+	CanvasID              string
+	AssetIDs              []string
+	CanvasIDs             []string
+	TaskIDs               []string
+	SkillPins             []skills.Pin
+	ActiveSkillPins       []skills.Pin
 	// SessionSkillPins are pins of earlier rounds of the same Durable
 	// conversation and owner. Their bodies are already in that transcript.
 	SessionSkillPins []skills.Pin
@@ -116,6 +119,7 @@ type HistoryState struct {
 // Record is the in-memory business round. Document is the pre-turn canvas
 // snapshot, not a chat transcript.
 type Record struct {
+	GenerationPreferences       model.AssistantGenerationPreferences
 	ContinuationInvalidated     bool
 	GenerationAuthorizationJSON string
 
@@ -150,6 +154,7 @@ func (r Record) effectiveState() string {
 
 func (r Record) sameBeginScope(userID, canvasID string, input Input) bool {
 	return r.UserID == userID && r.CanvasID == canvasID &&
+		r.GenerationPreferences == input.GenerationPreferences &&
 		Mode(r.PermissionMode) == Mode(input.PermissionMode) &&
 		r.HandoffNodeID == input.HandoffNodeID &&
 		equalStringLists(r.SelectedNodeIDs, uniqueSorted(input.SelectedNodeIDs)) &&

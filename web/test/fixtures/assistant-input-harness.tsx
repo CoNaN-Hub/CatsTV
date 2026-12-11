@@ -20,11 +20,25 @@ import { assetLibraryQueryKey } from "@/components/assets/asset-view-session";
 import { isNativeDesktopRuntime } from "@/lib/runtime-mode";
 import { readAssistantInputDraft } from "@/services/assistant-attachments";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
+import { createModelChannel, defaultConfig, useConfigStore } from "@/stores/use-config-store";
 import "@/pages/canvas/canvas-assistant-sidebar.css";
 import "@/components/canvas/canvas-workbench-controls.css";
 
 configureApiRuntime(location.origin + "/api", "synthetic-desktop-preview");
 await hydrateModelConfig();
+if (new URLSearchParams(location.search).has("generationPreferences")) {
+    const channel = createModelChannel({ id: "prefs-fixture", name: "测试", enabled: true,
+        apiKey: "fixture", baseUrl: "https://example.invalid", models: ["偏好图片", "偏好视频"] });
+    const video = defaultModelCapabilityConfig("openai-videos").video!;
+    channel.modelProfiles = [
+        { model: "偏好图片", capability: "image", protocol: "openai-image", capabilityConfig: defaultModelCapabilityConfig("openai-image") },
+        { model: "偏好视频", capability: "video", protocol: "openai-videos", capabilityConfig: {
+            version: 1, video: { ...video, ratios: ["16:9", "9:16"], resolutions: ["720p", "1080p"] },
+        } },
+    ];
+    useConfigStore.setState({ config: { ...defaultConfig, channels: [channel] }, isAiConfigReady: true });
+}
 const initialAssetQuery = assetLibraryQueryKey("fixture");
 const changedCanvases: string[] = [], changedNodes: string[][] = [], locatedNodes: string[][] = [];
 const references: CanvasResourceReference[] = [

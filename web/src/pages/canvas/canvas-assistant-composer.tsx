@@ -1,20 +1,20 @@
-import { Button, Select, Tooltip } from "antd";
+import { Button, Tooltip } from "antd";
 import { ArrowUp, Images, Plus, Sparkles, Square } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { AssistantPermissionMode } from "@/services/api/agent-assistant";
 import { CanvasAssistantModelPicker } from "./canvas-assistant-model-picker";
 
 const LINE_HEIGHT = 21;
-const MIN_LINES = 2;
+const MIN_LINES = 4;
 const MAX_LINES = 8;
 
 type Props = {
     revisionTitle?: string;
     value: string;
     onChange: (value: string) => void;
+    onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
     onSend: () => void;
     onStop: () => void;
     streaming: boolean;
@@ -28,17 +28,17 @@ type Props = {
     inputBusy?: boolean;
     onFiles?: (files: File[]) => void;
     onOpenSkills?: () => void;
+    skillsOpen?: boolean;
+    onManageModels?: () => void;
     onOpenReferences?: () => void;
     inputContent?: React.ReactNode;
-    permissionMode?: AssistantPermissionMode;
-    permissionLocked?: boolean;
-    onPermissionChange?: (mode: AssistantPermissionMode) => void;
 };
 
 export function CanvasAssistantComposer({
     revisionTitle,
     value,
     onChange,
+    onKeyDown,
     onSend,
     onStop,
     streaming,
@@ -52,11 +52,10 @@ export function CanvasAssistantComposer({
     inputBusy,
     onFiles,
     onOpenSkills,
+    skillsOpen,
+    onManageModels,
     onOpenReferences,
     inputContent,
-    permissionMode = "canvas",
-    permissionLocked,
-    onPermissionChange,
 }: Props) {
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -76,6 +75,7 @@ export function CanvasAssistantComposer({
                     value={value}
                     references={references}
                     onChange={onChange}
+                    onKeyDown={onKeyDown}
                     onSubmit={() => { if (canSend) onSend(); }}
                     includeAssetLibrary
                     containerClassName="h-full min-h-0"
@@ -92,19 +92,11 @@ export function CanvasAssistantComposer({
             <div className="canvas-assistant-composer-footer" data-streaming={streaming || undefined}>
                 <div className="canvas-assistant-composer-tools">
                     {onFiles ? <Tooltip title="添加参考素材"><button type="button" className="canvas-assistant-tool canvas-assistant-tool-add" aria-label="添加参考素材" disabled={disabled || inputBusy} onClick={() => fileInput.current?.click()}><Plus size={17} aria-hidden="true" /></button></Tooltip> : null}
-                    {onOpenSkills ? <Tooltip title="选择技能"><button type="button" className="canvas-assistant-tool" aria-label="选择技能" disabled={disabled} onClick={onOpenSkills}><Sparkles size={15} aria-hidden="true" /></button></Tooltip> : null}
+                    {onOpenSkills ? <Tooltip title="选择技能 · /"><button type="button" className="canvas-assistant-tool" aria-label="选择技能" aria-haspopup="dialog" aria-expanded={Boolean(skillsOpen)} data-assistant-skill-trigger disabled={disabled} onClick={onOpenSkills}><Sparkles size={15} aria-hidden="true" /></button></Tooltip> : null}
                     {onOpenReferences ? <Tooltip title="画布素材"><button type="button" className="canvas-assistant-tool" aria-label="画布素材" disabled={disabled} onClick={onOpenReferences}><Images size={15} aria-hidden="true" /></button></Tooltip> : null}
                 </div>
                 <div className="canvas-assistant-composer-settings">
-                <CanvasAssistantModelPicker busy={disabled || streaming || Boolean(modelBusy)} />
-                {onPermissionChange ? <Tooltip title={permissionLocked ? "本轮权限已固定，结束后可更改" : "选择助手可访问和修改的范围"}>
-                    <Select className="canvas-assistant-permission" size="small" variant="borderless" aria-label="助手权限" value={permissionMode} disabled={disabled || permissionLocked}
-                        placement="topRight" popupMatchSelectWidth={false} onChange={onPermissionChange} options={[
-                            { value: "read-only", label: "只读", title: "查看和分析，不修改内容" },
-                            { value: "canvas", label: "当前画布", title: "查看素材并修改当前画布" },
-                            { value: "full-access", label: "完全访问", title: "查看素材，可修改所有画布" },
-                        ]} />
-                </Tooltip> : null}
+                <CanvasAssistantModelPicker busy={disabled || streaming || Boolean(modelBusy)} onManage={onManageModels} />
                 </div>
                 <div className="canvas-assistant-composer-actions">
                 {streaming ? (

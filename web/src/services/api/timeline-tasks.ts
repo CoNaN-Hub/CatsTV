@@ -34,6 +34,7 @@ export async function getTranscriptionModels(config?: HttpRequestConfig) {
 
 export type TimelineTranscriptionCreateRequest = {
     model?: string;
+    localModel?: "base" | "small";
     resourceId: string;
     language?: string;
     projectId?: string;

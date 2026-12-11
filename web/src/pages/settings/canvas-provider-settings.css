@@ -1,0 +1,15 @@
+.canvas-provider-settings { display: grid; gap: 6px; }
+.canvas-provider-row { padding: 14px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: start; border-bottom: 1px solid var(--account-dialog-border); }
+.canvas-provider-settings h4 { margin: 0 0 4px; color: var(--user-ink); font-size: 14px; line-height: 22px; font-weight: 500; }
+.canvas-provider-row p { overflow-wrap: anywhere; }
+.canvas-provider-row-action { display: grid; justify-items: end; text-align: end; align-items: start; min-width: 48px; font-size: 13px; }
+.canvas-provider-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.canvas-provider-authorization { margin-top: 8px; padding: 12px; border: 1px solid var(--account-dialog-border); border-radius: 10px; }
+.canvas-provider-billing { padding: 10px 0; }
+.canvas-provider-billing summary { cursor: pointer; color: var(--user-ink-muted); }
+.canvas-provider-billing-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; margin-top: 10px; align-items: end; }
+.canvas-provider-billing-form label { display: grid; gap: 4px; font-size: 13px; }
+@media (max-width: 550px) {
+    .canvas-provider-billing-form { grid-template-columns: minmax(0, 1fr); }
+    .canvas-provider-row { gap: 8px 12px; }
+}

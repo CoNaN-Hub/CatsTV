@@ -1,4 +1,4 @@
-import { ensureAgentUiSession, resetAgentUiSession } from "./agent-assistant";
+import { withAgentUiReadSession } from "./agent-ui-session";
 import { ApiError, apiBaseURL } from "./request";
 import { consumeTaskTextStream, createTaskTextStreamParser } from "./task-text-stream";
 
@@ -37,20 +37,17 @@ export async function watchAssistantGoalCollaboration(
     signal: AbortSignal,
 ): Promise<void> {
     try {
-        signal.throwIfAborted();
-        const token = await ensureAgentUiSession();
-        signal.throwIfAborted();
         const base = apiBaseURL.replace(/\/+$/, "");
-        const response = await fetch(`${base}/assistant/canvases/${encodeURIComponent(canvasId)}/goal-collaboration`, {
-            headers: { Accept: "text/event-stream", "X-Beeftv-Ui-Session": token },
-            credentials: "include",
-            signal,
-        });
-        if (!response.ok) {
-            const failure = await response.json().catch(() => undefined);
-            if (response.status === 403 && failure?.reason === "unauthenticated") resetAgentUiSession(token);
-            throw new ApiError("画布协作事件暂时不可用", { status: response.status, reason: failure?.reason });
-        }
+        const response = await withAgentUiReadSession(async token => {
+            const result = await fetch(`${base}/assistant/canvases/${encodeURIComponent(canvasId)}/goal-collaboration`, {
+                headers: { Accept: "text/event-stream", "X-Beeftv-Ui-Session": token },
+                credentials: "include",
+                signal,
+            });
+            if (result.ok) return result;
+            const failure = await result.json().catch(() => undefined);
+            throw new ApiError("画布协作事件暂时不可用", { status: result.status, reason: failure?.reason });
+        }, signal);
         if (!response.body || !response.headers.get("content-type")?.toLowerCase().startsWith("text/event-stream")) {
             await response.body?.cancel().catch(() => undefined);
             throw new Error("画布协作接口未返回事件流");

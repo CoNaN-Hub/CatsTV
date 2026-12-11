@@ -147,6 +147,10 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		seen[id] = true
 		nodeIDs = append(nodeIDs, id)
 	}
+	preferenceNodes, err := applyProposalPreferences(ctx, doc, args.CanvasID, append(append([]string{}, nodeIDs...), args.ProductionNodeIDs...))
+	if err != nil {
+		return nil, err
+	}
 	var resolved AssistantGenerationModel
 	for _, id := range nodeIDs {
 		node := owned[id]
@@ -242,6 +246,11 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		"approvalMode": string(approvalMode), "status": string(GenerationOrderPending),
 		"note": strings.TrimSpace(args.Note), "targets": targetsSummary,
 		"source": map[string]any{"canvasId": args.CanvasID, "canvasRevision": doc["revision"], "modelConfigRevision": resolved.Revision},
+	}
+	if len(preferenceNodes) > 0 {
+		result["canvasId"] = args.CanvasID
+		result["revision"] = canvasRevision(doc)
+		result["updatedNodeIds"] = preferenceNodes
 	}
 	var proposedTargets []GenerationTarget
 	if len(args.ProductionNodeIDs) > 0 {

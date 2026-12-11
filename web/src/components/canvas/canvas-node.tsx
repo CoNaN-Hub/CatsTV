@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, ChevronRight, Copy, Download, Lock, Maximize2, RefreshCw, ScanSearch, Star, Trash2, WandSparkles } from "lucide-react";
@@ -11,6 +12,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -25,6 +27,7 @@ import { CanvasImageMaskEditor, type CanvasImageMaskEditPayload } from "./canvas
 import type { AiConfig } from "@/stores/use-config-store";
 import { canvasMediaNodeOrigin, canvasMediaNodeRole, canShowCanvasMediaStarter, canShowCanvasTextStarter } from "@/lib/canvas/canvas-node-semantics";
 import { CanvasNodeStarter } from "./canvas-node-starter";
+import "./canvas-node-preferences.css";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
@@ -189,6 +192,11 @@ export const CanvasNode = React.memo(function CanvasNode({
     const showInputConnection = canNodeAcceptInputConnection(data);
     const showOutputConnection = canNodeOutputConnection(data);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const { wireTilt, nodeTitles, nodeStarter, nodeConnectHandles, showNodeDelete, nodeAnimation, dragLift } = useCanvasBehaviorStore(useShallow(({ settings }) => ({
+        wireTilt: settings.wireTilt, nodeTitles: settings.nodeTitles, nodeStarter: settings.nodeStarter,
+        nodeConnectHandles: settings.nodeConnectHandles, showNodeDelete: settings.showNodeDelete,
+        nodeAnimation: settings.nodeAnimation, dragLift: settings.dragLift,
+    })));
     const isTextStarter = !readOnly && canShowCanvasTextStarter(data);
     const isMediaStarter = !readOnly && !imageToolActive && Boolean(onOpenNodeStarter) && canShowCanvasMediaStarter(data);
     const workCardMode = inlinePrompt || isEditingContent ? "editor"
@@ -251,13 +259,14 @@ export const CanvasNode = React.memo(function CanvasNode({
         if (next !== data.title) onTitleChange?.(data.id, next);
     };
 
-    const connectionTilt = isConnectionTarget && !reduceMediaEffects && !dragOffset
+    const connectionTilt = wireTilt && isConnectionTarget && !reduceMediaEffects && !dragOffset
         ? canvasConnectionTilt(data, connectionApproach) : undefined;
 
     return (
         <div
             data-node-id={data.id}
             data-canvas-node-type={data.type}
+            data-canvas-drag-lift={dragLift || undefined}
             data-canvas-parent-id={data.parentId || undefined}
             data-node-selected={isSelected ? "true" : "false"}
             data-node-state={nodeState}
@@ -340,7 +349,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             }}
             onContextMenu={(event) => onContextMenu(event, data.id)}
         >
-            {!data.metadata?.reusableWorkflow && !imageToolActive ? <NodeExternalHeader
+            {!data.metadata?.reusableWorkflow && !imageToolActive && (nodeTitles || hovered || isSelected || isEditingTitle) ? <NodeExternalHeader
                 node={data}
                 scale={scale}
                 dimensionLabel={null}
@@ -430,8 +439,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                             "--batch-from-x": `${batchMotion?.x || 0}px`,
                             "--batch-from-y": `${batchMotion?.y || 0}px`,
                             "--batch-from-rotate": `${6 + (batchMotion?.index || 0) * 4}deg`,
-                            animation: isBatchChild && (batchClosing || batchOpening) ? (batchClosing ? `canvas-batch-child-out var(--motion-dur-base-calc) var(--motion-ease-in-out) both` : `canvas-batch-child-in var(--motion-dur-slow-calc) var(--motion-ease-out) both`) : undefined,
-                            animationDelay: isBatchChild && (batchClosing || batchOpening) ? `${batchClosing ? 0 : 45 + (batchMotion?.index || 0) * 24}ms` : undefined,
+                            animation: nodeAnimation && isBatchChild && (batchClosing || batchOpening) ? (batchClosing ? `canvas-batch-child-out var(--motion-dur-base-calc) var(--motion-ease-in-out) both` : `canvas-batch-child-in var(--motion-dur-slow-calc) var(--motion-ease-out) both`) : undefined,
+                            animationDelay: nodeAnimation && isBatchChild && (batchClosing || batchOpening) ? `${batchClosing ? 0 : 45 + (batchMotion?.index || 0) * 24}ms` : undefined,
                         } as React.CSSProperties
                     }
                 >
@@ -439,7 +448,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     {data.metadata?.status && data.metadata.status !== "idle" && data.metadata.status !== "success" && data.type !== CanvasNodeType.Frame ? (
                         <NodeStatusBadge status={data.metadata.status} resultPending={failureView.canReload} />
                     ) : null}
-                    {inlinePrompt ?? ((isTextStarter || isMediaStarter) && !isEditingContent
+                    {inlinePrompt ?? (nodeStarter && (isTextStarter || isMediaStarter) && !isEditingContent
                         ? <CanvasNodeStarter node={data} onOpen={openStarter} />
                         : <CanvasNodeContent
                         node={data}
@@ -450,7 +459,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         batchCount={batchCount}
                         batchPreviewNodes={batchPreviewNodes}
                         batchExpanded={batchExpanded}
-                        batchOpening={batchOpening}
+                        batchOpening={nodeAnimation && batchOpening}
                         batchRecovering={batchRecovering}
                         renderNodeContent={renderNodeContent}
                         drawingProjectId={drawingProjectId}
@@ -583,7 +592,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                             {isBatchChild && failureView.canReload ? <BatchChildActionButton theme={theme} label="继续取回" icon={<Download className="size-3.5" />} onClick={() => onReloadResource?.(data)} /> : null}
                             {isBatchChild && failureView.batchRegenerateVisible ? <BatchChildActionButton theme={theme} label="重新生成" icon={<RefreshCw className="size-3.5" />} onClick={() => onRetry?.(data)} /> : null}
                             {data.metadata?.status === "error" && data.metadata.taskId && onOpenTaskDetails ? <BatchChildActionButton theme={theme} label="查看原任务" icon={<ScanSearch className="size-3.5" />} onClick={() => onOpenTaskDetails(data)} /> : null}
-                            {data.metadata?.status === "error" ? <BatchChildActionButton theme={theme} label="删除" icon={<Trash2 className="size-3.5" />} danger onClick={() => deleteNode?.(data)} /> : null}
+                            {showNodeDelete && data.metadata?.status === "error" ? <BatchChildActionButton theme={theme} label="删除" icon={<Trash2 className="size-3.5" />} danger onClick={() => deleteNode?.(data)} /> : null}
                         </div>
                     </div>
                 ) : null}
@@ -599,8 +608,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                 ) : null}
             </div>
 
-            {!readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable && showInputConnection ? <ConnectionSideRail side="left" scale={scale} theme={theme} visible={hovered || isSelected || forceInputVisible} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} /> : null}
-            {!readOnly && data.type !== CanvasNodeType.Script && showOutputConnection ? <ConnectionSideRail side="right" scale={scale} theme={theme} visible={hovered || isSelected} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "source", undefined, anchorRatio)} /> : null}
+            {!readOnly && nodeConnectHandles && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable && showInputConnection ? <ConnectionSideRail side="left" scale={scale} theme={theme} visible={hovered || isSelected || forceInputVisible} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} /> : null}
+            {!readOnly && nodeConnectHandles && data.type !== CanvasNodeType.Script && showOutputConnection ? <ConnectionSideRail side="right" scale={scale} theme={theme} visible={hovered || isSelected} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "source", undefined, anchorRatio)} /> : null}
 
         </div>
     );

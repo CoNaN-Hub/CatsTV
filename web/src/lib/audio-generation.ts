@@ -58,7 +58,7 @@ export const seedAudioVoiceOptions = [
     { value: "zh_male_liufei_uranus_bigtts", label: "儒雅刘飞" },
 ];
 
-export type AudioSpeechKind = "openai" | "minimax-speech" | "minimax-music" | "seed-audio";
+export type AudioSpeechKind = "openai" | "minimax-speech" | "minimax-music" | "lyria" | "seed-audio";
 
 export type AudioSpeechProfile = {
     kind: AudioSpeechKind;
@@ -90,6 +90,7 @@ export function audioSpeechKind(model: string): AudioSpeechKind {
     if (id.includes("seed-audio") || id.includes("custom-model-sa")) return "seed-audio";
     if (id.includes("minimax-speech")) return "minimax-speech";
     if (id.includes("minimax-music")) return "minimax-music";
+    if (id.startsWith("lyria-")) return "lyria";
     return "openai";
 }
 
@@ -129,7 +130,7 @@ export function audioSpeechProfile(model = ""): AudioSpeechProfile {
             showInstructions: false,
         };
     }
-    if (kind === "minimax-music") {
+    if (kind === "minimax-music" || kind === "lyria") {
         return {
             kind,
             voices: [],

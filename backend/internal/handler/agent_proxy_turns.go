@@ -19,6 +19,7 @@ import (
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/skills"
 )
 
@@ -194,19 +195,20 @@ func registerAgentProxyTurnRoutes(
 			return
 		}
 		var payload struct {
-			PermissionMode   string                    `json:"permissionMode"`
-			CanvasID         string                    `json:"canvasId"`
-			Message          string                    `json:"message"`
-			AgentMode        string                    `json:"agentMode"`
-			NodeHandoff      json.RawMessage           `json:"nodeHandoff"`
-			GoalRevision     *json.RawMessage          `json:"goalRevision"`
-			GoalAdjustmentID string                    `json:"goalAdjustmentId"`
-			SelectedNodeIDs  []string                  `json:"selectedNodeIds"`
-			SessionID        string                    `json:"sessionId"`
-			RequestID        *string                   `json:"requestId"`
-			References       []assistantReference      `json:"references"`
-			Attachments      []app.AssistantAttachment `json:"attachments"`
-			Skills           []skills.Pin              `json:"skills"`
+			GenerationPreferences model.AssistantGenerationPreferences `json:"generationPreferences"`
+			PermissionMode        string                               `json:"permissionMode"`
+			CanvasID              string                               `json:"canvasId"`
+			Message               string                               `json:"message"`
+			AgentMode             string                               `json:"agentMode"`
+			NodeHandoff           json.RawMessage                      `json:"nodeHandoff"`
+			GoalRevision          *json.RawMessage                     `json:"goalRevision"`
+			GoalAdjustmentID      string                               `json:"goalAdjustmentId"`
+			SelectedNodeIDs       []string                             `json:"selectedNodeIds"`
+			SessionID             string                               `json:"sessionId"`
+			RequestID             *string                              `json:"requestId"`
+			References            []assistantReference                 `json:"references"`
+			Attachments           []app.AssistantAttachment            `json:"attachments"`
+			Skills                []skills.Pin                         `json:"skills"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil || strings.TrimSpace(payload.CanvasID) == "" || (strings.TrimSpace(payload.Message) == "" && len(payload.Attachments) == 0) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 message 必填"))
@@ -224,6 +226,25 @@ func registerAgentProxyTurnRoutes(
 		if !assistantturns.ValidMode(payload.PermissionMode) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("助手权限无效"))
 			return
+		}
+		if payload.AgentMode == "super" {
+			payload.PermissionMode = assistantturns.PermissionCanvas
+			for _, preference := range []*model.AssistantMediaPreference{&payload.GenerationPreferences.Image, &payload.GenerationPreferences.Video} {
+				preference.Model = strings.TrimSpace(preference.Model)
+				preference.Size = strings.TrimSpace(preference.Size)
+				preference.Resolution = strings.TrimSpace(preference.Resolution)
+				if len(preference.Model) > 512 || len(preference.Size) > 64 || len(preference.Resolution) > 64 ||
+					(preference.Model == "" && (preference.Size != "" || preference.Resolution != "")) {
+					fail(c, http.StatusBadRequest, app.BadAuthRequest("对话生成偏好无效"))
+					return
+				}
+			}
+			for _, ref := range payload.References {
+				if strings.TrimSpace(ref.Kind) == "canvas" && strings.TrimSpace(ref.ID) != payload.CanvasID {
+					fail(c, http.StatusBadRequest, app.BadAuthRequest("Super Agent 只能访问当前画布"))
+					return
+				}
+			}
 		}
 		var goalAdjustment *assistantturns.GoalAdjustmentView
 		if payload.GoalAdjustmentID != "" {
@@ -303,6 +324,9 @@ func registerAgentProxyTurnRoutes(
 			return
 		}
 		input := assistantTurnInput(payload.SelectedNodeIDs, references)
+		if payload.AgentMode == "super" {
+			input.GenerationPreferences = payload.GenerationPreferences
+		}
 		input.PermissionMode = assistantturns.Mode(payload.PermissionMode)
 		input.HandoffNodeID = handoffNodeID
 		input.SkillPins = pins
@@ -335,6 +359,7 @@ func registerAgentProxyTurnRoutes(
 			delete(trusted, "goalAdjustment")
 			delete(trusted, "goalAdjustmentId")
 			delete(trusted, "goalProjectId")
+			delete(trusted, "generationPreferences")
 			if goalAdjustment != nil {
 				trusted["goalAdjustment"] = goalAdjustment
 			}

@@ -1,6 +1,6 @@
 import { createClientId } from "@/lib/client-id";
 import { Button, Dropdown, Tooltip } from "antd";
-import { ChevronDown, LibraryBig, MessageSquarePlus, PanelLeftClose, Star, Trash2, Workflow, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ExternalLink, LibraryBig, MessageSquarePlus, Settings2, Trash2, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
@@ -10,6 +10,8 @@ import type { AssistantAttachment, AssistantGenerationProposal, AssistantGoalPro
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
+import { SkillPackageEditor } from "@/pages/skills/skill-package-editor";
+import { CanvasAssistantGenerationPreferences } from "./canvas-assistant-generation-preferences";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import { Link } from "react-router";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
@@ -19,6 +21,7 @@ import type { GoalTask } from "@/services/api/assistant-goal-team";
 import { GoalDispatchDetails, GoalTeamWelcome } from "./canvas-assistant-team";
 import type { GoalTaskLocation } from "./canvas-goal-progress";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
+import { CanvasAssistantSkillsPicker } from "./canvas-assistant-skills-picker";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import { assistantDispatchFallback, assistantDispatchTask, assistantPublicDecision, assistantPublicOpening } from "./canvas-assistant-goal-result";
 import { decodeClarificationResponse, encodeClarificationResponse, type ClarificationAnswer } from "./canvas-assistant-clarification";
@@ -50,6 +53,8 @@ type Props = {
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
     onRetryProductionTarget?: RetryAssistantProductionTarget;
     onOpenModelSettings: () => void;
+    onOpenCodexSettings?: () => void;
+    onOpenExternalProviders?: (prompt: string) => void;
     proposalFeedback?: Record<string, string>;
     runningProposalIds?: ReadonlySet<string>;
     nodes?: CanvasNodeData[];
@@ -102,6 +107,8 @@ export function CanvasAssistantSidebar(props: Props) {
     const draftWriteVersion = useRef(0);
     const [skillsOpen, setSkillsOpen] = useState(false);
     const [skillInstallOpen, setSkillInstallOpen] = useState(false);
+    const [generationPreferencesOpen, setGenerationPreferencesOpen] = useState(false);
+    const [skillPackageId, setSkillPackageId] = useState<string>();
     const [skillInstallGeneration, setSkillInstallGeneration] = useState(0);
     const [referencePickerOpen, setReferencePickerOpen] = useState(false);
     const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
@@ -173,6 +180,41 @@ export function CanvasAssistantSidebar(props: Props) {
         catch { setSkillsError("没有读到已安装技能，请重试。"); }
         finally { setSkillsLoading(false); }
     }, []);
+
+    const skillCommand = skillsOpen ? /^\/([^/\n]*)$/u.exec(draft) : null;
+    const skillQuery = skillCommand?.[1].trim().toLocaleLowerCase() ?? "";
+    const matchingSkills = skillQuery
+        ? availableSkills.filter(skill => skill.skillName.toLocaleLowerCase().includes(skillQuery))
+        : availableSkills;
+    const focusComposer = () => {
+        panelRef.current?.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"], .canvas-assistant-input textarea')?.focus();
+    };
+    const changeComposer = (text: string) => {
+        setDraft(text);
+        if (text === "/") {
+            setSkillsOpen(true);
+            setReferencePickerOpen(false);
+            void loadSkills();
+        } else if (skillCommand && !/^\/[^/\n]*$/u.test(text)) {
+            setSkillsOpen(false);
+        }
+    };
+    const chooseComposerSkill = (skill: Skill) => {
+        const item = { skillId: skill.skillId, versionId: skill.versionId, contentHash: skill.contentHash, skillName: skill.skillName, version: skill.version };
+        setSelectedSkills(items => items.some(selected => selected.skillId === skill.skillId)
+            ? skillCommand ? items : items.filter(selected => selected.skillId !== skill.skillId)
+            : [...items, item]);
+        if (skillCommand) {
+            setDraft("");
+            setSkillsOpen(false);
+            focusComposer();
+        }
+    };
+    const quoteReply = (text: string) => {
+        const quote = text.split("\n").map(line => `> ${line}`).join("\n");
+        setDraft(current => `${appendAssistantDraft(current.trimEnd(), quote)}\n\n`);
+        focusComposer();
+    };
 
     const [slowStreamingHint, setSlowStreamingHint] = useState(false);
     useEffect(() => {
@@ -387,9 +429,8 @@ export function CanvasAssistantSidebar(props: Props) {
                         </div>}
                     >
                         <button type="button" className="canvas-assistant-session-trigger" aria-label="历史对话" aria-haspopup="menu" title={sessionTitle || "Super Agent"}>
-                            <ChevronDown size={15} aria-hidden="true" />
-                            <span>Super Agent</span>
-                            <Star size={13} className="canvas-assistant-session-star" aria-hidden="true" />
+                            <span>{sessionTitle || "Super Agent"}</span>
+                            <ChevronDown size={13} aria-hidden="true" />
                         </button>
                     </Dropdown>
                 </h2>
@@ -399,17 +440,20 @@ export function CanvasAssistantSidebar(props: Props) {
                     </button>
                 </Tooltip>
                 <div className="canvas-assistant-header-spacer" />
-                {props.onOpenDispatch ? <Tooltip title="调度总台">
-                    <button type="button" className="canvas-assistant-header-action" aria-label="打开调度总台" onClick={props.onOpenDispatch}>
-                        <Workflow size={16} aria-hidden="true" />
+                <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                    ...(props.onOpenDispatch ? [{ key: "dispatch", icon: <Workflow size={15} />, label: "调度总台", onClick: props.onOpenDispatch }] : []),
+                    { key: "skills", icon: <LibraryBig size={15} />, label: <Link to="/tools?tab=skills" state={{ originCanvasId: assistant.canvasId }}>技能市场和我的投稿</Link> },
+                    { key: "generation", icon: <Settings2 size={15} />, label: "本对话生成偏好", disabled: !assistant.historyLoaded || readOnly, onClick: () => setGenerationPreferencesOpen(true) },
+                    { key: "models", icon: <Settings2 size={15} />, label: "模型设置", onClick: onOpenModelSettings },
+                    ...(props.onOpenExternalProviders ? [{ key: "external-providers", icon: <ExternalLink size={15} />, label: "外部渠道", disabled: composerDisabled, onClick: () => props.onOpenExternalProviders?.(draft) }] : []),
+                ] }}>
+                    <button type="button" className="canvas-assistant-header-action" aria-label="对话设置" aria-haspopup="menu" title="对话设置">
+                        <Settings2 size={16} aria-hidden="true" />
                     </button>
-                </Tooltip> : null}
-                <Tooltip title="技能市场">
-                    <Link to="/applications?tab=skills" className="canvas-assistant-header-action" aria-label="打开技能市场和我的投稿"><LibraryBig size={16} aria-hidden="true" /></Link>
-                </Tooltip>
+                </Dropdown>
                 <Tooltip title="收起 Agent">
                     <button type="button" className="canvas-assistant-header-action" aria-label="关闭 Agent" onClick={props.onClose ?? (() => assistant.setOpen(false))}>
-                        <PanelLeftClose size={17} aria-hidden="true" />
+                        <ChevronLeft size={17} aria-hidden="true" />
                     </button>
                 </Tooltip>
             </header>
@@ -478,6 +522,9 @@ export function CanvasAssistantSidebar(props: Props) {
                         runningProposalIds={props.runningProposalIds}
                         generationDisabled={assistant.streaming || assistant.sessionBusy || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError)}
                         onLocate={onLocateNodes}
+                        onOpenCodexSettings={props.onOpenCodexSettings}
+                        onQuoteReply={inputReady && !composerDisabled ? quoteReply : undefined}
+                        onEditSkillPackage={inputReady && !readOnly ? setSkillPackageId : undefined}
                         onUndo={(turnId) => void assistant.undoTurn(turnId)}
                         undoDisabled={readOnly || activeRun || assistant.sessionBusy || !assistant.historyLoaded || Boolean(assistant.historyError)}
                         onUndoSpecialist={readOnly ? undefined : assistant.undoSpecialist}
@@ -568,13 +615,21 @@ export function CanvasAssistantSidebar(props: Props) {
             <CanvasAssistantComposer
                 revisionTitle={revisionTarget?.title}
                 value={inputReady ? draft : ""}
-                onChange={setDraft}
-                onSend={send}
+                onChange={changeComposer}
+                onKeyDown={event => {
+                    if (event.key === "Escape" && skillCommand) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDraft("");
+                        setSkillsOpen(false);
+                    }
+                }}
+                onSend={() => {
+                    if (!skillCommand) send();
+                    else if (!skillsLoading && matchingSkills[0]) chooseComposerSkill(matchingSkills[0]);
+                }}
                 onStop={() => void assistant.stop()}
                 streaming={assistant.streaming}
-                permissionMode={assistant.permissionMode}
-                permissionLocked={assistant.permissionLocked}
-                onPermissionChange={assistant.setPermissionMode}
                 disabled={composerDisabled}
                 disabledReason={composerReason}
                 references={references}
@@ -586,6 +641,8 @@ export function CanvasAssistantSidebar(props: Props) {
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
                 onOpenSkills={() => { setSkillsOpen(value => !value); setReferencePickerOpen(false); void loadSkills(); }}
+                skillsOpen={skillsOpen && inputReady}
+                onManageModels={onOpenModelSettings}
                 inputContent={<>
                     {textScopeKey && !handoffNode && !activeRun && !composerDisabled ? <button type="button"
                         className="canvas-assistant-chip canvas-assistant-text-scope" aria-pressed={scopedText}
@@ -604,10 +661,28 @@ export function CanvasAssistantSidebar(props: Props) {
                     {inputError ? <p className="canvas-assistant-meta" role="status">{inputError}</p> : null}
                     {draftLoaded && loadedDraftIdentity !== draftIdentity ? <Button size="small" onClick={() => setDraftReadAttempt(value => value + 1)}>重新读取草稿</Button> : null}
                     {(inputReady ? selectedSkills : []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>技能：{skill.skillName || skill.skillId} · {skill.version || skill.versionId}<button aria-label={`移除技能 ${skill.skillName || skill.skillId}`} onClick={() => setSelectedSkills(items => items.filter(item => item.skillId !== skill.skillId))}><X size={12} /></button></span>)}
-                    {skillsOpen && inputReady ? <div className="canvas-assistant-picker" aria-label="已安装技能">{skillsLoading ? <span>正在读取技能…</span> : skillsError ? <><span role="status">{skillsError}</span><Button size="small" onClick={() => void loadSkills()}>重新读取</Button></> : availableSkills.length ? availableSkills.map(skill => <button key={skill.skillId} type="button" aria-pressed={selectedSkills.some(item => item.skillId === skill.skillId)} onClick={() => setSelectedSkills(items => items.some(item => item.skillId === skill.skillId) ? items.filter(item => item.skillId !== skill.skillId) : [...items, { skillId: skill.skillId, versionId: skill.versionId, contentHash: skill.contentHash, skillName: skill.skillName, version: skill.version }])}>{skill.skillName} · {skill.version}</button>) : <span>还没有已安装的技能。</span>}<Button size="small" disabled={readOnly} onClick={() => { setSkillInstallGeneration(inputGeneration.current); setSkillInstallOpen(true); }}>安装技能</Button></div> : null}
+                    {skillsOpen && inputReady && <CanvasAssistantSkillsPicker skills={availableSkills} selectedIds={new Set(selectedSkills.map(skill => skill.skillId))}
+                        commandQuery={skillCommand?.[1]} loading={skillsLoading} error={skillsError} readOnly={readOnly}
+                        onChoose={chooseComposerSkill} onRetry={() => void loadSkills()} onClose={() => setSkillsOpen(false)}
+                        onEdit={id => { setSkillsOpen(false); setSkillPackageId(id); }}
+                        onCreate={() => {
+                            setDraft(current => appendAssistantDraft(skillCommand ? "" : current, "请把刚才的做法整理成可复用的技能，并保存为私人技能。"));
+                            setSkillsOpen(false);
+                            focusComposer();
+                        }} onInstall={() => { setSkillsOpen(false); setSkillInstallGeneration(inputGeneration.current); setSkillInstallOpen(true); }} />}
                     {referencePickerOpen && inputReady ? <div className="canvas-assistant-picker" aria-label="画布参考素材">{mediaReferences.length ? mediaReferences.map(reference => <button type="button" key={reference.id} onClick={() => { try { if (attachmentCount.current >= 8) throw new Error("一次最多添加 8 份参考素材"); const item = attachmentFromCanvasReference(reference); attachmentCount.current++; setAttachments(items => [...items, item]); setReferencePickerOpen(false); } catch (error) { setInputError(error instanceof Error ? error.message : "无法添加素材"); } }}>{reference.title || reference.label}</button>) : <span className="canvas-assistant-meta">当前画布暂无可用素材</span>}</div> : null}
                 </>}
             />
+            {generationPreferencesOpen && <CanvasAssistantGenerationPreferences key={`${draftIdentity}/${assistant.sessionId}`} canvasId={assistant.canvasId}
+                sessionId={assistant.sessionId} onClose={() => setGenerationPreferencesOpen(false)} />}
+            {skillPackageId && <SkillPackageEditor key={skillPackageId} skillId={skillPackageId}
+                onClose={() => setSkillPackageId(undefined)} onSaved={skill => {
+                    setSkillPackageId(undefined);
+                    if (!skill.isAdded) return;
+                    setSelectedSkills(items => [...items.filter(item => item.skillId !== skill.skillId),
+                        { skillId: skill.skillId, versionId: skill.versionId, contentHash: skill.contentHash, skillName: skill.skillName, version: skill.version }]);
+                    void loadSkills();
+                }} />}
             <SkillInstallModal open={skillInstallOpen} onClose={() => setSkillInstallOpen(false)} onInstalled={skill => {
                 if (skillInstallGeneration !== inputGeneration.current) return;
                 setSkillInstallOpen(false);

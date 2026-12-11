@@ -124,6 +124,13 @@ beforeAll(async () => {
             const path = url.pathname;
             if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
             if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
+            if (path === "/api/assistant/ui-session") return ok({ token: "fixture-ui-session", expiresAt: new Date(Date.now() + 3600000).toISOString() });
+            if (path === "/api/assistant/local-creation/providers/codex") {
+                return ok({ available: true, connected: true, accountType: "chatgpt", detail: "已检测到本机 Codex 登录", models: ["fixture-codex"] });
+            }
+            if (path === "/api/assistant/local-creation/providers/antigravity") {
+                return ok({ available: true, connected: true, accountType: "google", detail: "本机 Antigravity 已连接", models: ["fixture-antigravity"] });
+            }
             if (path.endsWith("/beeftv/connection/start")) {
                 startCalls += 1;
                 connectionState = "connected";
@@ -323,7 +330,8 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
         await modal.getByText("测试账号").waitFor();
         expect(startCalls).toBe(1);
 
-        await modal.getByRole("button", { name: "模型", exact: true }).click();
+        await modal.getByRole("button", { name: "画布功能", exact: true }).click();
+        await modal.getByRole("button", { name: "平台连接", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         expect(catalogReads).toBe(1);
 
@@ -423,7 +431,8 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
         expect(await modal.getByRole("button", { name: "余额与用量" }).isDisabled()).toBe(false);
         expect(await modal.innerText()).toContain("模型列表读取失败，请重试");
 
-        await modal.getByRole("button", { name: "模型", exact: true }).click();
+        await modal.getByRole("button", { name: "画布功能", exact: true }).click();
+        await modal.getByRole("button", { name: "平台连接", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
         await modal.getByText("已连接，模型已同步到本地").waitFor();
@@ -433,7 +442,7 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
     }
 }, 30000);
 
-test("connection_error with catalogFailed=true retries backend finalize from model tab", async () => {
+test("connection_error with catalogFailed=true retries backend finalize from platform connections", async () => {
     connectionState = "connection_error";
     const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
     try {
@@ -442,11 +451,49 @@ test("connection_error with catalogFailed=true retries backend finalize from mod
         await openAccountSettings(page, "登录 BeefTV");
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
-        await modal.getByRole("button", { name: "模型", exact: true }).click();
+        await modal.getByRole("button", { name: "画布功能", exact: true }).click();
+        await modal.getByRole("button", { name: "平台连接", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
         await modal.getByText("已连接，模型已同步到本地").waitFor();
         expect(startCalls).toBe(1);
+    } finally {
+        await page.close();
+    }
+}, 30000);
+
+test("canvas provider settings offer connection controls without a generation or import form", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(server.url.toString());
+        await openAccountSettings(page, "登录 BeefTV");
+        const modal = page.locator(".account-settings-modal");
+        await modal.getByRole("button", { name: "画布功能", exact: true }).click();
+        const nav = modal.getByRole("navigation", { name: "画布功能分类" });
+
+        for (const [label, url] of [["Gemini 网页", "https://gemini.google.com/"], ["Google Flow", "https://flow.google.com/"]]) {
+            await nav.getByRole("button", { name: label, exact: true }).click();
+            expect(await modal.getByRole("link", { name: `打开 ${label}` }).getAttribute("href")).toBe(url);
+            await modal.getByRole("button", { name: "连接浏览器", exact: true }).waitFor();
+            expect(await modal.getByRole("button", { name: "管理 API 接入", exact: true }).isEnabled()).toBe(true);
+            expect(await modal.getByRole("heading", { name: /画布工作台|在当前画布使用/ }).count()).toBe(0);
+            expect(await modal.getByRole("button", { name: /导入素材|导入文本|复制提示词/ }).count()).toBe(0);
+        }
+
+        for (const [label, model, account] of [["Codex", "fixture-codex", "ChatGPT"], ["Antigravity", "fixture-antigravity", "Google"]]) {
+            await nav.getByRole("button", { name: label, exact: true }).click();
+            await modal.getByText(model, { exact: true }).waitFor();
+            expect(await modal.getByText(`${account} · 使用本机登录`, { exact: true }).isVisible()).toBe(true);
+            expect(await modal.getByRole("button", { name: "检测连接", exact: true }).isEnabled()).toBe(true);
+            expect(await modal.getByRole("textbox", { name: /提示词/ }).count()).toBe(0);
+            if (label === "Codex") {
+                const deviceLogin = modal.getByRole("button", { name: "使用设备代码", exact: true });
+                expect(await deviceLogin.isVisible()).toBe(false);
+                await modal.getByText("备用登录方式", { exact: true }).click();
+                expect(await deviceLogin.isVisible()).toBe(true);
+            }
+        }
     } finally {
         await page.close();
     }

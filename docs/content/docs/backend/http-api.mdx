@@ -288,6 +288,8 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 按轮撤销不依赖浏览器流或宿主的最后一条消息：轮前文档由后端在转发前落盘，变更摘要由该轮自己的写入回执重建，
 因此浏览器断流（没有 `turn_end`）、用户取消或后端在回合中途重启之后，已经落地的助手写入仍然可以撤销。
 
+画布 Super Agent 的「本对话生成偏好」按本地工作区、画布和会话保存。`POST /assistant/chat` 可带 `generationPreferences: {image?, video?}`。每项使用 `model` 以及该模型支持的可选 `size`、`resolution`。图片的 `size` 使用模型支持的尺寸或画幅值，视频的 `size` 使用画幅值。后端接收回合时保存这组设置，生成单按对应媒体类型应用设置，再从更新后的目标节点冻结模型、画幅和分辨率。省略某种媒体的偏好时沿用其节点设置。已创建的生成单按原审批参数执行。
+
 媒体工具从已拥有的画布节点或素材读取资源。`storageKey`、`content` 支持 `resource:<id>` 和资源文件 URL（如 `/api/resources/<id>/file`），与画布保存使用相同的资源 ID 解析规则。URL 只用于提取 ID，不会被直接请求；读取前仍校验目标关联关系、资源归属和就绪状态。
 
 静态图片不再固定缩到 640 像素。`media.overview` 在单张 256 KiB 内直接返回原始文件，超过 256 KiB 时自动生成长边不超过 1600 像素的 JPEG 概览预览（`view: "preview"`，保留 `originalWidth`、`originalHeight`，并在原图不超过 3 MiB 时标记 `inspectable: true`）；`media.inspect` 在单张 3 MiB 的传输预算内始终返回 1:1 原始像素文件（其他可解码图片转为原始像素大小的 PNG），不会为满足体积而缩小图片，且可传 `imageCrop:{x,y,width,height}` 按原始像素读取局部，坐标为显示方向上从左上角起的 0～1 比例，范围须完整位于图片内。结果的 `image` 描述实际返回的 `view: original|preview|crop`、`width`、`height`、`originalWidth`、`originalHeight` 及可选 `inspectable`。图片检查的 `startMs`、`endMs` 均为 0；局部结果仍绑定原资源版本，不写入新素材。视频抽帧的预览尺寸不受此改动影响。
@@ -345,6 +347,8 @@ Windows 的运行地址描述文件位于用户目录的 `.beeftv/runtime/`，�
 技能文本文件不设人为单文件体积上限或每轮选用个数上限（仅保留技能压缩包 200 MiB 解压安全上限）。后端仅解压目标文本条目并按流式方式校验完整条目的 UTF-8 编码、字节数与 SHA-256 摘要（已通过完整校验的分页结果按固定版本与文件 SHA-256 摘要缓存，避免同一轮多次模型请求或含大体积媒体附件的技能包重复读取与解压），并统一按单页最多 2000 行、50 KiB 返回内容（内联技能正文与 `skill_file` 使用同一套分页规则，`skill_file` 支持 `offset` 与 `limit` 按物理行号续读；超长单行仅返回前 50 KiB 合法 UTF-8 前缀，同行超出部分不再展开，并提示从下一行继续读取）。内置助手模型工具暴露 `skill_catalog`、`skill_load`、`skill_file` 与 `skill_script_run`（不向模型重复暴露 `skill_get`，`/ops/skill.get` 仍供宿主与外部调用方使用），技能工具的 `versionId` 与 `contentHash` 由宿主优先按当前会话活动技能的固定版本补齐，直接读取未激活的已安装技能时按当前已安装目录版本补齐（`skill_script_run` 会同时将该版本固定进当前会话技能上下文）。技能校验发生在开始回合前；此阶段拒绝以及宿主读取请求体时返回的 `body_too_large` 均标记 `X-Beeftv-Turn-Admission: rejected`，客户端可以修改输入后再次发送。其他结果未知的错误仍需读取回执，不能直接重发。
 
 跨画布回合在第一次写入每张画布前，于业务操作同一事务内保存原文。结算返回 `change.canvasChanges`；单次撤销先校验全部目标，再在一个事务内恢复。任何目标在该轮之后被修改，整组撤销返回冲突，不恢复部分画布。内置暂不提供非画布的 `conversation.message.attach`；外部调用保持开放。
+
+对话内可将参考文件放入技能包的 `references/`，将模板放入 `templates/`。`PUT /skills/:id/bundle` 接收 `multipart/form-data` 字段 `file`（含 `SKILL.md` 的 ZIP）与 `expectedVersionId`。只有该私有 Markdown／ZIP 技能的持有者可修改内容。基线版本过期时返回冲突。内容变化时生成新版本、更新安装指针，历史回合已固定的版本继续可读。可在对话中导出 ZIP，或将 ZIP 重新导入为独立的私有技能。
 
 ## 生成确认与重放
 

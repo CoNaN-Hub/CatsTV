@@ -65,11 +65,11 @@ Object.assign(window, {
 });
 const mode = new URLSearchParams(location.search).get("mode");
 root.render(mode === "subtitle-theme" ? <SubtitleThemeHarness /> : <App>{mode === "canvas" ?
-    <CanvasTimelineDialog node={node} nodes={[]} timeline={project} open onClose={() => root.unmount()}
+    <CanvasTimelineDialog projectId="fixture" node={node} nodes={[]} timeline={project} open onClose={() => root.unmount()}
         onSave={() => {}} onSaveSubtitles={() => {}} onUploadLocalFiles={async () => []}
         onCreateAssembledNode={async () => { receipt.created++; return node; }} /> :
     mode === "canvas-drag" || mode === "canvas-layout" || mode === "canvas-mobile" ?
-        <CanvasTimelineDialog node={dragNode} nodes={[]} timeline={dragProject} open onClose={() => root.unmount()}
+        <CanvasTimelineDialog projectId="fixture" node={dragNode} nodes={[]} timeline={dragProject} open onClose={() => root.unmount()}
             onSave={(timeline) => { receipt.saved.push(timeline); }} onSaveSubtitles={() => {}} onUploadLocalFiles={async () => []}
             onCreateAssembledNode={async () => { receipt.created++; return dragNode; }} /> :
         <EditorStoreProvider store={store} host={{ projectId: "fixture", assets: [], refreshAssets: async () => [] }}><EditorExport /></EditorStoreProvider>

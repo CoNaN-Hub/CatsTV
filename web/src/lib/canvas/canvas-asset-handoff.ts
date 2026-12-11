@@ -1,14 +1,19 @@
-import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import { localAssetToInsertPayload, type InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import type { Asset } from "@/stores/use-asset-store";
 
 const ASSET_PARAM = "asset";
 const unique = (values: Iterable<string>) => Array.from(new Set(Array.from(values, (value) => value.trim()).filter(Boolean)));
 
-export function creationCanvasHandoffPath(assetIds: Iterable<string>, expectedCount?: number) {
-    const ids = unique(assetIds);
-    if (!ids.length || (expectedCount !== undefined && ids.length !== expectedCount)) return undefined;
+export function canvasAssetHandoffSearchParams(assetIds: Iterable<string>) {
     const params = new URLSearchParams({ mode: "handoff" });
-    ids.forEach((id) => params.append(ASSET_PARAM, id));
+    unique(assetIds).forEach((id) => params.append(ASSET_PARAM, id));
+    return params;
+}
+
+export function creationCanvasHandoffPath(assetIds: Iterable<string>, expectedCount?: number) {
+    const params = canvasAssetHandoffSearchParams(assetIds);
+    const count = params.getAll(ASSET_PARAM).length;
+    if (!count || (expectedCount !== undefined && count !== expectedCount)) return undefined;
     return `/canvas?${params.toString()}`;
 }
 
@@ -30,24 +35,8 @@ export function canvasAssetHandoffPayloads(assets: Asset[], assetIds: Iterable<s
 
     unique(assetIds).forEach((assetId) => {
         const asset = byId.get(assetId);
-        if (asset?.kind === "image") {
-            payloads.push({ kind: "image", dataUrl: asset.data.dataUrl, storageKey: asset.data.storageKey, title: asset.title, assetId: asset.id });
-            return;
-        }
-        if (asset?.kind === "video") {
-            payloads.push({
-                kind: "video",
-                url: asset.data.url,
-                storageKey: asset.data.storageKey,
-                title: asset.title,
-                width: asset.data.width,
-                height: asset.data.height,
-                durationMs: asset.data.durationMs,
-                hasAudio: asset.data.hasAudio,
-                bytes: asset.data.bytes,
-                mimeType: asset.data.mimeType,
-                assetId: asset.id,
-            });
+        if (asset?.kind === "image" || asset?.kind === "video" || asset?.kind === "audio" || asset?.kind === "text") {
+            payloads.push(localAssetToInsertPayload(asset));
             return;
         }
         missingAssetIds.push(assetId);

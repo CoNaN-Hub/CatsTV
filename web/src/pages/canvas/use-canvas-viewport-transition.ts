@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 
 import { interpolateViewport } from "@/lib/canvas/canvas-viewport";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import type { ViewportTransform } from "@/types/canvas";
 
 export function useCanvasViewportTransition(viewportRef: MutableRefObject<ViewportTransform>, onPreview: (viewport: ViewportTransform) => void, onCommit: (viewport: ViewportTransform) => void) {
@@ -19,7 +20,7 @@ export function useCanvasViewportTransition(viewportRef: MutableRefObject<Viewpo
             cancel();
             const from = viewportRef.current;
             const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (reducedMotion) {
+            if (reducedMotion || !useCanvasBehaviorStore.getState().settings.locateAnimation) {
                 viewportRef.current = target;
                 onPreview(target);
                 onCommit(target);

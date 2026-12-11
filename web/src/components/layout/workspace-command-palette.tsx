@@ -1,4 +1,4 @@
-import { Activity, Blocks, Command, Folder, Home, Images, Plug, Search, X } from "lucide-react";
+import { Activity, Command, Folder, Home, Images, Plug, Search, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
@@ -39,7 +39,7 @@ export function WorkspaceCommandPalette({ open, onClose, onOpenAssets }: { open:
             { id: "home", title: "首页", icon: Home, to: "/" },
             { id: "projects", title: "项目", icon: Folder, keywords: ["画布", "Canvas"], to: "/project" },
             { id: "assets", title: "资产", icon: Images, keywords: ["模板", "素材库", "生成历史"], run: onOpenAssets, to: "/assets" },
-            { id: "applications", title: "应用与模板", icon: Blocks, keywords: ["技能", "插件", "市场"], to: "/applications" },
+            { id: "tools", title: "工具", icon: Wrench, keywords: ["技能", "插件", "连接器", "灵感", "市场"], to: "/tools" },
             { id: "agents", title: "BeefTV MCP", icon: Plug, to: "/agents" },
             {
                 id: "diagnostics",

@@ -7,6 +7,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeMetadata } from "@/types/canvas";
 import { canvasResourceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { VideoReferenceModeState } from "@/lib/canvas/video-reference-mode";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
@@ -233,6 +234,7 @@ export function ConnectedReferenceShelf({
     videoModeState?: VideoReferenceModeState;
     onVideoMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
 }) {
+    const hideThumbnails = useCanvasBehaviorStore((state) => state.settings.hideInputPreviews);
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill");
     const [imagePreview, setImagePreview] = useState<CanvasResourceReference | null>(null);
     const [draggedReferenceId, setDraggedReferenceId] = useState<string | null>(null);
@@ -496,7 +498,7 @@ export function ConnectedReferenceShelf({
                                         </button>
                                     ) : null}
                                     <span className="canvas-node-reference-order" aria-hidden>{index + 1}</span>
-                                    <button
+                                    {!hideThumbnails ? <button
                                         type="button"
                                         className="canvas-node-reference-preview"
                                         style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.activeStroke }}
@@ -526,7 +528,7 @@ export function ConnectedReferenceShelf({
                                                 <Maximize2 className="size-3" />
                                             </span>
                                         ) : null}
-                                    </button>
+                                    </button> : null}
                                     <button
                                         type="button"
                                         className="canvas-node-reference-label"
@@ -584,7 +586,7 @@ export function ConnectedReferenceShelf({
                     })}
                 </div>
             </div>
-            {imagePreview?.previewUrl ? (
+            {!hideThumbnails && imagePreview?.previewUrl ? (
                 <AntImage
                     src={imagePreview.previewUrl}
                     alt={imagePreview.title || imagePreview.label}

@@ -108,6 +108,8 @@ export function applyGeneratedMediaResultMetadata(node: CanvasNodeData, media: C
         ...node.metadata,
         workflowProvider: undefined,
         fileUploadAttemptId: undefined,
+        externalCreation: undefined,
+        nativeCreation: undefined,
         ...media,
         ...extra,
         errorDetails: undefined,

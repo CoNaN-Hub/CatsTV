@@ -98,7 +98,7 @@ export function refreshNewBuiltinDraftProfiles(current: ModelChannel, protocols:
     return { ...current, modelProfiles: nextProfiles };
 }
 
-export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: ModelChannel; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void> }) {
+export function ModelServiceEditor({ initial, initialModel, onClose, onSave }: { initial?: ModelChannel; initialModel?: string; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void> }) {
     const [draft, setDraft] = useState<ModelChannel>(() => initial ? structuredClone(initial) : { ...createModelChannel(), name: "", baseUrl: "" });
     const [presetId, setPresetId] = useState<ModelServicePresetId>(() => initial ? servicePresetFor(initial) : "compatible");
     const [step, setStep] = useState(initial ? 1 : 0);
@@ -130,8 +130,8 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
     // 视频类型被悄悄带到下一个文本模型上。
     const [manualCapability, setManualCapability] = useState<ModelCapability>();
     const [editingManualId, setEditingManualId] = useState<string | null>(null);
-    const [editingCapabilities, setEditingCapabilities] = useState(false);
-    const [focusModel, setFocusModel] = useState<{ model: string; token: number } | null>(null);
+    const [editingCapabilities, setEditingCapabilities] = useState(Boolean(initialModel));
+    const [focusModel, setFocusModel] = useState<{ model: string; token: number } | null>(initialModel ? { model: initialModel, token: 0 } : null);
     const alive = useRef(true);
     const builtinPresetsRev = useSyncExternalStore(subscribeBuiltinPresets, getBuiltinPresetsVersion, getBuiltinPresetsVersion);
     const receipts = useModelConnectionTests((state) => state.receipts);

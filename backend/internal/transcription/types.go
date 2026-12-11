@@ -5,7 +5,12 @@ import (
 	"io"
 )
 
-const BaseURLEnv = "CANVAS_WHISPER_BASE_URL"
+const (
+	BaseURLEnv      = "CANVAS_WHISPER_BASE_URL"
+	SmallBaseURLEnv = "CANVAS_WHISPER_SMALL_BASE_URL"
+	LocalModelBase  = "base"
+	LocalModelSmall = "small"
+)
 
 type Segment struct {
 	StartMs int64  `json:"startMs"`

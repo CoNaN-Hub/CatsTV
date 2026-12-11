@@ -132,7 +132,8 @@ export function createOperationBridge({
   }
 
   async function opsRequest(method, apiPath, body, signal, turnId, goalLease) {
-    const timeoutMs = apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
+    const timeoutMs = apiPath === '/assistant/runtime/local-inference' ? 155000
+      : apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const headers = {
       'Content-Type': 'application/json',
@@ -359,7 +360,7 @@ export function createOperationBridge({
           }
           // A binding replay projects the current canvas, not a write by this turn.
           if (descriptor.id !== 'canvas.task.bind' || !data?.replayed) {
-            collectTurnEffects(turn, descriptor.id, data?.result, opId);
+            collectTurnEffects(turn, descriptor.id, data?.result, opId || data?.opId);
           }
           if (writeRequest && data?.result?.revision > writeRequest.sentRevision) {
             const changed = descriptor.id === 'canvas.node.move' ? [data.result.nodeId] : data.result.updatedNodeIds;
@@ -374,8 +375,11 @@ export function createOperationBridge({
             ...(generation.durable ? {nativePartStore} : {}) });
           const evidence = mediaEvidence(data?.result, descriptor.id);
           const facts = evidence ? undefined : mediaFacts(data?.result, descriptor.id);
+          const { skillId, skillName } = descriptor.id === 'skill.draft' ? data?.result ?? {} : {};
+          const skillDraft = typeof skillId === 'string' && skillId && typeof skillName === 'string' && skillName
+            ? { skillId, skillName } : undefined;
           log.push({ toolCallId: toolCallId || null, tool: descriptor.id, args: params, isError: false, ms: Date.now() - started, replayed: !!data?.replayed, ...rebaseNote,
-            ...(facts ? { mediaFacts: facts } : {}), ...(evidence ? { mediaEvidence: evidence } : {}) });
+            ...(facts ? { mediaFacts: facts } : {}), ...(evidence ? { mediaEvidence: evidence } : {}), ...(skillDraft ? { skillDraft } : {}) });
           return converted;
         } catch (error) {
           log.push({ toolCallId: toolCallId || null, tool: descriptor.id, args: params, isError: true, error: error.message, ms: Date.now() - started, ...rebaseNote });

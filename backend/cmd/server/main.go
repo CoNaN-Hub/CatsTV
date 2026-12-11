@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/bootstrap"
+	canvasHandler "infinite-canvas/backend/internal/handler"
 
 	"github.com/gin-gonic/gin"
 )
@@ -144,6 +145,10 @@ func cors() (gin.HandlerFunc, error) {
 		return nil, err
 	}
 	return func(c *gin.Context) {
+		if canvasHandler.BrowserCreationWorkerRequest(c.Request) {
+			c.Next()
+			return
+		}
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin != "" && !allowedOriginWithPolicy(c, origin, policy) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "data": nil, "msg": "不允许的跨域来源"})

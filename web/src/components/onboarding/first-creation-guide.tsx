@@ -95,7 +95,7 @@ export function FirstCreationGuide() {
     }, [guide.status, welcome, guide.pause]);
     const routeFor = (lesson: typeof step) => {
         const canvas = project ? `/canvas/${project.id}` : "/project";
-        return lesson === "official" ? `/settings?section=${connected ? "models" : "channels"}` : lesson === "assets" ? "/assets?tab=history" : lesson === "return" ? "/project" : lesson === "project" ? "/project" : canvas;
+        return lesson === "official" ? `/settings?section=${connected ? "image" : "channels"}` : lesson === "assets" ? "/assets?tab=history" : lesson === "return" ? "/project" : lesson === "project" ? "/project" : canvas;
     };
     const goToLesson = (lesson: typeof step) => {
         const route = routeFor(lesson);

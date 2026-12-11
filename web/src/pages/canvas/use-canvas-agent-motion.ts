@@ -25,8 +25,7 @@ export function useCanvasAgentMotion(
 
     useEffect(() => {
         if (!canvasId || !enabled) return;
-        const controller = new AbortController();
-        const { signal } = controller;
+        let controller: AbortController | undefined;
         let timer: ReturnType<typeof setTimeout>;
         let backoff = 750;
         let announcedTasks = new Set<string>();
@@ -34,7 +33,6 @@ export function useCanvasAgentMotion(
         const queryKey = assistantGoalProjectsKey(canvasId);
 
         const onSnapshot = (events: AssistantGoalCollaborationEvent[]) => {
-            if (signal.aborted) return;
             backoff = 750;
             setSnapshot({ canvasId, events });
 
@@ -53,9 +51,11 @@ export function useCanvasAgentMotion(
             }
             observedTargets = new Set(visibleTargets);
         };
-        const connect = async () => {
+        const connect = async (signal: AbortSignal) => {
             try {
-                await watchAssistantGoalCollaboration(canvasId, onSnapshot, signal);
+                await watchAssistantGoalCollaboration(canvasId, events => {
+                    if (!signal.aborted) onSnapshot(events);
+                }, signal);
             } catch (error) {
                 if (error instanceof ApiError && error.status === 404) {
                     if (!signal.aborted) setSnapshot({ canvasId, events: EMPTY_EVENTS });
@@ -63,13 +63,27 @@ export function useCanvasAgentMotion(
                 }
             }
             if (signal.aborted) return;
-            timer = setTimeout(connect, backoff);
+            timer = setTimeout(() => void connect(signal), backoff);
             backoff = Math.min(backoff * 2, 8000);
         };
-        void connect();
-        return () => {
-            controller.abort();
+        const stop = () => {
+            controller?.abort();
+            controller = undefined;
             clearTimeout(timer);
+        };
+        const syncVisibility = () => {
+            if (document.hidden) stop();
+            else if (!controller) {
+                controller = new AbortController();
+                backoff = 750;
+                void connect(controller.signal);
+            }
+        };
+        syncVisibility();
+        document.addEventListener("visibilitychange", syncVisibility);
+        return () => {
+            document.removeEventListener("visibilitychange", syncVisibility);
+            stop();
         };
     }, [canvasId, enabled, queryClient]);
 

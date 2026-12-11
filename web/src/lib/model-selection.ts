@@ -19,6 +19,7 @@ export type ModelRequirements = {
     videoOperation?: string;
     videoSeconds?: string;
     imageSize?: string;
+    imageMask?: boolean;
     options?: Record<string, unknown>;
 };
 
@@ -75,6 +76,7 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
     if (capability === "image") {
         const hasDeclaredImageCapability = hasDeclaredModelCapability(config, model, "image");
         const image = modelCapabilityConfigFor(config, model).image!;
+        if (requirements.imageMask && !image.references.maskSupported) return "不支持蒙版编辑";
         // 尺寸兼容不依赖输入摘要：无输入时（如画布重试/工具链）也要按尺寸过滤组内模型。
         if (hasDeclaredImageCapability && requirements.imageSize && !image.size.allowCustom && !image.size.values.includes(requirements.imageSize)) return "不支持当前尺寸";
         if (!input) return "";

@@ -4,6 +4,7 @@ import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } fr
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { ModelPicker } from "@/components/model-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { defaultImageParamsForModel, initialMaskEditConfig } from "@/lib/model-selection";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -27,21 +28,16 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     onCancel: () => void;
     onConfirm: (payload: CanvasImageMaskEditPayload) => void | Promise<void>;
 }) {
-    const maskCanvasRef = useRef<HTMLCanvasElement>(null);
-    const previewCanvasRef = useRef<HTMLCanvasElement>(null);
-    const drawingRef = useRef<{ active: boolean; last: { x: number; y: number } | null }>({ active: false, last: null });
     const [prompt, setPrompt] = useState("");
-    const [brushSize, setBrushSize] = useState(defaultBrushSize);
-    const [mode, setMode] = useState<DrawMode>("paint");
     const [error, setError] = useState("");
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [generationConfig, setGenerationConfig] = useState<AiConfig>(() => initialMaskEditConfig(config));
     const [isSubmitting, setIsSubmitting] = useState(false);
     const theme = canvasThemes[useActiveTheme()];
+    const drawing = useImageMaskDrawing(imageDimensions, theme, "", () => setError(""));
 
     useEffect(() => {
-        setPrompt(""); setBrushSize(defaultBrushSize); setMode("paint"); setError(""); setSettingsOpen(false);
-        clearCanvas(maskCanvasRef.current); clearCanvas(previewCanvasRef.current);
+        setPrompt(""); setError(""); setSettingsOpen(false);
     }, [imageDimensions.height, imageDimensions.width]);
     useEffect(() => {
         const keydown = (event: KeyboardEvent) => { if (event.key === "Escape") settingsOpen ? setSettingsOpen(false) : onCancel(); };
@@ -49,36 +45,15 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
         return () => window.removeEventListener("keydown", keydown);
     }, [onCancel, settingsOpen]);
 
-    const draw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-        const point = readCanvasPoint(event.currentTarget, event.clientX, event.clientY);
-        const context = maskCanvasRef.current?.getContext("2d");
-        if (!context) return;
-        context.lineCap = "round"; context.lineJoin = "round"; context.lineWidth = brushSize;
-        context.globalCompositeOperation = mode === "paint" ? "source-over" : "destination-out";
-        context.strokeStyle = "#000"; context.fillStyle = "#000";
-        drawMaskStroke(context, drawingRef.current.last || point, point, brushSize);
-        if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current);
-        drawingRef.current.last = point;
-        if (mode === "paint") setError("");
-    };
-    const startDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-        event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
-        drawingRef.current = { active: true, last: null }; draw(event);
-    };
-    const moveDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => { if (drawingRef.current.active) { event.preventDefault(); draw(event); } };
-    const stopDraw = () => {
-        drawingRef.current = { active: false, last: null };
-        if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current, canvasHasPaint(maskCanvasRef.current));
-    };
-    const resetMask = () => { clearCanvas(maskCanvasRef.current); clearCanvas(previewCanvasRef.current); setError(""); };
     const submit = async () => {
-        const nextPrompt = prompt.trim(); const canvas = maskCanvasRef.current;
-        if (!nextPrompt) return setError("请输入修改要求");
-        if (!canvas || !canvasHasPaint(canvas)) return setError("请先涂抹局部区域");
         if (isSubmitting) return;
+        const nextPrompt = prompt.trim();
+        if (!nextPrompt) return setError("请输入修改要求");
+        const maskDataUrl = drawing.exportMask();
+        if (!maskDataUrl) return setError("请先涂抹局部区域");
         setIsSubmitting(true);
         try {
-            await onConfirm({ prompt: nextPrompt, maskDataUrl: buildEditMask(canvas), generationConfig: { model: generationConfig.model, imageModel: generationConfig.imageModel, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } });
+            await onConfirm({ prompt: nextPrompt, maskDataUrl, generationConfig: { model: generationConfig.model, imageModel: generationConfig.imageModel, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } });
         } finally { setIsSubmitting(false); }
     };
     const inverseScale = 1 / Math.max(scale, 0.01);
@@ -86,16 +61,11 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     const barStyle = { background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text };
 
     return <div data-canvas-keyboard-scope data-image-mask-edit-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-        <canvas ref={maskCanvasRef} width={imageDimensions.width} height={imageDimensions.height} className="hidden" />
-        <canvas ref={previewCanvasRef} width={imageDimensions.width} height={imageDimensions.height} aria-label="局部重绘蒙版" className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-[inherit]" onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={stopDraw} onPointerCancel={stopDraw} />
+        {drawing.canvases}
 
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center bottom" }}>
             <ToolButton title="关闭局部重绘" theme={theme} onClick={onCancel}><X /></ToolButton><Divider theme={theme} />
-            <ToolButton title="画笔" active={mode === "paint"} theme={theme} onClick={() => setMode("paint")}><Brush /></ToolButton>
-            <ToolButton title="擦除" active={mode === "erase"} theme={theme} onClick={() => setMode("erase")}><Eraser /></ToolButton>
-            <input aria-label="笔刷大小" type="range" min={8} max={160} step={2} value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} className="mx-2 w-24 accent-current" />
-            <span className="w-11 text-center text-xs tabular-nums" style={{ color: theme.node.muted }}>{brushSize}px</span><Divider theme={theme} />
-            <ToolButton title="重置蒙版" theme={theme} onClick={resetMask}><RotateCcw /></ToolButton>
+            {drawing.tools}
         </div>
 
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute left-1/2 top-[calc(100%+14px)] flex w-[min(520px,90vw)] items-center gap-1.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center top" }}>
@@ -115,8 +85,122 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     </div>;
 }
 
+
+// 工具箱和画布共用画笔坐标、像素合成与蒙版文件格式。
+function useImageMaskDrawing(imageDimensions: { width: number; height: number } | undefined, theme: CanvasTheme, initialMask: string, onInteraction: () => void) {
+    const maskCanvasRef = useRef<HTMLCanvasElement>(null);
+    const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+    const drawingRef = useRef<{ active: boolean; last: { x: number; y: number } | null }>({ active: false, last: null });
+    const [brushSize, setBrushSize] = useState(defaultBrushSize);
+    const [mode, setMode] = useState<DrawMode>("paint");
+    const width = imageDimensions?.width;
+    const height = imageDimensions?.height;
+    const [restoring, setRestoring] = useState(false);
+
+    useEffect(() => {
+        setBrushSize(defaultBrushSize);
+        setMode("paint");
+        clearCanvas(maskCanvasRef.current);
+        clearCanvas(previewCanvasRef.current);
+        const canvas = maskCanvasRef.current;
+        const context = canvas?.getContext("2d");
+        setRestoring(Boolean(initialMask && canvas && context));
+        if (!initialMask || !canvas || !context) return;
+        const original = new Image();
+        original.onload = () => {
+            context.save();
+            context.globalCompositeOperation = "source-over";
+            context.fillStyle = "#000";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.globalCompositeOperation = "destination-out";
+            context.drawImage(original, 0, 0, canvas.width, canvas.height);
+            context.restore();
+            renderMaskPreview(canvas, previewCanvasRef.current, canvasHasPaint(canvas));
+            setRestoring(false);
+        };
+        original.onerror = () => setRestoring(false);
+        original.src = initialMask;
+        return () => { original.onload = null; original.onerror = null; };
+    }, [height, initialMask, width]);
+
+    const draw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+        const point = readCanvasPoint(event.currentTarget, event.clientX, event.clientY);
+        const context = maskCanvasRef.current?.getContext("2d");
+        if (!context) return;
+        context.lineCap = "round"; context.lineJoin = "round"; context.lineWidth = brushSize;
+        context.globalCompositeOperation = mode === "paint" ? "source-over" : "destination-out";
+        context.strokeStyle = "#000"; context.fillStyle = "#000";
+        drawMaskStroke(context, drawingRef.current.last || point, point, brushSize);
+        if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current);
+        drawingRef.current.last = point;
+        onInteraction();
+    };
+    const startDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+        event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+        drawingRef.current = { active: true, last: null }; draw(event);
+    };
+    const moveDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => { if (drawingRef.current.active) { event.preventDefault(); draw(event); } };
+    const stopDraw = () => {
+        drawingRef.current = { active: false, last: null };
+        if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current, canvasHasPaint(maskCanvasRef.current));
+    };
+    const resetMask = () => { clearCanvas(maskCanvasRef.current); clearCanvas(previewCanvasRef.current); onInteraction(); };
+
+    return {
+        restoring,
+        exportMask() {
+            const canvas = maskCanvasRef.current;
+            return canvas && canvasHasPaint(canvas) ? buildEditMask(canvas) : "";
+        },
+        canvases: imageDimensions ? <>
+            <canvas ref={maskCanvasRef} width={imageDimensions.width} height={imageDimensions.height} className="hidden" />
+            <canvas ref={previewCanvasRef} width={imageDimensions.width} height={imageDimensions.height} aria-label="局部重绘蒙版" className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-[inherit]" onPointerDown={restoring ? undefined : startDraw} onPointerMove={moveDraw} onPointerUp={stopDraw} onPointerCancel={stopDraw} />
+        </> : null,
+        tools: <>
+            <ToolButton title="画笔" active={mode === "paint"} theme={theme} onClick={() => setMode("paint")}><Brush /></ToolButton>
+            <ToolButton title="擦除" active={mode === "erase"} theme={theme} onClick={() => setMode("erase")}><Eraser /></ToolButton>
+            <input aria-label="笔刷大小" type="range" min={8} max={160} step={2} value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} className="mx-2 w-24 accent-current" />
+            <span className="w-11 text-center text-xs tabular-nums" style={{ color: theme.node.muted }}>{brushSize}px</span><Divider theme={theme} />
+            <ToolButton title="重置蒙版" theme={theme} onClick={resetMask}><RotateCcw /></ToolButton>
+        </>,
+    };
+}
+
+export function ImageMaskSelectionDialog({ imageUrl, initialMask, onCancel, onConfirm }: {
+    imageUrl: string;
+    initialMask: string;
+    onCancel: () => void;
+    onConfirm: (maskDataUrl: string) => void;
+}) {
+    const [dimensions, setDimensions] = useState<{ width: number; height: number }>();
+    const [error, setError] = useState("");
+    const theme = canvasThemes[useActiveTheme()];
+    const drawing = useImageMaskDrawing(dimensions, theme, initialMask, () => setError(""));
+    const width = dimensions ? `min(100%, ${dimensions.width}px, calc(50dvh * ${dimensions.width / dimensions.height}))` : undefined;
+
+    return <AppModal open title="涂抹重绘区域" width={760} scrollBody cancelText="取消" okText="使用选区"
+        okButtonProps={{ disabled: !dimensions || drawing.restoring }} onCancel={onCancel} onOk={() => {
+            const maskDataUrl = drawing.exportMask();
+            if (maskDataUrl) onConfirm(maskDataUrl);
+            else setError("请先涂抹局部区域");
+        }}>
+        <div data-canvas-keyboard-scope className="grid gap-3">
+            <div role="toolbar" aria-label="蒙版工具" className="flex flex-wrap items-center justify-center gap-1" style={{ color: theme.node.text }}>
+                {drawing.tools}
+            </div>
+            <div className="relative mx-auto max-w-full" style={{ width }}>
+                <img src={imageUrl} alt="待重绘图片" draggable={false} className="block max-h-[50dvh] max-w-full" style={width ? { width: "100%" } : undefined}
+                    onLoad={(event) => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+                    onError={() => setError("无法读取待重绘图片")} />
+                {drawing.canvases}
+            </div>
+            {error ? <p role="alert" className="m-0 text-sm" style={{ color: theme.accent.danger }}>{error}</p> : null}
+        </div>
+    </AppModal>;
+}
+
 function Divider({ theme }: { theme: CanvasTheme }) { return <span className="mx-1 h-7 w-px" style={{ background: theme.toolbar.border }} />; }
-function ToolButton({ title, active, theme, children, onClick }: { title: string; active?: boolean; theme: CanvasTheme; children: ReactNode; onClick: () => void }) { return <Tooltip title={title}><button type="button" aria-label={title} className="grid size-10 place-items-center rounded-xl transition hover:opacity-85" style={{ background: active ? theme.toolbar.activeBg : "transparent", color: active ? theme.toolbar.activeText : theme.toolbar.item }} onClick={onClick}>{children}</button></Tooltip>; }
+function ToolButton({ title, active, theme, children, onClick }: { title: string; active?: boolean; theme: CanvasTheme; children: ReactNode; onClick: () => void }) { return <Tooltip title={title}><button type="button" aria-label={title} aria-pressed={active} className="grid size-10 place-items-center rounded-xl transition hover:opacity-85" style={{ background: active ? theme.toolbar.activeBg : "transparent", color: active ? theme.toolbar.activeText : theme.toolbar.item }} onClick={onClick}>{children}</button></Tooltip>; }
 function readCanvasPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number) { const rect = canvas.getBoundingClientRect(); return { x: (clientX - rect.left) / Math.max(1, rect.width) * canvas.width, y: (clientY - rect.top) / Math.max(1, rect.height) * canvas.height }; }
 function clearCanvas(canvas: HTMLCanvasElement | null) { const context = canvas?.getContext("2d"); if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height); }
 function drawMaskStroke(context: CanvasRenderingContext2D, from: { x: number; y: number }, to: { x: number; y: number }, size: number) { context.beginPath(); if (from.x === to.x && from.y === to.y) { context.arc(to.x, to.y, size / 2, 0, Math.PI * 2); context.fill(); } else { context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke(); } }

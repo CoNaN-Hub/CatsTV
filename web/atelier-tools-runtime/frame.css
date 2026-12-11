@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  /* Portaled controls use these tokens on the original application's document root. */
+  --studio-content-bg: #09090b;
+  --studio-content-surface: #1d1d1d;
+  --studio-content-raised: #232329;
+  --studio-chat-bg: #161616;
+  --studio-content-text-1: #fafafa;
+  --studio-content-text-2: #d5d5d5;
+  --studio-content-text-3: #adadad;
+  --studio-content-text-4: #9b9b9b;
+  --studio-content-error: #f08a85;
+  --studio-content-success: #74c6a1;
+  --studio-content-warning: #e4be75;
+  --studio-content-border: #ffffff14;
+  --studio-content-border-strong: #ffffff24;
+  --studio-content-hover: #ffffff0f;
+  --studio-content-scheme: dark;
+}
+
+html, body, #host {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: var(--studio-content-bg);
+  color: var(--studio-content-text-1);
+}
+
+#host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#mount { display: contents; }

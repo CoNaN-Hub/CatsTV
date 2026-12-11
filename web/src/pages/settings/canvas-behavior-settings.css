@@ -1,0 +1,17 @@
+.canvas-behavior-settings .canvas-behavior-row {
+    display: flex;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.canvas-behavior-copy { flex: 1 1 170px; min-width: 0; }
+.canvas-behavior-copy h4 { margin: 0; color: var(--user-ink, var(--foreground)); font-size: 14px; line-height: 22px; font-weight: 500; }
+.canvas-behavior-settings .canvas-behavior-copy p { font-size: 12px; line-height: 18px; color: var(--user-ink-muted, var(--muted-foreground)); }
+.canvas-behavior-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.canvas-behavior-control .ant-select { width: 138px; max-width: 100%; }
+.canvas-behavior-color { width: 32px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.canvas-behavior-color:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.canvas-behavior-range { display: grid; grid-template-columns: minmax(65px, 1fr) 55px; gap: 10px; align-items: center; width: 164px; max-width: 100%; }
+.canvas-behavior-range output { color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }

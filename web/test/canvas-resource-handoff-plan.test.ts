@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { linkedFolderPresentation, planCanvasHandoffEffect, resolveCanvasAssetHandoffPlan } from "@/pages/canvas/canvas-resource-handoff-plan";
-import type { Asset } from "@/stores/use-asset-store";
+import { buildCanvasAssetPayloadNodes } from "@/pages/canvas/canvas-upload-asset-payload";
+import type { Asset, AudioAsset } from "@/stores/use-asset-store";
+import { CanvasNodeType } from "@/types/canvas";
 
 function imageAsset(id: string): Asset {
     return {
@@ -19,6 +21,51 @@ function imageAsset(id: string): Asset {
 }
 
 describe("resolveCanvasAssetHandoffPlan", () => {
+    test("a separated track creates one linked audio node and the same handoff can be replayed", async () => {
+        const audio: AudioAsset = {
+            ...imageAsset("separated-track"),
+            title: "对白音轨",
+            kind: "audio",
+            coverUrl: "",
+            data: {
+                url: "/api/resources/res-audio/file",
+                storageKey: "resource:res-audio",
+                durationMs: 1400,
+                bytes: 15,
+                mimeType: "audio/wav",
+            },
+        };
+        const input = {
+            projectLoaded: true,
+            assetsHydrated: true,
+            mode: "handoff",
+            projectId: "existing-canvas",
+            assets: [audio],
+            searchParams: new URLSearchParams("mode=handoff&asset=separated-track&asset=separated-track"),
+            currentKey: "",
+            nodes: [],
+        };
+
+        const plan = resolveCanvasAssetHandoffPlan(input);
+        expect(plan.kind).toBe("commit");
+        if (plan.kind !== "commit") return;
+        const nodes = await buildCanvasAssetPayloadNodes(plan.payloads, { x: 0, y: 0 });
+        expect(nodes).toEqual([expect.objectContaining({
+            type: CanvasNodeType.Audio,
+            title: audio.title,
+            metadata: expect.objectContaining({
+                assetId: audio.id,
+                content: audio.data.url,
+                storageKey: audio.data.storageKey,
+                durationMs: audio.data.durationMs,
+                bytes: audio.data.bytes,
+                mimeType: audio.data.mimeType,
+            }),
+        })]);
+
+        expect(resolveCanvasAssetHandoffPlan({ ...input, nodes })).toMatchObject({ kind: "commit", payloads: [] });
+    });
+
     test("stays idle until the handoff query is ready", () => {
         const searchParams = new URLSearchParams({ mode: "handoff" });
         searchParams.append("asset", "asset-1");
@@ -72,7 +119,7 @@ describe("resolveCanvasAssetHandoffPlan", () => {
         expect(commit.kind).toBe("commit");
         if (commit.kind !== "commit") return;
         expect(commit.payloads).toEqual([
-            { kind: "image", dataUrl: "/stored-asset-1.png", storageKey: undefined, title: "asset-1", assetId: "asset-1" },
+            { kind: "image", dataUrl: "/stored-asset-1.png", storageKey: undefined, title: "asset-1", assetId: "asset-1", width: 720, height: 405, bytes: 1, mimeType: "image/png" },
         ]);
 
         expect(resolveCanvasAssetHandoffPlan({

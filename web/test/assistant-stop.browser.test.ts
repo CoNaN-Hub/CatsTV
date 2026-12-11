@@ -17,6 +17,9 @@ let observerMode = false, observerChatStarted = false, observerSettled = false, 
 let heldObserverHistory: Array<(response: Response) => void> = [];
 // Stop before dispatch: the host is still starting, so the message has not been sent yet.
 let hostStarting = false;
+let restartEpoch: number | null = null;
+let restartTokenRequests = 0;
+let rejectedRestartReads = 0;
 // Stop after dispatch but before the assistant got the message: the chat stream stays silent.
 let earlyStop = false;
 const chatBodies: Array<Record<string, unknown>> = [], cancelBodies: Array<Record<string, unknown>> = [];
@@ -24,6 +27,7 @@ const observerActive = { turnId: "t-observer", userText: "只创建草案", sele
     lifecycle: { type: "lifecycle", phase: "retry", attempt: 1, reason: "timeout" } };
 
 beforeEach(() => { earlyStop = false; chatBodies.length = 0; cancelBodies.length = 0; hostStarting = false; observerMode = false; observerChatStarted = false; observerSettled = false; holdObserverHistory = false; heldObserverHistory = []; cancelled = false; historyFailure = false; settle = false; chatRequests = 0; cancelRequests = 0; scopeTest = false; liveScopeStream = false; liveScopeStreamAborted = false; liveScopeStreamController = null; holdOldHistory = false; configurationBlocked = false; seedHistoricalTurn = false; historyFailureReason = "host_unreachable"; historyReads = 0; heldOldHistory = []; oldSteerResolve = null; steerUsers.length = 0; });
+beforeEach(() => { restartEpoch = null; restartTokenRequests = 0; rejectedRestartReads = 0; });
 beforeAll(async () => {
     const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-stop-harness.tsx"], target: "browser", define: {
         "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"',
@@ -50,6 +54,26 @@ beforeAll(async () => {
             const body = await req.json(); steerUsers.push(body.sessionId);
             if (user === "A") return new Promise<Response>(resolve => { oldSteerResolve = resolve; });
             return ok({ accepted: true });
+        }
+        if (restartEpoch !== null) {
+            if (pathname.endsWith("/assistant/status")) {
+                if (restartEpoch === 0) return new Response(null, { status: 503 });
+                return ok({ available: true, runtimeStartedAt: new Date(restartEpoch * 1000).toISOString() });
+            }
+            if (pathname.endsWith("/assistant/ui-session")) {
+                restartTokenRequests++;
+                return ok({ token: `epoch-${restartEpoch}`, expiresAt: new Date(Date.now() + 1800000).toISOString() });
+            }
+            if (pathname.endsWith("/assistant/sessions") || pathname.endsWith("/assistant/history")) {
+                if (restartEpoch === 0) return new Response(null, { status: 503 });
+                if (req.headers.get("X-Beeftv-Ui-Session") !== `epoch-${restartEpoch}`) {
+                    rejectedRestartReads++;
+                    return Response.json({ code: 403, reason: "unauthenticated", msg: "会话已失效" }, { status: 403 });
+                }
+                if (pathname.endsWith("/assistant/sessions")) return ok({ currentSessionId: "s1", sessions: [] });
+                const saved = { turnId: "saved", userText: "旧消息", selectedNodeIds: [], reply: "已保存的对话", toolCalls: [], change: null, proposals: [], error: null, cancelled: false };
+                return ok({ sessionId: "s1", turns: restartEpoch === 1 ? [saved] : [saved, { ...saved, turnId: "new-durable", reply: "从重启后的宿主读取" }] });
+            }
         }
         if (pathname.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
         if (pathname.endsWith("/assistant/status") && hostStarting) return ok({ available: false, reason: "host_starting" });
@@ -113,6 +137,30 @@ beforeAll(async () => {
     browser = await chromium.launch({ executablePath, headless: true });
 }, 60000);
 afterAll(async () => { await browser?.close(); server?.stop(true); });
+
+test("keeps settled history on screen and rereads it with a fresh UI session after a backend restart", async () => {
+    restartEpoch = 1;
+    const page = await browser.newPage();
+    try {
+        await page.clock.install();
+        await page.goto(server.url.toString());
+        const history = page.getByTestId("history");
+        await history.filter({ hasText: "已保存的对话" }).waitFor({ timeout: 4000 });
+        restartEpoch = 0;
+        await page.clock.fastForward(16_000);
+        expect(await history.innerText()).toBe("已保存的对话");
+        restartEpoch = 2;
+        await page.clock.fastForward(16_000);
+        await history.filter({ hasText: "从重启后的宿主读取" }).waitFor({ timeout: 4000 });
+        expect(await history.innerText()).toContain("已保存的对话");
+        expect(await page.getByTestId("session").innerText()).toBe("s1");
+        expect(rejectedRestartReads).toBeGreaterThanOrEqual(1);
+        expect(restartTokenRequests).toBe(2);
+        expect(chatRequests).toBe(0);
+    } finally {
+        await page.close();
+    }
+}, 20000);
 
 test("rejected oversized input leaves the real hook able to send another message", async () => {
     const page = await browser.newPage();

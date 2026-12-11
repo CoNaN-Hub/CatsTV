@@ -215,6 +215,13 @@ export function getSkillBundle(id: string) {
     return http.get<{ bundle: SkillPackageBundle }>(`/skills/${encodeURIComponent(id)}/bundle`);
 }
 
+export function replaceSkillBundle(id: string, expectedVersionId: string, archive: Blob) {
+    const form = new FormData();
+    form.append("expectedVersionId", expectedVersionId);
+    form.append("file", archive, "skill.zip");
+    return http.put<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}/bundle`, form).finally(invalidateAddedSkillsCache);
+}
+
 export function searchSkillFiles(id: string, query: string) {
     return http.get<{ results: SkillFileSearchResult[] }>(`/skills/${encodeURIComponent(id)}/search`, { params: { q: query } });
 }

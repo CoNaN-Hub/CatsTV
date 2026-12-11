@@ -163,7 +163,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
 				return
 			}
-			ok(c, gin.H{"available": true, "model": modelInfo})
+			reply := gin.H{"available": true, "model": modelInfo}
+			if !state.LaunchedAt.IsZero() {
+				reply["runtimeStartedAt"] = state.LaunchedAt.UTC().Format(time.RFC3339Nano)
+			}
+			ok(c, reply)
 			return
 		}
 		if state.Running {
@@ -176,11 +180,14 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
 			return
 		}
-		launched, err := host.Ensure(provider, hostOpsURL(c), launchToken(c), true)
+		// A concurrent request may have launched the host after the first probe.
+		// The failed probe did not establish that such a process is idle.
+		launched, err := host.Ensure(provider, hostOpsURL(c), launchToken(c), false)
 		if err != nil {
 			ok(c, gin.H{"available": false, "reason": "host_start_failed", "model": modelInfo})
 			return
 		}
+		state = host.State()
 		if launched || (state.Running && time.Since(state.LaunchedAt) < hostStartGrace) {
 			ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
 			return
@@ -352,6 +359,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		return raw, true
 	}
 
+	registerAssistantLocalCreation(r, svc, guard, requireOwnedCanvas)
 	registerAssistantSkillContextRoutes(r, svc, guard, hostJSON)
 	registerAssistantContinuationRoutes(r, svc, guard)
 	registerAssistantSkillScriptRoutes(r, svc, host, guard, requireOwnedCanvas)

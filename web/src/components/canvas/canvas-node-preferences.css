@@ -1,0 +1,13 @@
+[data-canvas-drag-lift="true"][data-canvas-drag-preview="true"] > .canvas-node-shell {
+    scale: 1.025;
+    filter: drop-shadow(0 6px 8px color-mix(in srgb, black 35%, transparent));
+}
+
+.canvas-node-composer-parameters[data-compact-params="true"] .canvas-node-composer-parameters-toggle {
+    min-height: 24px;
+    padding-block: 0;
+}
+
+.canvas-node-composer-parameters[data-compact-params="true"] .canvas-node-composer-parameters-toggle > span {
+    font-size: var(--fs-caption);
+}

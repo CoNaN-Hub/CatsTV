@@ -1,0 +1,29 @@
+.canvas-native-node-selectors { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.canvas-native-node-selectors label { display: grid; min-width: 0; gap: 3px; }
+.canvas-native-node-selectors :is(select, input) {
+    width: 100%;
+    min-width: 0;
+    color: inherit;
+    border: 1px solid var(--user-border, var(--border));
+    border-radius: 6px;
+    background: var(--user-surface, var(--popover));
+    padding: 3px 5px;
+}
+.canvas-native-node-selectors :is(select, input):focus-visible { outline: 2px solid var(--user-accent, var(--ring)); }
+.canvas-native-node-original {
+    display: grid;
+    min-width: 0;
+    align-items: start;
+    gap: 3px;
+    padding-inline: 4px;
+    color: var(--user-ink, currentColor);
+    font-size: 12px;
+    line-height: 20px;
+}
+.canvas-native-node-source { display: flex; flex-wrap: wrap; gap: 0 8px; overflow-wrap: anywhere; }
+.canvas-native-node-original p { grid-column: 1 / -1; margin: 0; color: var(--user-ink-muted, currentColor); }
+.canvas-native-node-original p button { text-decoration: underline; }
+
+.canvas-native-node-original:empty { display: none; }
+
+.canvas-native-settings-note { grid-column: 1 / -1; margin: 0; max-width: 230px; color: var(--user-ink-muted, currentColor); }

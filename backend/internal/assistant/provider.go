@@ -45,6 +45,8 @@ type Provider struct {
 	APIKey        string
 	ContextWindow int
 	MaxTokens     int
+	LocalRuntime  string
+	ThinkingLevel string
 }
 
 // Fingerprint 是「当前生效的供应商配置」的稳定指纹：变化即说明宿主环境已过期。
@@ -53,7 +55,7 @@ func (p Provider) Fingerprint() string {
 	sum := sha256.Sum256([]byte(p.APIKey))
 	digest := sha256.Sum256([]byte(strings.Join([]string{
 		p.ChannelID, p.Model, p.BaseURL, p.Protocol, hex.EncodeToString(sum[:]),
-		strconv.Itoa(p.ContextWindow), strconv.Itoa(p.MaxTokens),
+		strconv.Itoa(p.ContextWindow), strconv.Itoa(p.MaxTokens), p.LocalRuntime, p.ThinkingLevel,
 	}, "\x00")))
 	return hex.EncodeToString(digest[:])
 }

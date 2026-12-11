@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App } from "antd";
 import { useFocusMode } from "@/hooks/use-focus-mode";
-import { scopedLocalStorage } from "@/lib/user-scope";
+import { useShallow } from "zustand/react/shallow";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, resolveCanvasAppearance, writeCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
-import { parseCanvasWheelBehavior, type CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
+import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
 import { persistCanvasMediaPerformanceMode, readCanvasMediaPerformanceMode } from "@/lib/canvas/canvas-performance-mode";
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
@@ -15,14 +16,20 @@ export function useCanvasPreferences() {
     const colorTheme = useCanvasThemeStore(state => state.theme);
     const setAppearanceTheme = useCanvasThemeStore(state => state.setAppearance);
     const theme = canvasThemes[colorTheme];
-    const [isMiniMapOpen, setIsMiniMapOpen] = useState(() => scopedLocalStorage.getItem("canvas:minimap") === "1");
+    const { isMiniMapOpen, snapToGrid, showConnections, wheelBehavior, blankDrag } = useCanvasBehaviorStore(useShallow(({ settings }) => ({
+        isMiniMapOpen: settings.minimapOpen, snapToGrid: settings.snapToGrid,
+        showConnections: settings.showConnections, wheelBehavior: settings.wheelBehavior, blankDrag: settings.blankDrag,
+    })));
+    const updateBehavior = useCanvasBehaviorStore((state) => state.update);
     const [canvasAppearance, setCanvasAppearance] = useState<CanvasAppearance>({ mode: "follow" });
     const [backgroundMode, setBackgroundMode] = useState<CanvasBackgroundMode>(DEFAULT_CANVAS_BACKGROUND_MODE);
     const [showImageInfo, setShowImageInfo] = useState(false);
-    const [snapToGrid, setSnapToGrid] = useState(() => scopedLocalStorage.getItem("canvas:snap-to-grid") === "1");
-    const [showConnections, setShowConnections] = useState(() => scopedLocalStorage.getItem("canvas:show-connections") !== "0");
-    const [wheelBehavior, setWheelBehavior] = useState<CanvasWheelBehavior>(() => parseCanvasWheelBehavior(scopedLocalStorage.getItem("canvas:wheel-behavior")));
-    const [canvasTool, setCanvasTool] = useState<CanvasToolMode>("box-select");
+    const [localTool, setLocalTool] = useState<CanvasToolMode>("box-select");
+    const canvasTool = blankDrag === "tool" ? localTool : blankDrag === "pan" ? "move" : "box-select";
+    const setCanvasTool = useCallback((tool: CanvasToolMode) => {
+        setLocalTool(tool);
+        if (blankDrag !== "tool") updateBehavior({ blankDrag: tool === "move" ? "pan" : "marquee" });
+    }, [blankDrag, updateBehavior]);
     const [mediaPerformanceMode, setMediaPerformanceMode] = useState<CanvasMediaPerformanceMode>(readCanvasMediaPerformanceMode);
     const { focusMode, enterFocusMode, exitFocusMode, toggleFocusMode } = useFocusMode();
     const [focusDockRevealed, setFocusDockRevealed] = useState(false);
@@ -30,7 +37,7 @@ export function useCanvasPreferences() {
     useEffect(() => {
         const entered = focusMode && !prevFocusModeRef.current;
         prevFocusModeRef.current = focusMode;
-        if (entered) { setIsMiniMapOpen(false); setFocusDockRevealed(false); }
+        if (entered) setFocusDockRevealed(false);
     }, [focusMode]);
     useEffect(() => { persistCanvasMediaPerformanceMode(mediaPerformanceMode); }, [mediaPerformanceMode]);
     const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(canvasAppearance, colorTheme), [canvasAppearance, colorTheme]);
@@ -43,32 +50,17 @@ export function useCanvasPreferences() {
         writeCanvasAppearanceDefault({ appearance: next, backgroundMode });
         message.success("已保存为当前账号在本机的新建画布默认外观");
     }, [backgroundMode, message]);
-    const changeSnapToGrid = useCallback((enabled: boolean) => {
-        setSnapToGrid(enabled);
-        scopedLocalStorage.setItem("canvas:snap-to-grid", enabled ? "1" : "0");
-    }, []);
-    const changeConnections = useCallback((visible: boolean) => {
-        setShowConnections(visible);
-        scopedLocalStorage.setItem("canvas:show-connections", visible ? "1" : "0");
-    }, []);
-    const changeWheelBehavior = useCallback((behavior: CanvasWheelBehavior) => {
-        setWheelBehavior(behavior);
-        scopedLocalStorage.setItem("canvas:wheel-behavior", behavior);
-    }, []);
-    const toggleConnections = useCallback(() => setShowConnections(value => {
-        scopedLocalStorage.setItem("canvas:show-connections", value ? "0" : "1");
-        return !value;
-    }), []);
-    const toggleMiniMap = useCallback(() => setIsMiniMapOpen(value => {
-        scopedLocalStorage.setItem("canvas:minimap", value ? "0" : "1");
-        return !value;
-    }), []);
+    const changeSnapToGrid = useCallback((enabled: boolean) => updateBehavior({ snapToGrid: enabled }), [updateBehavior]);
+    const changeConnections = useCallback((visible: boolean) => updateBehavior({ showConnections: visible }), [updateBehavior]);
+    const changeWheelBehavior = useCallback((behavior: CanvasWheelBehavior) => updateBehavior({ wheelBehavior: behavior }), [updateBehavior]);
+    const toggleConnections = useCallback(() => changeConnections(!useCanvasBehaviorStore.getState().settings.showConnections), [changeConnections]);
+    const toggleMiniMap = useCallback(() => updateBehavior({ minimapOpen: !useCanvasBehaviorStore.getState().settings.minimapOpen }), [updateBehavior]);
     return {
-        isMiniMapOpen, snapToGrid, showConnections, wheelBehavior, canvasTool, setCanvasTool,
+        isMiniMapOpen: isMiniMapOpen && !focusMode, snapToGrid, showConnections, wheelBehavior, canvasTool, setCanvasTool,
         canvasAppearance, setCanvasAppearance, backgroundMode, setBackgroundMode, showImageInfo, setShowImageInfo,
         mediaPerformanceMode, setMediaPerformanceMode, colorTheme, theme, resolvedCanvasAppearance,
         applyCanvasAppearance, saveCanvasAppearanceDefault, changeSnapToGrid, changeConnections, changeWheelBehavior,
-        toggleConnections, toggleMiniMap, setShowConnections, focusMode, enterFocusMode, exitFocusMode, toggleFocusMode,
+        toggleConnections, toggleMiniMap, setShowConnections: changeConnections, focusMode, enterFocusMode, exitFocusMode, toggleFocusMode,
         focusDockRevealed, setFocusDockRevealed,
     };
 }

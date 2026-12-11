@@ -235,7 +235,33 @@ export type CanvasImageHistoryItem = {
     createdAt?: string;
 };
 
+export type CanvasCreationSettings = {
+    firstFrame?: { jobId: string; resourceId: string };
+    model?: string;
+    ratio?: string;
+    resolution?: string;
+    durationSeconds?: number;
+    thinking?: string;
+    voice?: string;
+};
+
+export type CanvasNativeCreationRun = CanvasCreationSettings & {
+    id: string;
+    provider: "antigravity" | "codex" | "dreamina" | "google-flow" | "gemini-web" | "lovart" | "libtv";
+    kind: "text" | "image" | "video" | "audio";
+    sourceMedia: string;
+    state: "submitting" | "running" | "pending" | "awaiting_confirmation" | "completed" | "failed" | "interrupted";
+    request?: { prompt: string } & CanvasCreationSettings;
+    canRetrieve?: boolean;
+    needsConfirmation?: boolean;
+    confirmationCredits?: number;
+    detail?: string;
+};
+
 export type CanvasNodeMetadata = {
+    externalCreation?: { provider: CanvasNativeCreationRun["provider"]; runId?: string; settings?: CanvasCreationSettings };
+    nativeCreation?: CanvasNativeCreationRun;
+    creationModelSelection?: { provider: CanvasNativeCreationRun["provider"]; settings: CanvasCreationSettings } | null;
     /** Deterministic canvas processing recipe, without runtime state or credentials. */
     workflowOperation?: { id: string; version: number; config: Record<string, string | number | boolean>; inputs: Array<{ nodeId: string; port: string; order?: number }> };
     reusableWorkflow?: {

@@ -1,7 +1,7 @@
 import { App, Button } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import copy from "copy-to-clipboard";
-import { Crosshair, Undo2 } from "lucide-react";
+import { Copy, Crosshair, Quote, Undo2 } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -28,6 +28,7 @@ import { ClarificationCard, type ClarificationSubmit } from "./canvas-assistant-
 import { DeliveredNodeChips, GoalDispatchOpening, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
+import { AssistantSkillDraftCard } from "./canvas-assistant-skill-draft-card";
 
 type Props = {
     canvasId?: string;
@@ -44,6 +45,8 @@ type Props = {
     runningProposalIds?: ReadonlySet<string>;
     generationDisabled?: boolean;
     onLocate: LocateAssistantNodes;
+    onQuoteReply?: (quote: string) => void;
+    onEditSkillPackage?: (skillId: string) => void;
     onUndo: (turnId: string) => void;
     undoDisabled?: boolean;
     onUndoSpecialist?: (turnId: string, taskId: string, revision: number) => void;
@@ -54,6 +57,7 @@ type Props = {
     scriptProposalFeedback?: Record<string, string>;
     onDismissProposal: (proposalId: string) => void;
     onContinue?: () => void;
+    onOpenCodexSettings?: () => void;
     clarificationInput?: {
         references: CanvasResourceReference[];
         disabled?: boolean;
@@ -75,13 +79,27 @@ const replyMarkdownComponents: Components = {
 };
 
 /** 助手回复用 Markdown 渲染，只走 react-markdown 的安全默认值，不放开原始 HTML。 */
-export function CanvasAssistantReply({ text, agentLabel }: { text: string; agentLabel?: string }) {
+export function CanvasAssistantReply({ text, agentLabel, onQuote }: { text: string; agentLabel?: string; onQuote?: (text: string) => void }) {
+    const { message } = App.useApp();
     const visible = stripClarificationMarker(assistantVisibleReply(text));
     if (!visible) return null;
     return (
         <div className="canvas-assistant-reply">
             {agentLabel ? <div className="canvas-assistant-speaker">{agentLabel}</div> : null}
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={replyMarkdownComponents}>{visible}</ReactMarkdown>
+            {onQuote ? <div className="canvas-assistant-reply-actions">
+                <button type="button" className="canvas-assistant-header-action" title="复制回复" aria-label="复制回复"
+                    onClick={async () => { if (await copy(visible)) message.success("已复制回复"); else message.error("复制失败"); }}><Copy size={14} aria-hidden /></button>
+                <button type="button" className="canvas-assistant-header-action" title="引用回复" aria-label="引用回复"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={event => {
+                        const selection = window.getSelection();
+                        const response = event.currentTarget.closest(".canvas-assistant-reply");
+                        const selected = selection?.anchorNode && selection.focusNode && response?.contains(selection.anchorNode) && response.contains(selection.focusNode)
+                            ? selection.toString().trim() : "";
+                        onQuote(selected || visible);
+                    }}><Quote size={14} aria-hidden /></button>
+            </div> : null}
         </div>
     );
 }
@@ -109,7 +127,7 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onQuoteReply, onEditSkillPackage, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, onOpenCodexSettings, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const automaticSummary = Boolean(turn.goalSummaryId || isGoalSummary);
     const relatedGoalId = turn.goalProjectId ?? turn.goalAdjustmentId;
@@ -186,12 +204,14 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
                 <div key={id}>
                     {goalResult.text.length > 1 ? <strong>{title}</strong> : null}
                     {script ? <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{output}</pre>
-                        : <CanvasAssistantReply text={output} agentLabel={index === 0 ? "Super Agent" : undefined} />}
+                        : <CanvasAssistantReply text={output} agentLabel={index === 0 ? "Super Agent" : undefined} onQuote={onQuoteReply} />}
                 </div>
             ))}
             {deliveryNodes.length ? <Button type="text" size="small" icon={<Crosshair className="size-3.5" />}
                 onClick={() => onLocate(deliveryNodes)}>在画布上查看交付</Button> : null}
-            {reply ? <CanvasAssistantReply text={reply} agentLabel={turn.agentMode === "super" && !goalResult?.text.length ? "Super Agent" : undefined} /> : null}
+            {reply ? <CanvasAssistantReply text={reply} agentLabel={turn.agentMode === "super" && !goalResult?.text.length ? "Super Agent" : undefined} onQuote={onQuoteReply} /> : null}
+            {(turn.toolCalls || []).filter(call => call.tool === "skill.draft" && !call.isError && call.skillDraft).map((call, index) =>
+                <AssistantSkillDraftCard key={call.toolCallId || index} draft={call.skillDraft!} canvasId={canvasId} onEdit={onEditSkillPackage} />)}
             {questions.length ? clarificationInput && !undone && !turn.error && !turn.cancelled
                 ? <ClarificationCard questions={questions} {...clarificationInput} />
                 : <p className="canvas-assistant-meta">{questions.map(item => item.question).join(" · ")}</p> : null}
@@ -254,6 +274,8 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
                 <div className={canContinue ? "canvas-assistant-incomplete" : "canvas-assistant-feedback"} role="status">
                     <strong>{canContinue ? "尚未完成" : "这一步没有完成"}</strong>
                     <span className={canContinue ? undefined : "canvas-assistant-failed"}>{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。")}</span>
+                    {turn.errorReason === "codex_auth_required" && onOpenCodexSettings && !undone &&
+                        <Button size="small" onClick={onOpenCodexSettings}>检查 Codex 连接</Button>}
                     {canContinue && onContinue && !undone ? <>
                         <Button size="small" onClick={onContinue}>继续处理</Button>
                         <span className="canvas-assistant-meta">在输入框里确认或补充要求后发送。</span>

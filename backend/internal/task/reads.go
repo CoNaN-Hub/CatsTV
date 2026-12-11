@@ -23,15 +23,16 @@ func (s *Service) Get(userID, id string) (*model.Task, error) {
 	return presentTask(s.deps.Present, *task)
 }
 
-// FindOperation recovers an admission receipt without reconstructing its inputs.
+// FindOperation recovers an admission receipt within its exact project scope.
+// An empty project ID matches standalone tasks only.
 func (s *Service) FindOperation(userID, projectID, operationID string) (*model.Task, error) {
 	projectID = strings.TrimSpace(projectID)
 	key, err := ClientOperationID(map[string]any{"metadata": map[string]any{"clientOperationId": operationID}})
 	if err != nil {
 		return nil, err
 	}
-	if projectID == "" || key == "" {
-		return nil, kernel.BadAuthRequest("查询生成任务需要画布和提交标识")
+	if key == "" {
+		return nil, kernel.BadAuthRequest("查询生成任务需要提交标识")
 	}
 	if s.store == nil {
 		return nil, unavailable()

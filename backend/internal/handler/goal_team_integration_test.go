@@ -127,9 +127,6 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 		input := map[string]any{"canvasId": env.canvasID, "agentMode": "super", "permissionMode": "canvas", "message": message}
 		if revision != nil {
 			input["goalRevision"] = revision
-			if revision["editedNode"] != nil {
-				input["permissionMode"] = "full-access"
-			}
 		}
 		body, _ := json.Marshal(input)
 		chat := env.call(t, http.MethodPost, "/assistant/chat", string(body))

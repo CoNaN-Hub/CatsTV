@@ -11,6 +11,11 @@ import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVMode
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { DEFAULT_PROMPT_FONT_SIZE, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { isNodeRegenerateBlocked } from "@/lib/task-outcome";
+import { useCanvasNativeNodeControls } from "@/pages/canvas/canvas-native-node-controls";
+import type { useCanvasNativeNodeGeneration } from "@/pages/canvas/use-canvas-native-node-generation";
+import type { LocalCreationProvider } from "@/services/api/local-creation";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
+import "./canvas-node-generation-composer.css";
 import { CanvasPresetPicker, type CanvasPromptPreset } from "./canvas-preset-picker";
 import { CanvasPromptOptimizerDrawer } from "./canvas-prompt-optimizer-drawer";
 import "./canvas-node-media-starter.css";
@@ -25,6 +30,7 @@ import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resou
 import { useCanvasReferenceCheck } from "./canvas-reference-feedback";
 import type { CanvasReferenceAction } from "@/lib/canvas/canvas-reference-issues";
 import { VideoReferenceModeSwitch } from "./canvas-node-reference-shelf";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { CanvasNodePromptFooterControls, useCanvasNodeGenerationPreview } from "./canvas-node-prompt-panel-controls";
 import {
     CanvasNodePromptComposerHeader,
@@ -70,9 +76,11 @@ type CanvasNodePromptPanelProps = {
     onNodeMouseDown?: (event: ReactPointerEvent, nodeId: string) => void;
     onImageSettingsOpenChange?: (open: boolean) => void;
     workspaceMode?: CanvasWorkspaceMode;
+    nativeGeneration?: ReturnType<typeof useCanvasNativeNodeGeneration>;
+    onOpenProviderSettings?: (provider: LocalCreationProvider) => void;
 };
 
-export function CanvasNodePromptPanel({ config: configProp, projectId, node, isRunning, onPromptChange, onConfigChange, onGenerate, onOpenGenerationHistory, onCreateGenerationReplacement, mentionReferences = [], onAddReference, onRemoveReference, onReorderReferences, onReplaceReference, onReplaceReferenceFiles, referenceNodes = [node], referenceConnections = [], onLocateReferenceNode, onClose, inline = false, onNodeMouseDown, onImageSettingsOpenChange, workspaceMode = "professional" }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ config: configProp, projectId, node, isRunning, onPromptChange, onConfigChange, onGenerate, onOpenGenerationHistory, onCreateGenerationReplacement, mentionReferences = [], onAddReference, onRemoveReference, onReorderReferences, onReplaceReference, onReplaceReferenceFiles, referenceNodes = [node], referenceConnections = [], onLocateReferenceNode, onClose, inline = false, onNodeMouseDown, onImageSettingsOpenChange, workspaceMode = "professional", nativeGeneration, onOpenProviderSettings }: CanvasNodePromptPanelProps) {
     const composerRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!inline) return;
@@ -112,7 +120,8 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const [promptContentHeight, setPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, false));
     const [expandedPromptContentHeight, setExpandedPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, true));
     const [manualPromptHeight, setManualPromptHeight] = useState<number | null>(null);
-    const [paramsExpanded, setParamsExpanded] = useState(false); // #98 决策2：B区参数区折叠状态（手风琴）
+    const compactParams = useCanvasBehaviorStore((state) => state.settings.compactPromptParams);
+    const [paramsExpanded, setParamsExpanded] = useState(false);
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
     const [autoLinkEnabled, setAutoLinkEnabled] = useState(true);
     const pickConnectTargetNodeId = useCanvasPickConnectStore((state) => state.pickConnectTargetNodeId);
@@ -309,7 +318,23 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         setCaretRequest({ offset: inserted.cursor, key: Date.now() });
     };
 
+    const referenceImage = mode === "video" && activeReferences.length === 1 && activeReferences[0].kind === "image"
+        ? referenceNodes.find(item => item.id === activeReferences[0].nodeId) : undefined;
+    const firstFrameSource = referenceImage?.metadata?.externalCreation;
+    const firstFrameResource = resourceIdFromStorageKey(referenceImage?.metadata?.storageKey);
+    const validReferences = !referenceCheck.issues.length && !skillReferences.some(item => item.active);
+    const [first, ...otherFrames] = selectedVideoFrames;
+    const firstFrame = validReferences && firstFrameSource?.provider === "lovart" && firstFrameSource.runId && firstFrameResource &&
+        (!first || first === referenceImage?.id) && !otherFrames.some(Boolean)
+        ? { jobId: firstFrameSource.runId, resourceId: firstFrameResource } : undefined;
+    const native = useCanvasNativeNodeControls({
+        node, kind: mode, prompt, busy: isRunning, generation: nativeGeneration, canvasId: projectId,
+        blocked: Boolean(activeReferences.length || !validReferences || selectedVideoFrames.some(Boolean)),
+        firstFrame, onConfigChange, onOpenProviderSettings,
+    });
+    const useNativeGeneration = Boolean(native.action);
     const submit = () => {
+        if (native.action) return native.action.overrideSubmit ? false : native.action.submit();
         const text = prompt.trim();
         if (!text || isRunning || currentModelCompatibilityError || livePreflightError) return false;
         if (referenceCheck.issues.length) {
@@ -357,7 +382,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
 
     const renderComposerControls = (expanded: boolean) => (
         <CanvasNodePromptFooterControls
-            key={node.id}
+            key={`generation-footer:${node.id}`}
             expanded={expanded}
             inline={inline && !expanded}
             simpleMode={simpleMode}
@@ -365,6 +390,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             node={node}
             globalConfig={globalConfig}
             preview={preview}
+            native={native}
             presetOpen={expanded ? expandedPresetOpen : presetOpen}
             onClosePreset={() => (expanded ? setExpandedPresetOpen : setPresetOpen)(false)}
             presetControl={
@@ -426,8 +452,8 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             autoLinkEnabled={autoLinkEnabled}
             hasImageContent={hasImageContent}
             hasTextContent={hasTextContent}
-            currentModelCompatibilityError={currentModelCompatibilityError}
-            livePreflightError={livePreflightError}
+            currentModelCompatibilityError={useNativeGeneration ? "" : currentModelCompatibilityError}
+            livePreflightError={useNativeGeneration ? "" : livePreflightError}
             needsRecoverySection={needsRecoverySection}
             onReferenceActionChange={setReferenceAction}
             onSelectionChange={(range) => {
@@ -471,7 +497,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         >
             <div
                 ref={composerRef}
-                className={`canvas-node-composer canvas-node-composer--compact canvas-node-composer-type${inline ? " canvas-node-composer--in-card" : ""}`}
+                className={`canvas-node-composer canvas-node-generation-composer canvas-node-composer--compact canvas-node-composer-type${inline ? " canvas-node-composer--in-card" : ""}`}
                 data-canvas-node-inline-editor={inline ? "prompt" : undefined}
                 data-canvas-inline-mode={inline ? mode : undefined}
                 data-canvas-keyboard-scope={inline || undefined}
@@ -487,13 +513,13 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     onClose?.();
                 } : undefined}
             >
-                {!inline && videoReferenceSwitch}
+                {!inline && !useNativeGeneration && videoReferenceSwitch}
                 {renderPromptEditor(false, inline)}
-                {inline && videoReferenceSwitch}
+                {inline && !useNativeGeneration && videoReferenceSwitch}
 
                 {/* B区 参数区（对应 #98 决策2：默认折叠，手风琴展开）*/}
-                {hasVideoPromptTools ? (
-                    <div className="canvas-node-composer-parameters overflow-hidden">
+                {hasVideoPromptTools && !useNativeGeneration ? (
+                    <div className="canvas-node-composer-parameters overflow-hidden" data-compact-params={compactParams || undefined}>
                         <button
                             type="button"
                             className="canvas-node-composer-parameters-toggle flex w-full items-center gap-1.5 rounded-[var(--r-md)] px-2 py-1 font-medium transition-colors"
@@ -514,7 +540,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     </div>
                 ) : null}
 
-                {renderComposerControls(false)}
+                {!expandedPromptOpen && renderComposerControls(false)}
 
                 <Modal
                     className="canvas-prompt-editor-modal"
@@ -540,7 +566,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                             <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
                                 <div className="shrink-0 pr-8">{expandedComposerHeader}</div>
                                 {renderPromptEditor(true, Boolean(expandedModalSize))}
-                                {hasVideoPromptTools ? (
+                                {hasVideoPromptTools && !useNativeGeneration ? (
                                     <div className="canvas-node-composer-parameters shrink-0">
                                         {renderVideoPromptTools()}
                                     </div>

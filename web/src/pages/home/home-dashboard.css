@@ -1,10 +1,12 @@
 .beeftv-home {
     --home-scene: var(--user-page-bg);
     --home-frame: var(--user-surface);
+    display: flex;
     height: 100%;
+    flex-direction: column;
     overflow: auto;
-    padding: 0 10px 10px;
-    background: var(--user-surface);
+    padding: 54px 10px 10px;
+    background: var(--home-scene);
     color: var(--user-ink);
     scrollbar-color: var(--user-border-strong) transparent;
 }
@@ -14,25 +16,6 @@
     --home-frame: #151616;
 }
 
-.beeftv-home-modes {
-    display: flex;
-    height: 42px;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding-inline: 40px;
-}
-
-.beeftv-home-modes a {
-    padding: 2px 18px;
-    border-radius: 999px;
-    color: var(--user-ink-muted);
-    font-size: 13px;
-    line-height: 20px;
-    text-decoration: none;
-}
-
-.beeftv-home-modes [aria-current="page"],
 .beeftv-home-continue {
     background: var(--user-ink);
     color: var(--user-page-bg);
@@ -42,7 +25,7 @@
 .beeftv-home-scene {
     position: relative;
     display: flex;
-    min-height: calc(100% - 42px);
+    flex: 1 0 auto;
     flex-direction: column;
     align-items: center;
     padding: clamp(24px, 5vh, 46px) 12px clamp(24px, 6vh, 62px);

@@ -47,6 +47,7 @@ export async function splitDataUrl(dataUrl: string, params: ImageSplitParams): P
     const image = await loadImage(dataUrl);
     const rows = Math.max(1, Math.floor(params.rows));
     const columns = Math.max(1, Math.floor(params.columns));
+    if (rows > image.height || columns > image.width) throw new Error("宫格行列数超过图片的像素尺寸");
     const pieces: ImageSplitPiece[] = [];
 
     for (let row = 0; row < rows; row += 1) {
@@ -159,9 +160,10 @@ function drawResizeCanvas(source: CanvasImageSource, sourceWidth: number, source
 }
 
 function loadImage(dataUrl: string) {
-    return new Promise<HTMLImageElement>((resolve) => {
+    return new Promise<HTMLImageElement>((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("无法解码图片，请检查文件是否完整"));
         image.src = dataUrl;
     });
 }

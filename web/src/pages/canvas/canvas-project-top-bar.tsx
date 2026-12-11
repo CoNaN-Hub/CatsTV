@@ -20,6 +20,7 @@ type CanvasTopBarProps = {
     workspaceView: "workflow" | "storyboard";
     onWorkspaceViewChange: (view: "workflow" | "storyboard") => void;
     syncStatus?: ReactNode;
+    providerBalances?: ReactNode;
     versionsOpen: boolean;
     onToggleVersions: () => void;
     onOpenWorkflows?: () => void;
@@ -69,6 +70,7 @@ export function CanvasTopBar({
     workspaceView,
     onWorkspaceViewChange,
     syncStatus,
+    providerBalances,
     versionsOpen,
     onToggleVersions,
     onOpenWorkflows,
@@ -396,6 +398,7 @@ export function CanvasTopBar({
                 ) : null}
 
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex`} style={workspaceNavigation ? undefined : dockStyle}>
+                    {providerBalances}
                     {onOpenWorkflows ? <Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-9 !rounded-xl !px-2.5" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} onClick={onOpenWorkflows}>工作流</Button> : null}
                     {onToggleAssistant ? (
                         <CanvasTopBarTooltip label="Agent（Ctrl/Cmd + J）">
@@ -416,6 +419,7 @@ export function CanvasTopBar({
                 </div>
 
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1.5 lg:hidden`} style={workspaceNavigation ? undefined : dockStyle}>
+                    {providerBalances}
                     {onOpenWorkflows ? <CanvasTopBarTooltip label="工作流"><Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} aria-label="工作流" onClick={onOpenWorkflows} /></CanvasTopBarTooltip> : null}
                     <CanvasTopBarTooltip label="搜索画布节点">
                         <Button

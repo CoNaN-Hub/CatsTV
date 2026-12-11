@@ -80,32 +80,26 @@ for (const mode of ["image", "video"]) {
     }, 30000);
 }
 
-test("video provider opens beside the model list and persists independently of the node model", async () => {
+test("video channels appear alongside the model list and persist independently of the node model", async () => {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
     try {
         await page.goto(server.url + "?mode=video");
         const open = page.getByRole("button", { name: "video-a", exact: true });
         await open.click();
         const picker = page.getByRole("dialog", { name: "选择视频模型" });
-        const header = picker.getByRole("button", { name: /默认供应商/ });
+        const providers = picker.getByRole("group", { name: "渠道" });
         expect(await picker.getByRole("option").allTextContents()).toEqual(["video-a", "video-b"]);
-        await header.click();
-        const providers = picker.getByRole("menu", { name: "供应商" });
-        await providers.waitFor();
-        const first = (await header.boundingBox())!;
-        expect((await providers.boundingBox())!.x).toBeGreaterThanOrEqual(first.x + first.width);
-        await providers.getByRole("menuitemradio", { name: "BeefTV" }).click();
+        await providers.getByRole("button", { name: "BeefTV" }).click();
         expect(await picker.getByRole("option").allTextContents()).toEqual([
             "Seedance 2.0 Fast", "Seedance 2.0 Mini", "Seedance 2.0", "Seedance 2.5", "Wan 3.0",
             "MiniMax H3", "MiniMax H3 Max", "MiniMax H3 Max Turbo", "TokenHub 可灵 V3",
         ]);
-        await header.click();
-        await providers.getByRole("menuitemradio", { name: "Second" }).click();
+        await providers.getByRole("button", { name: "Second" }).click();
         expect(await picker.getByRole("option").allTextContents()).toEqual(["video-c"]);
         expect(await open.isVisible()).toBe(true);
         await page.keyboard.press("Escape");
         await open.click();
-        expect(await header.textContent()).toContain("Second");
+        expect(await providers.getByRole("button", { name: "Second" }).getAttribute("aria-pressed")).toBe("true");
         await picker.getByRole("option", { name: "video-c" }).click();
         await page.getByRole("button", { name: "video-c", exact: true }).waitFor();
         expect(JSON.parse((await page.getByTestId("current-config").textContent())!).model).toBe("second::video-c");

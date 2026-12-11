@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { AgentFlightOverlay } from "@/components/canvas/agent-flight-overlay";
@@ -16,6 +16,8 @@ import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspac
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { persistCanvasTimeline, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
+import type { LocalCreationOptions, LocalCreationProvider } from "@/services/api/local-creation";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
@@ -28,6 +30,10 @@ import { getCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { CanvasDispatchPanel } from "./canvas-dispatch-panel";
 import { useCanvasWorkbenchPanels } from "./use-canvas-workbench-panels";
 import { useCanvasNodeHandoff } from "./use-canvas-node-handoff";
+import { canvasProviderSection, type CanvasProviderSection, type ExternalCreationProvider } from "@/lib/creation-channels";
+import { CanvasProviderBalances } from "./canvas-provider-balances";
+import { useCanvasExternalCreation } from "./use-canvas-external-creation";
+import type { CanvasCreationTarget } from "./canvas-external-creation";
 import { CanvasAssistantSidebar, type GoalAdjustmentTarget } from "./canvas-assistant-sidebar";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { CanvasProjectStage } from "./canvas-project-stage";
@@ -63,6 +69,9 @@ import { useCanvasUpload } from "./use-canvas-upload";
 import { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import { useCanvasDockedViewport, useCanvasViewportState } from "./use-canvas-viewport-state";
 import { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
+
+const CanvasExternalCreation = lazy(() => import("./canvas-external-creation").then(({ CanvasExternalCreation }) => ({ default: CanvasExternalCreation })));
+const CanvasModelSettings = lazy(() => import("@/components/account-settings/account-settings-modal").then(({ AccountSettingsModal }) => ({ default: AccountSettingsModal })));
 
 export default function CanvasPage() {
     useCanvasThemeScope();
@@ -302,6 +311,38 @@ function InfiniteCanvasPage() {
             if (projectId) void refreshLocalCanvasProjectIfChanged(projectId).then(() => highlightAssistantNodes(containerRef.current, nodeIds));
         }, dispatchRoute?.kind === "project-task" ? dispatchRoute.goalId : undefined);
     const [goalAdjustment, setGoalAdjustment] = useState<GoalAdjustmentTarget>();
+    const [settingsSection, setSettingsSection] = useState<"channels" | "canvas-features">();
+    const [providerSettings, setProviderSettings] = useState<CanvasProviderSection>();
+    const openCanvasSettings = (provider?: CanvasProviderSection) => {
+        setProviderSettings(provider);
+        setSettingsSection("canvas-features");
+    };
+    const requestedProviderSettings = canvasProviderSection(searchParams.get("canvasFeature"));
+    useEffect(() => {
+        if (!requestedProviderSettings) return;
+        setProviderSettings(requestedProviderSettings);
+        setSettingsSection("canvas-features");
+        setSearchParams(params => {
+            const next = new URLSearchParams(params);
+            next.delete("canvasFeature");
+            return next;
+        }, { replace: true });
+    }, [requestedProviderSettings, setSearchParams]);
+    const [externalCreation, setExternalCreation] = useState<{ canvasId: string; sessionId: string; prompt: string; provider?: ExternalCreationProvider; target?: CanvasCreationTarget }>();
+    const externalSessionId = assistant.sessionId ?? "new";
+    const openExternalCreation = (prompt: string, provider?: ExternalCreationProvider) => {
+        setSettingsSection(undefined);
+        const selection = selectedNodeIdsRef.current;
+        const node = selection.size === 1 ? nodesRef.current.find(item => selection.has(item.id)) : undefined;
+        const type = node?.type === CanvasNodeType.Image ? "image" : node?.type === CanvasNodeType.Video ? "video" : undefined;
+        const source = node?.metadata?.externalCreation;
+        const resourceId = resourceIdFromStorageKey(node?.metadata?.storageKey);
+        const lovartFirstFrame = type === "image" && source?.provider === "lovart" && source.runId && resourceId
+            ? { jobId: source.runId, resourceId } : undefined;
+        const target: CanvasCreationTarget | undefined = node && type && !node.metadata?.locked
+            ? { id: node.id, kind: type, title: node.title || (type === "image" ? "图片节点" : "视频节点"), lovartFirstFrame } : undefined;
+        setExternalCreation({ canvasId: projectId, sessionId: externalSessionId, prompt, provider, target });
+    };
     const assistantLauncherEnabled = internalAssistantEnabled && !readOnly && !versions.preview;
     const assistantLauncherVisible = assistantLauncherEnabled && !assistantVisible && !dispatchVisible && !focusMode;
     const [launcherDictationReady, setLauncherDictationReady] = useState(false);
@@ -452,6 +493,11 @@ function InfiniteCanvasPage() {
         onCancelNodeGeneration: generation.cancelNodeGeneration,
     });
 
+    const externalCreationImports = useCanvasExternalCreation({ canvasId: projectId, readOnly, nodesRef, insert: uploads.handleAssetsInsert });
+    const submitExternalToNode = (nodeId: string, id: string, provider: LocalCreationProvider, request: LocalCreationOptions) => {
+        const { kind, prompt, model, ratio, resolution, durationSeconds, thinking, voice, firstFrame } = request;
+        return generation.nativeGeneration.submit(nodeId, { provider, kind, model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, request: { prompt } }, id);
+    };
     const mediaSelection = useCanvasProjectMediaAndSelection({
         projectId,
         linkedProjectId,
@@ -620,9 +666,25 @@ function InfiniteCanvasPage() {
                         onLocateNodes={locateAssistantNodes}
                         onRunProposal={runAssistantProposal}
                         onRetryProductionTarget={retryAssistantProductionTarget}
-                        onOpenModelSettings={() => navigate("/settings?section=models")}
+                        onOpenModelSettings={() => setSettingsSection("channels")}
+                        onOpenCodexSettings={() => openCanvasSettings("codex")}
+                        onOpenExternalProviders={isLocalWorkspaceMode() && !versions.preview ? openExternalCreation : undefined}
                     />
                 ) : null}
+                {settingsSection && <Suspense fallback={null}>
+                    <CanvasModelSettings key={providerSettings || settingsSection} open initialSection={settingsSection} initialProvider={providerSettings}
+                        onClose={() => setSettingsSection(undefined)} />
+                </Suspense>}
+                {externalCreation?.canvasId === projectId && externalCreation.sessionId === externalSessionId && !readOnly && !versions.preview &&
+                    <Suspense fallback={null}>
+                        <CanvasExternalCreation key={`${projectId}/${externalSessionId}`} canvasId={projectId} sessionId={externalSessionId}
+                            canvasTitle={currentProject?.title || "当前画布"} prompt={externalCreation.prompt} initialProvider={externalCreation.provider}
+                            target={externalCreation.target} onSubmitToNode={submitExternalToNode} onOpenProviderSettings={provider => {
+                                setExternalCreation(undefined);
+                                openCanvasSettings(provider);
+                            }}
+                            onClose={() => setExternalCreation(undefined)} {...externalCreationImports} />
+                    </Suspense>}
                 {dispatchVisible && dispatchRoute ? <CanvasDispatchPanel
                     key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalData={goalData} dockable={assistantDockable}
                     readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch}
@@ -637,6 +699,7 @@ function InfiniteCanvasPage() {
                             {!focusMode ? (
                                 <CanvasTopBar
                                     workspaceNavigation={workbenchChrome}
+                                    providerBalances={isLocalWorkspaceMode() ? <CanvasProviderBalances onOpen={openCanvasSettings} /> : undefined}
                                     workspaceView={workspaceView}
                                     onWorkspaceViewChange={(view) => {
                                         if (view === "storyboard") {
@@ -714,6 +777,7 @@ function InfiniteCanvasPage() {
                             ) : null}
 
                             <CanvasProjectStage
+                                onOpenCanvasSettings={() => openCanvasSettings()}
                                 projectId={projectId}
                                 currentProject={currentProject}
                                 workspaceMode={workspaceMode}

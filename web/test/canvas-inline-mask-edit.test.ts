@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 
 import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -60,14 +61,14 @@ describe("inline canvas mask editing", () => {
         const dialogNode = makeCanvasNode("text-1", CanvasNodeType.Text);
 
         renderToStaticMarkup(
-            createElement(
+            createElement(MemoryRouter, null, createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({
                     toolbarNode,
                     dialogNode,
                     maskEditNodeId: "img-1",
                 }),
-            ),
+            )),
         );
 
         expect(toolbarCalls).toHaveLength(1);
@@ -81,7 +82,7 @@ describe("inline canvas mask editing", () => {
         const maskChanges: Array<string | null> = [];
 
         renderToStaticMarkup(
-            createElement(
+            createElement(MemoryRouter, null, createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({
                     toolbarNode: imgNode,
@@ -92,7 +93,7 @@ describe("inline canvas mask editing", () => {
                         maskChanges.push(next);
                     },
                 }),
-            ),
+            )),
         );
 
         expect(toolbarCalls).toHaveLength(1);

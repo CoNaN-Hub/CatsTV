@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 )
 
@@ -15,12 +16,13 @@ import (
 // 这个范围只能由后端从回合记录构造；模型给的工具参数无法扩大它，
 // 所以「提示词里说可以读」不会变成真实权限。
 type AssistantScope struct {
-	PermissionMode string
-	CanvasID       string
-	GoalTaskRead   bool
-	AssetIDs       map[string]bool
-	CanvasIDs      map[string]bool
-	TaskIDs        map[string]bool
+	GenerationPreferences model.AssistantGenerationPreferences
+	PermissionMode        string
+	CanvasID              string
+	GoalTaskRead          bool
+	AssetIDs              map[string]bool
+	CanvasIDs             map[string]bool
+	TaskIDs               map[string]bool
 	// SkillPins holds exact pin identities selected in this round or in an
 	// earlier round of the same conversation; a loaded skill stays readable.
 	SkillPins map[skills.Pin]bool

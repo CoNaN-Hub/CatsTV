@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { agentAssistantFailureText, type AssistantTurn } from "@/services/api/agent-assistant";
 import { assistantTurnCanContinue, ASSISTANT_CONTINUE_PROMPT } from "@/pages/canvas/canvas-assistant-copy";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
+
+function renderTurn(element: ReactElement) {
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{element}</QueryClientProvider>);
+}
 const makeTurn = (reason: string): AssistantTurn => ({
     turnId: "current-turn",
     userText: "检查视频结果",
@@ -21,7 +27,7 @@ for (const reason of ["model_error", "provider_error"])
         const turn = makeTurn(reason);
         const before = JSON.stringify(turn);
         let actions = 0;
-        const html = renderToStaticMarkup(
+        const html = renderTurn(
             <CanvasAssistantTurnView turn={turn} handledProposals={new Set(["confirmed-proposal"])} onLocate={() => actions++} onUndo={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} onContinue={() => actions++} />,
         );
         expect(html).toContain("尚未完成");
@@ -37,9 +43,9 @@ for (const reason of ["model_error", "provider_error"])
     });
 test("continuation stays manual and does not expose an action after undo or without a handler", () => {
     const props = { turn: makeTurn("model_error"), handledProposals: new Set(["confirmed-proposal"]), onLocate: () => {}, onUndo: () => {}, onRunProposal: () => {}, onDismissProposal: () => {} };
-    expect(renderToStaticMarkup(<CanvasAssistantTurnView {...props} />)).not.toContain(">继续处理<");
+    expect(renderTurn(<CanvasAssistantTurnView {...props} />)).not.toContain(">继续处理<");
     expect(
-        renderToStaticMarkup(
+        renderTurn(
             <CanvasAssistantTurnView
                 {...props}
                 status={{ undone: true }}
@@ -50,6 +56,14 @@ test("continuation stays manual and does not expose an action after undo or with
         ),
     ).not.toContain(">继续处理<");
     expect(ASSISTANT_CONTINUE_PROMPT).toContain("不要重复创建节点或重新提交已开始的生成任务");
+});
+test("a rejected Codex request links to the local connection settings", () => {
+    const html = renderTurn(<CanvasAssistantTurnView turn={makeTurn("codex_auth_required")}
+        handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}}
+        onDismissProposal={() => {}} onOpenCodexSettings={() => {}} onContinue={() => {}} />);
+    expect(html).toContain("确认 Codex 登录有效后再发");
+    expect(html).toContain("检查 Codex 连接");
+    expect(html).not.toContain(">继续处理<");
 });
 test("unknown and fatal policy failures retain existing conservative action eligibility", () => {
     for (const reason of ["forbidden", "native_history_unavailable", "request_budget_storage_unavailable", "unrecognized_reason"]) expect(assistantTurnCanContinue(reason)).toBe(false);

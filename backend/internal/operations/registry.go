@@ -277,8 +277,13 @@ func (r *Registry) Execute(req Request) (Result, error) {
 			return Result{}, PermissionDenied("scope_denied", "专员只能在当前画布使用获准的工具")
 		}
 	}
-	receiptRequired := !op.ReadOnly || (caller.Specialist != nil && op.AssistantProposal)
+	preferenceWrite := op.AssistantProposal && req.TurnID != "" && caller.Kind == CallerAssistant &&
+		!caller.ReadOnly && hasGenerationPreferences(caller.GenerationPreferences)
+	receiptRequired := !op.ReadOnly || (caller.Specialist != nil && op.AssistantProposal) || preferenceWrite
 	opID := strings.TrimSpace(req.OpID)
+	if preferenceWrite && opID == "" {
+		opID = "assistant-prefs:" + PayloadHash(req.TurnID, CanonicalJSON(params))
+	}
 	if !op.ReadOnly {
 		schemaParams, schemaOpID, err := splitOperationID(params)
 		if err != nil {
@@ -391,7 +396,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 	outcome, err := r.store.RunDomain(runCtx, runReq, r.binder, func(domain Domain) ([]byte, error) {
 		activeDomain = domain
 		// 撤销外部写入本身是回退动作，不能再记成一次新的外部写入。
-		trackCanvasWrite := !op.ReadOnly && op.ID != "skill.script.run" && op.ID != "canvas.external.write.undo" && strings.TrimSpace(target.CanvasID) != ""
+		trackCanvasWrite := (!op.ReadOnly || preferenceWrite) && op.ID != "skill.script.run" && op.ID != "canvas.external.write.undo" && strings.TrimSpace(target.CanvasID) != ""
 		if trackCanvasWrite {
 			var err error
 			beforeCanvasRaw, err = domain.UserCanvasProject(req.UserID, target.CanvasID)

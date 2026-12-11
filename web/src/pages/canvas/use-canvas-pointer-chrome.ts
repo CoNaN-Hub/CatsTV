@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
+import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import type { CanvasNodeData } from "@/types/canvas";
 
 import { canvasNodeDragEndChrome, canvasNodeInteractionStartChrome } from "./canvas-pointer-chrome";
@@ -40,7 +41,11 @@ export function useCanvasPointerSelectionChrome({
         (nodeId: string) => {
             const chrome = canvasNodeDragEndChrome(nodesRef.current.find((item) => item.id === nodeId));
             const { setDialogNodeId, setToolbarNodeId } = pageUi.getState();
-            setDialogNodeId(chrome.dialogNodeId, "automatic");
+            if (useCanvasPickConnectStore.getState().pickConnectTargetNodeId === nodeId) {
+                setDialogNodeId(nodeId);
+            } else {
+                setDialogNodeId(chrome.dialogNodeId, "automatic");
+            }
             if (chrome.toolbarNodeId) setToolbarNodeId(chrome.toolbarNodeId);
         },
         [pageUi, nodesRef, projectId],

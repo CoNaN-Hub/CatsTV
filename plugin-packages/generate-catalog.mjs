@@ -720,6 +720,63 @@ add({
   poll: { method: "GET", path: "/v1/videos/{{taskId}}" }, response: asyncResponse("video")
 });
 
+const googleInteractionsAuth = { type: "google-api-key", field: "apiKey" };
+const googleInteractionsBaseUrl = "https://generativelanguage.googleapis.com";
+const googleInteractionOutput = {
+  $flatMap: {
+    from: filter(ref("response.steps"), "step", eq(ref("step.type"), "model_output")),
+    as: "step", in: ref("step.content")
+  }
+};
+function googleInteractionMedia(kind, mimeType) {
+  return map(filter(googleInteractionOutput, "part", and(eq(ref("part.type"), kind), ref("part.data"))), "part", {
+    dataUrl: { $concat: ["data:", coalesce(ref("part.mime_type"), mimeType), ";base64,", ref("part.data")] }
+  });
+}
+const googleInteractionResponse = {
+  taskId: ref("response.id"),
+  status: conditional(eq(ref("response.status"), "incomplete"), "failed", ref("response.status")),
+  errorPaths: ["error.code"], messagePaths: ["error.message", "status"]
+};
+
+add({
+  id: "google-gemini-omni", providerId: "gemini-omni-video", name: "Google Gemini Omni Flash", vendor: "Google", capability: "video",
+  baseUrl: googleInteractionsBaseUrl, auth: googleInteractionsAuth,
+  params: videoParams.filter(([name]) => ["model", "prompt", "images", "duration", "aspectRatio", "resolution"].includes(name)),
+  notes: "使用 Gemini Developer API 项目额度。支持文生视频和参考图片输入，输出带原生音轨的 MP4。当前使用内联交付，提供 360p 和 720p。",
+  validations: [
+    { assert: and(eq(len(ref("request.videos")), 0), eq(len(ref("request.audios")), 0)), message: "当前 Omni 视频协议仅支持文本和参考图片" },
+    { assert: { $in: [lower(ref("request.resolution")), ["", "360", "360p", "720", "720p"]] }, message: "当前 Omni 视频协议支持 360p 和 720p" }
+  ],
+  create: jsonCreate("/v1beta/interactions", {
+    model: ref("request.model"), store: false,
+    input: conditional(gt(len(ref("request.images")), 0), { $concatArrays: [
+      map(sorted(ref("request.images")), "media", conditional(ref("media.dataUrl"), {
+        type: "image", mime_type: { $dataMime: ref("media.dataUrl") }, data: { $dataPayload: ref("media.dataUrl") }
+      }, { type: "image", mime_type: omit(ref("media.mimeType")), uri: ref("media.url") })),
+      [{ type: "text", text: ref("request.prompt") }]
+    ] }, ref("request.prompt")),
+    response_format: {
+      type: "video", aspect_ratio: omit(ref("request.aspectRatio")),
+      duration: omit(conditional(gt(ref("request.duration"), 0), { $concat: [ref("request.duration"), "s"] })),
+      resolution: omit(conditional({ $in: [lower(ref("request.resolution")), ["360", "720"]] },
+        { $concat: [ref("request.resolution"), "p"] }, lower(ref("request.resolution"))))
+    }
+  }),
+  response: { ...googleInteractionResponse, videos: googleInteractionMedia("video", "video/mp4") }
+});
+
+add({
+  id: "google-lyria", providerId: "gemini-lyria-music", name: "Google Lyria", vendor: "Google", capability: "audio",
+  baseUrl: googleInteractionsBaseUrl, auth: googleInteractionsAuth,
+  params: [audioParams[0], ["prompt", "string", true, "input", "描述音乐风格、乐器或歌词的提示词。"]],
+  notes: "使用 Gemini Developer API 项目额度。从音乐提示词生成 MP3。",
+  create: jsonCreate("/v1beta/interactions", {
+    model: ref("request.model"), input: ref("request.prompt"), store: false, response_format: { type: "audio" }
+  }, { headers: { "Api-Revision": "2026-05-20" } }),
+  response: { ...googleInteractionResponse, audios: googleInteractionMedia("audio", "audio/mpeg") }
+});
+
 add({
   id: "google-gemini-veo", providerId: "gemini-veo", name: "Google Gemini Veo", vendor: "Google", capability: "video",
   baseUrl: "https://generativelanguage.googleapis.com", auth: { type: "google-api-key", field: "apiKey" }, params: videoParams,

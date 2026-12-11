@@ -4,6 +4,7 @@ import {
     isTerminalGenerationTaskTelemetry,
     normalizeGenerationTaskProgress,
 } from "@/lib/canvas/canvas-node-metadata-contract";
+import { observeCanvasGenerationSound } from "@/services/canvas-task-sound";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 
 // Live generation polling telemetry for active (queued/running) tasks only.
@@ -125,6 +126,7 @@ export function publishGenerationTaskTelemetry(
 ) {
     if (!task?.id) return;
     if (isTerminalGenerationTaskTelemetry(task)) {
+        observeCanvasGenerationSound(task);
         useGenerationTaskTelemetry.getState().publish(task.id, undefined);
         return;
     }

@@ -1,12 +1,17 @@
 import { authoritativeNodeOutcome } from "@/lib/canvas/canvas-node-failure-state";
 import { isTaskOutcomeWorking, readNodeTaskOutcome } from "@/lib/task-outcome";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasNativeCreationRun, CanvasNodeData } from "@/types/canvas";
+
+export function isNativeCanvasCreationActive(run?: CanvasNativeCreationRun) {
+    return run?.state === "submitting" || run?.state === "running" || run?.state === "pending";
+}
 
 /** A historical taskId is not a lock. Only live task states / submission are. */
 export function isCanvasNodeGenerating(node: CanvasNodeData | undefined, runningNodeId?: string | null) {
     if (!node) return false;
     if (runningNodeId === node.id) return true;
     const meta = node.metadata;
+    if (isNativeCanvasCreationActive(meta?.nativeCreation)) return true;
     if (meta?.status === "error") return false;
     // A locally derived outcome only repeats old display rules; it is not a live task.
     const outcome = authoritativeNodeOutcome(meta);
@@ -22,6 +27,7 @@ export function isCanvasNodeGenerating(node: CanvasNodeData | undefined, running
 }
 
 export function hasCancellableCanvasNodeTask(node: CanvasNodeData | undefined) {
+    if (isNativeCanvasCreationActive(node?.metadata?.nativeCreation)) return false;
     if (!node) return false;
     if (isCanvasNodeGenerating(node)) return true;
     const meta = node.metadata;

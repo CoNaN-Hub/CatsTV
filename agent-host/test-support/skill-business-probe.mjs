@@ -23,6 +23,13 @@ const provider = createServer(async (req, res) => {
     const user = request.messages.filter(m => m.role === 'user').map(content).join('\n');
     if(user.includes('FRESH_TASK')) {
       assert(!JSON.stringify(request.messages).includes(config.instruction),'official reset leaked old instructions');
+      if (config.testDraft) {
+        const result = request.messages.find(message => message.role === 'tool');
+        if (!result) return send(res, request.model, 'skill_draft', {
+          name: '光影复盘', description: '复盘逐镜光源与连续性', instruction: '逐镜检查光源方向。'
+        });
+        assert.equal(JSON.parse(result.content).result.skillName, '光影复盘');
+      }
       return send(res,request.model);
     }
     // The transcript records explicit selection; active rules stay in non-system
@@ -101,7 +108,8 @@ try {
   }
   const firstPid=child.pid;await kill('SIGKILL');await start();assert.notEqual(child.pid,firstPid);
   async function extra(turnId,message,skills=[]) {
-    const response=await api('/chat',{canvasId:config.canvasId,turnId,message,revisionBefore:1,skills});
+    const response=await api('/chat',{canvasId:config.canvasId,turnId,message,revisionBefore:1,skills,
+      ...(config.testDraft && turnId === config.freshTurnId ? { agentMode: 'super' } : {})});
     assert.equal(response.status,200,await response.text());
     await until(async()=>{history=await(await api('/history?canvasId='+config.canvasId)).json();return history.turns?.some(turn=>turn.turnId===turnId);});
     assert.equal(history.turns.find(turn=>turn.turnId===turnId).error,null,JSON.stringify(history));
@@ -112,7 +120,14 @@ try {
   assert.equal(state.activePins[0].versionId,config.pin.versionId);
   const reset=await api('/skill-context',{canvasId:config.canvasId,action:'new_scope',expectedRevision:state.revision,requestId:'independent'});
   assert.equal(reset.status,200,await reset.text());
-  await extra(config.freshTurnId,'FRESH_TASK');assert.equal(modelCalls,initialCalls+3);
+  await extra(config.freshTurnId,'FRESH_TASK');
+  assert.equal(modelCalls,initialCalls+3+(config.testDraft ? 1 : 0));
+  const draft = history.turns.find(turn => turn.turnId === config.freshTurnId)?.toolCalls?.find(call => call.tool === 'skill.draft')?.skillDraft;
+  if (config.testDraft) {
+    assert.equal(draft?.skillName, '光影复盘');
+    assert.ok(draft?.skillId);
+    fs.writeFileSync(path.join(config.directory, 'saved-draft.json'), JSON.stringify(draft));
+  }
   assert.equal(history.turns.length,4,'official reset must preserve UI turn history');
   fs.writeFileSync(path.join(config.directory, 'host-result.json'), JSON.stringify({ modelCalls, history, passed: true,hardkill:{firstPid,resumedPid:child.pid} }));
 } finally { await kill('SIGTERM'); provider.closeAllConnections(); await new Promise((resolve) => provider.close(resolve)); }

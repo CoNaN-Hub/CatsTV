@@ -406,8 +406,9 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
         await page.getByRole("option", { name: longVideoName, exact: true }).click();
         expect(await measureWidth(longVideoName)).toBe(200);
         expect(await panel.getByRole("button", { name: "视频参考单价" }).count()).toBe(0);
-        await panel.getByTestId("generation-cost-badge").waitFor();
-        expect(await panel.getByTestId("generation-cost-badge").textContent()).toBe("预计 ¥0.35");
+        const quote = panel.getByRole("button", { name: "价格预估：预计 ¥0.35" });
+        await quote.waitFor();
+        expect(await quote.textContent()).toBe("¥0.35");
     } finally {
         await page.close();
     }
@@ -623,10 +624,9 @@ for (const [mode, label] of Object.entries({ image: "图片", video: "视频", a
             const menu = page.getByRole("dialog", { name: `选择${label}模型` });
             const selected = menu.getByRole("option", { selected: true });
             await selected.waitFor();
-            await menu.getByRole("button", { name: /默认供应商/ }).click();
-            const supplier = menu.getByRole("menuitemradio", { name: "Fixture", checked: true });
-            await supplier.waitFor();
-            for (const item of [menu.getByText("默认供应商", { exact: true }), selected, supplier]) {
+            const selectedChannel = menu.getByRole("listbox", { name: `Fixture ${label}模型` });
+            await selectedChannel.waitFor();
+            for (const item of [selected]) {
                 expect(await item.evaluate(element => {
                     const { fontSize, fontWeight } = getComputedStyle(element);
                     return { fontSize, fontWeight };

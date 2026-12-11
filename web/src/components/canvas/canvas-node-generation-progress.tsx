@@ -5,6 +5,7 @@ import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/
 import { formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
 import { operationProgressView, type OperationProgress } from "@/lib/operation-progress";
 import type { GenerationTask } from "@/services/api/task-center";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { useGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import { useGenerationTaskTelemetry } from "@/stores/use-generation-task-telemetry";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -20,6 +21,8 @@ type Props = {
 
 export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTaskDetails, onCancelTask }: Props) {
     const rootRef = useRef<HTMLDivElement>(null);
+    const showTimer = useCanvasBehaviorStore((state) => state.settings.nodeTimer);
+    const animate = useCanvasBehaviorStore((state) => state.settings.nodeAnimation);
     const taskId = node.metadata?.taskId;
     const liveTelemetry = useGenerationTaskTelemetry(state => taskId ? state.byTask[taskId] : undefined);
     // Before task creation, old task controls must not act on a previous result.
@@ -58,20 +61,21 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
     const waiting = Boolean(metrics || fetching || queued || pendingStage);
     const percent = showProgress ? (metrics ? metrics.percent : waiting ? null : generation.percent) : null;
     const bar = showProgress ? (waiting ? (percent === null ? "indeterminate" : "determinate") : generation.bar) : "none";
-    const timing = showProgress ? metrics?.timing || (!fetching ? elapsed : "") : "";
+    const timing = showProgress && showTimer ? metrics?.timing || (!fetching ? elapsed : "") : "";
     const controls = hasTaskIdentity && (!operation || displayTask.status !== "succeeded");
     const rendering = displayTask.status === "running" && !operation && !waiting && !uncertain;
 
     return <div ref={rootRef} data-canvas-generation-progress data-generation-feedback={rendering ? "rendering" : undefined} role="status" aria-label={title} className="canvas-node-generation-surface flex h-full w-full flex-col items-center justify-center gap-3 px-5 text-center" style={{ background: theme.node.fill, color: theme.node.activeStroke }}>
-        {rendering ? <GenerationMark type={node.type} />
+        {rendering && animate ? <GenerationMark type={node.type} />
             : displayTask.status === "cancelled" && terminalLabel ? <Square className="size-8" aria-hidden="true" />
             : uncertain || terminalLabel ? <AlertCircle className="size-8" aria-hidden="true" />
+            : !animate ? <Clock3 className="size-8" aria-hidden="true" />
             : <div className="size-10 animate-spin rounded-full border-2 motion-reduce:animate-none" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} aria-hidden="true" />}
         <span className="max-w-full text-xs font-semibold leading-5 break-words">{title}</span>
         {hasTaskIdentity || operation || canCancelLocalLoading ? <div className="flex w-full max-w-[260px] flex-col items-center gap-2">
             {percent !== null ? <span className="text-[var(--fs-label)] font-medium tabular-nums" style={{ color: theme.node.text }}>{percent}%</span> : null}
             {bar !== "none" ? <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined} className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>
-                <div className={bar === "indeterminate" ? "canvas-node-progress-indeterminate h-full rounded-full" : "h-full rounded-full transition-[width]"} style={{ width: percent === null ? undefined : `${percent}%`, background: theme.node.activeStroke }} />
+                <div className={bar === "indeterminate" && animate ? "canvas-node-progress-indeterminate h-full rounded-full" : "h-full rounded-full transition-[width]"} style={{ width: percent === null ? (animate ? undefined : "24%") : `${percent}%`, background: theme.node.activeStroke }} />
             </div> : null}
             {showProgress && metrics?.size ? <span className="whitespace-nowrap text-xs tabular-nums" style={{ color: theme.node.text }}>{metrics.size}</span> : null}
             {showProgress && (metrics?.speed || fileMetrics?.count) ? <div className="flex max-w-full flex-wrap justify-center gap-x-3 gap-y-1 text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>

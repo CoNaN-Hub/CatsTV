@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename } from "node:path";
 import { execFileSync } from "node:child_process";
 import { chromium, type Browser } from "playwright";
+import { readZip } from "../src/lib/zip";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let scratch: string;
@@ -33,6 +34,10 @@ let holdFirstPreview = true, releaseFirstPreview: (() => void) | null = null;
 let markFirstPreviewStarted!: () => void;
 const firstPreviewStarted = new Promise<void>(resolve => { markFirstPreviewStarted = resolve; });
 const selectedSkill = { skillId: "story", versionId: "story-v1", contentHash: "a".repeat(64), skillName: "分镜", version: "1.0", status: 1, isAdded: true };
+const savedDraft = { skillId: "saved-draft", skillName: "光影复盘" };
+const skillMarkdown = "# 光影复盘\n\n逐镜检查光源方向。\n";
+let editedSkillFiles: Map<string, Blob> | undefined;
+let importedSkillFiles: Map<string, Blob> | undefined;
 let installedSkills = [selectedSkill];
 const skillInstalls: { sourceType: string; isPrivate: string; fileName: string }[] = [];
 beforeAll(async () => {
@@ -99,12 +104,27 @@ beforeAll(async () => {
         }
         if (pathname.endsWith("/skills/install")) {
             const form = await req.formData();
+            const upload = form.get("file") as File;
+            if (upload.name === "光影复盘.zip") importedSkillFiles = await readZip(upload);
             skillInstalls.push({ sourceType: String(form.get("sourceType")), isPrivate: String(form.get("isPrivate")), fileName: (form.get("file") as File).name });
             const skill = { ...selectedSkill, skillId: "coffee", skillName: "咖啡审片", versionId: "coffee-v2", version: "2.0", contentHash: "b".repeat(64) };
             installedSkills = [skill];
             return ok({ skill });
         }
         if (pathname.endsWith("/skills/added")) return ok({ skills: installedSkills });
+        if (pathname === "/api/skills/saved-draft/bundle") {
+            const bundleFiles = editedSkillFiles || new Map([["SKILL.md", new Blob([skillMarkdown])]]);
+            if (req.method === "PUT") {
+                const data = await req.formData();
+                if (data.get("expectedVersionId") !== "draft-v1") return Response.json({ code: 409, message: "版本已变化" }, { status: 409 });
+                editedSkillFiles = await readZip(data.get("file") as Blob);
+                return ok({ skill: { ...savedDraft, versionId: "draft-v2", version: "2.0", contentHash: "c".repeat(64), isAdded: true } });
+            }
+            return ok({ bundle: { name: savedDraft.skillName, versionId: editedSkillFiles ? "draft-v2" : "draft-v1",
+                files: await Promise.all([...bundleFiles].map(async ([path, file]) => ({
+                    path, contentBase64: Buffer.from(await file.arrayBuffer()).toString("base64"),
+                }))) } });
+        }
         if (pathname.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
         if (pathname.endsWith("/assistant/status")) { statusCalls += 1; return ok(statusPayload); }
         if (pathname.endsWith("/assistant/sessions") && req.method === "GET") return ok({ currentSessionId: "s1", sessions: sessionSummaries });
@@ -135,12 +155,14 @@ beforeAll(async () => {
             const body = await req.json(); chats.push(body);
             if (onGoalChat && body.agentMode === "super") return onGoalChat(body.message);
             const mainChange = { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["main-new"], updatedNodeIds: [], deletedNodeIds: ["gone"], createdEdgeIds: [], deletedEdgeIds: ["old-edge"] };
-            const change = body.message === "改两个画布" ? { ...mainChange, canvasChanges: [
+            const change = body.message === "加载历史画布改动回执" ? { ...mainChange, canvasChanges: [
                 { ...mainChange, canvasId: "input-canvas", operationIds: ["op1"] },
                 { revisionBefore: 4, revisionAfter: 5, createdNodeIds: ["other-new"], updatedNodeIds: [], createdEdgeIds: [], timelineUpdated: true, canvasId: "other-canvas", operationIds: ["op2"] },
             ] } : null;
+            const draftsSkill = body.message?.includes("请把刚才的做法整理成可复用的技能");
             const turn = { turnId: "t" + chats.length, userText: body.message, permissionMode: body.permissionMode, selectedNodeIds: [], reply: "已读取提供的参考素材。", attachments: body.attachments, skills: body.skills,
-                toolCalls: [], proposals: [], change, error: null, cancelled: false, createdAt: "2026-10-08" };
+                toolCalls: draftsSkill ? [{ tool: "skill.draft", toolCallId: "create-draft", isError: false, skillDraft: savedDraft }] : [],
+                proposals: [], change, error: null, cancelled: false, createdAt: "2026-10-08" };
             turns.push(turn);
             return new Response(JSON.stringify({ type: "turn_end", ...turn }) + "\n", { headers: { "content-type": "application/x-ndjson" } });
         }
@@ -670,55 +692,158 @@ test("missing resource duration is recovered from a real twelve-second WAV for r
     await page.close();
 }, 15000);
 
-test("permission choices stay on their canvas and cannot elevate an active turn", async () => {
+test("Super Agent always sends with current-canvas access and has no permission selector", async () => {
     running = false; cancelled = false;
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-    await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-    const selector = page.getByRole("combobox", { name: "助手权限" });
-    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('input[aria-label="助手权限"]')?.disabled);
-    const selectedText = () => selector.locator('xpath=ancestor::div[contains(@class,"ant-select")][1]').innerText();
-    expect(await selectedText()).toBe("当前画布");
-    await selector.click();
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText("完全访问", { exact: true }).click();
-    await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
-    const sent = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
-    await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
-    expect(chats.at(-1)?.permissionMode).toBe("full-access");
-    await page.reload();
-    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('input[aria-label="助手权限"]')?.disabled);
-    expect(await selectedText()).toBe("完全访问");
-    await page.goto(new URL("?otherCanvas", server.url.toString().replace("localhost", "127.0.0.1")).toString());
-    await selector.waitFor();
-    expect(await selectedText()).toBe("当前画布");
-    await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-    activePermissionMode = "read-only"; running = true;
-    await page.reload(); await page.getByRole("button", { name: "停止", exact: true }).waitFor();
-    expect(await selector.isDisabled()).toBe(true);
-    expect(await selectedText()).toBe("只读");
-    await selector.locator('xpath=ancestor::div[contains(@class,"ant-select")][1]').hover();
-    await page.getByRole("tooltip").getByText("本轮权限已固定，结束后可更改", { exact: true }).waitFor();
-    await page.getByRole("textbox", { name: "给助手的消息" }).fill("继续分析");
-    const supplemented = page.waitForResponse(response => response.url().endsWith("/assistant/steer"));
-    await page.getByRole("button", { name: /^补\s*充$/ }).click(); await supplemented;
-    expect(supplements.at(-1)?.permissionMode).toBeUndefined();
-    activePermissionMode = undefined;
-    await page.reload(); await page.getByRole("button", { name: "停止", exact: true }).waitFor();
-    expect(await selectedText()).toBe("当前画布"); // Legacy active turns keep their original scope.
-    expect(await selector.isDisabled()).toBe(true);
-    running = false;
-    await page.reload();
-    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('input[aria-label="助手权限"]')?.disabled);
-    expect(await selectedText()).toBe("完全访问");
-    // 助手侧栏有 220ms 的进场位移动画，动画期间页面会短暂比视口宽；这里等它出现并停稳，
-    // 断言的是稳定后的布局，不会因为恰好取到动画中间一帧而失败。
-    await page.waitForFunction(() => {
-        const sidebars = [...document.querySelectorAll(".canvas-assistant-sidebar")];
-        return sidebars.length > 0 && sidebars.every(el => el.getAnimations().every(animation => animation.playState !== "running"));
-    }, { timeout: 5000 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: "/tmp/beeftv-assistant-permissions-390.png" });
-    await page.close();
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        const composer = page.locator(".canvas-assistant-composer");
+        const input = composer.getByRole("textbox", { name: "给助手的消息" });
+        await input.waitFor();
+        expect(await composer.getByRole("combobox", { name: "助手权限" }).count()).toBe(0);
+        await input.fill("分析当前画布");
+        const sent = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
+        await composer.getByRole("button", { name: "发送", exact: true }).click(); await sent;
+        expect(chats.at(-1)?.agentMode).toBe("super");
+        expect(chats.at(-1)?.permissionMode).toBe("canvas");
+        await page.waitForFunction(() => {
+            const panel = document.querySelector(".canvas-assistant-sidebar");
+            return panel && panel.getAnimations().every(animation => animation.playState !== "running");
+        });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await page.close(); }
+}, 15000);
+
+test("the unified conversation selects a skill with Slash and exports a confirmed private draft", async () => {
+    const page = await browser.newPage({ acceptDownloads: true, reducedMotion: "reduce" });
+    const chatCount = chats.length;
+    const turnCount = turns.length;
+    const previousSkills = installedSkills;
+    installedSkills = [selectedSkill];
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.click();
+        await page.keyboard.press("/");
+        await page.getByRole("button", { name: "分镜 · 1.0" }).waitFor({ timeout: 4000 });
+        await page.keyboard.insertText("分镜");
+        await editor.press("Enter");
+        expect(chats).toHaveLength(chatCount);
+        await page.getByRole("button", { name: /移除技能 分镜/ }).waitFor({ timeout: 4000 });
+        await page.getByRole("button", { name: "选择技能" }).click();
+        await page.getByRole("button", { name: "做成技能" }).click();
+        await page.getByRole("button", { name: "发送", exact: true }).click();
+        const receipt = page.getByRole("region", { name: "已保存为私人技能" });
+        await receipt.getByText(savedDraft.skillName).waitFor({ timeout: 6000 });
+        expect(chats.at(-1)).toMatchObject({ agentMode: "super", skills: [{ skillId: "story", versionId: "story-v1" }] });
+        expect(await receipt.getByRole("link", { name: "查看或编辑技能" }).getAttribute("href")).toBe("/tools?tab=skills&skillTab=mine&localSkillId=saved-draft");
+        const downloaded = page.waitForEvent("download");
+        await receipt.getByRole("button", { name: "导出技能包" }).click();
+        const archive = await downloaded;
+        expect(archive.suggestedFilename()).toBe("光影复盘.zip");
+        const files = await readZip(Bun.file((await archive.path())!));
+        expect(await files.get("SKILL.md")?.text()).toBe(skillMarkdown);
+        await page.getByRole("button", { name: "引用回复" }).last().click();
+        expect(await editor.textContent()).toContain("> 已读取提供的参考素材。");
+    } finally {
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+        installedSkills = previousSkills;
+        await page.close();
+    }
+}, 18000);
+
+test("canvas conversation keeps independent image and video choices through reload and includes them on each turn", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const chatCount = chats.length;
+    const turnCount = turns.length;
+    try {
+        await page.goto(new URL("?generationPreferences", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        await page.getByRole("button", { name: "对话设置" }).click();
+        await page.getByRole("menuitem", { name: "本对话生成偏好" }).click({ timeout: 4500 });
+        const prefs = page.getByRole("dialog", { name: "本对话生成偏好" });
+        await prefs.getByRole("combobox", { name: "图片模型" }).click();
+        await page.getByText("偏好图片", { exact: true }).last().click();
+        await prefs.getByRole("combobox", { name: "视频模型" }).click();
+        await page.getByText("偏好视频", { exact: true }).last().click();
+        await prefs.getByRole("combobox", { name: "视频画幅" }).click();
+        await page.getByText("9:16", { exact: true }).last().click();
+        await prefs.getByRole("combobox", { name: "视频分辨率" }).click();
+        await page.getByText("1080p", { exact: true }).last().click();
+        await prefs.getByRole("button", { name: "保存偏好" }).click();
+        await page.reload();
+        for (const prompt of ["生成一张图片", "生成一段视频"]) {
+            const editor = page.getByRole("textbox", { name: "给助手的消息" });
+            await editor.fill(prompt);
+            const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
+            await editor.press("Enter");
+            await posted;
+            expect(chats.at(-1)?.generationPreferences).toMatchObject({
+                image: { model: "prefs-fixture::偏好图片", size: expect.any(String) },
+                video: { model: "prefs-fixture::偏好视频", size: "9:16", resolution: "1080p" },
+            });
+            await page.getByText("已读取提供的参考素材。").last().waitFor();
+        }
+        await page.goto(new URL("?generationPreferences&otherCanvas", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.fill("在另一张画布生成");
+        const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
+        await editor.press("Enter");
+        await posted;
+        expect(chats.at(-1)?.generationPreferences).toBeUndefined();
+    } finally {
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+        await page.close();
+    }
 }, 20000);
+
+test("canvas conversation edits its skill package and reimports the exported references and template", async () => {
+    const page = await browser.newPage({ acceptDownloads: true, reducedMotion: "reduce" });
+    const chatCount = chats.length;
+    const turnCount = turns.length;
+    const installCount = skillInstalls.length;
+    const previousSkills = installedSkills;
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.fill("请把刚才的做法整理成可复用的技能");
+        await editor.press("Enter");
+        const card = page.getByRole("region", { name: "已保存为私人技能" });
+        await card.getByRole("button", { name: "编辑技能包", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "编辑技能包" });
+        await dialog.getByRole("textbox", { name: "编辑 SKILL.md" }).fill("# 光影复盘\n\n读取 references/lighting.md 和 templates/check.md。");
+        await dialog.getByLabel("选择参考文件").setInputFiles({ name: "lighting.md", mimeType: "text/markdown", buffer: Buffer.from("原始参考") });
+        await dialog.getByRole("textbox", { name: "编辑 references/lighting.md" }).fill("新参考：保留窗外主光。");
+        await dialog.getByLabel("选择模板文件").setInputFiles({ name: "check.md", mimeType: "text/markdown", buffer: Buffer.from("镜次 | 光源") });
+        await dialog.getByRole("textbox", { name: "编辑 templates/check.md" }).fill("镜次 | 光源 | 色温");
+        await dialog.getByRole("button", { name: "保存技能包" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "移除技能 光影复盘" }).waitFor();
+        const download = page.waitForEvent("download");
+        await card.getByRole("button", { name: "导出技能包" }).click();
+        const portable = await download;
+        const zip = readFileSync((await portable.path())!);
+        await page.getByRole("button", { name: "选择技能" }).click();
+        await page.getByRole("button", { name: "安装技能", exact: true }).click();
+        const install = page.getByRole("dialog", { name: "安装技能" });
+        await install.getByText("ZIP 技能包", { exact: true }).click();
+        await install.locator('input[type="file"]').setInputFiles({ name: "光影复盘.zip", mimeType: "application/zip", buffer: zip });
+        await install.getByRole("button", { name: "安装技能", exact: true }).click();
+        await install.waitFor({ state: "hidden" });
+        expect(await importedSkillFiles?.get("SKILL.md")?.text()).toContain("templates/check.md");
+        expect(await importedSkillFiles?.get("references/lighting.md")?.text()).toBe("新参考：保留窗外主光。");
+        expect(await importedSkillFiles?.get("templates/check.md")?.text()).toBe("镜次 | 光源 | 色温");
+    } finally {
+        editedSkillFiles = undefined;
+        importedSkillFiles = undefined;
+        installedSkills = previousSkills;
+        skillInstalls.splice(installCount);
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+        await page.close();
+    }
+}, 25000);
 
 test("external Agent connection has no permission chooser and submits only the client kind", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -739,10 +864,7 @@ test("cross-canvas receipts report every target and one atomic undo refreshes al
     running = false;
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('input[aria-label="助手权限"]')?.disabled);
-    await page.getByRole("combobox", { name: "助手权限" }).click();
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText("完全访问", { exact: true }).click();
-    await page.getByRole("textbox", { name: "给助手的消息" }).fill("改两个画布");
+    await page.getByRole("textbox", { name: "给助手的消息" }).fill("加载历史画布改动回执");
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("修改了 2 个画布，新建 2 个节点，删除 1 个节点，删除 1 条线，修改时间线", { exact: true }).waitFor();
     await page.getByText("撤销会恢复这 2 个画布本轮的全部改动。", { exact: true }).waitFor();

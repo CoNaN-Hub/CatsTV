@@ -9,7 +9,7 @@ import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { assistantInputDraftMode, readAssistantInputDraft, saveAssistantInputDraft } from "@/services/assistant-attachments";
 
 const blankCanvas = "/canvas?mode=new";
-const applications = "/applications?tab=skills";
+const applications = "/tools?tab=skills";
 const sampleCover = new URL("../../assets/workspace-home/sample-cover.jpg", import.meta.url).href;
 const waves = [
     new URL("../../assets/workspace-home/wave-1.svg", import.meta.url).href,
@@ -68,10 +68,6 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
 
     return (
         <main className="beeftv-home" aria-label="新建工作区首页">
-            <nav className="beeftv-home-modes" aria-label="创作空间">
-                <Link to="/" aria-current="page">Canvas</Link>
-                <Link to="/create">创作工作区</Link>
-            </nav>
             <section className="beeftv-home-scene" aria-label="开始创作" aria-busy={loading}>
                 {selected ? (
                     <Link className="beeftv-home-hero" to={selectedPath} aria-label={`打开${title}`}>

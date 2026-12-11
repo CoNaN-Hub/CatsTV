@@ -173,6 +173,7 @@ export function collectTurnEffects(turn, opID, result, operationId) {
       if (result.created && result.edgeId) turn.createdEdgeIds.push(String(result.edgeId));
       break;
     case 'canvas.generation.propose':
+      pushUpdatedNodeIds(turn, asStringList(result.updatedNodeIds));
       if (result.proposalId && !turn.proposals.some(proposal => proposal.proposalId === String(result.proposalId))) {
         turn.proposals.push({ proposalId: String(result.proposalId), kind: String(result.kind || ''),
           nodeIds: asStringList(result.nodeIds), model: String(result.model || ''),

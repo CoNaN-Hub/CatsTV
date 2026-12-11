@@ -103,8 +103,9 @@ export function subscribeCanvasEventsStream(
     if (typeof window === "undefined" || !projectId) return () => {};
 
     let activeStop: (() => void) | null = null;
+    const page = typeof document === "undefined" ? undefined : document;
     const syncTransport = () => {
-        if (!isDesktopStreamingAvailable()) {
+        if (page?.hidden || !isDesktopStreamingAvailable()) {
             if (activeStop) {
                 activeStop();
                 activeStop = null;
@@ -117,10 +118,12 @@ export function subscribeCanvasEventsStream(
     };
 
     syncTransport();
+    page?.addEventListener("visibilitychange", syncTransport);
     const unsubscribeBoot = subscribeDesktopBootSnapshot(syncTransport);
 
     return () => {
         unsubscribeBoot();
+        page?.removeEventListener("visibilitychange", syncTransport);
         if (activeStop) {
             activeStop();
             activeStop = null;

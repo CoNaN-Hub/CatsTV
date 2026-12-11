@@ -36,6 +36,11 @@ func defaultVideoCapabilityConfig(protocol string, modelName string) *VideoCapab
 	case model.ChannelInterfaceGeminiVeo:
 		video.Duration = VideoDurationConfig{Selection: "enum", Values: []int{4, 6, 8}, Default: 6}
 		video.Resolutions = []string{"720p", "1080p"}
+	case "gemini-omni-video":
+		video.Duration.Min = 3
+		video.Ratios = []string{"16:9", "9:16"}
+		video.Resolutions = []string{"360p", "720p"}
+		video.References.MaxImages = 3
 	case model.ChannelInterfaceVolcengineArkVideo, model.ChannelInterfaceVolcengineArkAgentPlanVideo:
 		video.Operations = append(video.Operations, "reference_to_video")
 		video.References.MaxVideos, video.References.MaxAudios = 3, 3

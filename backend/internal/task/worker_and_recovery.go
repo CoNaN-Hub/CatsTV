@@ -420,13 +420,20 @@ func ProcessTimelineTranscription(
 	logInfo func(userID, taskID, msg, extra string),
 	task *model.Task,
 ) error {
-	baseURL := strings.TrimSpace(os.Getenv(transcription.BaseURLEnv))
 	var input TimelineTranscriptionInput
 	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil || strings.TrimSpace(input.ResourceID) == "" {
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "任务缺少有效的资源引用")
 	}
-	if input.Model == "" && baseURL == "" {
-		return FailTimelineTask(repo, logInfo, task, "转写失败", "未配置本地转写服务：请设置 CANVAS_WHISPER_BASE_URL 指向 whisper.cpp 服务")
+	baseURL := ""
+	if input.Model == "" {
+		envKey := transcription.BaseURLEnv
+		if input.LocalModel == transcription.LocalModelSmall {
+			envKey = transcription.SmallBaseURLEnv
+		}
+		baseURL = strings.TrimSpace(os.Getenv(envKey))
+		if baseURL == "" {
+			return FailTimelineTask(repo, logInfo, task, "转写失败", "未配置所选本地转写服务，请设置 "+envKey)
+		}
 	}
 	if err := requireFeature(); err != nil {
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "字幕转写暂未开放")

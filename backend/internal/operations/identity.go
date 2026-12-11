@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/model"
 )
 
 // CallerKind 是一次操作的调用方身份。同一套操作对三种入口都有效：
@@ -38,6 +39,7 @@ type Authorizer interface {
 
 // Caller 是一次调用的能力身份。
 type Caller struct {
+	GenerationPreferences   model.AssistantGenerationPreferences
 	Specialist              *assistantturns.SpecialistActor
 	DiscoverSpecialistTools bool
 	Kind                    CallerKind

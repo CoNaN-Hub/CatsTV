@@ -66,6 +66,9 @@ func AdmitGoalImageInTx(tx *gorm.DB, domain interface {
 	if boundTask != work.PriorProviderID || (boundTask == "" && dependencyString(meta, "storageKey") != "") {
 		return "", 0, goalImageError("goal_image_target_changed", "图片原卡已关联其他任务或素材")
 	}
+	if _, err := applyGenerationPreference(&Context{Domain: domain}, doc, work.NodeID, "image", work.GenerationPreference); err != nil {
+		return "", 0, err
+	}
 	// Reuse the same publisher's replaceability rules. An earlier in-flight
 	// revision is observed until terminal, never detached in mid-delivery.
 	meta["prompt"], meta["composerContent"] = work.Prompt, work.Prompt

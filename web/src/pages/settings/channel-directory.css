@@ -1,0 +1,31 @@
+.channel-directory-columns { display: grid; grid-template-columns: minmax(165px, 225px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.channel-directory-rail { min-width: 0; padding-inline-end: 16px; border-inline-end: 1px solid var(--account-dialog-border, var(--border)); }
+.channel-directory-search { display: flex; align-items: center; min-width: 0; min-height: 40px; padding: 0 4px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 11px; background: var(--account-dialog-card, var(--surface-hover)); }
+.channel-directory-search .ant-input-affix-wrapper { min-width: 0; border: 0; background: transparent; box-shadow: none; }
+.channel-directory-search input { background: transparent; }
+.channel-directory-search:focus-within { outline: 1px solid var(--ring); outline-offset: -1px; }
+.channel-directory-search .ant-btn { flex: none; border-inline-start: 1px solid var(--account-dialog-border, var(--border)); border-radius: 0; }
+.channel-directory p.channel-directory-count { margin: 14px 7px 8px; color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; }
+.channel-directory-providers { display: grid; gap: 5px; }
+.channel-directory-providers button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 48px; padding: 7px 9px; border-radius: 9px; background: var(--account-dialog-card, var(--surface-hover)); text-align: start; }
+.channel-directory-providers button:hover, .channel-directory-providers button[aria-current="true"] { background: var(--account-dialog-active, var(--surface-active)); }
+.channel-directory-providers button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.channel-directory-providers img { width: 22px; height: 22px; object-fit: contain; }
+.channel-directory-providers button > :first-child { flex-shrink: 0; }
+.channel-directory-providers button > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.channel-directory-providers strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 550; }
+.channel-directory-providers small { color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; }
+.channel-directory-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 12px; }
+.channel-directory .channel-directory-detail { min-width: 0; padding: 17px 19px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 14px; background: var(--account-dialog-card, var(--surface-hover)); }
+.channel-directory-detail h3 { overflow-wrap: anywhere; }
+.channel-directory-models { margin-top: 17px; padding-top: 13px; border-top: 1px solid var(--account-dialog-border, var(--border)); }
+.channel-directory-models h4 { margin: 0 0 9px; font-size: 13px; font-weight: 550; }
+.channel-directory-models ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.channel-directory-models li { max-width: 100%; padding: 3px 8px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 6px; color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; overflow-wrap: anywhere; }
+.channel-directory .channel-directory-empty { padding: 17px; }
+@media (max-width: 780px) {
+    .channel-directory-columns { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+    .channel-directory-rail { padding: 0 0 11px; border: 0; border-bottom: 1px solid var(--account-dialog-border, var(--border)); }
+    .channel-directory-providers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+    .channel-directory-actions { flex-flow: row wrap; }
+}

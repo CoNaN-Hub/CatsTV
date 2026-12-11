@@ -1,4 +1,5 @@
 import { buildCanvasSpatialIndex, canvasNodeBounds, type CanvasSpatialBounds, type CanvasSpatialIndex } from "@/lib/canvas/canvas-spatial-index";
+import type { CanvasInteraction } from "@/lib/canvas/canvas-behavior";
 import type { CanvasNodeData, CanvasSelectionHitMode, CanvasSelectionStrategy } from "@/types/canvas";
 
 type SelectionModifiers = {
@@ -14,7 +15,7 @@ type CanvasPointerIntentInput = SelectionModifiers & {
     button: number;
     pointerType: string;
     spacePressed: boolean;
-};
+} & Partial<Pick<CanvasInteraction, "blankDrag" | "modifierMarquee" | "rightDragPan" | "spaceHand">>;
 
 export type CanvasPointerIntent = "ignore" | "pan" | "select";
 
@@ -25,11 +26,13 @@ export type CanvasPointerIntent = "ignore" | "pan" | "select";
  */
 export function resolveCanvasPointerIntent(input: CanvasPointerIntentInput): CanvasPointerIntent {
     if (input.pointerType === "touch") return input.background ? "pan" : "ignore";
-    if (input.button === 1) return "pan";
+    if (input.button === 1 || (input.button === 2 && input.background && input.rightDragPan)) return "pan";
     if (input.button !== 0) return "ignore";
-    if (input.spacePressed) return "pan";
+    if (input.spacePressed && input.spaceHand !== false) return "pan";
     if (!input.background) return "ignore";
-    if (input.boxSelectEnabled || input.altKey || input.ctrlKey || input.metaKey || input.shiftKey) return "select";
+    const blankDrag = input.blankDrag ?? "tool";
+    if (blankDrag === "marquee" || (blankDrag === "tool" && input.boxSelectEnabled)) return "select";
+    if (input.modifierMarquee !== false && (input.altKey || input.ctrlKey || input.metaKey || input.shiftKey)) return "select";
     return "pan";
 }
 

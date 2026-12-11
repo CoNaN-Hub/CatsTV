@@ -9,12 +9,14 @@ import {
 } from "@/services/canvas-external-writes";
 
 const originalWindow = globalThis.window;
+const originalDocument = globalThis.document;
 const originalFetch = globalThis.fetch;
 const originalAdapter = apiClient.defaults.adapter;
 const originalEventSource = globalThis.EventSource;
 
 afterEach(() => {
     globalThis.window = originalWindow;
+    globalThis.document = originalDocument;
     globalThis.fetch = originalFetch;
     apiClient.defaults.adapter = originalAdapter;
     globalThis.EventSource = originalEventSource;
@@ -22,6 +24,31 @@ afterEach(() => {
 });
 
 describe("桌面端实时画布 SSE 与外部改动记录", () => {
+    test("background tabs release their canvas SSE socket and reconnect on return", () => {
+        configureApiRuntime("/api");
+        globalThis.window = { location: { protocol: "http:" } } as Window & typeof globalThis;
+        const page = Object.assign(new EventTarget(), { hidden: false });
+        globalThis.document = page as unknown as Document;
+        let opened = 0;
+        let closed = 0;
+        globalThis.EventSource = class {
+            constructor() { opened += 1; }
+            addEventListener() {}
+            removeEventListener() {}
+            close() { closed += 1; }
+        } as unknown as typeof EventSource;
+        const unsubscribe = subscribeCanvasEventsStream("canvas-1", () => {});
+        expect([opened, closed]).toEqual([1, 0]);
+        page.hidden = true;
+        page.dispatchEvent(new Event("visibilitychange"));
+        expect([opened, closed]).toEqual([1, 1]);
+        page.hidden = false;
+        page.dispatchEvent(new Event("visibilitychange"));
+        expect([opened, closed]).toEqual([2, 1]);
+        unsubscribe();
+        expect([opened, closed]).toEqual([2, 2]);
+    });
+
     test("浏览器画布事件使用嵌入运行时的 API 前缀", () => {
         configureApiRuntime("/beeftv/app/session-1/api");
         globalThis.window = { location: { protocol: "http:" } } as Window & typeof globalThis;

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PanelLeftOpen } from "lucide-react";
 
+import { WorkspaceLandingNav } from "@/components/layout/workspace-landing-nav";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
@@ -32,6 +33,9 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const hideChrome = pathname.startsWith("/admin") || standaloneCanvas;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const creationWorkspace = pathname === "/create";
+    const showLandingNav = pathname === "/" || creationWorkspace;
+    const toolsWorkspace = pathname === "/tools";
+    const showTools = showLandingNav || toolsWorkspace;
     const assetsOpen = !hideChrome && pathname !== "/assets" && assetsPath === pathname;
     const sidebarCollapsed = desktopSidebarCollapsed && !mobileSidebarExpanded;
 
@@ -122,12 +126,14 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
 
     return (
         <>
-            <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", creationWorkspace && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
+            <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", (creationWorkspace || toolsWorkspace) && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
+                {showLandingNav ? <WorkspaceLandingNav /> : null}
                 {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label="收起侧栏" onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                 <div className="app-workspace-main-row flex min-h-0 min-w-0 flex-1 overflow-hidden">
                     {!hideChrome ? (
                         <aside
+                            aria-label={showTools ? "工作区工具" : undefined}
                             className={cn(
                                 "app-workspace-sidebar flex h-full shrink-0 flex-col overflow-hidden",
                                 mobileSidebarExpanded && "is-mobile-expanded",
@@ -138,7 +144,10 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 collapsed={sidebarCollapsed}
                                 assetsOpen={assetsOpen}
                                 onNavigate={handleNavClick}
-                                onOpenSearch={() => setPaletteOpen(true)}
+                                onOpenSearch={() => {
+                                    setMobileSidebarExpanded(false);
+                                    setPaletteOpen(true);
+                                }}
                                 onOpenAssets={toggleAssets}
                                 onExpand={expandDesktopSidebar}
                                 onCollapse={collapseSidebar}

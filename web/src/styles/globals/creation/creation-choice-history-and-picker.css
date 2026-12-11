@@ -229,16 +229,6 @@ html:not(.dark) .creation-custom-trigger:hover { background: rgba(28, 32, 37, .0
 html:not(.dark) .creation-custom-value { background: rgba(28, 32, 37, .055) !important; }
 
 /* 历史对话是按更新时间倒序排列的普通记录列表，不使用时间轴视觉。 */
-.creation-top-actions {
-    position: absolute;
-    z-index: 30;
-    top: 24px;
-    right: 28px;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-
 .creation-top-action {
     display: inline-flex;
     min-height: var(--space-8);
@@ -360,7 +350,6 @@ html:not(.dark) .creation-history-drawer-root {
 }
 
 @media (max-width: 640px) {
-    .creation-top-actions { top: 14px; right: 14px; }
     .creation-top-action { width: 40px; height: 40px; }
     .creation-history-drawer { width: 100vw !important; max-width: 100vw; }
     .creation-history-drawer-root .ant-drawer-content-wrapper { width: 100vw !important; max-width: 100vw; }

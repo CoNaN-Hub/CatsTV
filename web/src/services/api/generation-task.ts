@@ -281,11 +281,12 @@ async function createAndWaitGenerationTask(options: BackendGenerationTaskOptions
 async function createBackendGenerationTask(options: BackendGenerationTaskOptions, prepared: PreparedGenerationReferences, dependencies: GenerationTaskDependencies) {
     const operationId = options.clientOperationId || dependencies.createId();
     options = { ...options, clientOperationId: operationId };
+    const findTask = dependencies.findTask;
     const submit = () => {
         throwIfAborted(options.signal);
         return submitGenerationCommand(backendGenerationTaskInput(options, prepared), operationId,
             (input) => dependencies.createTask(input),
-            dependencies.findTask && options.projectId ? () => dependencies.findTask!(operationId, options.projectId!) : undefined,
+            findTask ? () => findTask(operationId, options.projectId ?? "") : undefined,
             () => !options.signal?.aborted);
     };
     let task: GenerationTask;

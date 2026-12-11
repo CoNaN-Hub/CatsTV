@@ -163,10 +163,13 @@
 }
 
 /* 主导航与收起轨道共享 Figma 的尺寸，页面内容不覆盖侧栏。 */
+.app-user-workspace .app-workspace-shell {
+    --workspace-landing-rail-width: 56px;
+}
 .app-user-workspace .app-workspace-shell .app-workspace-sidebar {
     --workspace-reference-sidebar: 264px;
-    --workspace-reference-collapsed: 56px;
-    --workspace-sidebar-collapsed-width: 56px;
+    --workspace-reference-collapsed: var(--workspace-landing-rail-width);
+    --workspace-sidebar-collapsed-width: var(--workspace-landing-rail-width);
     --workspace-sidebar-nav-width: 100%;
     border-radius: 0;
 }

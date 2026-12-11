@@ -1,6 +1,6 @@
 import { Alert, App, Button, Checkbox, Dropdown, Form, Input, Select, Skeleton, type MenuProps } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { CircleUserRound, RefreshCw } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { skillsSearch } from "@/pages/applications/navigation";
@@ -30,6 +30,7 @@ export async function openSkillWebsite(url: string) {
 export function SkillPublishingPanel({ planId, query, renderHeader }: PublishingPanelProps) {
     const { message } = App.useApp();
     const [params, setParams] = useSearchParams();
+    const { state: navigationState } = useLocation();
     const linkedSkillId = params.get("skillId");
     const [plans, setPlans] = useState<PublishPlan[]>([]);
     const [submissions, setSubmissions] = useState<MarketSubmission[]>([]);
@@ -56,7 +57,7 @@ export function SkillPublishingPanel({ planId, query, renderHeader }: Publishing
     const keyword = query.trim().toLocaleLowerCase();
     const visiblePublications = publications.filter(item => `${item.metadata.name} ${item.metadata.description} ${publicationStatus(item.status)}`.toLocaleLowerCase().includes(keyword));
     const website = auth.websiteUrl || "https://beeftv.app/skills";
-    const replace = (next: PublishPlan) => { setPlans(items => [next, ...items.filter(item => item.planId !== next.planId)]); setSelected(next.planId); setConfirmed(false); setParams((previous) => skillsSearch(previous, "publish", { planId: next.planId })); };
+    const replace = (next: PublishPlan) => { setPlans(items => [next, ...items.filter(item => item.planId !== next.planId)]); setSelected(next.planId); setConfirmed(false); setParams((previous) => skillsSearch(previous, "publish", { planId: next.planId }), { state: navigationState }); };
     const reload = useCallback(() => setRevision(value => value + 1), []);
     useEffect(() => {
         let stale = false;
@@ -128,7 +129,7 @@ export function SkillPublishingPanel({ planId, query, renderHeader }: Publishing
         form.setFieldsValue({ ...plan.metadata, requirements: [...plan.metadata.requirements], localSkillId: plan.skillId, publicationTarget: undefined, marketSkillId: plan.marketSkillId || plan.metadata.skillId });
         setPreparingFrom(plan); setConfirmed(false); setCreating(true);
     });
-    const resetLocation = () => setParams((previous) => skillsSearch(previous, "publish"));
+    const resetLocation = () => setParams((previous) => skillsSearch(previous, "publish"), { state: navigationState });
     const newDraft = () => { setPreparingFrom(null); setSelected(""); setError(""); resetLocation(); setCreating(true); form.resetFields(); };
     const closeForm = () => { setCreating(false); if (linkedSkillId) resetLocation(); };
     const connectAuthorization = () => run(async () => {

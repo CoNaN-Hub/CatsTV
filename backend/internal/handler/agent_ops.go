@@ -324,6 +324,9 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			}
 		}
 		caller = withRequestScope(caller, scope)
+		if scope != nil && !scope.GoalTaskRead && turnID != "" {
+			caller.GenerationPreferences = scope.GenerationPreferences
+		}
 		if err := caller.BindSpecialist(req.Specialist, turnID); err != nil {
 			failAgentOps(c, err)
 			return

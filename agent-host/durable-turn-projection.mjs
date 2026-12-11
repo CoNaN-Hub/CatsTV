@@ -215,7 +215,7 @@ export function durableCompletion(settled, assistant, budgetFailure, stopped = f
     };
   }
   if (!assistant || ['error', 'aborted'].includes(assistant.stopReason)) return { reply: '', cancelled: false,
-    error: assistant?.errorMessage || 'agent_answer_missing', errorReason: 'provider_error' };
+    error: budgetFailure?.message || assistant?.errorMessage || 'agent_answer_missing', errorReason: budgetFailure?.reason || 'provider_error' };
   return { reply: text,
     cancelled: false, error: null, errorReason: null };
 }

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mock } from "bun:test";
 import { createElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 
 import { canvasNodeDragEndChrome, isCanvasPointerMoving } from "@/pages/canvas/canvas-pointer-chrome";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+
+const renderToStaticMarkup = (element: ReactNode) => renderMarkup(createElement(MemoryRouter, null, element));
 
 const panelOverlays: Array<Record<string, unknown>> = [];
 const emotionOverlays: Array<Record<string, unknown>> = [];

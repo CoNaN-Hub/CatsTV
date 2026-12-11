@@ -1,4 +1,4 @@
-import { Blocks, ChevronLeft, ChevronRight, Images, Plug, Plus, Search, Sun, Moon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Images, Plug, Plus, Search, Sun, Moon, Wrench } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router";
@@ -42,8 +42,8 @@ const workspaceNavGroups: WorkspaceNavGroup[] = [{
         { id: "new", title: "新建", icon: Plus, to: "/" },
         { id: "search", title: "搜索", icon: Search, action: "search", shortcut: "⌘K" },
         { id: "assets", title: "资产", icon: Images, action: "assets" },
-        { id: "applications", title: "应用与模板", icon: Blocks, to: "/applications" },
         { id: "agents", title: "BeefTV MCP", icon: Plug, to: "/agents" },
+        { id: "tools", title: "工具", icon: Wrench, to: "/tools" },
     ],
 }];
 
@@ -247,9 +247,10 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
     }, []);
     const pluginSidebarEntries = usePluginSlot("app.sidebar");
     const groups = useMemo(() => {
-        if (!pluginSidebarEntries.length) return workspaceNavGroups;
+        const base = workspaceNavGroups;
+        if (!pluginSidebarEntries.length) return base;
         return [
-            ...workspaceNavGroups,
+            ...base,
             {
                 items: pluginSidebarEntries.map((entry) => ({
                     id: entry.payload.id,

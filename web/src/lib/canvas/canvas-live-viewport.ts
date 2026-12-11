@@ -183,7 +183,9 @@ export function applyCanvasNodeDragPreview(container: HTMLDivElement | null, pre
         state.compactTransform = undefined;
     }
     for (const nodeId of state.previousIds) {
-        state.elementsById.get(nodeId)?.style.removeProperty("translate");
+        const element = state.elementsById.get(nodeId);
+        element?.style.removeProperty("translate");
+        if (element?.dataset) delete element.dataset.canvasDragPreview;
     }
     state.selectionBounds?.style.removeProperty("translate");
     state.selectionBounds?.style.removeProperty("visibility");
@@ -207,7 +209,10 @@ export function applyCanvasNodeDragPreview(container: HTMLDivElement | null, pre
                 element.style.transformOrigin = "left top";
                 element.style.transform = `translate(${preview.compact.x}px, ${preview.compact.y}px) scale(${preview.compact.scale})`;
                 element.dataset.canvasCompactDrag = "true";
-            } else element.style.setProperty("translate", `${preview.x}px ${preview.y}px`);
+            } else {
+                element.style.setProperty("translate", `${preview.x}px ${preview.y}px`);
+                if (element.dataset && (preview.x || preview.y)) element.dataset.canvasDragPreview = "true";
+            }
             state.previousIds.add(nodeId);
         }
         if (!state.selectionBounds?.isConnected) {

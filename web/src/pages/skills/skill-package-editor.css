@@ -1,0 +1,40 @@
+.canvas-assistant-skill-editor-heading,
+.canvas-assistant-skill-editor-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.canvas-assistant-skill-editor-heading { margin-bottom: 12px; }
+.canvas-assistant-skill-editor-heading strong { margin-right: auto; }
+.canvas-assistant-skill-editor-footer button:first-child { margin-right: auto; }
+
+.canvas-assistant-skill-editor-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 12px;
+}
+
+.canvas-assistant-skill-editor-body nav {
+    display: flex;
+    flex-direction: column;
+    max-height: 316px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.canvas-assistant-skill-editor-body nav button {
+    padding: 7px 9px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.canvas-assistant-skill-editor-body nav button[aria-current],
+.canvas-assistant-skill-editor-body nav button:hover { background: var(--muted); }
+
+@media (max-width: 540px) {
+    .canvas-assistant-skill-editor-body { grid-template-columns: 1fr; }
+    .canvas-assistant-skill-editor-body nav { max-height: 128px; }
+}

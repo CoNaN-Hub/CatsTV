@@ -307,7 +307,7 @@ export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode:
         uses: skill.version || "已安装",
     }));
     const visibleSkills = skillSection === "mine" ? installedSkillWorks : creationSkillWorks;
-    return <section className="creation-featured-works" aria-labelledby="creation-featured-title">
+    return <section className="creation-featured-works" aria-label="精选灵感和 Skill">
         <div className="creation-featured-heading">
             <div className="flex items-center gap-6">
                 <button type="button" className={`creation-collection-tab ${!isSkill ? "is-active" : ""}`} aria-pressed={!isSkill} onClick={() => setCollection("inspiration")}>精选灵感</button>

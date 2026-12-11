@@ -52,3 +52,33 @@ func TestTaskOperationReceiptIsReadOnlyAndScoped(t *testing.T) {
 		t.Fatalf("receipt lookup mutated tasks: %d", count)
 	}
 }
+
+func TestStandaloneTaskOperationReceiptRequiresExplicitStandaloneScope(t *testing.T) {
+	h := newRetiredAgentHarness(t)
+	owner, err := h.svc.WorkspaceOwner("local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := "tools:upscale:lost-response"
+	standalone := model.Task{ID: "standalone-receipt", UserID: owner.ID, Type: "canvas_image", Status: model.TaskStatusQueued, ClientOperationID: &operation}
+	if err := h.db.Create(&standalone).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/tasks/by-operation/" + operation
+	for _, tc := range []struct {
+		query  string
+		status int
+	}{
+		{"?projectId=", http.StatusOK},
+		{"?projectId=another-canvas", http.StatusNotFound},
+		{"", http.StatusBadRequest},
+	} {
+		response := h.do(t, http.MethodGet, path+tc.query, nil)
+		if response.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.query, response.Code, response.Body.String())
+		}
+		if tc.status == http.StatusOK && !strings.Contains(response.Body.String(), standalone.ID) {
+			t.Fatal("did not return the original standalone receipt")
+		}
+	}
+}

@@ -16,11 +16,13 @@ export function canvasWheelIntent(
     previous: { intent: "pan" | "zoom"; at: number } | null,
     now: number,
     behavior: CanvasWheelBehavior = "auto",
+    modifierWheelZoom = true,
+    shiftWheelPan = true,
 ): "pan" | "zoom" {
     // 触控板捏合（浏览器转成 ctrl/meta + wheel）无论设置如何都是缩放，
     // Shift 与横向手势保持平移，免得固定缩放后拖不动画布。
-    if (event.ctrlKey || event.metaKey) return "zoom";
-    if (event.shiftKey || Math.abs(event.deltaX) > 0) return "pan";
+    if (modifierWheelZoom && (event.ctrlKey || event.metaKey)) return "zoom";
+    if ((shiftWheelPan && event.shiftKey) || Math.abs(event.deltaX) > 0) return "pan";
     if (behavior === "zoom" || behavior === "pan") return behavior;
     if (previous && now - previous.at < 200) return previous.intent;
     const magnitude = Math.abs(event.deltaY);

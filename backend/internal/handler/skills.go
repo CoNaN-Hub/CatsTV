@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"io"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -194,6 +195,37 @@ func registerSkillRoutes(r *gin.RouterGroup, owners workspaceOwners, skillsDomai
 		}
 		c.Header("Cache-Control", "private, no-store")
 		ok(c, gin.H{"bundle": bundle})
+	})
+
+	r.PUT("/skills/:id/bundle", func(c *gin.Context) {
+		user, err := currentUser(c, owners)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, skills.SkillPackageUploadMaxBytes)
+		header, err := c.FormFile("file")
+		if err != nil || header.Size <= 0 || header.Size > skills.SkillPackageUploadMaxBytes {
+			failService(c, kernel.BadAuthRequest("请选择有效的 ZIP 技能包"))
+			return
+		}
+		file, err := header.Open()
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		defer file.Close()
+		data, err := io.ReadAll(io.LimitReader(file, skills.SkillPackageUploadMaxBytes))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		skill, err := skillsDomain.ReplaceSkillBundle(user.ID, c.Param("id"), c.PostForm("expectedVersionId"), data)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"skill": skill})
 	})
 
 	r.GET("/skills/:id/search", func(c *gin.Context) {

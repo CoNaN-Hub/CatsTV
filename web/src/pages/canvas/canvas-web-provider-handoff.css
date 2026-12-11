@@ -1,0 +1,65 @@
+.canvas-web-provider-handoff,
+.canvas-web-provider-handoff .canvas-web-provider-handoff-launch,
+.canvas-web-provider-handoff .canvas-web-provider-handoff-results {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+
+.canvas-web-provider-handoff {
+    gap: 16px;
+}
+
+.canvas-web-provider-handoff .canvas-web-provider-handoff-results {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+}
+
+.canvas-web-provider-handoff .canvas-web-provider-handoff-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.canvas-web-provider-handoff h3 {
+    margin: 0;
+    color: var(--user-ink, var(--foreground));
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.canvas-web-provider-handoff p,
+.canvas-web-provider-handoff ul {
+    margin: 0;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+
+.canvas-web-provider-handoff ul {
+    padding-inline-start: 18px;
+    max-height: 86px;
+    overflow-y: auto;
+}
+
+.canvas-web-provider-handoff .canvas-web-provider-handoff-prompt {
+    width: 100%;
+    padding: 6px 10px;
+    resize: none;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-hover);
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+
+.canvas-web-provider-handoff .canvas-web-provider-handoff-prompt:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}

@@ -25,6 +25,21 @@ const protocols = [
     ["volcengine-ark-video", "video"], ["newapi", "video"],
 ].map(([value, capability]) => ({ value, capability, enabled: true } as ModelProtocolDefinition));
 
+test("the Google API catalog routes Omni and Lyria to their installed Interactions adapters", () => {
+    const google = createServicePresetChannel("gemini", "google", protocols);
+    const installed = [...protocols,
+        { value: "gemini-omni-video", capability: "video", enabled: true },
+        { value: "gemini-lyria-music", capability: "audio", enabled: true },
+    ] as ModelProtocolDefinition[];
+    const profiles = presetCatalogFor("gemini").map(item => serviceModelProfile(google, item, installed));
+    expect(profiles).toMatchObject([
+        { model: "gemini-omni-1.2-flash", capability: "video", protocol: "gemini-omni-video", capabilityConfig: { video: { ratios: ["16:9", "9:16"], resolutions: ["360p", "720p"] } } },
+        { model: "lyria-3.5", capability: "audio", protocol: "gemini-lyria-music" },
+    ]);
+    const relay = createModelChannel({ baseUrl: "https://relay.example/v1" });
+    expect(serviceModelProfile(relay, { id: "gemini-omni-1.2-flash" }, installed).protocol).toBeUndefined();
+});
+
 test("BytePlus import selects Ark without changing third-party or saved protocols", () => {
     const item = { id: "dreamina-seedance-2-0-fast-260128" };
     const channel = createModelChannel({ baseUrl: "https://ark.ap-southeast.bytepluses.com/api/v3" });
@@ -229,11 +244,9 @@ test("video test uses configured range defaults and ranks K resolutions above or
 
 test("official OpenAI and Gemini presets stop advertising discontinued video APIs", () => {
     const presets = new Map(MODEL_SERVICE_PRESETS.map((preset) => [preset.id, preset.subtitle]));
-    for (const id of ["openai", "gemini"]) {
-        const subtitle = presets.get(id as "openai" | "gemini") || "";
-        expect(subtitle).toContain("已停用");
-        expect(subtitle).not.toMatch(/·\s*(Veo\s*)?视频\s*$/);
-    }
+    expect(presets.get("openai")).toContain("Sora 已停用");
+    expect(presets.get("gemini")).toContain("Omni 视频");
+    expect(presets.get("gemini")).not.toContain("Veo");
     expect(presets.get("compatible")).toContain("中转");
     expect(presets.get("ll2")).toContain("视频");
     expect(presets.get("ysdui")).toContain("视频");

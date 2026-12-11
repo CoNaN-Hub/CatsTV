@@ -1,0 +1,251 @@
+.tools-texture-workspace {
+    min-width: 0;
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 12px;
+    padding-block: 12px;
+}
+
+.tools-texture-stage {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    box-sizing: border-box;
+    min-height: clamp(300px, 50vh, 580px);
+    padding: 16px;
+    position: relative;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
+}
+
+.tools-texture-stage-toolbar {
+    align-self: start;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+    color: var(--user-ink-muted);
+}
+
+.tools-texture-segment {
+    display: inline-flex;
+    flex-wrap: wrap;
+    width: fit-content;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--user-radius-control);
+    background: var(--user-page-bg);
+    border: 1px solid var(--user-border);
+}
+
+.tools-texture-segment button {
+    font: inherit;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--user-ink-muted);
+    border: 0;
+    border-radius: var(--user-radius-control);
+    background: transparent;
+    padding: 5px 10px;
+    cursor: pointer;
+}
+
+.tools-texture-segment button[aria-pressed="true"] {
+    color: var(--user-ink);
+    background: var(--user-surface-hover);
+}
+
+.tools-texture-segment button:disabled {
+    cursor: default;
+}
+
+.tools-texture-image-frame {
+    --texture-max-height: min(54vh, 580px);
+    position: relative;
+    display: block;
+    width: min(100%, calc(var(--texture-ratio) * var(--texture-max-height)));
+    aspect-ratio: var(--texture-ratio);
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--user-radius-control);
+    background:
+        repeating-conic-gradient(var(--user-surface-hover) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px,
+        var(--user-page-bg);
+}
+
+.tools-texture-image-frame > img,
+.tools-texture-image-after,
+.tools-texture-image-after canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.tools-texture-image-frame[data-mode="compare"] > img {
+    clip-path: inset(0 calc(100% - var(--texture-split)) 0 0);
+}
+
+.tools-texture-image-frame[data-mode="compare"] .tools-texture-image-after {
+    clip-path: inset(0 0 0 var(--texture-split));
+}
+
+.tools-texture-image-frame[data-mode="original"] .tools-texture-image-after,
+.tools-texture-image-frame[data-mode="enhanced"] > img {
+    visibility: hidden;
+}
+
+.tools-texture-comparison-line {
+    position: absolute;
+    inset: 0 auto 0 var(--texture-split);
+    display: grid;
+    place-content: center;
+    width: 1px;
+    background: white;
+    color: #15171c;
+    pointer-events: none;
+}
+
+.tools-texture-comparison-line > svg {
+    box-sizing: content-box;
+    padding: 6px;
+    border-radius: 50%;
+    background: white;
+}
+
+.tools-texture-comparison-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+}
+
+.tools-texture-image-frame:has(.tools-texture-comparison-input:focus-visible) {
+    outline: 2px solid var(--user-ink);
+    outline-offset: 2px;
+}
+
+.tools-texture-image-label {
+    position: absolute;
+    inset-block-start: 10px;
+    padding: 3px 7px;
+    border-radius: var(--user-radius-control);
+    color: white;
+    background: rgb(0 0 0 / 72%);
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.tools-texture-image-label-original { inset-inline-start: 10px; }
+.tools-texture-image-label-enhanced { inset-inline-end: 10px; }
+
+.tools-texture-empty {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 20px;
+    color: var(--user-ink-muted);
+    text-align: center;
+}
+
+.tools-texture-empty h2 {
+    margin: 0;
+    color: var(--user-ink);
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.tools-texture-empty p,
+.tools-texture-dock p { margin: 0; }
+
+.tools-texture-material,
+.tools-texture-dock,
+.tools-texture-adjustment-grid {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+}
+
+.tools-texture-material {
+    padding-inline: 4px;
+    justify-content: space-between;
+}
+
+.tools-texture-material > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-wrap: anywhere;
+    color: var(--user-ink-muted);
+}
+
+.tools-texture-dock,
+.tools-texture-adjustments {
+    padding: 14px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
+}
+
+.tools-texture-dock .tools-error {
+    width: 100%;
+}
+
+.tools-texture-setting {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+}
+
+.tools-texture-setting > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.tools-texture-setting output {
+    color: var(--user-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.tools-texture-range {
+    flex: 1 1 126px;
+    max-width: 280px;
+    padding: 4px 0;
+}
+
+.tools-texture-range input {
+    width: 100%;
+    accent-color: var(--user-ink);
+}
+
+.tools-texture-dock > .ant-btn { margin-inline-start: auto; }
+
+.tools-texture-adjustments summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.tools-texture-adjustments[open] summary { margin-bottom: 10px; }
+
+@media (max-width: 620px) {
+    .tools-texture-stage { padding: 10px; }
+    .tools-texture-dock { gap: 10px; }
+    .tools-texture-dock > .ant-btn { margin-inline-start: 0; }
+}

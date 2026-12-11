@@ -1,15 +1,16 @@
 import "./canvas-media-editors.css";
-import { App } from "antd";
+import { App, Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 // 二期：多轨时间线编辑弹窗。
 // 数据源是项目级 TimelineProject：视频/音频节点自动入轨，字幕条目转字幕片段。
 // 交互：拖拽移动片段（吸附播放头/片段边缘）、左右边缘裁剪、删除、播放头跳转。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 
-import { ArrowLeft, Clapperboard } from "lucide-react";
+import { ArrowLeft, Captions, Clapperboard, FileDown } from "lucide-react";
 import { useTimelineEdgeAutoScroll } from "@/components/canvas/use-timeline-edge-auto-scroll";
-import { saveOwnedOrBrowserVideoBlob } from "@/services/desktop-media-save";
+import { reportOwnedMediaSave, saveOwnedOrBrowserBlob, saveOwnedOrBrowserVideoBlob } from "@/services/desktop-media-save";
+import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 
 import {
     CanvasTimelineInspector,
@@ -20,6 +21,9 @@ import { CanvasTimelinePreview } from "./canvas-timeline-preview";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { buildTimelineFromNodes, isNodeInTimeline, syncTimelineSubtitleClips } from "@/lib/timeline/timeline-build";
+import { applyTimelineTranscription, timelineSubtitleEntries } from "@/lib/timeline/timeline-transcription";
+import { collectTimelineNodeSubtitles, replaceNodeTranscription, syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-node-subtitles";
+import { serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { canPlaceAt, clampClipDurationByNeighbors, findNearestAvailablePlacement, planClipMove, resolveLeftClampedClipMove } from "@/lib/timeline/timeline-placement";
 import { computeSnap } from "@/lib/timeline/timeline-snap";
 import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
@@ -31,8 +35,10 @@ import type { SrtEntry, TimelineClip, TimelineDirectMedia, TimelineProject } fro
 
 const SNAP_THRESHOLD_PX = 8;
 const BASE_PX_PER_SECOND = 96;
+const CanvasTranscriptionControls = lazy(() => import("./canvas-transcription-controls").then(module => ({ default: module.CanvasTranscriptionControls })));
 
 type CanvasTimelineDialogProps = {
+    projectId: string;
     node: CanvasNodeData;
     open: boolean;
     nodes: CanvasNodeData[];
@@ -40,7 +46,7 @@ type CanvasTimelineDialogProps = {
     onClose: () => void;
     onOpenSubtitleDialog?: (nodeId: string) => void;
     onSave: (timeline: TimelineProject) => void | Promise<void>;
-    onSaveSubtitles: (nodeId: string, entries: SrtEntry[]) => void;
+    onSaveSubtitles: (nodeId: string, entries: SrtEntry[], syncSavedTimeline?: boolean) => void;
     /** 打开项目素材库选择器（由页面层接线） */
     onOpenAssetLibrary?: () => void;
     /** 打开项目资产库选择器（由页面层接线） */
@@ -75,6 +81,7 @@ type DragState =
     | null;
 
 export function CanvasTimelineDialog({
+    projectId,
     node,
     open,
     nodes,
@@ -98,6 +105,8 @@ export function CanvasTimelineDialog({
     const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
     const [snapEnabled, setSnapEnabled] = useState(true);
     const [previewPlaying, setPreviewPlaying] = useState(false);
+    const [transcriptionOpen, setTranscriptionOpen] = useState(false);
+    const [transcriptionRunning, setTranscriptionRunning] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [finalizingExport, setFinalizingExport] = useState(false);
     const finalizingExportRef = useRef(false);
@@ -120,6 +129,7 @@ export function CanvasTimelineDialog({
     const moreBtnRef = useRef<HTMLSpanElement>(null);
 
     const initializedRef = useRef(false);
+    const nodesWithSubtitlesAtOpen = useRef(new Set<string>());
 
     // 打开弹窗：优先复用项目时间线，否则从画布节点自动构建；播放头定位到触发节点片段。
     // 仅首次打开时构建草稿：素材上传/素材库插入会触发 nodes 变化，不能因此重建草稿丢弃编辑。
@@ -130,6 +140,7 @@ export function CanvasTimelineDialog({
         }
         if (initializedRef.current) return;
         initializedRef.current = true;
+        nodesWithSubtitlesAtOpen.current = new Set(nodes.filter(item => item.metadata?.subtitleEntries?.length).map(item => item.id));
         const base = timeline ? normalizeTimelineProject(timeline) : buildTimelineFromNodes(nodes);
         const next = timeline ? syncTimelineSubtitleClips(base, nodes) : base;
         setDraft(next);
@@ -582,24 +593,20 @@ export function CanvasTimelineDialog({
         // 互通修复：时间线草稿只在打开时初始化，期间节点字幕可能在字幕弹窗中被清空（或节点数据被外部更新）。
         // 保存前以节点当前字幕为准做定向校准：节点字幕已为空时，剔除草稿残留的旧字幕片段并回写空数组，
         // 避免「清空后重开视频节点旧字幕复活」；节点仍有字幕时保留草稿内用户的时间线编辑（拖动/删减/文本）。
-        const clearedSubtitleNodeIds = new Set(nodes.filter((item) => (item.metadata?.subtitleEntries?.length ?? 0) === 0).map((item) => item.id));
+        const clearedSubtitleNodeIds = new Set(nodes.filter(item => nodesWithSubtitlesAtOpen.current.has(item.id) && !item.metadata?.subtitleEntries?.length).map(item => item.id));
         const base = normalizeTimelineProject({ ...draft, updatedAt: new Date().toISOString() });
         const reconciledClips = clearedSubtitleNodeIds.size ? base.clips.filter((clip) => !(clip.kind === "subtitle" && clearedSubtitleNodeIds.has(clip.nodeId))) : base.clips;
         const normalized = normalizeTimelineProject({ ...base, clips: reconciledClips });
         setSaving(true);
         const error = await runTimelineDialogSaveAttempt(async () => {
             await onSave(normalized);
-            // 整合方向：时间线字幕片段与节点字幕互通。保存时按视频节点回写 subtitleEntries（含空数组）。
-            // 回写集合 = 项目时间线原有字幕节点 ∪ 校准后仍有字幕片段的节点 ∪ 节点当前仍有字幕数据的节点：
-            // 覆盖“首次打开时间线（项目尚无 timeline）时删除字幕片段”这类 timeline 为空导致的漏回写，
-            // 保证删除全部字幕片段后节点字幕被同步清空，重开视频节点不再显示旧字幕。
-            const previousSubtitleNodeIds = new Set((timeline?.clips || []).filter((clip) => clip.kind === "subtitle").map((clip) => clip.nodeId));
-            const nextSubtitleNodeIds = new Set(normalized.clips.filter((clip) => clip.kind === "subtitle").map((clip) => clip.nodeId));
-            const nodeSubtitleNodeIds = new Set(nodes.filter((item) => (item.metadata?.subtitleEntries?.length ?? 0) > 0).map((item) => item.id));
-            const subtitleNodeIds = new Set([...previousSubtitleNodeIds, ...nextSubtitleNodeIds, ...nodeSubtitleNodeIds]);
-            subtitleNodeIds.forEach((subNodeId) => {
-                onSaveSubtitles(subNodeId, buildSubtitleEntriesForNode(subNodeId, normalized));
-            });
+            const linkedIds = new Set(normalized.clips.filter(clip => !clip.directMedia && (clip.kind === "audio" || clip.kind === "video")).map(clip => clip.nodeId));
+            for (const item of nodes) {
+                if (!linkedIds.has(item.id)) continue;
+                const previous = item.metadata?.subtitleEntries ?? [];
+                const next = collectTimelineNodeSubtitles(normalized, item.id, previous);
+                if (JSON.stringify(previous) !== JSON.stringify(next)) onSaveSubtitles(item.id, next);
+            }
             message.success("时间线已保存");
         }, onClose);
         if (error) message.error(error instanceof Error ? error.message : "时间线保存失败，请重试");
@@ -691,24 +698,40 @@ export function CanvasTimelineDialog({
     const selectedSubtitleClip = selectedClipId ? draft.clips.find((clip) => clip.id === selectedClipId && clip.kind === "subtitle") || null : null;
     const selectedMediaClip = selectedClipId ? draft.clips.find((clip) => clip.id === selectedClipId && (clip.kind === "video" || clip.kind === "audio")) || null : null;
     const hasVideoClips = draft.clips.some((clip) => clip.kind === "video");
+    const mediaClips = draft.clips.filter(clip => clip.kind === "audio" || clip.kind === "video");
+    const transcriptionClip = selectedMediaClip || mediaClips.find(clip => clip.nodeId === node.id) || mediaClips[0];
+    const transcriptionNode = nodes.find(item => item.id === transcriptionClip?.nodeId);
+    const directMedia = transcriptionClip?.directMedia;
+    const transcriptionKey = (directMedia ? directMedia.storageKey : transcriptionNode?.metadata?.storageKey) || "";
+    const transcriptionUrl = directMedia ? directMedia.url || directMedia.content : transcriptionNode?.metadata?.content;
+    const transcriptionResource = ownedResourceIdFromMediaRef(transcriptionKey, transcriptionUrl);
+    const subtitleEntries = useMemo(() => timelineSubtitleEntries(draft), [draft]);
 
-    // 时间线全局时间 → 视频节点本地时间：以该节点视频片段起点为 0 基准重建 SrtEntry。
-    // source 传保存时校准后的时间线（normalized）：节点字幕已清空时直接回写空数组，
-    // 避免草稿残留的旧字幕片段把节点上已清空的字幕重新写回。
-    const buildSubtitleEntriesForNode = (subNodeId: string, source: TimelineProject = draft): SrtEntry[] => {
-        const currentNode = nodes.find((item) => item.id === subNodeId);
-        if ((currentNode?.metadata?.subtitleEntries?.length ?? 0) === 0) return [];
-        const videoClip = source.clips.find((clip) => clip.nodeId === subNodeId && clip.kind === "video");
-        const baseMs = videoClip?.startMs ?? 0;
-        return source.clips
-            .filter((clip) => clip.nodeId === subNodeId && clip.kind === "subtitle" && Boolean(clip.text))
-            .sort((a, b) => a.startMs - b.startMs)
-            .map((clip, index) => ({
-                index: index + 1,
-                startMs: Math.max(0, Math.round(clip.startMs - baseMs)),
-                endMs: Math.max(0, Math.round(clip.startMs + clip.durationMs - baseMs)),
-                text: (clip.text || "").trim(),
-            }));
+    const exportSrt = () => {
+        const file = new Blob([serializeSrtEntries(subtitleEntries)], { type: "text/plain;charset=utf-8" });
+        void reportOwnedMediaSave(message, saveOwnedOrBrowserBlob("时间线字幕.srt", file));
+    };
+
+    const applyTranscription = (entries: SrtEntry[]) => {
+        if (!transcriptionClip) return;
+        const linkedNode = transcriptionClip.directMedia ? undefined : transcriptionNode;
+        let next: TimelineProject;
+        if (linkedNode) {
+            const previous = collectTimelineNodeSubtitles(draft, linkedNode.id, linkedNode.metadata?.subtitleEntries ?? []);
+            const updated = replaceNodeTranscription(previous, transcriptionClip, entries);
+            if (updated === previous) throw new Error("所选片段范围内没有可用字幕。");
+            next = syncNodeSubtitlesToTimeline(draft, linkedNode.id, updated);
+            onSaveSubtitles(linkedNode.id, updated, true);
+        } else {
+            next = applyTimelineTranscription(draft, transcriptionClip, entries);
+        }
+        if (next === draft) throw new Error("所选片段范围内没有可用字幕。");
+        const first = next.clips.find(clip => clip.kind === "subtitle" && (linkedNode
+            ? clip.id.startsWith(`${transcriptionClip.id}:node-subtitle:`)
+            : clip.nodeId === `transcription:${transcriptionClip.id}`));
+        setDraft(next);
+        setPreviewPlaying(false);
+        if (first) setPlayheadMs(first.startMs);
     };
 
     const resetPlayheadToStart = useCallback(() => {
@@ -814,6 +837,37 @@ export function CanvasTimelineDialog({
                     onPlayheadChange={clampPlayheadMs}
                 />
 
+                {(transcriptionClip || subtitleEntries.length > 0) && (
+                    <div className="shrink-0 border-b px-4 py-2" style={{ borderColor: theme.toolbar.border }}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button size="small" icon={<Captions size={14} />} disabled={!transcriptionClip || transcriptionRunning}
+                                aria-expanded={transcriptionOpen} onClick={() => setTranscriptionOpen(open => !open)}>转写字幕</Button>
+                            <Button size="small" icon={<FileDown size={14} />} disabled={subtitleEntries.length === 0 || transcriptionRunning}
+                                onClick={exportSrt}>导出 SRT</Button>
+                            {transcriptionOpen && transcriptionClip && <span className="truncate text-xs opacity-70">{transcriptionClip.title || "当前片段"}</span>}
+                        </div>
+                        {transcriptionOpen && transcriptionClip && (
+                            <div className="mt-2">
+                                <Suspense fallback={<p role="status" className="text-xs opacity-70">正在打开转写设置…</p>}>
+                                    <CanvasTranscriptionControls
+                                        key={JSON.stringify([transcriptionClip.id, transcriptionKey, transcriptionResource])}
+                                        projectId={projectId}
+                                        nodeId={transcriptionClip.id}
+                                        resourceId={transcriptionResource}
+                                        localMedia={!transcriptionResource && transcriptionKey ? {
+                                            storageKey: transcriptionKey, kind: transcriptionClip.kind === "audio" ? "audio" : "video",
+                                            durationMs: transcriptionClip.sourceDurationMs,
+                                        } : undefined}
+                                        disabled={saving || exporting || transcriptionRunning}
+                                        onRunningChange={setTranscriptionRunning}
+                                        onResult={applyTranscription}
+                                    />
+                                </Suspense>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 <CanvasTimelineTrackArea
                     draft={draft}
                     theme={theme}
@@ -846,7 +900,7 @@ export function CanvasTimelineDialog({
                 hasVideoClips={hasVideoClips}
                 selectedSubtitleClip={selectedSubtitleClip}
                 selectedMediaClip={selectedMediaClip}
-                onOpenSubtitleDialog={onOpenSubtitleDialog}
+                onOpenSubtitleDialog={selectedSubtitleClip && nodes.some(item => item.id === selectedSubtitleClip.nodeId) ? onOpenSubtitleDialog : undefined}
                 onUpdateClip={updateClip}
                 onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
                 onSplitClipAtPlayhead={splitClipAtPlayhead}

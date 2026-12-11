@@ -19,6 +19,7 @@ import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import { syncLocalCanvasSnapshot } from "@/services/local-workspace-sync";
 import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { useEffectiveConfig } from "@/stores/use-config-store";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import type { DirectorScene } from "@/types/director";
 import { hasCancellableCanvasNodeTask } from "@/lib/canvas/canvas-node-task-state";
@@ -44,6 +45,7 @@ type UseCanvasNodeOperationsOptions = {
     connectionsRef: { current: CanvasConnection[] };
     selectedNodeIdsRef: { current: Set<string> };
     getCanvasCenter: () => Position;
+    focusCreatedNode?: (nodeId: string) => void;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     onNodesDeleted: (removedIds: Set<string>, nextNodes: CanvasNodeData[], removedNodes: CanvasNodeData[]) => void;
@@ -58,6 +60,7 @@ export function useCanvasNodeOperations({
     connectionsRef,
     selectedNodeIdsRef,
     getCanvasCenter,
+    focusCreatedNode,
     setNodes,
     setConnections,
     onNodesDeleted,
@@ -190,9 +193,10 @@ export function useCanvasNodeOperations({
         }
         commitNodes([...nodesRef.current, node]);
         selectNodes(new Set([node.id]));
+        if (useCanvasBehaviorStore.getState().settings.followNewNodes) focusCreatedNode?.(node.id);
         const { setDialogNodeId } = pageUi.getState();
         setDialogNodeId(canAutoOpenCanvasNodePromptPanel(node) ? node.id : null, "automatic");
-    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, projectId, selectNodes, viewportScale]);
+    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, focusCreatedNode, getCanvasCenter, message, nodesRef, projectId, selectNodes, viewportScale]);
 
     const createFolder = useCallback((position?: Position, linked?: { id: string; projectId: string; title: string; style: CanvasFolderStyle; theme: CanvasFolderTheme; createdAt: string }) => {
         const folder = createCanvasNode(CanvasNodeType.Frame, position || getCanvasCenter(), {

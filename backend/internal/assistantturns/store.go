@@ -109,6 +109,10 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 	if row == nil {
 		return Record{}, nil
 	}
+	var prefs model.AssistantGenerationPreferences
+	if row.GenerationPreferencesJSON != "" && json.Unmarshal([]byte(row.GenerationPreferencesJSON), &prefs) != nil {
+		return Record{}, errCorruptStored()
+	}
 	selected, err := decodeStringList(row.SelectedNodeIDs)
 	if err != nil {
 		return Record{}, err
@@ -143,6 +147,7 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 		seen[pin.SkillID] = true
 	}
 	rec := Record{
+		GenerationPreferences:       prefs,
 		ContinuationInvalidated:     row.ContinuationInvalidated,
 		GenerationAuthorizationJSON: row.GenerationAuthorizationJSON,
 
@@ -191,7 +196,9 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 func recordToModel(rec Record, now time.Time) *model.AssistantTurn {
 	pinsJSON, _ := json.Marshal(SortedSkillPins(rec.SkillPins))
 	snapshotsJSON, _ := json.Marshal(rec.CanvasSnapshots)
+	preferencesJSON, _ := json.Marshal(rec.GenerationPreferences)
 	row := &model.AssistantTurn{
+		GenerationPreferencesJSON:   string(preferencesJSON),
 		ContinuationInvalidated:     rec.ContinuationInvalidated,
 		GenerationAuthorizationJSON: rec.GenerationAuthorizationJSON,
 

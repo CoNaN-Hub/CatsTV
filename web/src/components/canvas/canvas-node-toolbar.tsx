@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { App, Dropdown, Tooltip } from "antd";
 import type { MenuProps } from "antd";
-import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
+import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, Toolbox, UserRound, WandSparkles } from "lucide-react";
 
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { resolveNodeToolbarPlacement, resolveToolbarTools, type NodeToolbarGroup, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { subscribeCanvasGraphicsViewportPreview } from "@/lib/canvas/canvas-live-viewport";
@@ -45,6 +46,7 @@ type CanvasNodeToolbarProps = {
     onLighting: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
+    onOpenInTools?: () => void;
     onExtractVideoFrames: (node: CanvasNodeData, preset?: "current" | "first" | "last") => void;
     onExtractAudioFromVideo: (node: CanvasNodeData) => void;
     onTrimVideoSegments: (node: CanvasNodeData) => void;
@@ -93,6 +95,7 @@ export function CanvasNodeToolbar({
     onLighting,
     onPanorama,
     onViewImage,
+    onOpenInTools,
     onExtractVideoFrames,
     onExtractAudioFromVideo,
     onTrimVideoSegments,
@@ -120,6 +123,7 @@ export function CanvasNodeToolbar({
     const themeName = useActiveTheme();
     const theme = canvasThemes[themeName];
     const simpleMode = workspaceMode === "simple";
+    const showNodeDelete = useCanvasBehaviorStore((state) => state.settings.showNodeDelete);
 
     useEffect(() => {
         setOpenMenuId(null);
@@ -293,7 +297,7 @@ export function CanvasNodeToolbar({
     };
 
     // 注册表统一提供动作合同、适用性和节点 Dock 层级。
-    const registryTools = resolveToolbarTools("node-hover", nodeHoverCtx, null);
+    const registryTools = resolveToolbarTools("node-hover", nodeHoverCtx, null).filter((tool) => showNodeDelete || tool.id !== "delete");
     const registryToolbarTools: ToolbarTool[] = registryTools.map((tool) => {
         const placement = resolveNodeToolbarPlacement(tool, nodeHoverCtx);
         return {
@@ -394,6 +398,10 @@ export function CanvasNodeToolbar({
             }}
         >
             <div role="toolbar" aria-label="节点快捷工具" className="flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl" style={{ ...dockStyle, border: 0 }}>
+                {node.metadata?.externalCreation && node.metadata.resultOrigin === "generated" && !node.metadata.locked ? (
+                    <NodeDockToolButton tool={{ id: "external-prompt", label: "编辑生成提示词", icon: <WandSparkles className="size-3.5" />,
+                        group: "primary", order: 0, onClick: () => onToggleDialog(node) }} showTooltip={false} />
+                ) : null}
                 {isAudio && onQuickReference && !simpleMode && canQuickReferenceCanvasMediaNode(node) ? (
                     <NodeDockToolButton tool={{ id: "quick-reference", label: "引用生成", icon: <Sparkles className="size-3.5" />, group: "primary", order: 0, onClick: () => onQuickReference(node) }} showTooltip={false} />
                 ) : null}
@@ -512,6 +520,12 @@ export function CanvasNodeToolbar({
                         ))}
                     </>
                 )}
+                {onOpenInTools ? (
+                    <NodeDockToolButton
+                        tool={{ id: "open-in-tools", label: "在工具中打开", icon: <Toolbox className="size-3.5" />, group: "utility", order: 0, onClick: onOpenInTools }}
+                        iconOnly={compact}
+                    />
+                ) : null}
             </div>
         </div>
     );

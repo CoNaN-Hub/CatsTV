@@ -128,6 +128,7 @@ export function useCanvasDocumentState(projectId: string) {
                 }
                 return;
             }
+            sync();
             if (pollTimer === null) {
                 scheduleFallbackPoll();
             }

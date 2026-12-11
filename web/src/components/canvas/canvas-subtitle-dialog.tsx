@@ -11,7 +11,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
-import { resourceIdFromStorageKey } from "@/services/api/resources";
+import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey } from "@/services/api/resources";
 import { parseSubtitleText, serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { DEFAULT_MAX_CHARS_PER_ENTRY, resegmentSrtEntries, splitLongEntry } from "@/lib/timeline/srt-resegment";
 import { buildFallbackHighlights, remapHighlightsAfterResegment } from "@/lib/timeline/subtitle-highlights";
@@ -32,6 +32,8 @@ type CanvasSubtitleDialogProps = {
 
 export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, onSave }: CanvasSubtitleDialogProps) {
     const { message, modal } = App.useApp();
+    const isAudio = node.type === "audio";
+    const mediaLabel = isAudio ? "音频" : "视频";
     const activeTheme = useActiveTheme();
     const theme = canvasThemes[activeTheme];
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
@@ -45,11 +47,12 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const [videoUrl, setVideoUrl] = useState("");
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
     const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
-    const [videoError, setVideoError] = useState(false);
+    const [mediaError, setMediaError] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const textInputRef = useRef<HTMLInputElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
+    const audioRef = useRef<HTMLAudioElement>(null);
     // 打开弹窗时从节点 metadata 同步字幕数据；关闭后卸载，重开重新读取。
     useEffect(() => {
         if (!open) return;
@@ -64,14 +67,14 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
         return () => abortRef.current?.abort();
     }, []);
 
-    // 打开弹窗时解析视频地址，用于字幕叠加预览。
+    // 打开弹窗时解析音视频地址，用于字幕预览。
     // 远端资源优先走节点同款缓存下载（对象 URL），失败再退回资源代理地址。
     useEffect(() => {
         if (!open) return;
         let cancelled = false;
         setCurrentTimeMs(0);
         setVideoSize(null);
-        setVideoError(false);
+        setMediaError(false);
         const fallback = node.metadata?.content || "";
         const storageKey = node.metadata?.storageKey || "";
         const applyUrl = (url: string) => {
@@ -103,7 +106,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const highlightByEntry = new Map(highlights.map((item) => [item.entryIndex, item]));
     const activeEntry = entries.find((entry) => currentTimeMs >= entry.startMs && currentTimeMs < entry.endMs);
     const activeHighlight = activeEntry ? highlightByEntry.get(activeEntry.index) : undefined;
-    const activePositionClass = style.position === "top" ? "top-3" : style.position === "center" ? "top-1/2 -translate-y-1/2" : "bottom-4";
+    const activePositionClass = style.position === "top" ? (isAudio ? "top-16" : "top-3") : style.position === "center" ? "top-1/2 -translate-y-1/2" : "bottom-4";
 
     const updateEntry = (position: number, patch: Partial<SrtEntry>) => {
         setEntries((current) => current.map((entry, idx) => (idx === position ? { ...entry, ...patch } : entry)));
@@ -159,9 +162,9 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     };
 
     const seekToEntry = (entry: SrtEntry) => {
-        const video = videoRef.current;
-        if (video) {
-            video.currentTime = Math.max(0, entry.startMs / 1000);
+        const media = audioRef.current ?? videoRef.current;
+        if (media) {
+            media.currentTime = Math.max(0, entry.startMs / 1000);
             setCurrentTimeMs(entry.startMs);
         }
     };
@@ -316,7 +319,17 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
             <div className="subtitle-preview-frame" style={{ aspectRatio: previewRatio, width: `min(100%, calc(var(--subtitle-preview-max-height) * ${previewRatio}))` }}>
                 {videoUrl ? (
                     <>
-                        <video
+                        {isAudio ? (
+                            <audio
+                                ref={audioRef}
+                                className="absolute inset-x-3 top-2 w-[calc(100%-1.5rem)]"
+                                src={videoUrl}
+                                controls
+                                preload="metadata"
+                                onError={() => setMediaError(true)}
+                                onTimeUpdate={(event) => setCurrentTimeMs(Math.round(event.currentTarget.currentTime * 1000))}
+                            />
+                        ) : <video
                             ref={videoRef}
                             className="block h-full w-full"
                             src={videoUrl}
@@ -329,10 +342,10 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                                     setVideoSize({ width: video.videoWidth, height: video.videoHeight });
                                 }
                             }}
-                            onError={() => setVideoError(true)}
+                            onError={() => setMediaError(true)}
                             onTimeUpdate={(event) => setCurrentTimeMs(Math.round(event.currentTarget.currentTime * 1000))}
-                        />
-                        {videoError ? <div className="absolute inset-0 grid place-items-center text-xs opacity-70">视频预览加载失败，请检查素材是否仍然可用</div> : null}
+                        />}
+                        {mediaError ? <div className="absolute inset-0 grid place-items-center text-xs opacity-70">{mediaLabel}预览加载失败，请检查素材是否仍然可用</div> : null}
                         {activeEntry ? (
                             <div className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 ${activePositionClass}`}>
                                 <span className="rounded-lg px-2 py-0.5 text-center leading-7" style={{ background: "rgba(0,0,0,.62)", color: style.color, fontSize: style.fontSize, borderRadius: style.highlightRadius, maxWidth: "90%" }}>
@@ -342,7 +355,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         ) : null}
                     </>
                 ) : (
-                    <div className="grid h-full w-full place-items-center px-4 text-center text-xs opacity-60">{videoError ? "视频预览加载失败，请检查素材是否仍然可用" : "暂无视频素材可预览，可先在节点上传或生成视频"}</div>
+                    <div className="grid h-full w-full place-items-center px-4 text-center text-xs opacity-60">暂无{mediaLabel}素材可预览，可先在节点上传或生成{mediaLabel}</div>
                 )}
             </div>
         </div>
@@ -426,6 +439,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
 
     const cloudSubs = node.metadata?.smartEraseSubtitles;
     const cloudExt: "srt" | "vtt" = cloudSubs?.format === "vtt" ? "vtt" : "srt";
+    const storageKey = node.metadata?.storageKey || "";
+    const resourceId = ownedResourceIdFromMediaRef(storageKey, node.metadata?.content);
 
     return (
         <AppModal
@@ -489,7 +504,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                     key={`${projectId}:${node.id}:${node.metadata?.storageKey || ""}`}
                     projectId={projectId}
                     nodeId={node.id}
-                    resourceId={resourceIdFromStorageKey(node.metadata?.storageKey || "")}
+                    resourceId={resourceId}
+                    localMedia={!resourceId && storageKey ? { storageKey, kind: node.type === "audio" ? "audio" : "video", durationMs: node.metadata?.durationMs } : undefined}
                     disabled={busy}
                     onRunningChange={setTranscriptionRunning}
                     onResult={(next) => {
@@ -597,7 +613,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         </div>
                         {entriesBlock}
                     </section>
-                    <section className="media-editor-pane subtitle-editor-preview" aria-label="视频预览">
+                    <section className="media-editor-pane subtitle-editor-preview" aria-label={`${mediaLabel}预览`}>
                         <div className="media-editor-pane-heading">
                             <h2>预览</h2>
                         </div>

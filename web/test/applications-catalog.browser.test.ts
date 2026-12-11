@@ -89,7 +89,7 @@ beforeAll(async () => {
     server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
         const url = new URL(request.url);
         if (url.pathname.startsWith("/api/")) return api(url);
-        const asset = url.pathname === "/applications" ? "test/fixtures/applications-catalog-harness.html" : url.pathname;
+        const asset = url.pathname === "/tools" ? "test/fixtures/applications-catalog-harness.html" : url.pathname;
         const file = Bun.file(join(outputDir, asset));
         return existsSync(file.name!) ? new Response(file) : new Response("Not found", { status: 404 });
     } });
@@ -104,20 +104,23 @@ afterAll(async () => {
 });
 
 async function open(page: Page, search = "") {
-    await page.goto(new URL(`/applications${search}`, server.url).href);
-    await page.getByRole("heading", { name: "应用与模板" }).waitFor({ timeout: 8_000 });
+    await page.goto(new URL(`/tools${search}`, server.url).href);
+    await page.getByRole("navigation", { name: "工作台导航" }).waitFor({ timeout: 8_000 });
 }
 
-test("featured skills have real covers and open the package detail on desktop", async () => {
+test("toolbox navigation keeps the inspiration cover and opens the real skill detail", async () => {
     const page = await browser.newPage({ viewport: { width: 1240, height: 820 } });
     try {
         await open(page);
+        const navigation = page.getByRole("navigation", { name: "工作台导航" });
+        expect(await navigation.getByRole("link").allTextContents()).toEqual(["工具", "插件", "连接器", "灵感"]);
+        await navigation.getByRole("link", { name: "灵感" }).click();
         const hero = page.getByRole("region", { name: "剧本资产视频一条龙创作" });
         await hero.waitFor();
         const cover = hero.locator("img");
         await cover.evaluate(async (element: HTMLImageElement) => { await element.decode(); });
         expect(await cover.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
-        const search = page.getByRole("searchbox", { name: "搜索应用与模板" });
+        const search = page.getByRole("searchbox", { name: "搜索灵感" });
         await search.fill("不存在的精选项");
         await hero.waitFor({ state: "hidden" });
         await search.fill("剧本资产视频一条龙创作");
@@ -128,41 +131,53 @@ test("featured skills have real covers and open the package detail on desktop", 
     } finally { await page.close(); }
 }, 20_000);
 
-test("search stays shared across tabs and reaches both skill sources and the installed market", async () => {
+test("skills keep both sources, submissions and installed switches inside the plugin tab", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
     try {
-        await open(page, "?theme=light");
-        const navigation = page.getByRole("navigation", { name: "应用与模板导航" });
-        const search = page.getByRole("searchbox", { name: "搜索应用与模板" });
+        await open(page, "?tab=builtin&theme=light");
+        const tabs = page.getByRole("navigation", { name: "插件管理" });
+        await tabs.getByRole("link", { name: "技能", exact: true }).click();
+        const search = page.getByRole("searchbox", { name: "搜索技能" });
         await search.fill("短剧");
         await page.getByRole("button", { name: "市场短剧技能", exact: true }).waitFor();
         await page.getByRole("button", { name: "公共短剧技能", exact: true }).waitFor();
-        await navigation.getByRole("link", { name: "技能模板" }).click();
-        expect(await search.inputValue()).toBe("短剧");
         const marketEntryRow = page.getByRole("article").filter({ has: page.getByRole("button", { name: "市场短剧技能", exact: true }) });
         expect(await marketEntryRow.innerText()).not.toContain(marketEntry.description);
         await page.getByRole("button", { name: "下一页" }).click();
         await page.getByRole("button", { name: "第二页短剧技能", exact: true }).waitFor();
         await page.getByRole("button", { name: "我的投稿" }).click();
         await page.getByRole("button", { name: "短剧投稿草稿", exact: true }).waitFor();
-        await navigation.getByRole("link", { name: "内置插件" }).click();
-        expect(await search.inputValue()).toBe("短剧");
-        await navigation.getByRole("link", { name: "插件市场" }).click();
-        await search.fill("ComfyUI");
+        await page.getByRole("button", { name: "我的技能" }).click();
+        await page.getByRole("switch", { name: "启用AI短剧参考图提示词编写" }).waitFor();
+        await tabs.getByRole("link", { name: "插件市场" }).click();
+        const pluginSearch = page.getByRole("searchbox", { name: "搜索插件" });
+        expect(await pluginSearch.inputValue()).toBe("短剧");
+        await pluginSearch.fill("ComfyUI");
         await page.getByRole("button", { name: "查看ComfyUI详情" }).waitFor();
         expect(await page.getByRole("searchbox").count()).toBe(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } finally { await page.close(); }
 }, 25_000);
 
-test("a disabled plugin center blocks its deep links while skill tabs remain available", async () => {
+test("connector cards open the matching existing plugin market listing", async () => {
+    const page = await browser.newPage();
+    try {
+        await open(page, "?tab=connectors");
+        const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "ComfyUI", exact: true }) });
+        await card.getByRole("link", { name: "查看插件" }).click();
+        await page.getByRole("button", { name: "查看ComfyUI详情" }).click();
+        await page.getByRole("dialog").getByText(/ComfyUI/).first().waitFor();
+    } finally { await page.close(); }
+}, 20_000);
+
+test("a disabled plugin center blocks its deep links while skills remain available", async () => {
     const page = await browser.newPage();
     try {
         await open(page, "?tab=plugins&noPlugins=1");
         await page.getByRole("heading", { name: "插件暂不可用" }).waitFor();
-        const navigation = page.getByRole("navigation", { name: "应用与模板导航" });
+        const navigation = page.getByRole("navigation", { name: "插件管理" });
         expect(await navigation.getByRole("link", { name: "插件市场" }).count()).toBe(0);
-        await navigation.getByRole("link", { name: "技能模板" }).click();
+        await navigation.getByRole("link", { name: "技能", exact: true }).click();
         await page.getByRole("button", { name: "我的技能" }).waitFor();
     } finally { await page.close(); }
 }, 20_000);

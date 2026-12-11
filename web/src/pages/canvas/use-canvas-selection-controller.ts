@@ -9,6 +9,8 @@ import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { canvasNodeBounds } from "@/lib/canvas/canvas-spatial-index";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import type { CanvasNodeData, Position, SelectionBox, ViewportTransform } from "@/types/canvas";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
+import { findCanvasMarqueeConnection } from "@/lib/canvas/canvas-connection-marquee";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
 type UseCanvasSelectionControllerOptions = {
@@ -257,9 +259,10 @@ export function useCanvasSelectionController({
         const rawOffset = { x: clientX == null ? 0 : (clientX - dragRef.current.startX) / currentViewport.k, y: clientY == null ? 0 : (clientY - dragRef.current.startY) / currentViewport.k };
         const initialPositions = dragRef.current.initialSelectedNodes;
         const initialById = new Map(initialPositions.map((item) => [item.id, item]));
-        const alignedOffset = calculateNodeAlignment(alignmentContextRef.current, rawOffset, 7 / currentViewport.k).offset;
-        const { x: dx, y: dy } = snapToGrid
-            ? snapCanvasOffsetToGrid(alignedOffset, initialPositions[0], 16)
+        const { gridSpacing, alignmentGuides } = useCanvasBehaviorStore.getState().settings;
+        const alignedOffset = alignmentGuides ? calculateNodeAlignment(alignmentContextRef.current, rawOffset, 7 / currentViewport.k).offset : rawOffset;
+        const { x: dx, y: dy } = snapToGrid && initialPositions[0]
+            ? snapCanvasOffsetToGrid(rawOffset, initialPositions[0], gridSpacing)
             : alignedOffset;
 
         historyPausedRef.current = false;
@@ -312,8 +315,11 @@ export function useCanvasSelectionController({
         if (Math.abs(event.clientX - dragRef.current.startX) > 3 || Math.abs(event.clientY - dragRef.current.startY) > 3) dragRef.current.hasMoved = true;
         if (dragFrameRef.current) return;
         dragFrameRef.current = requestAnimationFrame(() => {
-            const aligned = calculateNodeAlignment(alignmentContextRef.current, pendingNodeDragRef.current, 7 / viewportRef.current.k);
-            const latest = aligned.offset;
+            const { gridSpacing, alignmentGuides } = useCanvasBehaviorStore.getState().settings;
+            const anchor = dragRef.current.initialSelectedNodes[0];
+            const offset = pendingNodeDragRef.current;
+            const aligned = alignmentGuides && !snapToGrid ? calculateNodeAlignment(alignmentContextRef.current, offset, 7 / viewportRef.current.k) : { offset, guides: {} };
+            const latest = snapToGrid && anchor ? snapCanvasOffsetToGrid(offset, anchor, gridSpacing) : aligned.offset;
             pendingAlignmentGuidesRef.current = aligned.guides;
             const now = performance.now();
             if (now - lastFrameDropCheckRef.current >= 100) {
@@ -338,7 +344,7 @@ export function useCanvasSelectionController({
             setAlignmentGuides((current) => current.vertical === nextGuides.vertical && current.horizontal === nextGuides.horizontal ? current : nextGuides);
             dragFrameRef.current = null;
         });
-    }, [containerRef, nodesRef, viewportRef, onNodeDropTarget, screenToCanvas]);
+    }, [containerRef, nodesRef, viewportRef, onNodeDropTarget, screenToCanvas, snapToGrid]);
 
     const updateSelectionPreview = useCallback((world: Position, commit: boolean) => {
         let gesture = selectionGestureRef.current;
@@ -370,6 +376,9 @@ export function useCanvasSelectionController({
         if (!sameStringSet(nextSelected, selectedNodeIdsRef.current)) {
             selectedNodeIdsRef.current = nextSelected;
             pageUi.getState().setSelectedNodeIds(nextSelected);
+        }
+        if (!nextSelected.size && selection.strategy === "replace" && useCanvasBehaviorStore.getState().settings.wireMarquee) {
+            pageUi.getState().setSelectedConnectionId(findCanvasMarqueeConnection(containerRef.current, queryBounds));
         }
         return true;
     }, [pageUi, projectId, containerRef, nodesRef, selectedNodeIdsRef, viewportRef]);

@@ -24,6 +24,36 @@ func TestAllowedOriginWildcard(t *testing.T) {
 	}
 }
 
+func TestBrowserBridgeCORSIsLimitedToDedicatedLoopbackRoute(t *testing.T) {
+	t.Setenv("CANVAS_CORS_ORIGINS", "")
+	middleware, err := cors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.Use(middleware)
+	router.POST("/api/assistant/local-creation/browser/worker/pair", func(c *gin.Context) { c.Status(http.StatusUnauthorized) })
+	router.POST("/api/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
+	for _, tc := range []struct {
+		path, origin, remote string
+		status               int
+	}{
+		{"/api/assistant/local-creation/browser/worker/pair", "chrome-extension://jneelpiabdaijhpfgokjodlkbblilgjc", "127.0.0.1:8100", http.StatusUnauthorized},
+		{"/api/tasks", "chrome-extension://jneelpiabdaijhpfgokjodlkbblilgjc", "127.0.0.1:8100", http.StatusForbidden},
+		{"/api/assistant/local-creation/browser/worker/pair", "https://example.com", "127.0.0.1:8100", http.StatusForbidden},
+		{"/api/assistant/local-creation/browser/worker/pair", "chrome-extension://jneelpiabdaijhpfgokjodlkbblilgjc", "192.0.2.2:8100", http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost:18862"+tc.path, nil)
+		req.RemoteAddr = tc.remote
+		req.Header.Set("Origin", tc.origin)
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		if recorder.Code != tc.status {
+			t.Fatalf("%+v: got %d, want %d", tc, recorder.Code, tc.status)
+		}
+	}
+}
+
 func TestEnvironmentParsers(t *testing.T) {
 	t.Setenv("CANVAS_AUTO_MIGRATE", "false")
 	value, err := envBool("CANVAS_AUTO_MIGRATE", true)

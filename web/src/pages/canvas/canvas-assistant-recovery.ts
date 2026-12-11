@@ -36,7 +36,6 @@ export type AssistantTurnStatus = {
 };
 
 export type CanvasRun = {
-    preferredPermissionMode: AssistantPermissionMode;
     sessionId: string | null;
     viewingArchivedSession?: boolean;
     /** 当前这次发送的标识：停止只指向它。 */
@@ -45,6 +44,7 @@ export type CanvasRun = {
     turns: AssistantHistory["turns"];
     plan: AssistantPlan | null;
     historyLoaded: boolean;
+    historyRuntimeStartedAt?: string;
     historyInFlight: number;
     historyNeedsReload: boolean;
     historyError: string | null;
@@ -96,7 +96,6 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
 }
 
 export const createCanvasRun = (): CanvasRun => ({
-    preferredPermissionMode: "canvas",
     sessionId: null,
     requestId: null,
     sessions: [],
@@ -154,6 +153,8 @@ export function shouldAutoLoadHistory(run: CanvasRun, currentStatus: AgentHostSt
     if (!run.historyLoaded) {
         return !run.historyError || hostCanServeHistory;
     }
+    if (currentStatus?.available && (run.historyHostUnavailable || (currentStatus.runtimeStartedAt &&
+        currentStatus.runtimeStartedAt !== run.historyRuntimeStartedAt))) return true;
     return shouldReloadPausedAssistantTurn(run.pausedTurnReason, run.pausedStatusKey, currentStatus);
 }
 
@@ -198,7 +199,7 @@ export function clearRunPendingDraft(run: CanvasRun) {
 
 export function assistantStatusResumeKey(status: AgentHostStatus | null | undefined): string {
     if (!status) return "unknown";
-    return `${status.available ? "1" : "0"}:${status.reason || ""}:${status.model?.channelId || ""}:${status.model?.id || ""}:${status.url || ""}`;
+    return `${status.available ? "1" : "0"}:${status.reason || ""}:${status.model?.channelId || ""}:${status.model?.id || ""}:${status.url || ""}:${status.runtimeStartedAt || ""}`;
 }
 
 export function shouldReloadPausedAssistantTurn(

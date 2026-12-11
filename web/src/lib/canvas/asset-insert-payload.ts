@@ -1,8 +1,9 @@
+import type { CanvasNodeMetadata } from "@/types/canvas";
 import type { Asset } from "@/stores/use-asset-store";
 
 export type InsertableAsset = Extract<Asset, { kind: "text" | "image" | "video" | "audio" }>;
 
-export type InsertAssetPayload =
+export type InsertAssetPayload = (
     | { kind: "text"; content: string; title: string; assetId?: string }
     | { kind: "image"; dataUrl: string; title: string; url?: string; storageKey?: string; width?: number; height?: number; bytes?: number; mimeType?: string; assetId?: string }
     | { kind: "video"; url: string; title: string; storageKey?: string; width?: number; height?: number; durationMs?: number; hasAudio?: boolean; bytes?: number; mimeType?: string; assetId?: string }
@@ -21,7 +22,7 @@ export type InsertAssetPayload =
           voiceName?: string;
           voiceProfile?: { name: string; provider: string; language: string; timbre: string };
           voiceInstructions?: string;
-      };
+      }) & { externalCreation?: CanvasNodeMetadata["externalCreation"]; generationPrompt?: string };
 
 export function localAssetToInsertPayload(asset: InsertableAsset): InsertAssetPayload {
     if (asset.kind === "text") return { kind: "text", content: asset.data.content, title: asset.title, assetId: asset.id };

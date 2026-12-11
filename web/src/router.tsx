@@ -7,18 +7,18 @@ import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { setPluginHostNavigator } from "@/lib/plugins/plugin-host-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
-import { loadAgentsPage, loadApplicationsPage, loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadHomePage, loadProjectDetailPage } from "@/lib/workspace-route-modules";
+import { loadAgentsPage, loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadHomePage, loadProjectDetailPage, loadToolsPage } from "@/lib/workspace-route-modules";
 import { legacyApplicationsLocation } from "@/lib/workspace-routes";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
 
 const AgentsPage = lazy(loadAgentsPage);
-const ApplicationsPage = lazy(loadApplicationsPage);
 const AssetsPage = lazy(loadAssetsPage);
 const HomePage = lazy(loadHomePage);
 const CanvasPage = lazy(loadCanvasPage);
 const CanvasProjectPage = lazy(loadCanvasProjectPage);
 const CreatePage = lazy(loadCreatePage);
+const ToolsPage = lazy(loadToolsPage);
 const NotFound = lazy(() => import("@/pages/not-found"));
 const ProjectDetailPage = lazy(loadProjectDetailPage);
 const SettingsPage = lazy(() => import("@/pages/settings"));
@@ -61,7 +61,7 @@ function LegacyProjectAliasRoute() {
     return <Navigate to={`/projects/${projectId}${rest ? `/${rest}` : ""}`} replace />;
 }
 
-function LegacyApplicationsRoute({ section }: { section: "skills" | "plugins" }) {
+function LegacyApplicationsRoute({ section }: { section: "applications" | "skills" | "plugins" }) {
     const { search, hash } = useLocation();
     return <Navigate to={legacyApplicationsLocation(section, search, hash)} replace />;
 }
@@ -114,13 +114,14 @@ export const router = createWorkspaceRouter([
         children: [
             { path: "/", element: deferred(<HomePage />) },
             { path: "/create", element: deferred(<CreatePage />) },
+            { path: "/tools", element: deferred(<ToolsPage />) },
             {
                 path: "/tasks",
                 // 任务页暂不开放，保留路由以避免旧链接进入半成品界面。
                 element: <Navigate to="/" replace />,
             },
             { path: "/assets", element: deferred(<AssetsPage />) },
-            { path: "/applications", element: deferred(<ApplicationsPage />) },
+            { path: "/applications", element: <LegacyApplicationsRoute section="applications" /> },
             { path: "/skills", element: <LegacyApplicationsRoute section="skills" /> },
             { path: "/skill", element: <LegacyApplicationsRoute section="skills" /> },
             { path: "/skills/reference", element: <Navigate to="/" replace /> },

@@ -62,6 +62,8 @@ func OfficialDeclarativeVideoInterface(interfaceType string) (string, bool) {
 		return "MiniMax", true
 	case string(model.ChannelInterfaceGeminiVeo):
 		return "Gemini Veo", true
+	case "gemini-omni-video":
+		return "Gemini Omni Flash", true
 	case string(model.ChannelInterfaceNovitaVideo):
 		return "Novita", true
 	case string(model.ChannelInterfaceNewAPIChannel2):

@@ -78,7 +78,8 @@ func TestSelectedSkillsActualHostBusinessFlows(t *testing.T) {
 				t.Fatal(err)
 			}
 			directory := t.TempDir()
-			config, err := json.Marshal(map[string]any{"root": root, "directory": directory, "backend": backend.URL + "/api", "canvasId": env.canvasID, "turnId": turnID, "continueTurnId": continueTurnID, "reselectTurnId": reselectTurnID, "freshTurnId": freshTurnID, "hostToken": assistantTestHostToken, "pin": pin, "instruction": tc.instruction, "path": tc.path, "reference": tc.reference, "titles": tc.titles, "script": tc.script})
+			testDraft := tc.name == "coffee"
+			config, err := json.Marshal(map[string]any{"root": root, "directory": directory, "backend": backend.URL + "/api", "canvasId": env.canvasID, "turnId": turnID, "continueTurnId": continueTurnID, "reselectTurnId": reselectTurnID, "freshTurnId": freshTurnID, "hostToken": assistantTestHostToken, "pin": pin, "instruction": tc.instruction, "path": tc.path, "reference": tc.reference, "titles": tc.titles, "script": tc.script, "testDraft": testDraft})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,6 +92,26 @@ func TestSelectedSkillsActualHostBusinessFlows(t *testing.T) {
 			command := exec.CommandContext(ctx, "node", filepath.Join(root, "agent-host/test-support/skill-business-probe.mjs"), configPath)
 			if output, err := command.CombinedOutput(); err != nil {
 				t.Fatalf("real Durable host/Go probe failed: %v\n%s", err, output)
+			}
+			if testDraft {
+				saved, err := os.ReadFile(filepath.Join(directory, "saved-draft.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var receipt struct {
+					SkillID string `json:"skillId"`
+				}
+				if err := json.Unmarshal(saved, &receipt); err != nil {
+					t.Fatal(err)
+				}
+				item, err := env.service.SkillsDomain().SkillDetail(owner.ID, receipt.SkillID)
+				if err != nil || !item.IsPrivate || !item.IsAdded || item.SkillName != "光影复盘" {
+					t.Fatalf("private draft was not installed: %+v, %v", item, err)
+				}
+				bundle, err := env.service.SkillsDomain().SkillPackageBundle(owner.ID, receipt.SkillID)
+				if err != nil || len(bundle.Files) != 1 || bundle.Files[0].Path != "SKILL.md" {
+					t.Fatalf("private draft bundle unavailable: %+v, %v", bundle, err)
+				}
 			}
 			raw, e := env.service.UserCanvasProject(owner.ID, env.canvasID)
 			if e != nil {

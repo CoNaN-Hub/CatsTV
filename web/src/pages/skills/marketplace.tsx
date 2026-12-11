@@ -1,6 +1,6 @@
 import { App, Alert, Button, Dropdown, Select, Skeleton, Tooltip, type MenuProps } from "antd";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { PaginationBar } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -28,6 +28,7 @@ const SKILL_PAGE_SIZE = 20;
 export default function SkillMarketplace({ query = "", preview = false }: { query?: string; preview?: boolean }) {
     const { message, modal } = App.useApp();
     const [params, setParams] = useSearchParams();
+    const { state: navigationState } = useLocation();
     const listTab = params.get("skillTab");
     const tab: SkillTab = !preview && (listTab === "mine" || listTab === "publish") ? listTab : "market";
     const marketSkillId = tab === "market" && !preview ? params.get("skillId") : null;
@@ -71,7 +72,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
     const listRef = useRef<HTMLDivElement>(null);
     const reload = useCallback(() => setRevision(n => n + 1), []);
     const changeTab = (next: SkillTab, details?: Record<string, string>) => {
-        setParams((previous) => skillsSearch(previous, next, details));
+        setParams((previous) => skillsSearch(previous, next, details), { state: navigationState });
         if (next !== tab || details?.q !== undefined) setPagination({ context: `${next}:${details?.q ?? query}`, page: 1 });
     };
     useEffect(() => {
@@ -181,8 +182,8 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
             const next = new URLSearchParams(previous);
             next.delete("create");
             return next;
-        }, { replace: true });
-    }, [createFromLink, setParams]);
+        }, { replace: true, state: navigationState });
+    }, [createFromLink, navigationState, setParams]);
     const action = async (work: () => Promise<unknown>, done?: string, failure = "操作未完成", nextStep = "请保留当前内容，稍后重试。") => {
         setBusy(true);
         try { await work(); if (done) { message.success(done); reload(); } } catch (e) { message.error(skillFailureMessage(e, failure, nextStep)); } finally { setBusy(false); }
@@ -324,6 +325,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
             {tab === "market" && publicNotice && marketSource !== "beeftv" ? <Alert type="info" showIcon title={publicNotice} className="mb-3" /> : null}
             {error ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={reload}>重试</Button>} /> : loading ? <Skeleton active paragraph={{ rows: 6 }} /> : <>
                 {tab === "market" && installedError ? <Alert type="warning" showIcon title={installedError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} /> : null}
+                <div className="skill-market-cards">
                 {tab === "market" ? <>
                     {visibleMarketItems.map(item => {
                         const installation = marketInstallationState(item, installed);
@@ -380,6 +382,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                         ] }}><Button type="text" size="small" aria-label={`管理${skill.skillName}`} disabled={busy} icon={<MoreHorizontal className="size-4" />} /></Dropdown>
                     </div>
                 </article>; })}
+                </div>
                 {(tab === "mine" ? total === 0 : visibleMarketItems.length === 0 && visiblePublicItems.length === 0) ? <p className="skill-market-empty">{tab === "mine" && !query.trim() ? "还没有技能。可以从市场安装，或导入自己的 SKILL.md。" : "没有找到匹配的技能。"}</p> : null}
             </>}
             </div>

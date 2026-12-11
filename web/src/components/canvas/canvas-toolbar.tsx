@@ -75,6 +75,7 @@ export function CanvasToolbar({
         isMiniMapOpen: boolean;
         onToggleMiniMap: () => void;
         onOpenAssetTray: () => void;
+        onOpenCanvasSettings?: () => void;
         onAutoArrange: () => void;
     };
     workspaceMode: CanvasWorkspaceMode;
@@ -329,6 +330,7 @@ export function CanvasToolbar({
             setAddOpen(true);
         } }] : []),
         { key: "canvas-assets", label: "画布素材", icon: <Images size={15} />, onClick: workbench.onOpenAssetTray },
+        ...(workbench.onOpenCanvasSettings ? [{ key: "canvas-settings", label: "画布功能", icon: <SlidersHorizontal size={15} />, onClick: workbench.onOpenCanvasSettings }] : []),
         { key: "auto-arrange", label: "自动整理节点", icon: <LayoutTemplate size={15} />, onClick: workbench.onAutoArrange },
         { type: "divider" },
         ...resolveToolbarTools("main", ctx, prefs)

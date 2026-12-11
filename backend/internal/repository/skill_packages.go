@@ -1,10 +1,13 @@
 package repository
 
 import (
+	"errors"
 	"infinite-canvas/backend/internal/model"
 
 	"gorm.io/gorm"
 )
+
+var ErrSkillPackageChanged = errors.New("skill package version changed")
 
 func (r *Repository) CreateSkillWithPackage(skill *model.Skill, version *model.SkillVersion, files []model.SkillFile, ownerState *model.UserSkillState) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
@@ -34,6 +37,26 @@ func (r *Repository) AddSkillVersion(skill *model.Skill, version *model.SkillVer
 			}
 		}
 		return tx.Save(skill).Error
+	})
+}
+
+// ReplacePackageVersion moves the current pointer only if the edited version
+// still matches, and keeps every older version available to pinned sessions.
+func (r *Repository) ReplacePackageVersion(skill *model.Skill, version *model.SkillVersion, files []model.SkillFile, expected string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Skill{}).Where("id = ? AND owner_id = ? AND current_version_id = ?", skill.ID, skill.OwnerID, expected).
+			Select("Name", "Description", "Instruction", "SourceType", "CurrentVersionID", "VersionLabel", "ContentHash", "FileCount", "TotalBytes", "LastCheckedAt", "LastSyncedAt", "SyncStatus", "SyncError", "UpdatedAt").
+			Updates(skill)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrSkillPackageChanged
+		}
+		if err := tx.Create(version).Error; err != nil {
+			return err
+		}
+		return tx.Create(&files).Error
 	})
 }
 

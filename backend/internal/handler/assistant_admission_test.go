@@ -58,6 +58,43 @@ func TestAssistantAdmissionRejectionAndHostFailure(t *testing.T) {
 	}
 }
 
+func TestSuperAssistantChatUsesCurrentCanvasScope(t *testing.T) {
+	for _, mode := range []string{"read-only", "full-access"} {
+		t.Run(mode, func(t *testing.T) {
+			var forwarded map[string]any
+			env := newAssistantTestEnv(t, func(env *assistantTestEnv) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/chat" {
+						_ = json.NewDecoder(r.Body).Decode(&forwarded)
+						w.WriteHeader(http.StatusForbidden)
+					}
+				})
+			})
+			request := map[string]any{
+				"canvasId": env.canvasID, "message": "hello", "agentMode": "super", "permissionMode": mode,
+			}
+			request["references"] = []map[string]string{{"kind": "canvas", "id": "another-canvas"}}
+			crossCanvas, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rejected := env.call(t, http.MethodPost, "/assistant/chat", string(crossCanvas))
+			if rejected.Code != http.StatusBadRequest || rejected.Header().Get("X-Beeftv-Turn-Admission") != "rejected" || forwarded != nil {
+				t.Fatalf("cross-canvas reference reached the host: status=%d", rejected.Code)
+			}
+			delete(request, "references")
+			body, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := env.call(t, http.MethodPost, "/assistant/chat", string(body))
+			if response.Code != http.StatusForbidden || forwarded["permissionMode"] != "canvas" {
+				t.Fatalf("Super Agent forwarded outside current canvas: status=%d scope=%v", response.Code, forwarded["permissionMode"])
+			}
+		})
+	}
+}
+
 func TestAssistantInvalidSkillIsNotAdmitted(t *testing.T) {
 	hits := 0
 	env := newAssistantTestEnv(t, func(env *assistantTestEnv) http.Handler {

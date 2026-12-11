@@ -1,7 +1,7 @@
 import { Alert, Button, Skeleton } from "antd";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { getSkill, type Skill } from "@/services/api/skills";
 import waterTower from "../../../../assets/readme/beeftv-agent-drama-scene-water-tower.webp";
 import laodao from "../../../../assets/readme/beeftv-agent-drama-role-laodao.webp";
@@ -19,6 +19,7 @@ const featuredTemplates = [
 
 export function FeaturedSkills({ query }: { query: string }) {
     const [params] = useSearchParams();
+    const { state } = useLocation();
     const [skills, setSkills] = useState<Skill[]>([]);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
@@ -48,19 +49,19 @@ export function FeaturedSkills({ query }: { query: string }) {
                 <p className="applications-feature-label">{featured.effectiveUser.name} / 短片制作</p>
                 <h2 id="applications-feature-title">{featured.skillName}</h2>
                 <p>从一句创意，到有分镜、声音与字幕的可编辑短片。</p>
-                <Link className="applications-feature-action" to={openSkill(featured.skillId)}>查看技能<ArrowUpRight aria-hidden /></Link>
+                <Link className="applications-feature-action" to={openSkill(featured.skillId)} state={state}>查看技能<ArrowUpRight aria-hidden /></Link>
             </div>
             <img className="applications-feature-image" src={waterTower} alt="" width={720} height={1282} />
         </section> : loading && !keyword ? <Skeleton.Button className="applications-feature-skeleton" block active /> : null}
 
         {!keyword ? <section className="applications-discovery-section" aria-labelledby="applications-featured-templates">
-            <CatalogSectionHeading id="applications-featured-templates" title="技能模板" tab="skills" linkLabel="全部技能模板" />
+            <CatalogSectionHeading id="applications-featured-templates" title="推荐技能" tab="skills" linkLabel="查看全部技能" />
             {failed ? <Alert type="warning" showIcon title="有些精选技能暂时无法读取" action={<Button size="small" disabled={loading} onClick={() => setRevision((value) => value + 1)}>重试</Button>} /> : null}
             {loading && !skills.length ? <Skeleton active paragraph={{ rows: 2 }} /> : <div className="applications-discovery-grid">
                 {featuredTemplates.map(({ id, cover, category, summary }) => {
                     const skill = skills.find(({ skillId }) => skillId === id);
                     if (!skill) return null;
-                    return <Link className="applications-skill-card" to={openSkill(skill.skillId)} key={id} aria-label={`查看${skill.skillName}`}>
+                    return <Link className="applications-skill-card" to={openSkill(skill.skillId)} state={state} key={id} aria-label={`查看${skill.skillName}`}>
                         <img src={cover} alt="" className="applications-skill-cover" data-cover={id} />
                         <div className="applications-skill-copy">
                             <p className="applications-skill-kind">{category}</p>

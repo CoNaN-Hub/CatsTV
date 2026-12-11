@@ -142,7 +142,7 @@ HTTPS 图片提交前读取同源 `/models` 元数据，仅成功响应明确声
 
 ### 本地工作区结构（桌面形态）
 
-桌面形态使用由 `local_schema_migrations` 管理的本地结构版本（当前候选为 31，见 `backend/internal/database/local_schema.go`），
+桌面形态使用由 `local_schema_migrations` 管理的本地结构版本（当前候选为 38，见 `backend/internal/database/local_schema.go`），
 与上面的托管版本序列相互独立。版本 11 由会话工作单独占用，本序列从 10 直接进入 12。
 
 版本 3 `agent-operation-records` 为既有版本 2 工作区创建 `agent_op_records` 及用户、操作 ID 联合主键；版本 4/5 为任务的客户端操作编号补充结构；版本 6 `agent-operation-turn-attribution` 为 `agent_op_records` 增加可空的 `turn_id` 与索引，用于把内置助手一轮对话的写入回执归到该轮上。迁移只新增结构，不重写画布、项目或任务数据；结构创建与迁移记录在同一事务中提交。重复启动不会重复迁移，已成功操作的幂等结果在重启后继续回放。
@@ -160,6 +160,8 @@ HTTPS 图片提交前读取同源 `/models` 元数据，仅成功响应明确声
 | `creation_conversations` | `/create` 页面对话与消息文档 | 主键 `(user_id, conversation_id)`；按 revision CAS 写入；删除写墓碑，稳定 ID 不会被重建。历史 v11 迁移结构保留 `(user_id, import_operation_id)` 部分唯一索引。不保存密钥。临时媒体只从附件/结果 URL 字段去掉，正文保留。删除对话不删除任务或素材 |
 
 版本 10 `assistant-business-turns` 为既有 v9 工作区创建 `assistant_turns`。旧 JSON 文件 `assistant-turns/<hexID>.json` 是只读迁移输入，按被访问的 ID 校验后导入，导入后不再作为竞争事实；生产路径不改写、不删除原文件。保留策略只压缩超龄大快照、留下身份墓碑，不会删掉进行中的回合、回执引用的回合或操作回执。操作层若要把回执记到某一轮，必须在该操作自己的事务里校验回合仍为 open；只做事务外预检无法关闭结算与写入的竞态。
+
+版本 38 为 `assistant_turns` 增加 `generation_preferences_json`，按回合保存图片与视频的用户生成偏好。存量回合缺省沿用目标节点设置。已持久化的生成单继续以原先冻结的参数为准。
 
 版本 11 `creation-conversations` 为既有 v10 工作区创建 `creation_conversations`，作为 `/create` 页面对话的唯一 SQLite 持久化来源。全量数组替换会删掉未见过的对话，因此写入是按对话 CAS，删除走显式墓碑；早期浏览器 IndexedDB 历史导入入口已退场（v11 历史表结构保持不动）。后续任务绑定可在同一调用方事务里调用 `AttachMessageResult`，只改该消息的结果字段。
 

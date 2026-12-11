@@ -43,30 +43,30 @@ import (
 )
 
 type Runtime struct {
-	workspaceLock    *os.File
-	cfg              Config
-	db               *gorm.DB
-	repo             *repository.Repository
-	service          *app.Service
-	localApp         *localapp.App
-	handler          http.Handler
-	status           *systemStatus
-	launchToken      string
-	uiBootstrapToken string
-	beefTV           *beeftv.Service
-	assistantHost    *assistantruntime.Host
-	listener         net.Listener
-	pipeMu           sync.Mutex
-	pipeListener     net.Listener
-	pipePath         string
-	httpServer       *http.Server
-	serveErr            chan error
+	workspaceLock     *os.File
+	cfg               Config
+	db                *gorm.DB
+	repo              *repository.Repository
+	service           *app.Service
+	localApp          *localapp.App
+	handler           http.Handler
+	status            *systemStatus
+	launchToken       string
+	uiBootstrapToken  string
+	beefTV            *beeftv.Service
+	assistantHost     *assistantruntime.Host
+	listener          net.Listener
+	pipeMu            sync.Mutex
+	pipeListener      net.Listener
+	pipePath          string
+	httpServer        *http.Server
+	serveErr          chan error
 	started           atomic.Bool
 	closed            atomic.Bool
 	safeModeRequested atomic.Bool
 	closeOnce         sync.Once
-	backgroundDone      chan struct{}
-	closeErr            error
+	backgroundDone    chan struct{}
+	closeErr          error
 }
 
 func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
@@ -293,6 +293,10 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	}
 	clients := agentops.NewClientRegistry(svc.DataDir())
 	rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if canvasHandler.BrowserCreationWorkerRequest(r) {
+			router.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/media/") {
 			serveLoopbackMediaTicket(w, r, svc.ResourceService(), svc.PlaybackService())
 			return
@@ -628,6 +632,10 @@ func (r *Runtime) Close(ctx context.Context) error {
 
 func desktopCORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if canvasHandler.BrowserCreationWorkerRequest(c.Request) {
+			c.Next()
+			return
+		}
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin != "" {
 			if !IsAllowedDesktopOrigin(origin) {

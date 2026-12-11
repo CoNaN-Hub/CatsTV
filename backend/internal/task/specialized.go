@@ -148,6 +148,16 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 	}
 	managedTokenID := ""
 	req.Model = strings.TrimSpace(req.Model)
+	req.LocalModel = strings.TrimSpace(req.LocalModel)
+	if req.LocalModel != "" {
+		if req.Model != "" {
+			return nil, kernel.BadAuthRequest("请选择一个转写模型")
+		}
+		if req.LocalModel != transcription.LocalModelBase && req.LocalModel != transcription.LocalModelSmall {
+			return nil, kernel.BadAuthRequest("不支持的本地 Whisper 模型")
+		}
+		kind.Model = LocalExecutorTranscriptionModel + " " + req.LocalModel
+	}
 	if req.Model != "" {
 		if s.deps.BindTranscriptionModel == nil {
 			return nil, kernel.BadAuthRequest("云端转写暂不可用")
@@ -158,14 +168,15 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 		}
 	}
 	input, err := marshalLocalExecutorInput(TimelineTranscriptionInput{
-		Model:          strings.TrimSpace(req.Model),
+		Model:          req.Model,
+		LocalModel:     req.LocalModel,
 		ManagedTokenID: managedTokenID,
 		ResourceID:     resourceID,
 		Language:       strings.TrimSpace(req.Language),
 	})
 	if req.Model != "" {
 		kind.Provider = "beeftv"
-		kind.Model = strings.TrimSpace(req.Model)
+		kind.Model = req.Model
 	}
 	if err != nil {
 		return nil, err

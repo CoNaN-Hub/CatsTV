@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App, ConfigProvider, theme } from "antd";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter } from "react-router";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { CanvasAssistantModelPicker } from "@/pages/canvas/canvas-assistant-model-picker";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
@@ -30,4 +32,7 @@ function Harness() {
         </main>
     </BeefTVConnectionProvider></App></ConfigProvider>;
 }
-createRoot(document.getElementById("root")!).render(<Harness />);
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+createRoot(document.getElementById("root")!).render(
+    <BrowserRouter><QueryClientProvider client={queryClient}><Harness /></QueryClientProvider></BrowserRouter>,
+);

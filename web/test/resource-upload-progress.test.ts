@@ -97,6 +97,29 @@ test("上传被取消（AbortError）时立即清理全局文件处理进度条�
     }
 });
 
+test("分片上传在一片传输中取消时不会继续发送或重启会话", async () => {
+    const adapter = apiClient.defaults.adapter;
+    const controller = new AbortController();
+    const size = 51 * 1024 * 1024;
+    const paths: (string | undefined)[] = [];
+    useOperationProgress.setState({ entries: {} });
+    try {
+        apiClient.defaults.adapter = async (config) => {
+            paths.push(config.url);
+            expect(config.signal).toBe(controller.signal);
+            if (config.url?.endsWith("/chunks/0")) controller.abort();
+            const data = { uploadId: "session", chunkSize: 32 * 1024 * 1024, chunkCount: 2 };
+            return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
+        };
+        await expect(uploadResourceFile(new Blob([new Uint8Array(size)]), "video", undefined, undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+        expect(paths).toEqual(["/resources/uploads", "/resources/uploads/session/chunks/0"]);
+        expect(Object.values(useOperationProgress.getState().entries)).toHaveLength(0);
+    } finally {
+        apiClient.defaults.adapter = adapter;
+        useOperationProgress.setState({ entries: {} });
+    }
+});
+
 test("分片断连后用相同幂等身份查询进度，只补未收到的片", async () => {
     const adapter = apiClient.defaults.adapter;
     const size = 51 * 1024 * 1024;

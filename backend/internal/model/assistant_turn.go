@@ -8,6 +8,7 @@ import "time"
 type AssistantTurn struct {
 	ContinuationInvalidated     bool   `json:"-" gorm:"not null;default:false"`
 	GenerationAuthorizationJSON string `json:"-" gorm:"type:text"`
+	GenerationPreferencesJSON   string `json:"-" gorm:"type:text"`
 
 	DurableNativeSources string    `json:"-" gorm:"type:text"`
 	DurableSessionID     string    `json:"-" gorm:"size:80"`

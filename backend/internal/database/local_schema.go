@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 37
+const CurrentSchemaVersion int64 = 38
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -215,6 +215,9 @@ func canonicalLocalMigrations() []localMigration {
 		{version: 35, name: "assistant-goal-summaries", apply: migrateAssistantGoalSummaries},
 		{version: 36, name: "assistant-goal-mutations", apply: migrateAssistantGoalMutations},
 		{version: 37, name: "assistant-goal-media-targets", apply: migrateAssistantGoalMediaTargets},
+		{version: 38, name: "assistant-generation-preferences", apply: func(tx *gorm.DB) error {
+			return ensureSQLiteColumn(tx, "assistant_turns", "generation_preferences_json", "TEXT")
+		}},
 	}
 }
 
@@ -534,6 +537,11 @@ func RequireLocalSchema(db *gorm.DB) error {
 	}
 	if version != CurrentSchemaVersion {
 		return fmt.Errorf("本地工作区数据库版本为 %d，期望 %d，请启用自动迁移", version, CurrentSchemaVersion)
+	}
+	if has, err := sqliteHasColumn(db, "assistant_turns", "generation_preferences_json"); err != nil {
+		return err
+	} else if !has {
+		return fmt.Errorf("本地助手回合表缺少生成偏好列，请启用自动迁移")
 	}
 	for _, col := range []string{"recovery_outcome", "beef_usage_state", "beef_billing_state", "beef_reconcile_deadline", "image_job_id"} {
 		if has, err := sqliteHasColumn(db, "tasks", col); err != nil {

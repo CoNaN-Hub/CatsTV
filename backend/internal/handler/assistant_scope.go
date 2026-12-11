@@ -128,12 +128,13 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 
 func assistantOperationScope(svc assistantScopeService, userID string, scope assistantturns.Scope) *agentops.AssistantScope {
 	return &agentops.AssistantScope{
-		PermissionMode: scope.PermissionMode,
-		CanvasID:       scope.CanvasID,
-		AssetIDs:       assistantIDSet(scope.AssetIDs),
-		CanvasIDs:      assistantIDSet(scope.CanvasIDs),
-		TaskIDs:        assistantIDSet(scope.TaskIDs),
-		SkillPins:      assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins, scope.ActiveSkillPins),
+		GenerationPreferences: scope.GenerationPreferences,
+		PermissionMode:        scope.PermissionMode,
+		CanvasID:              scope.CanvasID,
+		AssetIDs:              assistantIDSet(scope.AssetIDs),
+		CanvasIDs:             assistantIDSet(scope.CanvasIDs),
+		TaskIDs:               assistantIDSet(scope.TaskIDs),
+		SkillPins:             assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins, scope.ActiveSkillPins),
 		SkillInstalled: func(pin skills.Pin) bool {
 			return assistantSkillInstalled(svc, userID, pin)
 		},

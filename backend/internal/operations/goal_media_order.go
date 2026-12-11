@@ -92,6 +92,10 @@ func goalMediaTarget(domain Domain, work assistantturns.GoalMediaWork, prompt, u
 	if dependencyString(meta, "taskId") != "" || dependencyString(meta, "storageKey") != "" || dependencyString(meta, "content") != "" || dependencyString(meta, "generationSubmissionState") == "submitting" {
 		return GenerationTarget{}, nil, 0, Conflict("goal_media_stale", "原卡已有任务或成品，请先使用空白媒体卡", nil)
 	}
+	if _, err := applyGenerationPreference(&Context{Domain: domain}, doc, work.NodeID, work.Kind, preferenceForMedia(work.GenerationPreferences, work.Kind)); err != nil {
+		return GenerationTarget{}, nil, 0, err
+	}
+	meta, _ = node["metadata"].(map[string]any)
 	if meta == nil {
 		meta = map[string]any{}
 		node["metadata"] = meta

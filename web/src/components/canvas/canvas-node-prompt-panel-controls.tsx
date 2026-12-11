@@ -3,7 +3,10 @@ import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "re
 import { ArrowUp, Ellipsis, Link2, LoaderCircle } from "lucide-react";
 
 import { GenerationCostLabel, useGenerationCostEstimateState } from "@/components/generation/generation-cost-badge";
-import { ModelPicker } from "@/components/model-picker";
+import { creationModelBrand } from "@/lib/creation-channels";
+import { ModelIcon } from "@/components/model-picker";
+import { ApiChannelIcon, ChannelModelMenu, useChannelModelOptions } from "@/components/channel-model-menu";
+import type { useCanvasNativeNodeControls } from "@/pages/canvas/canvas-native-node-controls";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -19,7 +22,7 @@ import {
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { videoSettingsConstraints } from "@/lib/video-settings-constraints";
 import type { Asset } from "@/stores/use-asset-store";
-import { resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { CanvasConnection, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
@@ -172,6 +175,7 @@ export function CanvasNodePromptFooterControls({
     node,
     globalConfig,
     preview,
+    native,
     presetControl,
     presetOpen,
     activeReferenceCount,
@@ -199,6 +203,7 @@ export function CanvasNodePromptFooterControls({
     node: CanvasNodeData;
     globalConfig: AiConfig;
     preview: CanvasNodeGenerationPanelPreview;
+    native: ReturnType<typeof useCanvasNativeNodeControls>;
     presetControl: ReactNode;
     presetOpen: boolean;
     activeReferenceCount: number;
@@ -223,11 +228,14 @@ export function CanvasNodePromptFooterControls({
     const toolsId = useId();
     const [toolsOpen, setToolsOpen] = useState(false);
     const showTools = toolsOpen || presetOpen;
-    const { config, requirements, availableModels, resolvedRequirements, costDisplay, isSubmitDisabled } = preview;
+    const { config, requirements, availableModels, resolvedRequirements } = preview;
+    const nativeAction = native.action;
+    const costDisplay = nativeAction ? null : preview.costDisplay;
+    const isSubmitDisabled = nativeAction?.disabled ?? preview.isSubmitDisabled;
     const monochromeAccent = theme.node.activeStroke;
-    const actionLabel = isRunning ? "生成中" : "生成";
+    const actionLabel = isRunning ? "生成中" : nativeAction?.label ?? "生成";
 
-    const submitControl = (() => {
+    const submitControl = nativeAction?.overrideSubmit ?? (() => {
         const button = (
             <Button
                 type="text"
@@ -269,7 +277,7 @@ export function CanvasNodePromptFooterControls({
 
     const videoCapabilities = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
 
-    const settingsControl = simpleMode ? null : mode === "text" ? (
+    const settingsControl = nativeAction ? nativeAction.settingsControl : simpleMode ? null : mode === "text" ? (
         <Tooltip title="文本生成份数（默认 1，可在生成配置中调整）">
             <InputNumber
                 size="small"
@@ -418,76 +426,66 @@ export function CanvasNodePromptFooterControls({
         </div>
     );
 
-    const modelControl = simpleMode ? (
+    const selectionRequirements = { ...resolvedRequirements, videoSeconds: undefined, imageSize: undefined, options: undefined };
+    const apiOptions = useChannelModelOptions(config, availableModels, native.active ? undefined : config.model).map(option => {
+        const label = configuredModelDisplayName(config, option.value);
+        const icon = modelIcon(config, option.value) || creationModelBrand(modelOptionName(option.value)) || creationModelBrand(label);
+        return {
+            ...option, label,
+            icon: icon ? <ModelIcon icon={icon} /> : <ApiChannelIcon channel={config.channels.find(channel => channel.id === option.channelId)} />,
+            disabledReason: modelCompatibilityError(config, option.value, selectionRequirements),
+        };
+    });
+    const footerActions = <div className="canvas-node-composer-actions ml-auto flex min-w-0 items-center gap-1">
+        {referenceControl}
+        {toolsControl}
+        {settingsControl}
+        {submitControl}
+    </div>;
+    const modelControl = simpleMode && !native.hasNativeProviders ? (
         <span className="min-w-0 truncate px-2" style={{ color: theme.node.muted }}>
             {activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
         </span>
     ) : (
         <div className="canvas-node-composer-model">
-            {availableModels.length ? (
-                <ModelPicker
-                    className="!h-7 !min-w-0 !font-normal [&_img]:!size-3 [&_.lucide]:!size-3"
-                    config={config}
-                    value={config.model}
-                    onChange={(model) => {
-                        if (mode === "video") {
-                            if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model));
-                            return;
-                        }
-                        const patch = mode === "image" ? { model, ...defaultImageParamsForModel(config, model) } : { model };
-                        if (mode === "image") {
-                            const nextConfig = buildNodeConfig(globalConfig, { ...node, metadata: { ...node.metadata, ...patch } }, mode, { ...requirements, options: undefined });
-                            rememberImageSettings({ model: nextConfig.model, ratio: nextConfig.size, quality: nextConfig.quality, count: nextConfig.count, transparentBackground: nextConfig.transparentBackground });
-                        }
-                        onConfigChange(node.id, patch);
-                    }}
-                    capability={mode}
-                    requirements={resolvedRequirements}
-                    onMissingConfig={() => navigateToSettings({ section: "channels", continueCreation: true })}
-                    variant="canvas"
-                    showConfiguredModelName
-                    showVideoPriceDetails={false}
-                />
-            ) : (
-                <button
-                    type="button"
-                    className="canvas-composer-model-picker flex !h-7 min-w-0 items-center px-2 text-left !font-normal"
-                    aria-label="暂无模型可用，连接内置算力"
-                    title="暂无模型可用，连接内置算力"
-                    onClick={() => navigateToSettings({ section: "channels", continueCreation: true })}
-                >
-                    <span className="truncate">暂无模型可用，连接内置算力</span>
-                </button>
-            )}
+            <ChannelModelMenu
+                variant="node"
+                label="生成模型"
+                placeholder="选择生成模型"
+                value={native.active?.value ?? config.model}
+                selectedOption={native.active}
+                options={[...apiOptions, ...native.options]}
+                emptyChannels={native.emptyChannels}
+                configuredChannels={config.channels}
+                disabled={native.configLocked}
+                onOpenChange={native.setMenuOpen}
+                onManage={() => navigateToSettings({ section: "channels", continueCreation: true })}
+                onSelect={(model) => {
+                    if (native.selectModel(model)) return;
+                    if (!apiOptions.some(option => option.value === model && !option.disabledReason)) return;
+                    native.resetToApi();
+                    if (mode === "video") {
+                        if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model));
+                        return;
+                    }
+                    const patch = mode === "image" ? { model, ...defaultImageParamsForModel(config, model) } : { model };
+                    if (mode === "image") {
+                        const nextConfig = buildNodeConfig(globalConfig, { ...node, metadata: { ...node.metadata, ...patch } }, mode, { ...requirements, options: undefined });
+                        rememberImageSettings({ model: nextConfig.model, ratio: nextConfig.size, quality: nextConfig.quality, count: nextConfig.count, transparentBackground: nextConfig.transparentBackground });
+                    }
+                    onConfigChange(node.id, patch);
+                }}
+            />
         </div>
     );
 
     return (
         <>
             <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
-                {inline ? (
-                    <>
-                        <div className="canvas-inline-media-settings">
-                            {toolsControl}
-                            {settingsControl}
-                        </div>
-                        <div className="canvas-inline-media-submit">
-                            {modelControl}
-                            {submitControl}
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        {modelControl}
-                        <div className="canvas-node-composer-actions ml-auto flex min-w-0 items-center gap-1">
-                            {referenceControl}
-                            {toolsControl}
-                            {settingsControl}
-                            {submitControl}
-                        </div>
-                    </>
-                )}
+                {modelControl}
+                {footerActions}
             </div>
+            {nativeAction?.statusLine}
             {tools}
         </>
     );

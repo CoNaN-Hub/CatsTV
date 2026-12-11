@@ -1,0 +1,14 @@
+.provider-model-menu[data-layout="split"]:has(.provider-model-rail) {
+    width: min(390px, calc(100vw - 40px));
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 6px;
+}
+.provider-model-rail { min-width: 0; max-height: 235px; overflow: auto; border-inline-end: 1px solid var(--provider-model-border); padding-inline-end: 5px; }
+.provider-model-rail button { overflow-wrap: anywhere; text-align: start; }
+.provider-model-rail button[aria-pressed="true"] { background: var(--provider-model-active); }
+.provider-model-menu[data-layout="pills"] .provider-model-rail { display: flex; gap: 3px; padding-bottom: 6px; overflow-x: auto; border-inline-end: none; }
+.provider-model-menu[data-layout="pills"] .provider-model-rail button { flex: none; width: auto; border-radius: 999px; }
+.provider-model-list { min-width: 0; }
+.provider-model-search { width: 100%; padding: 6px 8px; border: 1px solid var(--provider-model-border); border-radius: 6px; font-size: 12px; }
+.provider-model-group-label { padding: 5px 8px; opacity: .68; font-size: 11px; }

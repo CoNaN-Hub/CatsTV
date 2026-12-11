@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Local whisper.cpp server for timeline subtitle transcription.
-# The Go backend calls {CANVAS_WHISPER_BASE_URL}/inference with a multipart
-# wav upload and expects standard whisper verbose_json back (native protocol).
+# Use a separate listener per model so existing requests are unaffected by UI selection.
+# Set CANVAS_WHISPER_BASE_URL and CANVAS_WHISPER_SMALL_BASE_URL in the Go backend
+# to the respective listener origins.
 #
 # Usage:
 #   scripts/start-whisper-local.sh            # base model, port 8082
-#   WHISPER_MODEL=ggml-small.bin scripts/start-whisper-local.sh
+#   WHISPER_MODEL=ggml-small.bin WHISPER_PORT=8083 scripts/start-whisper-local.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,10 +18,13 @@ MODEL_PATH="${MODEL_DIR}/${MODEL_NAME}"
 HOST="${WHISPER_HOST:-127.0.0.1}"
 PORT="${WHISPER_PORT:-8082}"
 THREADS="${WHISPER_THREADS:-4}"
+SERVER="${ROOT}/.local/whisper-runtime/bin/whisper-server"
 
-if ! command -v whisper-server >/dev/null 2>&1; then
-  echo "whisper-server not found. Install with: brew install whisper-cpp" >&2
-  exit 1
+if [ ! -x "${SERVER}" ]; then
+  if ! SERVER="$(command -v whisper-server)"; then
+    echo "whisper-server not found in the project or on PATH." >&2
+    exit 1
+  fi
 fi
 
 mkdir -p "${MODEL_DIR}"
@@ -34,4 +38,4 @@ if [ ! -f "${MODEL_PATH}" ]; then
 fi
 
 echo "Starting whisper-server: model=${MODEL_NAME} host=${HOST} port=${PORT}"
-exec whisper-server -m "${MODEL_PATH}" --host "${HOST}" --port "${PORT}" --threads "${THREADS}" -l auto
+exec "${SERVER}" -m "${MODEL_PATH}" --host "${HOST}" --port "${PORT}" --threads "${THREADS}" -l auto

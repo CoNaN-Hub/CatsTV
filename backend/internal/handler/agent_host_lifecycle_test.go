@@ -284,6 +284,10 @@ func TestRepeatedStatusStartStopShareHostOwnership(t *testing.T) {
 	if host.PID() != first {
 		t.Fatalf("状态查询必须复用同一 Host，pid %d -> %d", first, host.PID())
 	}
+	firstRuntime, _ := decodeEnvelope(t, status)["runtimeStartedAt"].(string)
+	if _, err := time.Parse(time.RFC3339Nano, firstRuntime); err != nil {
+		t.Fatalf("已就绪宿主必须带启动时间: %q", firstRuntime)
+	}
 
 	stop := lifecycleRequest(router, http.MethodPost, "/api/assistant/host/stop", owner, "{}")
 	if stop.Code != http.StatusOK {
@@ -301,6 +305,11 @@ func TestRepeatedStatusStartStopShareHostOwnership(t *testing.T) {
 		t.Fatalf("停止后的状态查询必须把子进程挂回同一 Host，pid=%d first=%d running=%v", host.PID(), first, host.Running())
 	}
 	second := host.PID()
+	readyAgain := decodeEnvelope(t, lifecycleRequest(router, http.MethodGet, "/api/assistant/status", "", ""))
+	secondRuntime, _ := readyAgain["runtimeStartedAt"].(string)
+	if readyAgain["available"] != true || secondRuntime == "" || secondRuntime == firstRuntime {
+		t.Fatalf("重新拉起的宿主应可用，并报告新的启动时间: %#v", readyAgain)
+	}
 
 	again := lifecycleRequest(router, http.MethodPost, "/api/assistant/host/start", owner, "{}")
 	if again.Code != http.StatusOK {

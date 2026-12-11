@@ -1,10 +1,13 @@
+import { canvasBehaviorDefaults } from "@/lib/canvas/canvas-behavior";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
+import { useShallow } from "zustand/react/shallow";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DEFAULT_CANVAS_BACKGROUND_MODE, resolveCanvasAppearance, resolveCanvasGridColor, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { resolveCanvasPointerIntent } from "@/lib/canvas/canvas-selection";
 import type { CanvasBackgroundMode, CanvasColorTheme } from "@/lib/canvas-theme";
 import { applyCanvasLiveViewport, subscribeCanvasGraphicsViewportPreview, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { ViewportTransform } from "@/types/canvas";
 import { viewportAtPointScale, type CanvasViewportPoint } from "@/lib/canvas/canvas-viewport";
@@ -37,7 +40,7 @@ const CANVAS_WHEEL_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-canvas-wheel-s
 const CANVAS_POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],.ant-modal,.ant-popover,.ant-dropdown,.ant-select-dropdown,.ant-picker-dropdown";
 const WHEEL_ZOOM_DELTA = 72;
 const TRACKPAD_PINCH_ZOOM_DELTA = 24;
-const DOT_WORLD_SPACING = 21.2;
+
 
 type ZoomAnchor = { viewport: ViewportTransform; point: CanvasViewportPoint };
 type PinchState = ZoomAnchor & {
@@ -48,6 +51,15 @@ type TrackpadGestureEvent = MouseEvent & { scale: number };
 
 export function InfiniteCanvas({ interactive = true, containerRef, viewport, appearance, backgroundMode = DEFAULT_CANVAS_BACKGROUND_MODE, wheelBehavior = "auto", onViewportChange, onViewportPreviewChange, onCanvasMouseDown, boxSelectEnabled = false, onCanvasDoubleClick, onCanvasDeselect, onContextMenu, onDrop, onFileDragEnter, onFileDragLeave, onFileDragOver, graphicsLayer, lodDomHidden = false, children }: InfiniteCanvasProps) {
     const colorTheme = useActiveTheme();
+    const behavior = useCanvasBehaviorStore(useShallow(({ settings }) => ({
+        blankDrag: settings.blankDrag, modifierMarquee: settings.modifierMarquee, rightDragPan: settings.rightDragPan, spaceHand: settings.spaceHand,
+        modifierWheelZoom: settings.modifierWheelZoom, shiftWheelPan: settings.shiftWheelPan, doubleClickCreate: settings.doubleClickCreate,
+        gridVisible: settings.gridVisible, gridMode: settings.gridMode, gridSpacing: settings.gridSpacing, gridDotSize: settings.gridDotSize,
+        backgroundGlow: settings.backgroundGlow, backgroundColor: settings.backgroundColor,
+    })));
+    const gridMode = !behavior.gridVisible ? "blank" : behavior.gridMode === "project" ? backgroundMode : behavior.gridMode;
+    const blankDragSelects = behavior.blankDrag === "marquee" || (behavior.blankDrag === "tool" && boxSelectEnabled);
+    const rightPannedRef = useRef(false);
     const resolvedAppearance = resolveCanvasAppearance(appearance, colorTheme);
     const panState = useRef({
         isPanning: false,
@@ -108,24 +120,25 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
     useLayoutEffect(() => {
         const container = containerRef.current;
         const grid = gridRef.current;
-        if (!container || !grid || backgroundMode !== "dots") return;
+        if (!container || !grid || gridMode !== "dots") return;
         let previousScale = NaN;
         const updateGrid = ({ x, y, k }: ViewportTransform) => {
-            const spacing = Math.max(6, DOT_WORLD_SPACING * k);
+            const spacing = Math.max(6, behavior.gridSpacing * k);
             // Center the repeat on the world origin. Wrap the offset to keep
             // background positions small even on a deeply panned canvas.
-            grid.style.setProperty("--canvas-dot-position", `${x % spacing - spacing / 2}px ${y % spacing - spacing / 2}px`);
+            const originOffset = spacing / 2;
+            grid.style.setProperty("--canvas-grid-position", `${x % spacing - originOffset}px ${y % spacing - originOffset}px`);
             if (k === previousScale) return;
             previousScale = k;
             const normal = dotGridEase(k, 0.3, 0.85);
             const close = dotGridEase(k, 0.85, 1.55);
-            grid.style.setProperty("--canvas-dot-spacing", `${spacing}px`);
-            grid.style.setProperty("--canvas-dot-radius", `${(0.32 + 0.4 * normal + 0.08 * close).toFixed(3)}px`);
+            grid.style.setProperty("--canvas-grid-spacing", `${spacing}px`);
+            grid.style.setProperty("--canvas-dot-radius", `${((0.32 + 0.4 * normal + 0.08 * close) * behavior.gridDotSize / 0.8).toFixed(3)}px`);
             grid.style.setProperty("--canvas-dot-opacity", String(0.32 + 0.39 * normal + 0.08 * close));
         };
         updateGrid(viewportRef.current);
         return subscribeCanvasGraphicsViewportPreview(container, updateGrid);
-    }, [backgroundMode, containerRef]);
+    }, [behavior.gridDotSize, behavior.gridSpacing, gridMode, containerRef]);
 
     useEffect(() => {
         const container = containerRef.current;
@@ -204,7 +217,11 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
     );
 
     useEffect(() => {
-        if (!interactive) return;
+        if (!interactive || !behavior.spaceHand) {
+            spacePressedRef.current = false;
+            setIsSpacePressed(false);
+            return;
+        }
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.code !== "Space" || hasCanvasKeyboardHost()) return;
             if (event.target instanceof Element && event.target.closest("input,textarea,select,button,[contenteditable='true']")) return;
@@ -232,7 +249,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             window.removeEventListener("keyup", handleKeyUp);
             window.removeEventListener("blur", handleBlur);
         };
-    }, [interactive]);
+    }, [interactive, behavior.spaceHand]);
 
     const handleWheel = useCallback(
         (event: WheelEvent) => {
@@ -256,14 +273,15 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             const now = performance.now();
             const modifiers = Number(modifierZoom) * 2 + Number(event.shiftKey);
             const previous = wheelGestureRef.current?.modifiers === modifiers ? wheelGestureRef.current : null;
-            const intent = canvasWheelIntent(event, previous, now, wheelBehavior);
+            const intent = canvasWheelIntent(event, previous, now, wheelBehavior, behavior.modifierWheelZoom, behavior.shiftWheelPan);
             wheelGestureRef.current = { intent, at: now, modifiers };
 
             if (intent === "pan") {
-                const panX = event.shiftKey && absX < 1 ? deltaY : deltaX;
+                const shiftToHorizontal = behavior.shiftWheelPan && event.shiftKey && absX < 1;
+                const panX = shiftToHorizontal ? deltaY : deltaX;
                 scheduleViewportChange({
                     x: current.x - panX,
-                    y: current.y - (event.shiftKey && absX < 1 ? 0 : deltaY),
+                    y: current.y - (shiftToHorizontal ? 0 : deltaY),
                     k: current.k,
                 }, true);
                 return;
@@ -279,7 +297,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             const next = viewportAtPointScale(current, point, current.k * factor);
             if (next.k !== current.k) scheduleViewportChange(next, true);
         },
-        [containerRef, scheduleViewportChange, wheelBehavior],
+        [behavior.modifierWheelZoom, behavior.shiftWheelPan, containerRef, scheduleViewportChange, wheelBehavior],
     );
 
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -289,8 +307,10 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
         if (target?.closest(CANVAS_POINTER_IGNORE_SELECTOR)) return;
         const isBackgroundClick = !target?.closest("[data-node-id],[data-connection-id]");
         const isTouch = event.pointerType === "touch";
+        if (event.button === 2) rightPannedRef.current = false;
 
         const pointerIntent = resolveCanvasPointerIntent({
+            ...behavior,
             altKey: event.altKey,
             background: isBackgroundClick,
             boxSelectEnabled,
@@ -395,6 +415,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             const dy = event.clientY - panState.current.startY;
             if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
                 panState.current.hasMoved = true;
+                if (event.buttons & 2) rightPannedRef.current = true;
             }
 
             scheduleViewportChange({
@@ -418,7 +439,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             if (event.pointerType === "touch") touchPointsRef.current.delete(event.pointerId);
             if (!panState.current.isPanning || panState.current.pointerId !== event.pointerId) return;
 
-            if (event.type === "pointerup" && !panState.current.hasMoved) {
+            if (event.type === "pointerup" && event.button !== 2 && !panState.current.hasMoved) {
                 onCanvasDeselect?.();
             }
             panState.current.isPanning = false;
@@ -490,10 +511,11 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             data-canvas-viewport
             data-canvas-lod-dom-hidden={lodDomHidden ? "true" : undefined}
             data-canvas-space-pressed={isSpacePressed ? "true" : undefined}
-            data-canvas-pan-state={isSpacePressed || !boxSelectEnabled ? "grab" : undefined}
-            className={`relative h-full w-full select-none overflow-hidden touch-none ${isSpacePressed || !boxSelectEnabled ? "cursor-grab" : "canvas-cursor-select"}`}
+            data-canvas-pan-state={isSpacePressed || !blankDragSelects ? "grab" : undefined}
+            className={`relative h-full w-full select-none overflow-hidden touch-none ${isSpacePressed || !blankDragSelects ? "cursor-grab" : "canvas-cursor-select"}`}
             style={{
-                background: resolvedAppearance.background,
+                background: behavior.backgroundColor || resolvedAppearance.background,
+                backgroundImage: behavior.backgroundGlow ? "radial-gradient(ellipse at 50% 44%, color-mix(in srgb, var(--foreground) 8%, transparent), transparent 70%)" : undefined,
                 overscrollBehavior: "none",
                 "--canvas-live-x": `${viewport.x}px`,
                 "--canvas-live-y": `${viewport.y}px`,
@@ -505,9 +527,25 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             onPointerDown={handlePointerDown}
             onDoubleClick={(event) => {
                 const target = event.target instanceof Element ? event.target : null;
-                if (!target?.closest("[data-node-id],[data-connection-id],[data-canvas-no-zoom]")) onCanvasDoubleClick?.(event);
+                if (interactive && behavior.doubleClickCreate && !target?.closest("[data-node-id],[data-connection-id],[data-canvas-no-zoom]")) onCanvasDoubleClick?.(event);
             }}
-            onContextMenu={onContextMenu}
+            onPointerUp={(event) => {
+                if (interactive && behavior.rightDragPan && event.button === 2 && panState.current.pointerId === event.pointerId && !rightPannedRef.current) {
+                    panState.current.isPanning = false;
+                    panState.current.pointerId = -1;
+                    finishViewportInteraction();
+                    setIsPanning(false);
+                    onContextMenu?.(event);
+                }
+            }}
+            onContextMenu={(event) => {
+                const target = event.target instanceof Element ? event.target : null;
+                if (behavior.rightDragPan && event.button === 2 && !target?.closest("[data-node-id],[data-connection-id]")) {
+                    event.preventDefault();
+                    return;
+                }
+                onContextMenu?.(event);
+            }}
             onDragEnter={onFileDragEnter}
             onDragLeave={onFileDragLeave}
             onDragOver={(event) => {
@@ -516,7 +554,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             }}
             onDrop={onDrop}
         >
-            <CanvasGrid gridRef={gridRef} appearance={appearance} colorTheme={resolvedAppearance.baseTheme} mode={backgroundMode} />
+            <CanvasGrid gridRef={gridRef} appearance={appearance} colorTheme={resolvedAppearance.baseTheme} gridSpacing={behavior.gridSpacing} mode={gridMode} />
             {graphicsLayer}
             <div
                 data-canvas-world-layer
@@ -537,11 +575,11 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
     );
 }
 
-function CanvasGrid({ gridRef, appearance, colorTheme, mode }: { gridRef: React.Ref<HTMLDivElement>; appearance?: CanvasAppearance; colorTheme: CanvasColorTheme; mode: CanvasBackgroundMode }) {
+function CanvasGrid({ gridRef, appearance, colorTheme, gridSpacing, mode }: { gridRef: React.Ref<HTMLDivElement>; appearance?: CanvasAppearance; colorTheme: CanvasColorTheme; gridSpacing: number; mode: CanvasBackgroundMode }) {
     if (mode === "blank") return null;
     const gridColor = resolveCanvasGridColor(appearance, colorTheme, mode);
     const dots = mode === "dots";
-    const dotSpacing = `var(--canvas-dot-spacing, ${DOT_WORLD_SPACING}px)`;
+    const spacing = dots ? "var(--canvas-grid-spacing, 21.2px)" : `${48 * gridSpacing / canvasBehaviorDefaults.gridSpacing}px`;
     const dotRadius = "var(--canvas-dot-radius, 0.73px)";
 
     return (
@@ -555,8 +593,8 @@ function CanvasGrid({ gridRef, appearance, colorTheme, mode }: { gridRef: React.
                 backgroundImage: dots
                     ? `radial-gradient(circle, ${gridColor} calc(${dotRadius} * 0.7), transparent ${dotRadius})`
                     : `linear-gradient(${gridColor} 1px, transparent 1px), linear-gradient(90deg, ${gridColor} 1px, transparent 1px)`,
-                backgroundSize: dots ? `${dotSpacing} ${dotSpacing}` : "48px 48px",
-                backgroundPosition: dots ? "var(--canvas-dot-position)" : undefined,
+                backgroundSize: `${spacing} ${spacing}`,
+                backgroundPosition: dots ? "var(--canvas-grid-position)" : undefined,
                 opacity: dots ? "var(--canvas-dot-opacity, 0.71)" : 0.46,
             }}
         />

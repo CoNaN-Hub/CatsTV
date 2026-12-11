@@ -1,17 +1,16 @@
 import { App, Button, Modal, Select, Skeleton, Typography } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { Cable, ChevronRight, PlugZap, RefreshCw, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Cable, Clapperboard, PlugZap, RefreshCw, Settings2, SlidersHorizontal, Store, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { CatalogSectionHeading, CatalogToolbar } from "@/pages/applications/catalog-controls";
+import { CatalogToolbar } from "@/pages/applications/catalog-controls";
 import { PluginMarkdown } from "./plugin-markdown";
 import { PluginCard } from "./plugin-card";
 
 import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import "@/lib/plugins/builtin";
-import { EDITOR_SHELL_PLUGIN_ID } from "@/lib/plugins/builtin/editor/editor-shell";
 import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applications";
 import { deactivateClientPlugin, syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { PLUGIN_INSTALL_REQUEST_EVENT } from "@/lib/plugins/plugin-host-runtime";
@@ -52,7 +51,6 @@ const surfaceLabels: Record<string, string> = {
 };
 
 const permissionLabels = PLUGIN_PERMISSION_LABELS;
-const featuredPluginIds = [EDITOR_SHELL_PLUGIN_ID, "beeftv-plugin-ll2", "beeftv-plugin-ysdui"];
 
 // 随应用发布的接口（各家模型的请求格式）是内置能力，在模型服务里选择，不在插件列出。
 // 用户上传的接口包是他们装的插件；被停用的内置接口也放这里，免得停用后再也找不回来。
@@ -61,7 +59,7 @@ const interfaceSectionMeta = [
 ] as const;
 
 export default function PluginsCatalog({ mode = "builtin", query = "", clearSearch = () => {} }: {
-    mode?: "featured" | "builtin" | "plugins";
+    mode?: "builtin" | "plugins";
     query?: string;
     clearSearch?: () => void;
 }) {
@@ -126,7 +124,7 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
             setBackendPluginsLoading(false);
         }
         // 查新版本要问 npm，慢且可能失败；失败时按钮照旧显示「更新」。
-        if (mode !== "featured") fetchPluginUpdates().then(setUpdateCheck, () => setUpdateCheck(undefined));
+        void fetchPluginUpdates().then(setUpdateCheck, () => setUpdateCheck(undefined));
     };
 
     useEffect(() => {
@@ -317,13 +315,8 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
     };
     const setupActions = <>
         <button type="button" className="assets-header-compact-button" aria-label="刷新插件" title="刷新插件" disabled={backendPluginsLoading} aria-busy={backendPluginsLoading} onClick={() => void reloadBackendPlugins()}><RefreshCw className={backendPluginsLoading ? "size-4 animate-spin" : "size-4"} /></button>
-        <Button type="primary" onClick={() => { setInstallPendingRequest(null); setInstallModalOpen(true); }}>安装插件</Button>
+        <Button type="primary" onClick={() => { setInstallPendingRequest(null); setInstallModalOpen(true); }}>添加插件</Button>
     </>;
-    const featuredPlugins = query.trim() ? filteredPlugins.slice(0, 6) : featuredPluginIds.flatMap((id) => {
-        const plugin = visiblePlugins.find(({ manifest }) => manifest.id === id);
-        return plugin ? [plugin] : [];
-    });
-
     return (
         <div className="plugins-page">
             {mode === "builtin" ? <CatalogToolbar label="插件分类" current={categoryFilter} onChange={selectCategory}
@@ -340,22 +333,7 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
                         </div>}
                     /> : mode === "plugins" ? <div className="applications-toolbar applications-plugin-market-actions"><div className="applications-toolbar-actions">{setupActions}</div></div> : null}
                     <div className="plugins-page-content">
-                        {mode === "featured" ? <section className="applications-discovery-section" aria-labelledby="applications-featured-plugins">
-                            <CatalogSectionHeading id="applications-featured-plugins" title="内置插件" tab="builtin" linkLabel={query.trim() ? "查看全部结果" : "全部内置插件"} />
-                            {featuredPlugins.length ? <div className="applications-discovery-grid">
-                                {featuredPlugins.map((plugin) => {
-                                    const { manifest: { id, name } } = plugin;
-                                    const isEditor = id === EDITOR_SHELL_PLUGIN_ID;
-                                    const kind = isEditor ? "编辑工作台" : providerCapabilitiesFor(plugin.manifest).length ? "模型渠道" : "应用插件";
-                                    const status = isEditor ? "内置应用" : "已安装";
-                                    return <button className="applications-plugin-card" type="button" key={id} aria-label={`查看${name}文档`} onClick={(event) => openDetails(event, id)}>
-                                        <span className="applications-plugin-icon" aria-hidden>{isEditor ? <SlidersHorizontal /> : id === "beeftv-plugin-ll2" ? <strong>LL2</strong> : <PlugZap />}</span>
-                                        <span className="applications-plugin-copy"><strong>{name}</strong><small>{kind} · {status}</small></span>
-                                        <ChevronRight aria-hidden />
-                                    </button>;
-                                })}
-                            </div> : backendPluginsLoading ? <Skeleton active title={false} paragraph={{ rows: 1 }} /> : <p className="applications-discovery-message">{backendPluginsError || "没有匹配的插件。"}</p>}
-                        </section> : activeCustomSection ? (
+                        {activeCustomSection ? (
                             <section className="plugin-section">
                                 <activeCustomSection.payload.component
                                     pluginId={activeCustomSection.pluginId}
@@ -401,6 +379,9 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
                                             {section.plugins.length ? (
                                                 <div className="plugins-grid">
                                                     {section.plugins.map((plugin) => {
+                                                        const icon = marketSection?.pluginId === plugin.manifest.id ? <Store /> :
+                                                            isOfficialApplicationPluginId(plugin.manifest.id) ? <Clapperboard /> :
+                                                            section.key === "interface" ? <Cable /> : undefined;
                                                         const installation = installations.find((item) => item.manifest.id === plugin.manifest.id);
                                                         const remote = backendPluginById.get(plugin.manifest.id);
                                                         const enabled = isPluginEnabled(plugin, installation);
@@ -415,6 +396,7 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
                                                                 name={plugin.manifest.name}
                                                                 description={plugin.manifest.description}
                                                                 sourceLabel={sourceLabel}
+                                                                icon={icon}
                                                                 status={!state?.platformAvailable && state?.blockedReason ? state.blockedReason : enabled ? "已启用" : "已停用"}
                                                                 openLabel={`查看${plugin.manifest.name}文档`}
                                                                 onOpen={(event) => openDetails(event, plugin.manifest.id)}

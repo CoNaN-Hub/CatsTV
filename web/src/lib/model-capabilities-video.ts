@@ -487,6 +487,13 @@ export function defaultVideoCapabilityConfig(protocol?: ModelProtocol, model = "
         video.duration = { selection: "enum", values: [4, 6, 8], default: 6 };
         video.resolutions = ["720p", "1080p"];
     }
+    if (protocol === "gemini-omni-video") {
+        video.duration = { selection: "range", min: 3, max: 15, step: 1, default: 6 };
+        video.resolutions = ["360p", "720p"];
+        video.defaultResolution = "720p";
+        video.ratios = ["16:9", "9:16"];
+        video.references.maxImages = 3;
+    }
     if (protocol === "volcengine-ark-video" || protocol === "volcengine-ark-agent-plan-video" || protocol === "newapi-channel-1" || protocol === "newapi-channel-2" || protocol === "video-generations-json") {
         video.references.maxVideos = 3;
         video.references.maxAudios = 3;

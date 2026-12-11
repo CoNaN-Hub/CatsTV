@@ -113,3 +113,38 @@
     .skill-market-page .workspace-list-row { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 0; }
     .skill-market-page .workspace-list-controls { justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
 }
+
+.toolbox-page .skill-market-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+}
+
+.toolbox-page .skill-market-cards .workspace-list-row {
+    display: flex;
+    min-width: 0;
+    min-height: 110px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
+}
+
+.toolbox-page .skill-market-cards .workspace-list-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+}
+
+.toolbox-page .skill-market-cards .workspace-item-title {
+    max-width: 100%;
+    min-width: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}

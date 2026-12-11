@@ -224,22 +224,6 @@
     background: transparent;
 }
 
-:is(.canvas-inline-media-settings, .canvas-inline-media-submit) {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-1);
-}
-
-.canvas-inline-media-submit {
-    justify-content: flex-end;
-    max-width: 62%;
-}
-
-.canvas-inline-media-submit .canvas-composer-model-picker {
-    max-width: 100%;
-}
-
 .canvas-node-composer--in-card .canvas-node-composer-parameters { max-height: 45%; overflow: auto; }
 
 @container canvas-inline-composer (max-width: 360px) {

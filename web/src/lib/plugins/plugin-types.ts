@@ -602,6 +602,7 @@ export type PluginCardProps = {
     status: string;
     onOpen: MouseEventHandler<HTMLButtonElement>;
     openLabel?: string;
+    icon?: ReactNode;
     actions: ReactNode;
     children?: ReactNode;
     "data-testid"?: string;

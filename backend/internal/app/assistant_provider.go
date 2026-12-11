@@ -6,6 +6,7 @@ import (
 
 	"infinite-canvas/backend/internal/assistant"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/localcreation"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/workspace"
 )
@@ -19,10 +20,6 @@ const (
 type AssistantUnavailableError = assistant.UnavailableError
 type AssistantProvider = assistant.Provider
 
-func assistantUnavailable(reason, message string) error {
-	return modelcatalog.AssistantUnavailable(reason, message)
-}
-
 type assistantModelProfile = modelcatalog.AssistantModelProfile
 type assistantChannel = modelcatalog.AssistantChannel
 type assistantConfigSnapshot = modelcatalog.AssistantConfigSnapshot
@@ -35,17 +32,17 @@ func (s *Service) assistantConfig() (assistantConfigSnapshot, error) {
 	}
 	effective, _, err := store.LoadEffectiveModelConfig()
 	if err != nil {
-		return snapshot, assistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置不可读")
+		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置不可读")
 	}
 	body, err := json.Marshal(effective.Config)
 	if err != nil {
 		return snapshot, err
 	}
 	if len(body) == 0 {
-		return snapshot, assistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置为空")
+		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置为空")
 	}
 	if err := json.Unmarshal(body, &snapshot); err != nil {
-		return snapshot, assistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置无法解析")
+		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置无法解析")
 	}
 	snapshot.Revision = effective.Revision
 	return snapshot, nil
@@ -55,6 +52,12 @@ func (s *Service) ResolveAssistantProvider() (AssistantProvider, error) {
 	snapshot, err := s.assistantConfig()
 	if err != nil {
 		return AssistantProvider{}, err
+	}
+	if s.IsLocalMode() {
+		channel, model := modelcatalog.SplitModelKey(snapshot.AssistantModel)
+		if provider, selected, err := localcreation.AssistantProvider(channel, model, snapshot.AssistantThinkingLevel); selected {
+			return provider, err
+		}
 	}
 	for index, channel := range snapshot.Channels {
 		if strings.TrimSpace(channel.Name) == "" && channel.ID == beeftv.ChannelID {

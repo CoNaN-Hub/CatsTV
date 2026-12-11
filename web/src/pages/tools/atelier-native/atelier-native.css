@@ -1,0 +1,220 @@
+.atelier-native-workbench {
+    display: grid;
+    gap: 16px;
+    padding-block: 16px 24px;
+}
+
+.atelier-native-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.atelier-native-panel {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+.atelier-native-panel h2 {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.atelier-native-panel p,
+.atelier-native-panel small {
+    opacity: .74;
+}
+
+.atelier-native-panel label:not(.ant-checkbox-wrapper) {
+    display: grid;
+    gap: 5px;
+}
+
+.atelier-native-fields {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: end;
+}
+
+.atelier-native-layers {
+    display: grid;
+    gap: 4px;
+    max-height: 44vh;
+    overflow: auto;
+}
+
+.atelier-native-layers button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+    gap: 8px;
+    min-height: 38px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    background-color: color-mix(in srgb, currentColor 4%, transparent);
+    cursor: pointer;
+}
+
+.atelier-native-layers button:hover,
+.atelier-native-layers button[aria-pressed="true"] {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.atelier-native-preview {
+    display: grid;
+    place-items: center;
+    min-height: 250px;
+    padding: 14px;
+    overflow: auto;
+    border-radius: 8px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.atelier-native-preview img {
+    display: block;
+    max-width: 100%;
+    max-height: 54vh;
+    object-fit: contain;
+}
+
+.atelier-native-part-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    align-items: center;
+}
+.atelier-native-layer-row { display: flex; align-items: center; gap: 8px; }
+.atelier-native-layer-row > button { flex: 1; min-inline-size: 0; }
+
+.atelier-native-spacer { flex: 1; }
+
+.atelier-native-drop {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 12px;
+    min-height: 380px;
+    padding: 28px;
+    border: 1px dashed color-mix(in srgb, currentColor 26%, transparent);
+    border-radius: 16px;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+    text-align: center;
+}
+
+.atelier-native-drop h2 { font-size: clamp(18px, 2vw, 24px); font-weight: 640; }
+.atelier-native-drop p { max-width: 46ch; opacity: .68; }
+
+.atelier-unity-toolbar, .atelier-sketch-actions {
+    min-height: 42px;
+    padding-block-end: 10px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.atelier-unity-editor, .atelier-sketch-editor, .atelier-psd-editor, .atelier-character-editor {
+    display: grid;
+    gap: 12px;
+    align-items: start;
+}
+
+.atelier-unity-editor {
+    grid-template-columns: minmax(160px, 220px) minmax(290px, 1fr) minmax(190px, 260px);
+}
+.atelier-sketch-editor {
+    grid-template-columns: minmax(195px, 244px) minmax(290px, 1fr) minmax(200px, 290px);
+}
+
+.atelier-unity-tree .atelier-native-layers { max-height: min(560px, 70vh); }
+.atelier-unity-tree .atelier-native-layers button { padding-inline-start: calc(8px + var(--layer-depth) * 12px); }
+
+.atelier-unity-stage, .atelier-sketch-stage, .atelier-character-stage, .atelier-psd-stage {
+    align-content: start;
+    border-color: color-mix(in srgb, currentColor 19%, transparent);
+    background: color-mix(in srgb, currentColor 2%, transparent);
+}
+
+.atelier-unity-viewport, .atelier-sketch-stage .atelier-native-preview, .atelier-character-stage .atelier-native-preview,
+.atelier-psd-stage .atelier-native-preview {
+    min-height: clamp(260px, 46vh, 520px);
+    background-color: color-mix(in srgb, currentColor 6%, transparent);
+    background-image: radial-gradient(color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1px);
+    background-size: 14px 14px;
+}
+
+.atelier-unity-viewport {
+    display: grid;
+    place-items: center;
+    overflow: auto;
+    padding: 18px;
+    border-radius: 8px;
+}
+
+.atelier-unity-image {
+    position: relative;
+    inline-size: min(100%, calc(48vh * var(--stage-aspect, 1)));
+    overflow: hidden;
+}
+.atelier-unity-image img { display: block; inline-size: 100%; block-size: auto; }
+.atelier-unity-selection {
+    position: absolute;
+    outline: 1px solid var(--primary, #6c9cff);
+    background-color: color-mix(in srgb, var(--primary, #6c9cff) 11%, transparent);
+    pointer-events: none;
+}
+
+.atelier-sketch-stage .atelier-native-preview img,
+.atelier-character-stage .atelier-native-preview img,
+.atelier-psd-stage .atelier-native-preview img {
+    inline-size: 100%;
+    block-size: min(46vh, 460px);
+    object-fit: contain;
+}
+
+.atelier-sketch-drop { min-height: 78px; padding: 10px; border-radius: 8px; }
+.atelier-sketch-layer-list { max-height: min(240px, 45vh); }
+.atelier-sketch-stage-actions { padding-block-start: 2px; }
+.atelier-sketch-brief textarea { line-height: 1.5; }
+
+.atelier-character-editor {
+    grid-template-columns: minmax(280px, 1fr) minmax(252px, 330px);
+    grid-template-areas: "stage settings" "parts settings";
+}
+.atelier-character-stage { grid-area: stage; }
+.atelier-character-settings { grid-area: settings; }
+.atelier-character-parts { grid-area: parts; }
+.atelier-character-parts .atelier-native-layers { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+
+.atelier-psd-editor {
+    grid-template-columns: minmax(175px, 244px) minmax(290px, 1fr);
+    grid-template-areas: "tree stage" "tree replace";
+}
+.atelier-psd-tree { grid-area: tree; }
+.atelier-psd-stage { grid-area: stage; }
+.atelier-psd-replace { grid-area: replace; }
+.atelier-native-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.atelier-native-compare .atelier-native-preview img { block-size: min(34vh, 360px); }
+
+@media (max-width: 960px) {
+    .atelier-unity-editor, .atelier-sketch-editor { grid-template-columns: minmax(180px, .85fr) minmax(200px, 1fr); }
+    .atelier-unity-stage, .atelier-sketch-stage { grid-column: 1 / -1; grid-row: 1; }
+}
+
+@media (max-width: 680px) {
+    .atelier-unity-editor, .atelier-sketch-editor, .atelier-character-editor, .atelier-psd-editor {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .atelier-character-editor { grid-template-areas: "stage" "settings" "parts"; }
+    .atelier-psd-editor { grid-template-areas: "stage" "tree" "replace"; }
+    .atelier-native-compare { grid-template-columns: minmax(0, 1fr); }
+    .atelier-native-drop { min-height: 230px; }
+    .atelier-sketch-drop { min-height: 72px; }
+}

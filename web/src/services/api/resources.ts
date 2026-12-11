@@ -273,7 +273,9 @@ export async function uploadResourceFile(
     kind: "image" | "video" | "audio" | "file",
     meta?: ResourceUploadMeta,
     onProgress?: (uploadedBytes: number, totalBytes: number) => void,
+    signal?: AbortSignal,
 ): Promise<RemoteResource> {
+    signal?.throwIfAborted();
     const name = meta?.fileName || (file instanceof File ? file.name : `${kind}.${extensionFromMime(file.type, kind)}`);
     const progress = startOperation(name, { totalBytes: file.size, detail: isLocalRuntimeMode() ? "正在保存到本地资源目录" : "正在准备上传" });
     const report = (loaded: number, total: number) => { progress.progress(loaded, total); onProgress?.(loaded, total); };
@@ -281,7 +283,7 @@ export async function uploadResourceFile(
     // 否则调用方只能靠文案猜测该重试还是该报错。
     try {
         if (file.size > CHUNK_UPLOAD_THRESHOLD) {
-            const resource = await uploadFileInChunks(file, name, kind, meta, report);
+            const resource = await uploadFileInChunks(file, name, kind, meta, report, signal);
             rememberResource(resource);
             progress.done("文件已确认并保存");
             return resource;
@@ -294,6 +296,7 @@ export async function uploadResourceFile(
         if (meta?.durationMs) formData.append("durationMs", String(Math.round(meta.durationMs)));
         const data = await http.post<{ resource: RemoteResource }>("/resources", formData, {
             ...uploadConfig(meta?.idempotencyKey),
+            signal,
             onUploadProgress: ({ loaded, total }) => {
                 if (total && total > 0) report(Math.min(file.size, file.size * loaded / total), file.size);
                 else progress.progress(loaded);
@@ -315,22 +318,23 @@ export async function uploadResourceFile(
 
 // 分片上传：POST 开始会话 → 逐片 PUT 原始二进制（每片 8MB）→ POST 合并落库。
 // 同一次上传重试复用会话，只重传尚未确认完整收到的片。
-async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
+async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void, signal?: AbortSignal) {
     const retryMeta = { ...meta, idempotencyKey: meta?.idempotencyKey || `resource-upload:${createClientId()}` };
     for (let attempt = 0; attempt < CHUNK_UPLOAD_RETRIES; attempt++) {
         try {
-            return await runChunkedUpload(file, name, kind, retryMeta, onProgress);
+            return await runChunkedUpload(file, name, kind, retryMeta, onProgress, signal);
         } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") throw error;
             if (error instanceof ResourceUploadError && error.permanent) throw error;
             if (attempt === CHUNK_UPLOAD_RETRIES - 1) throw error;
-            await prepareChunkRetry(error);
+            await prepareChunkRetry(error, signal);
         }
     }
     throw new Error("上传失败");
 }
 
-async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
-    const session = await http.post<{ uploadId: string; chunkSize: number; chunkCount: number; received?: number[] }>("/resources/uploads", { fileName: name, kind, size: file.size, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs }, uploadConfig(meta?.idempotencyKey));
+async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void, signal?: AbortSignal) {
+    const session = await http.post<{ uploadId: string; chunkSize: number; chunkCount: number; received?: number[] }>("/resources/uploads", { fileName: name, kind, size: file.size, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs }, { ...uploadConfig(meta?.idempotencyKey), signal });
     const received = new Set(session.received ?? []);
     if (!session.uploadId || !Number.isSafeInteger(session.chunkSize) || session.chunkSize <= 0 || session.chunkCount !== Math.ceil(file.size / session.chunkSize) || [...received].some((index) => !Number.isInteger(index) || index < 0 || index >= session.chunkCount)) {
         throw new ResourceUploadError("上传分片回执无效", { permanent: true });
@@ -345,18 +349,19 @@ async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video
         // raw 二进制直传，与后端按裸 body 逐片落盘对齐（勿设手动 Content-Type，让 axios 处理）。
         await http.put<{ index: number }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/chunks/${index}`, blob, {
             headers: { "Content-Type": "application/octet-stream" },
+            signal,
             onUploadProgress: onProgress ? ({ loaded }) => onProgress(uploaded + Math.min(loaded, blob.size), file.size) : undefined,
         });
         uploaded += blob.size;
         onProgress?.(uploaded, file.size);
     }
-    const complete = await http.post<{ resource: RemoteResource }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/complete`, undefined, uploadConfig());
+    const complete = await http.post<{ resource: RemoteResource }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/complete`, undefined, { signal });
     return complete.resource;
 }
 
-async function prepareChunkRetry(error: unknown) {
+async function prepareChunkRetry(error: unknown, signal?: AbortSignal) {
     if (error instanceof ApiError && error.retryable && error.retryAfterMs) {
-        await waitForRetryDelay(error.retryAfterMs);
+        await waitForRetryDelay(error.retryAfterMs, signal);
     }
 }
 

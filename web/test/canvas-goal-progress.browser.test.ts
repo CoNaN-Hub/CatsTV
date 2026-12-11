@@ -349,7 +349,8 @@ test("dispatch routes isolate specialists, keep the canvas and deliver follow-up
         expect(await main.getByText("专员协作中").count()).toBe(0);
         const viewport = page.locator("[data-fixture-viewport]");
         const transform = await viewport.evaluate(node => getComputedStyle(node).transform);
-        await main.getByRole("button", { name: "打开调度总台" }).click();
+        await main.getByRole("button", { name: "对话设置" }).click();
+        await page.getByRole("menuitem", { name: "调度总台", exact: true }).click();
         const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
         const archived = hub.getByRole("button", { name: "定向审稿 部分未核实" });
         await archived.click();

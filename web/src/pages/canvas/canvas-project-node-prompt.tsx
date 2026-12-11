@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { useSearchParams } from "react-router";
 import { CanvasConfigComposer } from "@/components/canvas/canvas-config-composer";
 import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
 import { buildCanvasResourceReferences, isCanvasTextResourceNode, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -38,9 +39,10 @@ export function CanvasProjectNodePrompt({ node: panelNode, inline, projectId, vi
     onCreateReplacement: createGenerationReplacement, onNodeMouseDown: handleNodeMouseDown,
 }: Props) {
     const { connections, nodesRef, connectionsRef } = document;
+    const [, setSearchParams] = useSearchParams();
     const { configInputsById, mentionReferencesByNodeId, semanticNodes, skillMentionReferences } = renderModel;
     const { handleConfigNodeChange, handleNodePromptChange } = nodeEditor;
-    const { handleGenerateNode, runningNodeId } = generation;
+    const { handleGenerateNode, runningNodeId, nativeGeneration } = generation;
     const { setDialogNodeId, setNodeImageSettingsOpen, setToolbarNodeId } = pageUi.getState();
     const { setGenerationHistoryOpen } = dialogs;
     const { handleRemoveNodeReference, handleReorderNodeReferences, handleReplaceNodeReference, handleReplaceNodeReferenceFiles } = referenceActions;
@@ -72,6 +74,9 @@ export function CanvasProjectNodePrompt({ node: panelNode, inline, projectId, vi
         [activeMentionReferences, connections, nodesRef, otherTextNodes, panelNode.id, panelNodeIsTextResource, usesPromptPanel],
     );
     if (panelNode.type === CanvasNodeType.Script || panelNode.type === CanvasNodeType.Drawing) return null;
+    const supportsExternal = panelNode.type === CanvasNodeType.Image || panelNode.type === CanvasNodeType.Video ||
+        panelNode.type === CanvasNodeType.Audio || panelNode.type === CanvasNodeType.Text;
+    const busy = isCanvasNodeGenerating(panelNode, runningNodeId);
     return panelNode.type === CanvasNodeType.Config ? (
         <CanvasConfigComposer
             model={panelNode.metadata?.model || videoModel}
@@ -93,7 +98,13 @@ export function CanvasProjectNodePrompt({ node: panelNode, inline, projectId, vi
             referenceNodes={nodesRef.current}
             referenceConnections={connectionsRef.current}
             onLocateReferenceNode={focusCanvasNode}
-            isRunning={isCanvasNodeGenerating(panelNode, runningNodeId)}
+            isRunning={busy}
+            nativeGeneration={supportsExternal ? nativeGeneration : undefined}
+            onOpenProviderSettings={provider => setSearchParams(current => {
+                const next = new URLSearchParams(current);
+                next.set("canvasFeature", provider);
+                return next;
+            }, { replace: true })}
             mentionReferences={mentionReferences}
             onAddReference={referenceActions.addTextReference}
             onPromptChange={handleNodePromptChange}

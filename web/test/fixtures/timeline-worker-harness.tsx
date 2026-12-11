@@ -38,7 +38,7 @@ Object.assign(window, { timelineWorker: {
     },
 } });
 if (params.get("mode") !== "runtime") root.render(<App>{params.get("mode") === "canvas" ?
-    <CanvasTimelineDialog node={node} nodes={[]} timeline={project} open onClose={() => root.unmount()}
+    <CanvasTimelineDialog projectId="fixture" node={node} nodes={[]} timeline={project} open onClose={() => root.unmount()}
         onSave={() => {}} onSaveSubtitles={() => {}} onUploadLocalFiles={async () => []}
         onCreateAssembledNode={async (blob) => {
             receipt.created++; receipt.bytes = blob.size;

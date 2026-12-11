@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
-import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
+import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "@/stores/use-config-store";
 import { mergeManagedBeefTVCatalog } from "@/pages/settings/channel-settings-pane";
 
 const textModels = ["deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flash", "gpt-6-astra", "claude-opus-5-5", "gemini-3.8-flash", "qwen3.8-flash"];
@@ -62,6 +62,15 @@ test("managed assistant list follows all catalog text models with supported prot
     expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::seedream-5" })).toBe("");
     expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::unsupported-text" })).toBe("");
     expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::missing", textModel: "beeftv::gpt-6-astra" })).toBe("");
+});
+
+test("managed models without a catalog capability stay out of the assistant menu after hydration", () => {
+    const unknown = "catalog-media-operation";
+    const managed = { ...channel, baseUrl: "https://beeftv.app/v1", models: [...channel.models, unknown], modelProfiles: [
+        ...channel.modelProfiles!, { model: unknown, capability: "" as never, protocol: "" },
+    ] };
+    const normalized = normalizeConfigSnapshot({ config: { ...config, channels: [managed] } }).config;
+    expect(assistantModelOptions(normalized)).toEqual(textModels.map(model => `beeftv::${model}`));
 });
 
 test("custom channels remain unrestricted and explicit missing models do not silently fall back", () => {

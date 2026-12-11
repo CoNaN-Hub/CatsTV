@@ -5,6 +5,8 @@ export type * from "./agent-assistant-turn";
 import type { GoalRevision, SpecialistActor, SpecialistUndoReceipt } from "./assistant-goal-team";
 import type { CostEstimate, CostSummary } from "./cost-estimate";
 import { ApiError, apiBaseURL, http } from "./request";
+import { ASSISTANT_HOST_NOT_READY, ASSISTANT_READ_TIMEOUT_MS, ASSISTANT_UI_FORBIDDEN, ensureAgentUiSession, resetAgentUiSession, withAgentUiReadSession } from "./agent-ui-session";
+export { ASSISTANT_READ_TIMEOUT_MS, ensureAgentUiSession, resetAgentUiSession } from "./agent-ui-session";
 import type { TaskOutcome } from "@/lib/task-outcome";
 import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state";
 
@@ -32,6 +34,7 @@ export function assistantPermissionMode(value: unknown): AssistantPermissionMode
 export type AgentHostStatus = {
     available: boolean;
     reason?: string;
+    runtimeStartedAt?: string;
     model?: AssistantModelInfo;
     url?: string;
     health?: { raw?: string };
@@ -59,6 +62,7 @@ export type AgentToolCall = {
     /** Whitelisted successful media result, not model prose or tool arguments. */
     mediaFacts?: AssistantMediaFacts;
     mediaEvidence?: AssistantMediaFacts[];
+    skillDraft?: { skillId: string; skillName: string };
 };
 
 export type AssistantMediaFacts = {
@@ -256,9 +260,9 @@ export type AssistantProductionTargetStatus = {
 };
 
 export async function getAssistantProductionStatus(canvasId: string, turnId: string, signal?: AbortSignal) {
-    return http.get<{ proposals: { proposalId: string; awaitingAdmission?: boolean; targets: AssistantProductionTargetStatus[] }[] }>(
+    return readAssistant<{ proposals: { proposalId: string; awaitingAdmission?: boolean; targets: AssistantProductionTargetStatus[] }[] }>(
         `/assistant/turns/${encodeURIComponent(turnId)}/production-status`,
-        { ...(await assistantReadConfig()), params: { canvasId }, signal },
+        signal, { canvasId },
     );
 }
 
@@ -286,17 +290,21 @@ export type AssistantPlan = {
     updatedAt: string;
 };
 
-// UI 会话凭据只保存在内存里：刷新页面即重新签发，不写入 localStorage。
-let uiSession: { token: string; expiresAt: number } | null = null;
-let uiSessionPending: { promise: Promise<string> } | null = null;
-let uiSessionGeneration = 0;
-
 /**
  * 服务端失败原因只用于分支，展示给用户的永远是用户语。
  * 这些 reason 由后端给出（见 handler/agent_proxy.go 与 agent_host_lifecycle.go）。
  */
 export function agentAssistantFailureText(reason: string | undefined, fallback = "创作助手暂时不可用，请稍后再试") {
     switch (reason) {
+        case "codex_auth_required":
+            return "Codex 拒绝了这次生成请求（HTTP 401）。请检查本机连接，确认 Codex 登录有效后再发。";
+        case "local_model_input_unsupported":
+            return "当前本机模型只接收文字。请移除多媒体附件，或在新对话里选择支持该素材的模型。";
+        case "local_model_context_limit":
+            return "当前对话超出本机模型的上下文长度。请新建对话或更换模型。";
+        case "local_model_failed":
+        case "local_model_empty":
+            return "本机模型没有返回结果。请检查该渠道的登录状态和额度后重试。";
         case "invalid_goal_revision":
             return "找不到可返工的原任务，请回到原对话重新选择。";
         case "goal_adjustment_inactive":
@@ -354,11 +362,11 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "host_token_missing":
         case "host_command_missing":
         case "host_start_failed":
-            return "创作助手还没准备好，请稍后再试";
+            return ASSISTANT_HOST_NOT_READY;
         case "unauthenticated":
         case "read_only_client":
         case "forbidden":
-            return "当前页面无法使用创作助手，请重新打开画布";
+            return ASSISTANT_UI_FORBIDDEN;
         case "session_busy":
             return "上一条消息还在处理中，请等它结束";
         case "session_not_found":
@@ -379,7 +387,6 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
  * - 会话切换/创建/删除/重启：停止延续任务（30s）+ 宿主转发（30s）-> 65s
  */
 export const ASSISTANT_STATUS_TIMEOUT_MS = 25_000;
-export const ASSISTANT_READ_TIMEOUT_MS = 55_000;
 export const ASSISTANT_MUTATION_TIMEOUT_MS = 65_000;
 
 export async function getAgentHostStatus(options?: { signal?: AbortSignal }): Promise<AgentHostStatus> {
@@ -396,8 +403,10 @@ async function uiSessionConfig() {
     return { headers: { "X-Beeftv-Ui-Session": token } };
 }
 
-async function assistantReadConfig() {
-    return { ...(await uiSessionConfig()), timeout: ASSISTANT_READ_TIMEOUT_MS };
+function readAssistant<T>(path: string, signal?: AbortSignal, params?: Record<string, string>) {
+    return withAgentUiReadSession(token => http.get<T>(path, {
+        headers: { "X-Beeftv-Ui-Session": token }, timeout: ASSISTANT_READ_TIMEOUT_MS, signal, params,
+    }), signal);
 }
 
 export type AssistantGoalScriptRow = {
@@ -486,9 +495,7 @@ export function isAssistantGoalProjectActive(project: AssistantGoalProject) {
 }
 
 export async function listAssistantGoalProjects(canvasId: string, signal?: AbortSignal) {
-    return http.get<AssistantGoalProject[]>(`/assistant/canvases/${encodeURIComponent(canvasId)}/goals`, {
-        ...(await assistantReadConfig()), signal,
-    });
+    return readAssistant<AssistantGoalProject[]>(`/assistant/canvases/${encodeURIComponent(canvasId)}/goals`, signal);
 }
 
 function assistantGoalProjectPath(goalId: string) {
@@ -496,9 +503,7 @@ function assistantGoalProjectPath(goalId: string) {
 }
 
 export async function readAssistantGoalProject(goalId: string, signal?: AbortSignal) {
-    return http.get<AssistantGoalProject>(assistantGoalProjectPath(goalId), {
-        ...(await assistantReadConfig()), signal,
-    });
+    return readAssistant<AssistantGoalProject>(assistantGoalProjectPath(goalId), signal);
 }
 
 export async function updateAssistantGoalTask(goalId: string, taskId: string, action: "retry" | "cancel") {
@@ -520,7 +525,7 @@ function canvasGoalImageGrantPath(canvasId: string) {
 }
 
 export async function readCanvasGoalImageGrant(canvasId: string, signal?: AbortSignal) {
-    return http.get<CanvasGoalImageAuthorization>(canvasGoalImageGrantPath(canvasId), { ...(await assistantReadConfig()), signal });
+    return readAssistant<CanvasGoalImageAuthorization>(canvasGoalImageGrantPath(canvasId), signal);
 }
 
 export async function grantCanvasGoalImages(canvasId: string, count: number, minutes: number) {
@@ -542,7 +547,7 @@ export async function restartAgentHost(): Promise<void> {
 
 /** 读取失败必须与空历史区分，由界面保留原内容并提供重新读取。 */
 export async function listAssistantSessions(canvasId: string, signal?: AbortSignal): Promise<AssistantSessionList> {
-    return http.get<AssistantSessionList>(`/assistant/sessions?canvasId=${encodeURIComponent(canvasId)}`, { ...(await assistantReadConfig()), signal });
+    return readAssistant<AssistantSessionList>(`/assistant/sessions?canvasId=${encodeURIComponent(canvasId)}`, signal);
 }
 
 export async function createAssistantSession(canvasId: string): Promise<string | null> {
@@ -571,7 +576,7 @@ export async function deleteAssistantSession(canvasIdOrSessionId: string, maybeS
 export async function getAssistantHistory(canvasId: string, sessionId?: string, signal?: AbortSignal): Promise<AssistantHistory> {
     const query = new URLSearchParams({ canvasId });
     if (sessionId) query.set("sessionId", sessionId);
-    const data = await http.get<AssistantHistory>(`/assistant/history?${query.toString()}`, { ...(await assistantReadConfig()), signal });
+    const data = await readAssistant<AssistantHistory>(`/assistant/history?${query.toString()}`, signal);
     if (!data || !Array.isArray(data.turns)) throw new Error("没能读取对话，请重试");
     return { sessionId: data.sessionId || sessionId || "", active: data.active, plan: data.plan ?? null, pausedTurnReason: data.pausedTurnReason ?? null, turns: data.turns.map((turn) => ({
         ...turn,
@@ -641,57 +646,6 @@ export function assistantUndoFailure(error: unknown): AssistantUndoFailure {
     }
 }
 
-export async function ensureAgentUiSession(): Promise<string> {
-    if (uiSession && Date.now() + 30_000 < uiSession.expiresAt) return uiSession.token;
-    if (uiSessionPending) return uiSessionPending.promise;
-    const generation = ++uiSessionGeneration;
-    const promise = issueAgentUiSession(generation);
-    uiSessionPending = { promise };
-    try {
-        return await promise;
-    } finally {
-        if (uiSessionPending?.promise === promise) uiSessionPending = null;
-    }
-}
-
-async function issueAgentUiSession(generation: number): Promise<string> {
-    let data: { token?: string; expiresAt?: string };
-    try {
-        data = await http.post<{ token: string; expiresAt: string }>("/assistant/ui-session", {}, { timeout: ASSISTANT_READ_TIMEOUT_MS });
-    } catch (error) {
-        if (error instanceof ApiError) {
-            if (error.status === 403) {
-                throw new Error(agentAssistantFailureText("forbidden"));
-            }
-            if (error.reason === "host_unreachable" || error.status === 503) {
-                throw new ApiError(
-                    agentAssistantFailureText(error.reason, "创作助手暂时不可用，请稍后再试"),
-                    {
-                        code: error.code,
-                        status: error.status,
-                        reason: error.reason || "host_unreachable",
-                        cause: error,
-                    },
-                );
-            }
-        }
-        throw new Error(agentAssistantFailureText(undefined, "创作助手暂时不可用，请稍后再试"));
-    }
-    if (!data?.token) throw new Error("创作助手暂时不可用，请稍后再试");
-    if (generation !== uiSessionGeneration) throw new Error("当前页面会话已更新，请重新发送");
-    // Invalid/missing expiry is never cached; the server remains the authority on validity.
-    const expiresAt = Date.parse(data.expiresAt ?? "");
-    uiSession = Number.isFinite(expiresAt) ? { token: data.token, expiresAt } : null;
-    return data.token;
-}
-
-export function resetAgentUiSession(rejectedToken?: string) {
-    if (rejectedToken !== undefined && uiSession?.token !== rejectedToken) return;
-    uiSession = null;
-    uiSessionPending = null;
-    uiSessionGeneration += 1;
-}
-
 /**
  * 流式结束但本次回合没有结算事件时的用户可见错误。
  *
@@ -732,6 +686,7 @@ export type AssistantSkillSelection = { skillId: string; versionId: string; cont
 export type AssistantSupplementInput = { message: string; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] };
 
 export type AgentChatRequest = {
+    generationPreferences?: import("@/lib/canvas/assistant-generation-preferences").AssistantGenerationPreferences;
     agentMode?: "super";
     nodeHandoff?: "text" | "markdown" | "image" | "video" | "audio";
     goalRevision?: GoalRevision;
@@ -791,6 +746,10 @@ export async function streamAgentChat(
     const body: Record<string, unknown> = { canvasId, message, selectedNodeIds, permissionMode: assistantPermissionMode(request.permissionMode) };
     if (request.agentMode === "super") {
         body.agentMode = "super";
+        body.permissionMode = "canvas";
+        if (request.generationPreferences?.image || request.generationPreferences?.video) {
+            body.generationPreferences = request.generationPreferences;
+        }
         if (request.goalAdjustmentId) body.goalAdjustmentId = request.goalAdjustmentId;
         if (request.nodeHandoff) body.nodeHandoff = request.nodeHandoff;
         if (request.goalRevision) {
@@ -817,7 +776,7 @@ export async function streamAgentChat(
         const text = await response.text().catch(() => "");
         let reason = `http_${response.status}`;
         try { reason = JSON.parse(text)?.reason || reason; } catch { /* 非 JSON */ }
-        if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
+        if (response.status === 403) resetAgentUiSession(token);
         const message = agentAssistantFailureText(reason);
         // These host-side validations run before the durable model turn is submitted.
         if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected" || reason === "goal_adjustment_inactive" ||
@@ -952,7 +911,7 @@ export async function cancelAgentChat(canvasId: string, target?: { sessionId: st
     type CancelPayload = { code?: number; reason?: string; data?: { state?: AgentCancelState } };
     let payload: CancelPayload | null = null;
     try { payload = JSON.parse(text) as CancelPayload; } catch { payload = null; }
-    if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
+    if (response.status === 403) resetAgentUiSession(token);
     const businessFailed = payload !== null && typeof payload.code === "number" && payload.code !== 0;
     if (!response.ok || businessFailed) {
         throw new Error(agentAssistantFailureText(payload?.reason, "停止失败，请再试一次"));
@@ -970,7 +929,7 @@ export async function steerAgentChat(canvasId: string, sessionId: string, messag
     });
     let payload: { code?: number; reason?: string; data?: { accepted?: boolean } } | null = null;
     try { payload = await response.json(); } catch { payload = null; }
-    if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
+    if (response.status === 403) resetAgentUiSession(token);
     if (!response.ok || payload?.code !== 0 || payload?.data?.accepted !== true) {
         throw new Error(agentAssistantFailureText(payload?.reason, "未能确认助手收到补充要求，原任务仍会保留。请查看最新回复后再决定是否发送。"));
     }

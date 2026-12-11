@@ -1,0 +1,467 @@
+import { createClientId } from "@/lib/client-id";
+import { generationTaskShowsProgress, generationTaskStatusLabel } from "@/lib/generation-task-display";
+import {
+    IMAGE_RESOLUTIONS,
+    imagePresetForRatio,
+    imagePresetValue,
+    imageQualityForSelection,
+    imageSizePresets,
+} from "@/lib/image-size-presets";
+import { imageRatioForSize } from "@/lib/image-resolution-tiers";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { configuredModelDisplayName, resolveModelGenerationDefaults } from "@/lib/model-selection";
+import { seedreamFamily } from "@/lib/seedream-image";
+import { canRecoverTaskOutcome, readTaskOutcome, taskOutcomeCopy } from "@/lib/task-outcome";
+import { parseBackendGenerationResult, submitBackendGenerationTask } from "@/services/api/generation-task";
+import {
+    getResourceBlob,
+    ownedResourceIdFromMediaRef,
+    resourceFileUrl,
+    resourceIdFromStorageKey,
+    resourceStorageKey,
+    uploadResourceFile,
+} from "@/services/api/resources";
+import {
+    cancelGenerationTask,
+    findGenerationTaskByOperation,
+    queryGenerationTask,
+    recoverTask,
+    waitForGenerationTask,
+    type GenerationTask,
+} from "@/services/api/task-center";
+import {
+    effectiveConfigForCustomChannels,
+    modelOptionName,
+    normalizeModelOptionValue,
+    resolveModelChannel,
+    selectableModelsByCapability,
+    useConfigStore,
+    type AiConfig,
+} from "@/stores/use-config-store";
+import { useUserStore } from "@/stores/use-user-store";
+
+export type AtelierMode = "image" | "video" | "text";
+
+export type AtelierModel = {
+    id: string;
+    label: string;
+    preferred: boolean;
+    ratios: string[];
+    resolutions: string[];
+    durations: string[];
+    supportsImageReference?: boolean;
+    supportsImageLayers?: boolean;
+    supportsMotionReference?: boolean;
+    supportsMotionControl?: boolean;
+    supportsVideoAudio?: boolean;
+};
+
+export type AtelierReference = {
+    url?: string;
+    file?: Blob;
+    name?: string;
+    resourceId?: string;
+    mimeType?: string;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+};
+
+export type AtelierGenerationRequest = {
+    toolId: string;
+    mode: AtelierMode;
+    prompt: string;
+    model?: string;
+    images?: AtelierReference[];
+    videos?: AtelierReference[];
+    audios?: AtelierReference[];
+    mask?: AtelierReference;
+    textHistory?: { role: "user" | "assistant" | "system"; content: string }[];
+    clientOperationId?: string;
+    options?: {
+        aspectRatio?: string;
+        resolution?: string;
+        size?: string;
+        durationSeconds?: number | string;
+        quality?: string;
+        transparentBackground?: boolean;
+        generateAudio?: boolean;
+        watermark?: boolean;
+        count?: number;
+        videoOperation?: string;
+        imageLayers?: boolean;
+    };
+};
+
+export type AtelierGenerationOptions = {
+    projectId?: string;
+    signal?: AbortSignal;
+    toolId?: string;
+};
+
+export type AtelierTask = {
+    id: string;
+    toolId: string;
+    mode: AtelierMode;
+    status: GenerationTask["status"];
+    label: string;
+    progress?: number;
+    error?: string;
+    canRecover: boolean;
+    model?: string;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type AtelierMedia = {
+    url: string;
+    resourceId?: string;
+    blob?: Blob;
+    mimeType?: string;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+};
+
+export type AtelierImageLayer = {
+    imageIndex: number;
+    name?: string;
+    type?: string;
+    zIndex?: number;
+    boundingBox?: number[];
+};
+
+export type AtelierGenerationResult = {
+    task: AtelierTask;
+    images: AtelierMedia[];
+    imageLayers?: AtelierImageLayer[];
+    video?: AtelierMedia;
+    text?: string;
+};
+
+const TOOL_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const TASK_OPERATION = /^atelier:([a-z0-9][a-z0-9-]{0,63}):[A-Za-z0-9_:-]+$/;
+const defaultModelKey = { image: "imageModel", video: "videoModel", text: "textModel" } as const;
+
+function currentConfig() {
+    return effectiveConfigForCustomChannels(useConfigStore.getState().config, useUserStore.getState().features.customChannelsEnabled);
+}
+
+function validMode(value: unknown): value is AtelierMode {
+    return value === "image" || value === "video" || value === "text";
+}
+
+function supportsImageLayers(model: string) {
+    // Match the model families already exposed by BeefTV's Seedream settings.
+    return ["5.5", "pro", "flash"].includes(seedreamFamily(model));
+}
+
+export function atelierModelOptions(config: AiConfig, mode: AtelierMode): AtelierModel[] {
+    if (!validMode(mode)) throw new Error("不支持的 Atelier 生成类型");
+    const preferred = config[defaultModelKey[mode]];
+    return selectableModelsByCapability(config, mode).map((id) => {
+        const capability = modelCapabilityConfigFor(config, id);
+        const declaredText = mode === "text"
+            ? resolveModelChannel(config, id).modelProfiles?.find((profile) => profile.model === modelOptionName(id))?.capabilityConfig?.text
+            : undefined;
+        const image = mode === "image" ? capability.image : undefined;
+        const video = mode === "video" ? capability.video : undefined;
+        const presets = image ? imageSizePresets(image) : [];
+        const videoReferences = video?.operationReferences?.reference_to_video;
+        const supportsMotionReference = Boolean(video?.operations.includes("reference_to_video")
+            && (videoReferences?.maxImages ?? video.references.maxImages) > 0
+            && (videoReferences?.maxVideos ?? video.references.maxVideos) > 0);
+        const ratios = image
+            ? [...new Set([...presets.map((item) => item.ratio), ...image.size.values.map((size) => imageRatioForSize(size) || size).filter((size) => size.includes(":") || size === "auto")])]
+            : video?.ratios ?? [];
+        return {
+            id,
+            label: configuredModelDisplayName(config, id),
+            preferred: id === preferred,
+            ratios,
+            resolutions: image ? [...new Set(presets.map((item) => item.tier.toUpperCase()))] : video?.resolutions ?? [],
+            durations: (video?.duration.values ?? []).map(String),
+            supportsImageLayers: mode === "image" && supportsImageLayers(id),
+            supportsMotionReference,
+            supportsMotionControl: video?.operations.includes("motion_control"),
+            supportsVideoAudio: video?.generateAudio.supported,
+            supportsImageReference: mode === "text"
+                ? declaredText?.references && declaredText.references.maxImages > 0
+                : (image?.references.maxImages ?? video?.references.maxImages ?? 0) > 0,
+        };
+    });
+}
+
+export function listAtelierModels(mode: AtelierMode) {
+    return atelierModelOptions(currentConfig(), mode);
+}
+
+function chooseConfig(config: AiConfig, request: AtelierGenerationRequest): AiConfig {
+    const { mode, options } = request;
+    const models = selectableModelsByCapability(config, mode);
+    const requested = request.model?.trim();
+    const requestedModel = requested ? normalizeModelOptionValue(requested, config.channels) : "";
+    if (requested && !models.includes(requestedModel)) throw new Error("所选模型当前不可用，请重新选择模型。");
+    const preferred = config[defaultModelKey[mode]];
+    const model = requestedModel || (models.includes(preferred) ? preferred : models[0]);
+    if (!model) throw new Error("当前没有可用模型，请在 BeefTV 的模型设置中配置。");
+
+    const defaults = resolveModelGenerationDefaults(config, model, mode === "text" ? undefined : mode, {}, config);
+    if (mode === "text") return { ...config, model };
+
+    const ratio = options?.aspectRatio?.trim().toLowerCase();
+    const resolution = options?.resolution?.trim().toLowerCase();
+    if (mode === "video") {
+        return {
+            ...config,
+            ...defaults,
+            model,
+            size: options?.size || ratio || defaults.size || config.size,
+            vquality: resolution?.replace(/p$/i, "") || defaults.vquality || config.vquality,
+            videoDraft: "false",
+            videoSeconds: options?.durationSeconds == null ? defaults.videoSeconds ?? config.videoSeconds : String(options.durationSeconds),
+            videoGenerateAudio: options?.generateAudio == null ? defaults.videoGenerateAudio ?? config.videoGenerateAudio : String(options.generateAudio),
+            videoWatermark: options?.watermark == null ? defaults.videoWatermark ?? config.videoWatermark : String(options.watermark),
+        };
+    }
+
+    if (options?.imageLayers) {
+        if (request.toolId !== "layers" || !supportsImageLayers(model)) throw new Error("所选模型当前不支持原生图层拆分");
+        return {
+            ...config,
+            ...defaults,
+            model,
+            size: options.size || "auto",
+            count: "1",
+            transparentBackground: "false",
+            seedreamOutputFormat: "png",
+            seedreamMode: "layers",
+        };
+    }
+
+    const image = modelCapabilityConfigFor(config, model).image;
+    const tier = IMAGE_RESOLUTIONS.find((item) => item === resolution);
+    const presets = image ? imageSizePresets(image) : [];
+    const exactPreset = presets.find((item) => item.ratio === ratio && item.tier.toLowerCase() === resolution);
+    const customPreset = !exactPreset && tier && ratio && ratio !== "auto" && image?.size.parameter === "size" && image.size.allowCustom
+        ? imagePresetForRatio(tier, ratio)
+        : undefined;
+    const selection = exactPreset ?? customPreset
+        ?? (ratio && image?.size.parameter === "size" ? presets.find((item) => item.ratio === ratio) : undefined);
+    const namedAdaptiveTier = image?.size.parameter === "size" && (!ratio || ratio === "auto")
+        ? image.size.values.find((value) => value.toLowerCase() === resolution)
+        : undefined;
+    const size = options?.size || namedAdaptiveTier || (selection && image ? imagePresetValue(image, selection) : ratio);
+    const resolutionQuality = image?.quality.supported
+        ? (tier && imageQualityForSelection(image, tier)) || image.quality.values.find((value) => value.toLowerCase() === resolution)
+        : undefined;
+    return {
+        ...config,
+        ...defaults,
+        model,
+        size: size || defaults.size || config.size,
+        count: options?.count == null ? "1" : String(options.count),
+        seedreamMode: "image",
+        quality: options?.quality || (image?.quality.supported === false ? "auto" : resolutionQuality || defaults.quality || config.quality),
+        transparentBackground: options?.transparentBackground == null ? defaults.transparentBackground ?? config.transparentBackground : String(options.transparentBackground),
+    };
+}
+
+function operationId(toolId: string, identity = createClientId()) {
+    const operation = `atelier:${toolId}:${identity}`;
+    if (!TOOL_ID.test(toolId) || !TASK_OPERATION.test(operation) || operation.length > 128) throw new Error("Atelier 任务标识无效");
+    return operation;
+}
+
+async function prepareMediaReference(
+    media: AtelierReference,
+    kind: "image" | "video" | "audio",
+    operation: string,
+    slot: string,
+    signal?: AbortSignal,
+) {
+    signal?.throwIfAborted();
+    const url = media.url?.trim() || "";
+    const resourceId = media.resourceId?.trim() || ownedResourceIdFromMediaRef(undefined, url);
+    const name = media.name?.trim() || (media.file instanceof File ? media.file.name : "") || kind;
+    const metadata = { width: media.width, height: media.height, durationMs: media.durationMs };
+    const reference = { ...metadata, id: `${operation}:${slot}`, name, type: media.mimeType || media.file?.type || "", url: "", dataUrl: "" };
+    if (resourceId) return { ...reference, storageKey: resourceStorageKey(resourceId) };
+    if (!media.file && /^https?:\/\//i.test(url)) return { ...reference, url };
+
+    let file = media.file;
+    if (!file && (url.startsWith("data:") || url.startsWith("blob:"))) {
+        const response = await fetch(url, { signal, credentials: "omit" });
+        if (!response.ok) throw new Error(`无法读取参考素材「${name}」`);
+        file = await response.blob();
+    }
+    if (!(file instanceof Blob)) throw new Error(`参考素材「${name}」需要上传文件或有效的链接`);
+    const resource = await uploadResourceFile(file, kind, { ...metadata, fileName: name }, undefined, signal);
+    return { ...reference, storageKey: resourceStorageKey(resource.id), type: resource.mimeType || reference.type || file.type, bytes: file.size };
+}
+
+export async function prepareAtelierGeneration(request: AtelierGenerationRequest, options: AtelierGenerationOptions = {}, config = currentConfig()): Promise<Parameters<typeof submitBackendGenerationTask>[0]> {
+    if (!request || !validMode(request.mode)) throw new Error("不支持的 Atelier 生成类型");
+    if (typeof request.prompt !== "string" || !request.prompt.trim()) throw new Error("请输入生成要求");
+    const id = operationId(request.toolId, request.clientOperationId);
+    const taskConfig = chooseConfig(config, request);
+    const { signal, projectId, toolId } = options;
+    if (toolId && toolId !== request.toolId) throw new Error("Atelier 生成请求与当前工具不一致");
+    const prepare = (input: AtelierReference[] = [], kind: "image" | "video" | "audio") =>
+        Promise.all(input.map((media, index) => prepareMediaReference(media, kind, id, `${kind}:${index}`, signal)));
+    const [referenceImages, referenceVideos, referenceAudios, mask] = await Promise.all([
+        prepare(request.images, "image"),
+        prepare(request.videos, "video"),
+        prepare(request.audios, "audio"),
+        request.mask && prepareMediaReference(request.mask, "image", id, "mask", signal),
+    ]);
+
+    return {
+        projectId,
+        mode: request.mode,
+        prompt: request.prompt.trim(),
+        config: taskConfig,
+        referenceImages,
+        referenceVideos,
+        referenceAudios,
+        mask,
+        textHistory: request.mode === "text" ? request.textHistory : undefined,
+        signal,
+        clientOperationId: id,
+        metadata: {
+            source: `tool-atelier-${request.toolId}`,
+            ...(request.mode === "video" && request.options?.videoOperation ? {
+                videoEditOperation: request.options.videoOperation,
+                videoReferenceOrder: [...referenceImages, ...referenceVideos, ...referenceAudios].map((media) => media.id),
+            } : {}),
+        },
+    };
+}
+
+function atelierTask(task: GenerationTask, expectedToolId?: string): AtelierTask {
+    const toolId = TASK_OPERATION.exec(task.clientOperationId || "")?.[1];
+    const mode = task.type.startsWith("canvas_") ? task.type.slice("canvas_".length) : "";
+    if (!toolId || !validMode(mode) || (expectedToolId && expectedToolId !== toolId)) throw new Error("这条任务不属于当前 Atelier 工具");
+    const outcome = readTaskOutcome(task);
+    return {
+        id: task.id,
+        toolId,
+        mode,
+        status: task.status,
+        label: generationTaskStatusLabel(task),
+        progress: Number.isFinite(task.progress) && generationTaskShowsProgress(task) ? task.progress : undefined,
+        error: outcome?.phase === "failed" ? taskOutcomeCopy(outcome).reason : task.error,
+        canRecover: canRecoverTaskOutcome(outcome),
+        model: task.model,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+    };
+}
+
+export async function submitAtelierGeneration(request: AtelierGenerationRequest, options?: AtelierGenerationOptions): Promise<AtelierTask> {
+    const prepared = await prepareAtelierGeneration(request, options);
+    return atelierTask(await submitBackendGenerationTask(prepared), request.toolId);
+}
+
+function assertProject(task: GenerationTask, options?: AtelierGenerationOptions) {
+    if (options && Object.hasOwn(options, "projectId") && (task.projectId || "") !== (options.projectId || "")) {
+        throw new Error("这条 Atelier 任务不属于当前画布");
+    }
+}
+
+async function findAtelierTask(taskId: string, options?: AtelierGenerationOptions) {
+    const task = await queryGenerationTask(taskId, { signal: options?.signal });
+    assertProject(task, options);
+    return { task, view: atelierTask(task, options?.toolId) };
+}
+
+export async function getAtelierGeneration(taskId: string, options?: AtelierGenerationOptions) {
+    return (await findAtelierTask(taskId, options)).view;
+}
+
+export async function findAtelierGeneration(toolId: string, identity: string, options: AtelierGenerationOptions = {}) {
+    if (options.toolId && options.toolId !== toolId) throw new Error("Atelier 生成请求与当前工具不一致");
+    const task = await findGenerationTaskByOperation(operationId(toolId, identity), options.projectId || "", options.signal);
+    return task ? atelierTask(task, toolId) : undefined;
+}
+
+export async function cancelAtelierGeneration(taskId: string, options?: AtelierGenerationOptions) {
+    const { view } = await findAtelierTask(taskId, options);
+    options?.signal?.throwIfAborted();
+    return atelierTask(await cancelGenerationTask(taskId), view.toolId);
+}
+
+function projectMedia(item: { dataUrl?: string; url?: string; storageKey?: string; width?: number; height?: number; mimeType?: string; durationMs?: number } | undefined, kind: "image" | "video"): AtelierMedia | undefined {
+    if (!item) return undefined;
+    const resourceId = resourceIdFromStorageKey(item.storageKey) || ownedResourceIdFromMediaRef(undefined, item.url);
+    const inline = item.dataUrl?.startsWith(`data:${kind}/`) ? item.dataUrl : "";
+    const remote = /^https?:\/\//i.test(item.url || "") ? item.url : "";
+    const url = resourceId ? resourceFileUrl(resourceId) : inline || remote;
+    return url ? { url, resourceId: resourceId || undefined, mimeType: item.mimeType, width: item.width, height: item.height, durationMs: item.durationMs } : undefined;
+}
+
+function projectImageLayers(value: unknown, positions: ReadonlyMap<number, number>): AtelierImageLayer[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const layers: AtelierImageLayer[] = [];
+    const seen = new Set<number>();
+    for (const entry of value) {
+        if (!entry || typeof entry !== "object" || !Number.isInteger(entry.imageIndex)) continue;
+        const position = positions.get(entry.imageIndex);
+        if (position === undefined || seen.has(position)) continue;
+        seen.add(position);
+        const bounds: unknown = entry.bounding_box?.absolute ?? entry.bounding_box;
+        layers.push({
+            imageIndex: position,
+            name: typeof entry.name === "string" ? entry.name : undefined,
+            type: typeof entry.layer_type === "string" ? entry.layer_type : typeof entry.type === "string" ? entry.type : undefined,
+            zIndex: typeof entry.z_index === "number" && Number.isFinite(entry.z_index) ? entry.z_index : undefined,
+            boundingBox: Array.isArray(bounds) && bounds.length === 4 && bounds.every((coordinate) => Number.isFinite(coordinate)) ? [...bounds] : undefined,
+        });
+    }
+    return layers.length ? layers : undefined;
+}
+
+export function projectAtelierResult(task: GenerationTask): AtelierGenerationResult {
+    const view = atelierTask(task);
+    const result = parseBackendGenerationResult(task);
+    const positions = new Map<number, number>();
+    const images: AtelierMedia[] = [];
+    if (view.mode === "image") {
+        result.images?.forEach((item, index) => {
+            const media = projectMedia(item, "image");
+            if (!media) return;
+            positions.set(index, images.length);
+            images.push(media);
+        });
+    }
+    const imageLayers = view.mode === "image"
+        ? projectImageLayers((result as { imageLayers?: unknown }).imageLayers, positions)
+        : undefined;
+    const video = view.mode === "video" ? projectMedia(result.video, "video") : undefined;
+    const text = view.mode === "text" ? result.text : undefined;
+    if (view.mode === "image" && !images.length) throw new Error("任务没有返回图片");
+    if (view.mode === "video" && !video) throw new Error("任务没有返回视频");
+    if (view.mode === "text" && typeof text !== "string") throw new Error("任务没有返回文本");
+    return { task: view, images, imageLayers, video, text };
+}
+
+async function includeMediaBlob(media: AtelierMedia, signal?: AbortSignal): Promise<AtelierMedia> {
+    if (!media.resourceId) return media;
+    const blob = await getResourceBlob(resourceStorageKey(media.resourceId), { signal });
+    signal?.throwIfAborted();
+    if (!blob) throw new Error("暂时无法读取任务生成的素材，请重新打开该任务。");
+    return { ...media, blob, mimeType: media.mimeType || blob.type };
+}
+
+export async function readAtelierGeneration(taskId: string, options?: AtelierGenerationOptions): Promise<AtelierGenerationResult> {
+    const { task, view } = await findAtelierTask(taskId, options);
+    const signal = options?.signal;
+    const initialTask = view.canRecover ? await recoverTask(taskId, { signal }) : task;
+    const completed = await waitForGenerationTask(taskId, { signal, initialTask });
+    const result = projectAtelierResult(completed);
+    const [images, video] = await Promise.all([
+        Promise.all(result.images.map((image) => includeMediaBlob(image, signal))),
+        result.video && includeMediaBlob(result.video, signal),
+    ]);
+    return { ...result, images, video };
+}

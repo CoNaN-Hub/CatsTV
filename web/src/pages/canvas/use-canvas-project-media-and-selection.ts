@@ -290,6 +290,7 @@ export function useCanvasProjectMediaAndSelection({
         connectionsRef,
         selectedNodeIdsRef,
         getCanvasCenter,
+        focusCreatedNode: focusCanvasNode,
         setNodes,
         setConnections,
         onNodesDeleted: handleNodesDeleted,

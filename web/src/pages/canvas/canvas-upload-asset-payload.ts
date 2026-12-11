@@ -152,11 +152,16 @@ export async function buildCanvasAssetPayloadNode(payload: InsertAssetPayload, c
 
 export async function buildCanvasAssetPayloadNodes(payloads: InsertAssetPayload[], origin: Position): Promise<CanvasNodeData[]> {
     return Promise.all(
-        payloads.map((payload, index) =>
-            buildCanvasAssetPayloadNode(payload, {
+        payloads.map(async (payload, index) => {
+            const node = await buildCanvasAssetPayloadNode(payload, {
                 x: origin.x + (index % BATCH_UPLOAD_COLUMNS) * BATCH_UPLOAD_COLUMN_GAP,
                 y: origin.y + Math.floor(index / BATCH_UPLOAD_COLUMNS) * BATCH_UPLOAD_ROW_GAP,
-            }),
-        ),
+            });
+            if (!payload.externalCreation) return node;
+            const metadata = { ...node.metadata, externalCreation: payload.externalCreation };
+            if (!payload.generationPrompt) return { ...node, title: payload.title, metadata };
+            const generated = { ...metadata, prompt: payload.generationPrompt, composerContent: payload.generationPrompt };
+            return { ...node, title: payload.title, metadata: payload.kind === "text" ? generated : mediaResultMetadata("generated", generated) };
+        }),
     );
 }

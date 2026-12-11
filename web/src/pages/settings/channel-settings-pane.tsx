@@ -1,11 +1,10 @@
 import { Alert, App, Button, Form, Input, Popconfirm, Segmented, Select } from "antd";
-import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ModelEditorModal } from "@/components/model-editor-modal";
 import { ChannelHeadersEditor, validateChannelHeaders } from "@/components/channel-headers-editor";
 import { WorkspaceState } from "@/components/layout/workspace-state";
-import { PageHeader } from "@/components/layout/workspace-page";
 import { applyFetchedChannelModelCatalog } from "@/lib/channel-model-catalog";
 import { cleanChannelBaseUrl, isRawChannelBaseUrl, normalizeChannelBaseUrl } from "@/lib/channel-url";
 import { ensureModelProfilesWithUiDefaults } from "@/lib/model-protocols";
@@ -32,17 +31,21 @@ import { BeefTVConnectionActions } from "@/components/beeftv-connection-actions"
 export { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
 import { mergeManagedBeefTVCatalog, withChannels } from "@/lib/managed-beeftv-catalog";
 export { mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog, withChannels } from "@/lib/managed-beeftv-catalog";
+import { isModelCatalogKeyPreset, removeModelCatalogKeyPresets } from "./settings-model-catalog-config";
 import { recordChannelDelete, recordChannelDeleteConfirmOpen } from "./model-settings-diagnostics";
 
 import "./channel-settings-editor.css";
+import "./channel-directory.css";
 
 type UserChannelConnection = "openai" | "gemini";
 type ChannelSettingsPaneProps = {
     onOpenDiagnostics?: () => void;
     onOpenModels?: () => void;
+    initialChannelId?: string;
+    initialModel?: string;
 };
 
-export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: ChannelSettingsPaneProps) {
+export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialChannelId, initialModel }: ChannelSettingsPaneProps) {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
     const replaceConfig = useConfigStore((state) => state.replaceConfig);
@@ -51,7 +54,11 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     const [loadingChannelIds, setLoadingChannelIds] = useState<string[]>([]);
     const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
     const [newChannelId, setNewChannelId] = useState<string | null>(null);
-    const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(undefined);
+    const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(() =>
+        initialModel ? config.channels.find(channel => channel.id === initialChannelId && !isBuiltinBeefTVChannel(channel) && channel.scope !== "system" && !channel.credentialRef) : undefined);
+    const [focusedModel, setFocusedModel] = useState(initialModel);
+    const [selectedChannelId, setSelectedChannelId] = useState(initialChannelId || "");
+    const [channelSearch, setChannelSearch] = useState("");
     const [pluginServiceIds, setPluginServiceIds] = useState<ReadonlySet<string>>(() => new Set());
     const { connection: beefConnection, busy: beefBusy, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount } = useBeefTVConnection();
     const requests = useRef(createChannelCatalogRequests());
@@ -63,7 +70,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
         setLoadingChannelIds((items) => items.filter((item) => item !== id));
     };
 
-    const userChannels = config.channels.filter((channel) => channel.scope !== "system");
+    const userChannels = config.channels.filter((channel) => channel.scope !== "system" && !isModelCatalogKeyPreset(channel));
+    const filter = channelSearch.trim().toLowerCase();
+    const filteredChannels = userChannels.filter(channel => [channel.name, channel.publicAlias, channel.id].some(name => name?.toLowerCase().includes(filter)));
+    const selectedChannel = filteredChannels.find(channel => channel.id === selectedChannelId) || filteredChannels[0];
     useSyncExternalStore(subscribePartnerIndicator, getPartnerIndicatorVersion, getPartnerIndicatorVersion);
     useSyncExternalStore(subscribeBuiltinPresets, getBuiltinPresetsVersion, getBuiltinPresetsVersion);
     const newPartners = unnoticedLivePartners(userChannels);
@@ -127,6 +137,8 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
         await flushModelConfig();
         const saved = getModelConfigPersistenceState();
         if (saved.status === "error" || saved.dirty) throw new Error(saved.error || "模型服务尚未保存，请重试");
+        setSelectedChannelId(channel.id);
+        setChannelSearch("");
         message.success("模型服务已保存，可在创作页选择模型");
     };
 
@@ -145,7 +157,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
         }
         deleting.current.add(id);
         cancelCatalog(id);
-        const next = withChannels(latest, latest.channels.filter((item) => item.id !== id));
+        const next = withChannels(latest, removeModelCatalogKeyPresets(latest, id).filter((item) => item.id !== id));
         replaceConfig(next);
         try {
             await commitModelConfig(next);
@@ -281,34 +293,40 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     };
 
     return (
-        <Form layout="vertical" requiredMark={false}>
+        <Form layout="vertical" requiredMark={false} className="channel-directory">
             {Object.entries(deleteFailures).map(([id, detail]) => <Alert key={id} type="error" showIcon title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />)}
-            <PageHeader
-                title={localMode ? "本地模型渠道" : "个人渠道"}
-                actions={(
-                    <div className="settings-pane-header-actions flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
-                    {onOpenModels ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" data-onboarding="open-model-defaults" onClick={onOpenModels}>默认模型</Button> : null}
-                    {onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
-                    <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
-                        拉取全部渠道模型
-                    </Button>
-                    <Button type="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={addChannel}>
-                        添加模型服务
+            {partnerSyncWarning ? <Alert className="mb-3" type="warning" showIcon title={partnerSyncWarning} /> : null}
+            <div className="channel-directory-columns">
+            <div className="channel-directory-rail">
+                <div className="channel-directory-search">
+                    <Input type="search" aria-label="搜索服务商" placeholder="搜索服务商" prefix={<Search size={15} aria-hidden />} value={channelSearch} onChange={event => setChannelSearch(event.target.value)} />
+                    <Button type="text" htmlType="button" aria-label="添加模型服务" icon={<Plus size={17} aria-hidden />} title={newPartnerTitle || "添加模型服务"} onClick={addChannel}>
                         {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
                     </Button>
-                    </div>
-                )}
-            />
-            {partnerSyncWarning ? <Alert className="mb-3" type="warning" showIcon title={partnerSyncWarning} /> : null}
+                </div>
+                <p className="channel-directory-count">服务商 · {filteredChannels.length}</p>
+                <nav className="channel-directory-providers" aria-label="服务商">
+                    {filteredChannels.map(channel => <button key={channel.id} type="button" aria-current={channel.id === selectedChannel?.id ? "true" : undefined}
+                        onClick={() => setSelectedChannelId(channel.id)}>
+                        {isBuiltinBeefTVChannel(channel) ? <img src={beefTVAppIcon} alt="" /> : <ModelLogo icon={MODEL_SERVICE_PRESETS.find(preset => preset.id === servicePresetFor(channel))?.icon} size={22} />}
+                        <span><strong>{isBuiltinBeefTVChannel(channel) ? "BeefTV" : channel.name || "未命名渠道"}</strong><small>{channel.models.length} 个模型</small></span>
+                    </button>)}
+                </nav>
+                <div className="channel-directory-actions">
+                    <Button type="text" size="small" icon={<RefreshCw size={14} />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some(id => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>拉取全部渠道模型</Button>
+                    {onOpenModels && <Button type="text" size="small" data-onboarding="open-model-defaults" onClick={onOpenModels}>默认模型</Button>}
+                    {onOpenDiagnostics && <Button type="text" size="small" icon={<Bug size={14} />} onClick={onOpenDiagnostics}>问题诊断</Button>}
+                </div>
+            </div>
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
-                    {userChannels.map((channel) => {
+                    {selectedChannel ? [selectedChannel].map((channel) => {
                         const editing = editingChannelId === channel.id;
                         const builtinBeefTV = isBuiltinBeefTVChannel(channel);
                         const topazUpscale = isTopazUpscaleChannel(channel);
                         const pluginChannel = Boolean(channel.interfaceType && pluginServiceIds.has(channel.interfaceType));
                         return (
-                            <section key={channel.id} data-onboarding={builtinBeefTV ? "official-channel" : undefined} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel p-2.5 sm:p-3">
+                            <section key={channel.id} data-onboarding={builtinBeefTV ? "official-channel" : undefined} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel channel-directory-detail">
                                 <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2.5">
                                     <div className="min-w-0 flex-1 basis-52">
                                         <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
@@ -381,6 +399,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                                         ) : null}
                                     </div>
                                 </div>
+                                {!topazUpscale && channel.models.length > 0 && <div className="channel-directory-models">
+                                    <h4>已保存的模型</h4>
+                                    <ul>{channel.models.map(model => <li key={model}>{channel.modelProfiles?.find(profile => profile.model === model)?.displayName || model}</li>)}</ul>
+                                </div>}
                                 {editing && (
                                     <ModelEditorModal
                                         open
@@ -501,7 +523,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                                 )}
                             </section>
                         );
-                    })}
+                    }) : <p className="channel-directory-empty" role="status">没有匹配的服务商</p>}
                 </div>
             ) : (
                 <WorkspaceState
@@ -516,7 +538,8 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                     }
                 />
             )}
-            {serviceEditor !== undefined && <ModelServiceEditor initial={serviceEditor || undefined} onClose={() => setServiceEditor(undefined)} onSave={saveService} />}
+            </div>
+            {serviceEditor !== undefined && <ModelServiceEditor initial={serviceEditor || undefined} initialModel={focusedModel} onClose={() => { setServiceEditor(undefined); setFocusedModel(undefined); }} onSave={saveService} />}
         </Form>
     );
 }
@@ -527,16 +550,6 @@ export function channelValidationError(channel: ModelChannel, connection?: BeefT
 
 export function isChannelReady(channel: ModelChannel) {
     return !channelValidationError(channel);
-}
-
-export function focusInvalidChannelField(channel: ModelChannel) {
-    const baseUrlError = channelConnectionError({ ...channel, apiKey: "valid", secretKey: "valid" });
-    const field = baseUrlError ? "base-url" : !channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel) ? "api-key" : requiresSecretKey(channel) && !channel.secretKey?.trim() ? "secret-key" : "models";
-    requestAnimationFrame(() => {
-        const element = document.getElementById(`channel-${channel.id}-${field}`);
-        element?.scrollIntoView({ behavior: "smooth", block: "center" });
-        element?.focus({ preventScroll: true });
-    });
 }
 
 function ChannelStatus({ channel, persistence, connection }: { channel: ModelChannel; persistence: ModelConfigPersistenceState; connection?: BeefTVConnectionSummary | null }) {

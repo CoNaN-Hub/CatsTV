@@ -83,6 +83,7 @@ export type AiConfig = {
     audioModel: string;
     /** 画布助手模型；为空表示跟随 `textModel`。取值与其他默认模型一致，形如 `channelId::modelId`。 */
     assistantModel: string;
+    assistantThinkingLevel?: "low" | "medium" | "high";
     /** 默认影音理解模型；为空表示不使用独立多模态模型。 */
     mediaReviewModel: string;
     audioVoice: string;
@@ -442,6 +443,8 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
             // 助手模型允许为空（跟随默认文本模型），因此这里只保证类型，
             // 协议与渠道有效性由 `lib/assistant-model` 在读取时裁决。
             assistantModel: typeof config.assistantModel === "string" ? config.assistantModel.trim() : "",
+            assistantThinkingLevel: config.assistantThinkingLevel === "low" || config.assistantThinkingLevel === "medium" ||
+                config.assistantThinkingLevel === "high" ? config.assistantThinkingLevel : undefined,
             mediaReviewModel: typeof config.mediaReviewModel === "string" ? config.mediaReviewModel.trim() : "",
             audioVoice: config.audioVoice || defaultConfig.audioVoice,
             audioFormat: config.audioFormat || defaultConfig.audioFormat,
@@ -567,6 +570,8 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     }
     for (const model of models.filter(isTextModelName)) {
         const current = existing.get(model);
+        // An empty record from the managed catalog does not authorize a chat route.
+        if (isBuiltinBeefTVChannel(channel) && current && !current.capability && !current.protocol) continue;
         if (current?.capability && current.capability !== "text") continue;
         if (current?.protocol && modelProtocolCapability(current.protocol) !== "text") continue;
         existing.set(model, {

@@ -511,7 +511,7 @@ paths:
       summary: 内置创作助手宿主状态（免身份、不含凭据）
       responses:
         "200":
-          description: 信封 data 为 { available, reason?, url?, health? }；未就绪时给出明确原因
+          description: 信封 data 包含 available、reason、model 和可选的 runtimeStartedAt。runtimeStartedAt 为当前已就绪宿主的启动时间，界面可据此识别进程重启。
   /assistant/ui-session:
     post:
       tags: [assistant]

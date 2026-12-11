@@ -10,8 +10,8 @@ test("settings page focuses on channel and model configuration", () => {
     expect(source).not.toContain("音频默认值");
     expect(source).not.toContain("音频指令");
     expect(source).not.toContain("默认音频指令");
-    expect(source).toContain("ChannelSettingsPane");
-    expect(source).toContain("ModelDefaultGrid");
+    expect(source).toContain("channelValidationError");
+    expect(source).toContain("AccountSettingsModal");
 });
 
 test("wallet tabs and preference blocks keep a visible gap from neighboring surfaces", () => {

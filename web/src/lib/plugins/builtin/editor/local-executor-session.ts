@@ -162,6 +162,7 @@ export async function runOwnedTimelineRender(input: {
 
 export async function runOwnedTimelineTranscription(input: {
     model?: string;
+    localModel?: "base" | "small";
     session: LocalExecutorSession;
     resourceId: string;
     projectId?: string;
@@ -179,6 +180,7 @@ export async function runOwnedTimelineTranscription(input: {
             projectId: input.projectId,
             language: input.language,
             model: input.model,
+            localModel: input.localModel,
             clientOperationId: input.clientOperationId,
         },
         { signal: input.session.controller.signal },

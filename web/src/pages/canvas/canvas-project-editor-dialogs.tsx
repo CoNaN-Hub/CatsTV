@@ -1,6 +1,7 @@
-import { lazy, Suspense, type MutableRefObject } from "react";
+import { lazy, Suspense, useEffect, type MutableRefObject } from "react";
 import { App } from "antd";
-import { syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-build";
+import { remapHighlightsAfterResegment } from "@/lib/timeline/subtitle-highlights";
+import { restoreLegacyNodeTranscription, syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-node-subtitles";
 import { CanvasNodeType } from "@/types/canvas";
 import type { useCanvasDocumentState } from "./use-canvas-document-state";
 import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
@@ -24,7 +25,7 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { ProjectDetail } from "@/services/api/projects";
 import type { AiConfig } from "@/stores/use-config-store";
 import { type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type ViewportTransform } from "@/types/canvas";
-import type { TimelineDirectMedia, TimelineProject } from "@/types/timeline";
+import type { SrtEntry, TimelineDirectMedia, TimelineProject } from "@/types/timeline";
 
 import { CanvasProjectMediaDialogs } from "./canvas-project-media-dialogs";
 import { CanvasProjectStatusDialogs } from "./canvas-project-status-dialogs";
@@ -103,6 +104,14 @@ export type CanvasProjectEditorDialogsProps = {
     };
 };
 
+function timelineSubtitleMetadata(node: CanvasNodeData | null, entries: SrtEntry[]): Partial<CanvasNodeMetadata> {
+    return {
+        subtitleEntries: entries,
+        subtitleHighlights: remapHighlightsAfterResegment(node?.metadata?.subtitleHighlights ?? [], entries).remapped,
+        subtitleUpdatedAt: new Date().toISOString(),
+    };
+}
+
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
     nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onTextSaved,
@@ -136,13 +145,28 @@ export function CanvasProjectEditorDialogs({
         } } : node));
         message.success("绘图已保存");
     };
+    const { project: savedTimeline, onUpdate: updateTimeline } = timeline;
+    const { handleConfigNodeChange } = nodeEditor;
     const saveSubtitles = (nodeId: string, patch: Partial<CanvasNodeMetadata>) => {
-        nodeEditor.handleConfigNodeChange(nodeId, patch);
-        if (timeline.project) {
-            const next = syncNodeSubtitlesToTimeline(timeline.project, nodeId, patch.subtitleEntries || []);
-            if (next !== timeline.project) timeline.onUpdate(next);
+        handleConfigNodeChange(nodeId, patch);
+        if (savedTimeline && patch.subtitleEntries) {
+            const next = syncNodeSubtitlesToTimeline(savedTimeline, nodeId, patch.subtitleEntries);
+            if (next !== savedTimeline) updateTimeline(next);
         }
     };
+    const writeTimelineNodeSubtitles = (nodeId: string, entries: SrtEntry[], syncSavedTimeline = false) => {
+        const patch = timelineSubtitleMetadata(findNode(nodeId), entries);
+        if (syncSavedTimeline) saveSubtitles(nodeId, patch);
+        else handleConfigNodeChange(nodeId, patch);
+    };
+    useEffect(() => {
+        if (readOnly || !subtitleNode || !savedTimeline) return;
+        const previous = subtitleNode.metadata?.subtitleEntries ?? [];
+        const recovered = restoreLegacyNodeTranscription(savedTimeline, subtitleNode.id, previous);
+        if (recovered === previous) return;
+        handleConfigNodeChange(subtitleNode.id, timelineSubtitleMetadata(subtitleNode, recovered));
+        updateTimeline(syncNodeSubtitlesToTimeline(savedTimeline, subtitleNode.id, recovered));
+    }, [handleConfigNodeChange, readOnly, savedTimeline, subtitleNode, updateTimeline]);
     return (
         <>
             {dialogs.nodeSearchOpen ? (
@@ -211,6 +235,7 @@ export function CanvasProjectEditorDialogs({
             {timelineNode ? (
                 <Suspense fallback={null}>
                     <CanvasTimelineDialog
+                        projectId={projectId}
                         node={timelineNode}
                         open
                         nodes={nodes}
@@ -218,7 +243,7 @@ export function CanvasProjectEditorDialogs({
                         onClose={() => dialogs.setTimelineNodeId(null)}
                         onOpenSubtitleDialog={nodeId => { dialogs.setTimelineNodeId(null); dialogs.setSubtitleNodeId(nodeId); }}
                         onSave={timeline.onSave}
-                        onSaveSubtitles={(nodeId, entries) => nodeEditor.handleConfigNodeChange(nodeId, { subtitleEntries: entries, ...(entries.length ? {} : { subtitleHighlights: [] }), subtitleUpdatedAt: new Date().toISOString() })}
+                        onSaveSubtitles={writeTimelineNodeSubtitles}
                         onOpenAssetLibrary={timeline.onOpenAssetLibrary}
                         onOpenProjectAssets={timeline.onOpenProjectAssets}
                         onUploadLocalFiles={timeline.onUploadLocalFiles}

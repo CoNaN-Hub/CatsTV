@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"infinite-canvas/backend/internal/app"
@@ -197,7 +198,12 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 			failService(c, err)
 			return
 		}
-		task, err := svc.TaskByClientOperation(user.ID, c.Query("projectId"), c.Param("operationId"))
+		projectID, scopeSpecified := c.GetQuery("projectId")
+		if !scopeSpecified || (projectID != "" && strings.TrimSpace(projectID) == "") {
+			failService(c, app.BadAuthRequest("查询生成任务需要提供项目范围"))
+			return
+		}
+		task, err := svc.TaskByClientOperation(user.ID, projectID, c.Param("operationId"))
 		if err != nil {
 			failService(c, err)
 			return

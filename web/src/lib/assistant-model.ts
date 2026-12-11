@@ -67,6 +67,13 @@ export function assistantModelOptions(config: AiConfig): string[] {
  * 无效值返回空值供界面提示，不代表可以改用另一模型。
  */
 export function normalizeAssistantModel(config: AiConfig, value: unknown): string {
+    if (typeof value === "string") {
+        const nativeSelection = decodeChannelModel(value.trim());
+        if (nativeSelection && ["local-codex", "local-antigravity", "local-gemini-web"].includes(nativeSelection.channelId) &&
+            /^[A-Za-z0-9._:/-]{1,100}$/.test(nativeSelection.model)) {
+            return encodeChannelModel(nativeSelection.channelId, nativeSelection.model);
+        }
+    }
     const candidate = normalizeModelOptionValue(value, config.channels);
     if (!candidate || !decodeChannelModel(candidate)) return "";
     return assistantModelOptions(config).includes(candidate) ? candidate : "";

@@ -41,7 +41,7 @@ const COMPATIBLE_PRESET: ModelServicePresetItem = {
 
 const DIRECT_SERVICE_PRESETS: readonly ModelServicePresetItem[] = [
     { id: "openai", name: "OpenAI", subtitle: "文本 · 图片（Sora 已停用）", icon: "OpenAI", baseUrl: "https://api.openai.com/v1", apiFormat: "openai" },
-    { id: "gemini", name: "Google Gemini", subtitle: "文本 · 图片（Veo 已停用）", icon: "Gemini", baseUrl: "https://generativelanguage.googleapis.com", apiFormat: "gemini" },
+    { id: "gemini", name: "Google Gemini", subtitle: "文本 · 图片 · Omni 视频 · Lyria 音乐", icon: "Gemini", baseUrl: "https://generativelanguage.googleapis.com", apiFormat: "gemini" },
     { id: "ark", name: "火山方舟", subtitle: "文本 · 即梦图片 · Seedance 视频", icon: "Volcengine", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", apiFormat: "openai" },
 ];
 
@@ -167,7 +167,13 @@ export function servicePresetFor(channel: ModelChannel): ModelServicePresetId {
     return "compatible";
 }
 
+const GEMINI_CREATION_MODELS = [
+    { id: "gemini-omni-1.2-flash", displayName: "Gemini Omni Flash", modelType: "video", protocol: "gemini-omni-video" },
+    { id: "lyria-3.5", displayName: "Lyria 3.5", modelType: "audio", protocol: "gemini-lyria-music" },
+] as const;
+
 export function presetCatalogFor(id: ModelServicePresetId): ChannelModelCatalogItem[] {
+    if (id === "gemini") return GEMINI_CREATION_MODELS.map(({ id, displayName, modelType }) => ({ id, displayName, modelType }));
     return (builtinPreset(id)?.models ?? []).map((item) => ({
         id: item.model,
         displayName: item.displayName,
@@ -313,7 +319,8 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
         };
     }
     const fullvideoFull = ["sd-native-full-2.0", "sd-native-full-2.5", "原生不卡人脸-全参2.0", "原生不卡人脸-全参2.5"].includes(item.id);
-    const capability = explicitCapability || existing?.capability || item.modelType || catalogEndpointCapability(item) || (fullvideoFull ? "video" : inferProtocolCapabilityFromModel(item.id));
+    const geminiCreation = servicePresetFor(channel) === "gemini" ? GEMINI_CREATION_MODELS.find((model) => model.id === item.id) : undefined;
+    const capability = explicitCapability || existing?.capability || geminiCreation?.modelType || item.modelType || catalogEndpointCapability(item) || (fullvideoFull ? "video" : inferProtocolCapabilityFromModel(item.id));
     const baseCandidates: Partial<Record<ModelServicePresetId, Partial<Record<ModelCapability, string>>>> = {
         compatible: COMPATIBLE_CANDIDATES,
         openai: { text: "openai-response", image: "openai-image", video: "newapi" },
@@ -324,7 +331,7 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
     const endpoints: Record<string, string> = { "responses": "openai-response", "openai-responses": "openai-response", "chat.completions": "chat-completion", "chat-completions": "chat-completion", "images.generations": "openai-image", "image-generation": "openai-image", "audio.speech": "openai-audio", "openai-video": "newapi", "openai-videos": "newapi", "video-generations-json": "video-generations-json", "volcengine-ark-video": "volcengine-ark-video" };
     const endpoint = item.supportedEndpointTypes?.map((value) => endpoints[value.trim().toLowerCase()]).find((id) => protocols.some((p) => p.value === id && p.capability === capability && p.enabled !== false));
     const inherited = modelProtocolDefinitionFor(channel.interfaceType, capability, protocols)?.value;
-    let proposed = inherited || endpoint || candidates[capability];
+    let proposed = (geminiCreation?.modelType === capability ? geminiCreation.protocol : undefined) || inherited || endpoint || candidates[capability];
     // Model names identify a family, not a provider's wire protocol. Ask the
     // user to select its contract unless the catalog explicitly declares it.
     if (fullvideoFull && capability === "video" && !inherited) proposed = item.supportedEndpointTypes?.includes("full-video") ? "full-video" : undefined;

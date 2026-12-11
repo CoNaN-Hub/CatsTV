@@ -1,0 +1,39 @@
+.canvas-node-generation-composer {
+    --canvas-generation-dock: color-mix(in srgb, var(--canvas-composer-control-surface) 70%, transparent);
+}
+
+.canvas-node-generation-composer .canvas-node-composer-editor {
+    border-radius: 10px 10px 4px 4px;
+}
+
+.canvas-node-generation-composer .canvas-node-composer-footer {
+    margin-block-start: 5px;
+    padding: 4px 5px;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, currentColor 11%, transparent);
+    border-radius: 9px;
+    background: var(--canvas-generation-dock);
+}
+
+.canvas-node-generation-composer .canvas-node-composer-model {
+    flex: 1 1 0;
+}
+
+.canvas-node-generation-composer .channel-model-trigger[data-variant="node"],
+.canvas-node-composer-model-parameters {
+    max-width: 100%;
+    min-height: 30px;
+    color: inherit;
+}
+
+.canvas-node-composer-model-parameters {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    font: inherit;
+}
+.canvas-node-composer-model-parameters:hover { background: var(--canvas-composer-control-hover); }
+.canvas-node-generation-composer .canvas-node-composer-submit-action { border-radius: 6px; }
+.canvas-node-generation-composer .canvas-native-node-original { margin-top: 4px; }
