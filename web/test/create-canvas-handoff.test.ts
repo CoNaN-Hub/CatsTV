@@ -249,14 +249,14 @@ test("canvas handoff resolves generated image and video assets in requested orde
             source: "creation",
             createdAt: "2026-08-11T00:00:00.000Z",
             updatedAt: "2026-08-11T00:00:00.000Z",
-            data: { url: "/video.mp4", storageKey: "resource:video", width: 1280, height: 720, durationMs: 6000, bytes: 800000, mimeType: "video/mp4" },
+            data: { url: "/video.mp4", storageKey: "resource:video", width: 1280, height: 720, durationMs: 6000, hasAudio: false, bytes: 800000, mimeType: "video/mp4" },
         },
     ];
 
     expect(module.canvasAssetHandoffPayloads(assets, ["video-1", "missing", "image-1"])).toEqual({
         payloads: [
-            { kind: "video", url: "/video.mp4", storageKey: "resource:video", title: "video title", width: 1280, height: 720, durationMs: 6000, bytes: 800000, mimeType: "video/mp4", assetId: "video-1" },
-            { kind: "image", dataUrl: "/image.png", storageKey: "resource:image", title: "image title", assetId: "image-1" },
+            { kind: "video", url: "/video.mp4", storageKey: "resource:video", title: "video title", width: 1280, height: 720, durationMs: 6000, hasAudio: false, bytes: 800000, mimeType: "video/mp4", assetId: "video-1" },
+            { kind: "image", dataUrl: "/image.png", storageKey: "resource:image", title: "image title", width: 1664, height: 936, bytes: 625000, mimeType: "image/png", assetId: "image-1" },
         ],
         missingAssetIds: ["missing"],
     });

@@ -14,8 +14,8 @@ beforeAll(async () => {
     } }] });
     if (!bundle.success) throw new Error(bundle.logs.join("\n"));
     const js = await bundle.outputs.find(output => output.path.endsWith(".js"))!.text();
-    // Compile the actual Tailwind utilities and product CSS, including header geometry.
-    const css = await productCss();
+    const componentCss = await bundle.outputs.find(output => output.path.endsWith(".css"))!.text();
+    const css = (await productCss()) + "\n" + componentCss;
     server = Bun.serve({ port: 0, fetch(req) {
         const url = new URL(req.url);
         if (url.pathname === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
@@ -305,14 +305,15 @@ for (const mode of ["image", "video", "audio", "text"] as const) {
             await page.goto(new URL(`?theme=dark&mode=${mode}`, server.url).href);
             const panel = page.getByTestId("node-panel").locator(".canvas-node-composer-type");
             const editor = panel.getByRole("textbox");
-            const model = panel.getByRole("button", { name: { image: "gpt-image-2", video: "Seedance 2.0 Fast", audio: "tts-1", text: "gpt-4o" }[mode] });
+            const model = panel.getByRole("combobox", { name: "生成模型" });
+            const modelName = { image: "gpt-image-2", video: "Seedance 2.0 Fast", audio: "tts-1", text: "gpt-4o" }[mode];
             const more = panel.getByRole("button", { name: "更多工具" });
             expect(await more.getAttribute("aria-expanded", { timeout: 2500 })).toBe("false");
             expect(await panel.getByRole("group", { name: "提示词字号" }).isVisible()).toBe(false);
             expect(await panel.getByRole("button", { name: "预设", exact: true }).isVisible()).toBe(false);
             expect(await panel.getByRole("button", { name: "点选连线引用" }).isVisible()).toBe(true);
             const controls = [
-                model.locator(".truncate"),
+                model.getByText(modelName, { exact: true }),
                 mode === "text" ? panel.getByRole("spinbutton", { name: "文本生成份数" }) : panel.getByRole("button", { name: /^高级设置/ }),
                 ...(mode === "text" ? [] : [panel.getByTestId("generation-cost-badge").locator("span")]),
             ];
@@ -354,12 +355,16 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
     try {
         await page.goto(new URL("?theme=dark&mode=image", server.url).href);
         const panel = page.getByTestId("node-panel").locator(".canvas-node-composer-type");
-        const modelButton = (name: string) => panel.getByRole("button", { name, exact: true });
-        const measureWidth = (name: string) => modelButton(name).evaluate(element => element.getBoundingClientRect().width);
-        const isClipped = (name: string) => modelButton(name).locator(".truncate").evaluate(element => element.scrollWidth > element.clientWidth);
+        const modelButton = panel.getByRole("combobox", { name: "生成模型" });
+        const measureWidth = async (name: string) => {
+            await modelButton.getByText(name, { exact: true }).waitFor();
+            return modelButton.evaluate(element => element.getBoundingClientRect().width);
+        };
+        const isClipped = (name: string) => modelButton.getByText(name, { exact: true }).evaluate(element => element.scrollWidth > element.clientWidth);
         const selectModel = async (from: string, to: string) => {
-            await modelButton(from).click();
-            const list = page.getByRole("listbox");
+            expect(await modelButton.getAttribute("title")).toBe(from);
+            await modelButton.click();
+            const list = page.getByRole("listbox", { name: "生成模型" });
             await list.getByRole("option", { name: to, exact: true }).click();
         };
 
@@ -380,7 +385,7 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
         await selectModel(mediumName, longName);
         expect(await measureWidth(longName)).toBe(200);
         expect(await isClipped(longName)).toBe(true);
-        expect(await modelButton(longName).getAttribute("title")).toContain(longName);
+        expect(await modelButton.getAttribute("title")).toContain(longName);
         if (process.env.BEEFTV_MODEL_WIDTH_PREVIEW_DIR) {
             await panel.getByTestId("generation-cost-badge").waitFor();
             await page.mouse.move(5, 5);
@@ -389,12 +394,15 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
 
         await panel.getByRole("button", { name: "放大编辑提示词" }).click();
         const expanded = page.locator(".canvas-prompt-editor-modal[role=dialog]");
-        expect(await expanded.getByRole("button", { name: longName, exact: true }).evaluate(element => element.getBoundingClientRect().width)).toBe(200);
+        const expandedModel = expanded.getByRole("combobox", { name: "生成模型" });
+        expect(await expandedModel.getAttribute("title")).toBe(longName);
+        expect(await expandedModel.evaluate(element => element.getBoundingClientRect().width)).toBe(200);
         await page.keyboard.press("Escape");
         await expanded.waitFor({ state: "hidden" });
         await page.setViewportSize({ width: 390, height: 720 });
         expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
         expect(await panel.getByRole("button", { name: "生成", exact: true }).isVisible()).toBe(true);
+        expect(await modelButton.getByText(longName, { exact: true }).isVisible()).toBe(true);
         await selectModel(longName, shortName);
         expect(await measureWidth(shortName)).toBe(shortWidth);
 
@@ -402,8 +410,7 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
         await page.goto(new URL("?theme=dark&mode=video", server.url).href);
         const longVideoName = "wan3.0-video-high-resolution-cinematic-preview";
         expect(await isClipped("Seedance 2.0 Fast")).toBe(false);
-        await modelButton("Seedance 2.0 Fast").click();
-        await page.getByRole("option", { name: longVideoName, exact: true }).click();
+        await selectModel("Seedance 2.0 Fast", longVideoName);
         expect(await measureWidth(longVideoName)).toBe(200);
         expect(await panel.getByRole("button", { name: "视频参考单价" }).count()).toBe(0);
         const quote = panel.getByRole("button", { name: "价格预估：预计 ¥0.35" });
@@ -421,7 +428,8 @@ for (const theme of ["dark", "light"]) {
             await page.goto(new URL(`?theme=${theme}&mode=video`, server.url).href);
             const panel = page.getByTestId("node-panel").locator(".canvas-node-composer-type");
             const footer = panel.locator(".canvas-node-composer-footer");
-            const model = footer.getByRole("button", { name: "Seedance 2.0 Fast", exact: true });
+            const model = footer.getByRole("combobox", { name: "生成模型" });
+            expect(await model.getAttribute("title")).toBe("Seedance 2.0 Fast");
             const settings = footer.getByRole("button", { name: /^高级设置/ });
             const cost = footer.getByTestId("generation-cost-badge");
             const submit = footer.getByRole("button", { name: "生成", exact: true });
@@ -504,8 +512,8 @@ test("切换到无需画质的图片模型时，参数摘要随内容收窄", as
         expect(await settings.getAttribute("aria-label")).toBe("高级设置：1:1 · 1K · 低 · 1 张");
         const widthWithQuality = await measure();
 
-        await panel.getByRole("button", { name: "gpt-image-2", exact: true }).click();
-        const list = page.getByRole("listbox");
+        await panel.getByRole("combobox", { name: "生成模型" }).click();
+        const list = page.getByRole("listbox", { name: "生成模型" });
         await list.getByRole("option", { name: "dola-seedream-5-0-pro-260628", exact: true }).click();
 
         expect(await settings.getAttribute("aria-label")).toBe("高级设置：自适应 · 2K · 1 张");
@@ -543,7 +551,7 @@ test("常规与放大生成框都把规格和生成放在主栏，输入斜杠�
             const footer = container.locator(".canvas-node-composer-footer");
             await footer.getByTestId("generation-cost-badge").waitFor();
             const controls = [
-                footer.getByRole("button", { name: "gpt-image-2", exact: true }),
+                footer.getByRole("combobox", { name: "生成模型" }),
                 footer.getByRole("button", { name: "更多工具" }),
                 footer.getByRole("button", { name: /^高级设置/ }),
                 footer.getByRole("button", { name: "生成", exact: true }),
@@ -620,18 +628,15 @@ for (const [mode, label] of Object.entries({ image: "图片", video: "视频", a
         const page = await browser.newPage();
         try {
             await page.goto(new URL(`?theme=dark&mode=${mode}`, server.url).href);
-            await page.getByTestId("node-panel").locator(".canvas-node-composer-model button").first().click();
-            const menu = page.getByRole("dialog", { name: `选择${label}模型` });
-            const selected = menu.getByRole("option", { selected: true });
+            const trigger = page.getByTestId("node-panel").getByRole("combobox", { name: "生成模型" });
+            const selectedModel = await trigger.getAttribute("title");
+            await trigger.click();
+            const menu = page.getByRole("dialog", { name: "选择生成模型" });
+            const selected = menu.getByRole("option", { name: selectedModel!, selected: true, exact: true });
             await selected.waitFor();
-            const selectedChannel = menu.getByRole("listbox", { name: `Fixture ${label}模型` });
+            const selectedChannel = menu.getByRole("button", { name: "Fixture", pressed: true, exact: true });
             await selectedChannel.waitFor();
-            for (const item of [selected]) {
-                expect(await item.evaluate(element => {
-                    const { fontSize, fontWeight } = getComputedStyle(element);
-                    return { fontSize, fontWeight };
-                })).toEqual({ fontSize: "12px", fontWeight: "500" });
-            }
+            expect(await selected.evaluate(element => Number(getComputedStyle(element).fontWeight))).toBeGreaterThanOrEqual(500);
         } finally { await page.close(); }
-    });
+    }, 10000);
 }

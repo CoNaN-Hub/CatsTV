@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import { CANVAS_MAIN_DOCK_CLEARANCE, getNodePanelPosition } from "@/components/canvas/canvas-workspace-overlays";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const mediaNode = {
     id: "image-node",
@@ -61,8 +61,12 @@ describe("canvas media prompt panel placement", () => {
             [CanvasNodeType.Text, false],
         ] as const) {
             panelOverlayCalls.length = 0;
-            const node = makeCanvasNode(`node-${type}`, type);
-            renderToStaticMarkup(
+            const node = makeCanvasNode(`node-${type}`, type, {
+                content: type === CanvasNodeType.Text ? "提示词" : "https://example.com/result",
+                status: "success",
+                ...(expected ? { resultOrigin: "generated" } : {}),
+            });
+            renderCanvasView(
                 createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: node })),
             );
             expect(panelOverlayCalls).toHaveLength(1);

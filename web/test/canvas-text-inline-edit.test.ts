@@ -8,6 +8,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { resolvePromptDialogNode } from "@/pages/canvas/canvas-pointer-chrome";
 import { CanvasNodeType } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const toolbarCalls: Array<Record<string, unknown>> = [];
 
@@ -131,7 +132,7 @@ describe("canvas text inline edit and empty card", () => {
         props.dialogs.openTextNodeEditor = (node) => {
             opened.push(node.id);
         };
-        renderToStaticMarkup(createElement(CanvasProjectStageOverlays, props));
+        renderCanvasView(createElement(CanvasProjectStageOverlays, props));
 
         expect(toolbarCalls).toHaveLength(1);
         (toolbarCalls[0]?.onEditText as (node: typeof textNode) => void)(textNode);

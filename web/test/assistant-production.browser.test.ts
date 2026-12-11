@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser } from "playwright";
+import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let currentSession = "s1", clearPlan = false, clearNextPlan = false;
@@ -24,14 +25,7 @@ beforeEach(() => {
 });
 
 beforeAll(async () => {
-    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-production-harness.tsx"], target: "browser", define: {
-        "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"', "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"',
-        "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"',
-    }, plugins: [{ name: "test-source", setup(builder) {
-        builder.onResolve({ filter: /^@\/components\/model-logo$/ }, () => ({ path: "model-logo", namespace: "test-icons" }));
-        builder.onLoad({ filter: /.*/, namespace: "test-icons" }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
-        builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
-    } }] });
+    const build = await buildAssistantBrowserHarness(`${import.meta.dir}/fixtures/assistant-production-harness.tsx`);
     if (!build.success) throw new Error(build.logs.join("\n"));
     const js = await build.outputs.find(output => output.path.endsWith(".js"))!.text();
     const css = await build.outputs.find(output => output.path.endsWith(".css"))?.text() || "";
@@ -65,11 +59,11 @@ beforeAll(async () => {
 test("活跃观察流实时显示完整文字与制作计划，刷新从历史恢复而不再发消息", async () => {
     currentSession = "s1"; clearPlan = false; clearNextPlan = false;
     const page = await browser.newPage({ viewport: { width: 700, height: 900 } });
+    page.setDefaultTimeout(5000);
     try {
-        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1") + "?observe-live");
         await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
-        await page.locator('.canvas-assistant-composer [contenteditable="true"]').fill("开始实时制作");
-        await page.getByRole("button", { name: "发送", exact: true }).click();
+        await page.getByRole("button", { name: "开始实时制作", exact: true }).click();
         await page.getByRole("button", { name: "停止", exact: true }).waitFor();
         await chatStarted;
         const before = chats.length;
@@ -143,6 +137,8 @@ test("真实侧栏保留草稿与产物引用，由用户发送检查，并更�
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+    const onlyOriginal = page.getByRole("button", { name: "仅改原卡", exact: true });
+    await onlyOriginal.waitFor();
     const check = page.getByRole("button", { name: "检查结果", exact: true });
     expect(await check.isDisabled()).toBe(true);
     await page.evaluate(() => (window as any).productionFixture.finish());
@@ -154,25 +150,25 @@ test("真实侧栏保留草稿与产物引用，由用户发送检查，并更�
     expect(await input.innerText()).toContain("保留我写好的结尾");
     expect((await input.innerText()).match(/检查这次生成/g)).toHaveLength(1);
     expect(chats).toHaveLength(0);
-    expect(await page.getByText("已选 2 个节点", { exact: true }).count()).toBe(1);
+    await onlyOriginal.waitFor({ state: "hidden" });
     const saved = await page.evaluate(() => (window as any).productionFixture.draft());
     expect(saved.resultSelection).toEqual({ sessionId: "s1", nodeIds: ["result"] });
     await page.evaluate(() => (window as any).productionFixture.show(false));
     await page.waitForFunction(() => !document.querySelector('.canvas-assistant-sidebar'));
     await page.evaluate(() => (window as any).productionFixture.show(true));
-    await page.getByText("已选 2 个节点", { exact: true }).waitFor();
-    expect(await input.innerText()).toContain("保留我写好的结尾");
+    await page.waitForFunction(() => document.querySelector('.canvas-assistant-composer [contenteditable="true"]')?.textContent?.includes("保留我写好的结尾"));
+    expect(await onlyOriginal.count()).toBe(0);
     await page.reload();
-    await page.getByText("已选 2 个节点", { exact: true }).waitFor();
-    expect(await input.innerText()).toContain("检查这次生成");
+    await page.waitForFunction(() => document.querySelector('.canvas-assistant-composer [contenteditable="true"]')?.textContent?.includes("检查这次生成"));
+    expect(await onlyOriginal.count()).toBe(0);
     await page.getByRole("button", { name: "历史对话", exact: true }).click();
     await page.getByText("另一条对话", { exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
-    expect(await page.getByText("已选 2 个节点", { exact: true }).count()).toBe(0);
-    expect(await page.getByText("已选 1 个节点", { exact: true }).count()).toBe(1);
+    await onlyOriginal.waitFor();
     await page.getByRole("button", { name: "历史对话", exact: true }).click();
     await page.getByText("雨夜创作", { exact: true }).click();
-    await page.getByText("已选 2 个节点", { exact: true }).waitFor();
+    await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+    await onlyOriginal.waitFor({ state: "hidden" });
     expect(chats).toHaveLength(0);
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("首帧已检查", { exact: true }).waitFor();

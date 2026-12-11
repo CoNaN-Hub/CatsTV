@@ -93,6 +93,7 @@ func TestCheckDownloadInstallHappyPath(t *testing.T) {
 	}
 
 	var quit bool
+	helperResult := make(chan error, 1)
 	engine := NewWithOptions(Options{
 		CurrentVersion: "v1.5.1",
 		FeedURL:        server.URL + "/latest",
@@ -104,7 +105,11 @@ func TestCheckDownloadInstallHappyPath(t *testing.T) {
 		Locate: func() (Target, error) {
 			return Target{Platform: "darwin-arm64", Kind: "app", Path: filepath.Join(oldRoot, appBundleName)}, nil
 		},
-		Helper: RunHelperRequest,
+		Helper: func(req HelperRequest) error {
+			err := RunHelperRequest(req)
+			helperResult <- err
+			return err
+		},
 		Quit: func() error {
 			quit = true
 			return nil
@@ -137,7 +142,14 @@ func TestCheckDownloadInstallHappyPath(t *testing.T) {
 	if !quit {
 		t.Fatal("expected orderly quit after helper prepared")
 	}
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case err := <-helperResult:
+		if err != nil {
+			t.Fatalf("install helper failed: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("install helper did not finish")
+	}
 	got, err := os.ReadFile(filepath.Join(oldRoot, appBundleName, "Contents", "MacOS", "BeefTV"))
 	if err != nil {
 		t.Fatal(err)

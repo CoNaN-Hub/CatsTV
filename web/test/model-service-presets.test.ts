@@ -960,6 +960,8 @@ test("LL2 wan3.0-video and Super Vega user-edited profiles migrate 2160p/1440p w
 });
 
 test("dynamic partner hot-onboards without desktop rebuild, renders cached icon and affiliate link, and hides on expiry while keeping saved channels working", async () => {
+    const bundledLL2 = BUILTIN_PRESETS.ll2;
+    const bundledYsdui = BUILTIN_PRESETS.ysdui;
     try {
         // 拒绝伪造或抢占核心预设与已有合作伙伴预设 ID。
         expect(syncBuiltinPresetFromModule("beeftv-plugin-evil", {
@@ -1034,7 +1036,8 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
             })],
         });
         expect(syncBuiltinPresetFromModule("beeftv-plugin-acme", acmeModule)).toBe(false);
-        expect(partnerServicePresets().map((item) => item.id)).toEqual(["ll2", "ysdui"]);
+        const duringBundledPartnerWindows = Date.parse("2026-12-01T00:00:00+08:00");
+        expect(partnerServicePresets(undefined, duringBundledPartnerWindows).map((item) => item.id)).toEqual(["ll2", "ysdui"]);
         expect(presetKeysUrl("acme")).toBeUndefined();
         expect(useConfigStore.getState().config.channels[0]?.modelProfiles?.[0]?.protocol).toBe("newapi");
 
@@ -1297,8 +1300,8 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
         clearDynamicPartnerModulesForTest();
         delete BUILTIN_PRESETS.acme;
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: bundledLL2.pluginId, presetId: "ll2", name: bundledLL2.name, live: bundledLL2.live !== false, installed: true, enabled: true, from: bundledLL2.from, until: bundledLL2.until, keysUrl: bundledLL2.keysUrl, websiteUrl: bundledLL2.websiteUrl },
+            { id: bundledYsdui.pluginId, presetId: "ysdui", name: bundledYsdui.name, live: bundledYsdui.live !== false, installed: true, enabled: true, from: bundledYsdui.from, until: bundledYsdui.until, keysUrl: bundledYsdui.keysUrl, websiteUrl: bundledYsdui.websiteUrl },
         ]);
     }
 });

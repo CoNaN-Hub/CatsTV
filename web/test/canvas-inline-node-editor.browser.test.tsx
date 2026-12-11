@@ -93,12 +93,12 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 expect(footerBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
                 expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(frame.y + frame.height);
                 const modelName = mode === "audio" ? "audio-production-studio-test" : `${mode}-test`;
-                const modelPicker = footer.getByRole("button", { name: modelName, exact: true });
-                await modelPicker.waitFor();
+                const modelPicker = footer.getByRole("combobox", { name: "生成模型", exact: true });
+                expect(await modelPicker.getAttribute("title")).toBe(modelName);
                 const settings = footer.getByRole("button", { name: /^高级设置/ });
                 const settingsBox = (await settings.boundingBox())!;
                 const modelBox = (await modelPicker.boundingBox())!;
-                expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(modelBox.x);
+                expect(modelBox.x + modelBox.width).toBeLessThanOrEqual(settingsBox.x);
                 expect(await footer.getByRole("button", { name: "点选连线引用", exact: true }).count()).toBe(0);
                 await settings.click();
                 const popover = page.locator("[data-canvas-settings-popover]");

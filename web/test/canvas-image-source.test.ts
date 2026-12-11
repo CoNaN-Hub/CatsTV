@@ -8,6 +8,7 @@ import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics
 import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const panelOverlayCalls: Array<Record<string, unknown>> = [];
 
@@ -90,11 +91,15 @@ describe("上传图片是输入素材", () => {
             expect(openPromptTool.visible({ node: child, nodeMetadata: child.metadata, workspaceMode: "canvas" } as never)).toBe(true);
         }
 
-        renderToStaticMarkup(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: source })));
+        renderCanvasView(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: source })));
         expect(panelOverlayCalls).toHaveLength(0);
 
-        const generatorNode = makeCanvasNode("gen-1", CanvasNodeType.Image);
-        renderToStaticMarkup(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: generatorNode })));
+        const generatorNode = makeCanvasNode("gen-1", CanvasNodeType.Image, {
+            content: "generated-image",
+            resultOrigin: "generated",
+            status: "success",
+        });
+        renderCanvasView(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: generatorNode })));
         expect(panelOverlayCalls).toHaveLength(1);
 
         const editorHtml = renderToStaticMarkup(

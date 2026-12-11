@@ -29,7 +29,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
         case "host_start_failed":
             return { text: "助手没有启动成功", actionLabel: "重试", action: "retry" };
         case "host_unreachable":
-            return { text: "正在重新连接助手宿主…", actionLabel: "重试", action: "retry" };
+            return { text: "正在重新连接助手…", actionLabel: "重试", action: "retry" };
         case "backend_unreachable":
             return { text: "正在重新连接 BeefTV 本地服务…" };
         default:

@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasAssistantComposer } from "@/pages/canvas/canvas-assistant-composer";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const interrupted: AssistantTurn = {
     turnId: "paused", userText: "只创建草案", selectedNodeIds: [],
@@ -12,7 +11,7 @@ const interrupted: AssistantTurn = {
     error: "raw provider error", errorReason: "turn_timeout", cancelled: false, createdAt: "2026-10-08",
 };
 function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
+    return renderCanvasView(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
         onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
@@ -21,7 +20,7 @@ describe("自动继续消息只按已确认身份简短展示", () => {
     const internal = "【自动继续】这次生成已结束。不要改动或发送我的未发送草稿。";
     test("运行中与恢复后的回合显示自动标记，保留原始提示词数据", () => {
         const turn: AssistantTurn = { ...interrupted, continuationId: "trusted-receipt", userText: internal };
-        const pending = renderToStaticMarkup(<CanvasAssistantUserMessage text={internal} continuationId={turn.continuationId} />);
+        const pending = renderCanvasView(<CanvasAssistantUserMessage text={internal} continuationId={turn.continuationId} />);
         const recovered = render(JSON.parse(JSON.stringify(turn)));
         for (const html of [pending, recovered]) {
             expect(html).toContain("自动继续");
@@ -63,8 +62,8 @@ describe("处理未完成仍保留可检查的结果", () => {
         expect(html).not.toContain("尚未完成");
     });
     test("运行中保留输入和停止，并有明确补充入口，不新增素材附件", () => {
-        const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CanvasAssistantComposer value="只改结尾" onChange={() => {}} onSend={() => {}} onStop={() => {}}
-            streaming disabled={false} canSupplement supplementBusy={false} references={[]} /></QueryClientProvider>);
+        const html = renderCanvasView(<CanvasAssistantComposer value="只改结尾" onChange={() => {}} onSend={() => {}} onStop={() => {}}
+            streaming disabled={false} canSupplement supplementBusy={false} references={[]} />);
         expect(html).toMatch(/补\s*充/);
         expect(html).toContain("停止");
         const input = html.match(/<textarea\b[^>]*>/)?.[0] || html.match(/<div\b[^>]*contentEditable="true"[^>]*>/)?.[0];
@@ -80,7 +79,7 @@ describe("处理未完成仍保留可检查的结果", () => {
 });
 
 test("a successful scoped text edit shows the result without a full change report", () => {
-    const html = renderToStaticMarkup(<CanvasAssistantTurnView separateDispatch
+    const html = renderCanvasView(<CanvasAssistantTurnView separateDispatch
         turn={{ ...interrupted, agentMode: "super", nodeHandoff: "text", selectedNodeIds: ["a"], error: null,
             reply: "雾灯亮着。", change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: [], updatedNodeIds: ["a"], createdEdgeIds: [] } }}
         handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
@@ -91,7 +90,7 @@ test("a successful scoped text edit shows the result without a full change repor
 });
 
 test("a canvas node reference in the chat uses its visible name", () => {
-    const html = renderToStaticMarkup(<CanvasAssistantUserMessage text="阅读 @[node:reference-id] 的前情。"
+    const html = renderCanvasView(<CanvasAssistantUserMessage text="阅读 @[node:reference-id] 的前情。"
         nodes={[{ id: "reference-id", title: "雾灯前情" }]} />);
     expect(html).toContain("雾灯前情");
     expect(html).not.toContain("@[node:reference-id]");
@@ -144,7 +143,7 @@ describe("撤销后的生成建议不再可用", () => {
         expect(buttons(html)).not.toContain("先不用");
     });
     test("撤销前已经开始的生成仍显示已开始生成", () => {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
+        const html = renderCanvasView(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
             onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
         expect(html).toContain("已开始生成");
         expect(html).not.toContain("这一轮已撤销，不会生成。");
@@ -181,7 +180,7 @@ describe("Super Agent 主对话从回执交付最终结果", () => {
         userText: "写一句港口夜景文案", reply: "逐项复核如下。调度完成，reviseTaskIds 无需调用。",
         goalTeam: { goal: "写港口夜景文案", status: "completed", tasks: [approved] } };
     function renderMain(turn: AssistantTurn, sourceGoalTeam?: AssistantTurn["goalTeam"]) {
-        return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} separateDispatch sourceGoalTeam={sourceGoalTeam} handledProposals={new Set()}
+        return renderCanvasView(<CanvasAssistantTurnView turn={turn} separateDispatch sourceGoalTeam={sourceGoalTeam} handledProposals={new Set()}
             onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
     }
 

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasNodeType } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const panelOverlayCalls: Array<Record<string, unknown>> = [];
 const anglePanelCalls: Array<Record<string, unknown>> = [];
@@ -51,7 +51,7 @@ describe("image angle editor", () => {
         const closedValues: Array<string | null> = [];
         const generated: Array<{ id: string; params: unknown }> = [];
 
-        renderToStaticMarkup(
+        renderCanvasView(
             createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({
@@ -94,7 +94,7 @@ describe("image angle editor", () => {
             storageKey: "resource:res-angle-2",
         });
 
-        renderToStaticMarkup(
+        renderCanvasView(
             createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({

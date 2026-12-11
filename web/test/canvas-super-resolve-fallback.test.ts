@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import { canRecoverManagedToolNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { planUpscaleProcessingNode } from "@/lib/canvas/canvas-upscale-processor";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const toolbarCalls: Array<Record<string, unknown>> = [];
 
@@ -49,7 +49,7 @@ describe("canvas super resolve fallback and toolbar wiring", () => {
             created.push(node.id);
         };
 
-        renderToStaticMarkup(
+        renderCanvasView(
             createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({

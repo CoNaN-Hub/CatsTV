@@ -10,7 +10,7 @@ import { preserveCanvasSyncDraft } from "../../src/services/canvas-sync-drafts";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import type { CanvasProject } from "../../src/stores/canvas/use-canvas-store";
 import type { GenerationTask } from "../../src/services/api/task-center";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { BeefTVConnectionProvider } from "../../src/components/layout/beeftv-connection-provider";
 import SettingsPage from "../../src/pages/settings";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
@@ -62,7 +62,14 @@ function Harness() {
     harness.unmountEditor = () => setMounted(false);
     harness.closeHistory = () => setActive(false);
     const mode = new URLSearchParams(location.search).get("mode");
-    if (mode === "diagnostics") return <BeefTVConnectionProvider><MemoryRouter initialEntries={[`/settings${location.search}`]}><SettingsPage /></MemoryRouter></BeefTVConnectionProvider>;
+    if (mode === "diagnostics") return <BeefTVConnectionProvider>
+        <MemoryRouter initialEntries={["/tasks", `/settings${location.search}`]}>
+            <Routes>
+                <Route path="/tasks" element={<h1>任务列表</h1>} />
+                <Route path="/settings" element={<SettingsPage />} />
+            </Routes>
+        </MemoryRouter>
+    </BeefTVConnectionProvider>;
     return mode === "versions" ? <Versions /> : mode === "videos" ? <div>{tasks.map(task => <div key={task.id} style={{ width: 142, height: 100 }}><HistoryTaskCard task={task} active={active} selecting={false} onSelect={() => {}} /></div>)}</div> : mounted ? <Editor /> : <p>unmounted</p>;
 }
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App><Harness /></App></QueryClientProvider>);

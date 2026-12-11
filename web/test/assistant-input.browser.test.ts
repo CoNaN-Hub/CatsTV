@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { execFileSync } from "node:child_process";
 import { chromium, type Browser } from "playwright";
 import { readZip } from "../src/lib/zip";
+import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let scratch: string;
@@ -51,14 +52,7 @@ beforeAll(async () => {
     jpeg = readFileSync(scratch + "/portrait.jpg");
     wav = readFileSync(scratch + "/beat.wav"); video = readFileSync(scratch + "/motion.mp4");
     longWav = readFileSync(scratch + "/long-beat.wav");
-    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-input-harness.tsx"], target: "browser", define: {
-        "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"', "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"',
-        "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"',
-    }, plugins: [{ name: "test-source", setup(builder) {
-        builder.onResolve({ filter: /^@\/components\/model-logo$/ }, () => ({ path: "model-logo", namespace: "test-icons" }));
-        builder.onLoad({ filter: /.*/, namespace: "test-icons" }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
-        builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
-    } }] });
+    const build = await buildAssistantBrowserHarness(`${import.meta.dir}/fixtures/assistant-input-harness.tsx`);
     if (!build.success) throw new Error(build.logs.join("\n"));
     const js = await build.outputs.find(output => output.path.endsWith(".js"))!.text(), css = await build.outputs.find(output => output.path.endsWith(".css"))?.text() || "";
     const images = new Map(build.outputs.filter(file => file.type === "image/png").map(file => ["/" + basename(file.path), file]));

@@ -125,6 +125,8 @@ beforeAll(async () => {
             if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
             if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
             if (path === "/api/assistant/ui-session") return ok({ token: "fixture-ui-session", expiresAt: new Date(Date.now() + 3600000).toISOString() });
+            if (path === "/api/assistant/sessions") return ok({ sessions: [] });
+            if (/^\/api\/assistant\/canvases\/[^/]+\/goals$/.test(path)) return ok([]);
             if (path === "/api/assistant/local-creation/providers/codex") {
                 return ok({ available: true, connected: true, accountType: "chatgpt", detail: "已检测到本机 Codex 登录", models: ["fixture-codex"] });
             }

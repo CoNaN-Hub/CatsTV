@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasAssistantPlan } from "@/pages/canvas/canvas-assistant-sidebar";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const source = { resourceId: "resource-1", version: "a".repeat(64), startMs: 5000, endMs: 12000 };
 const call = (mode: string, overrides = {}) => ({ tool: mode === "check" ? "media.check" : "media.inspect", isError: false,
@@ -11,7 +11,7 @@ const call = (mode: string, overrides = {}) => ({ tool: mode === "check" ? "medi
 function render(calls: unknown[], reply = "", nodes?: CanvasNodeData[]) {
     const turn = JSON.parse(JSON.stringify({ turnId: "turn", userText: "检查现有成片", selectedNodeIds: [], reply, toolCalls: calls, change: null,
         proposals: [], error: null, cancelled: false, createdAt: "2026-10-19" })) as AssistantTurn;
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} nodes={nodes} handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
+    return renderCanvasView(<CanvasAssistantTurnView turn={turn} nodes={nodes} handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
 }
 
 test("actual turn displays exact read intervals and full-interval silence independently of assistant prose", () => {
@@ -58,7 +58,7 @@ test("failed, unrelated and old tool records never invent checks", () => {
 });
 
 test("a full plan shows step progress without declaring quality accepted", () => {
-    const html = renderToStaticMarkup(<CanvasAssistantPlan plan={{ goal: "有声成片", items: [{ id: "review", title: "检查", status: "done" }], done: 1, total: 1, updatedAt: "now" }} />);
+    const html = renderCanvasView(<CanvasAssistantPlan plan={{ goal: "有声成片", items: [{ id: "review", title: "检查", status: "done" }], done: 1, total: 1, updatedAt: "now" }} />);
     expect(html).toContain("步骤进度 · 1/1");
     expect(html).not.toContain("制作计划 · 已完成");
 });

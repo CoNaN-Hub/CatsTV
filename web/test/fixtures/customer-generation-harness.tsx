@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,7 +25,7 @@ import { isolateCopiedNodeMetadata } from "../../src/lib/canvas/canvas-node-copy
 import { useCanvasNodeOperations } from "../../src/pages/canvas/use-canvas-node-operations";
 import { CanvasGenerationHistoryPicker } from "../../src/components/canvas/canvas-generation-history-picker";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
-const pageUi = createCanvasPageUiStore();
+const pageUi = createCanvasPageUiStore({ selectedNodeIds: new Set(["target"]) });
 
 const params = new URLSearchParams(location.search);
 const scenario = (params.get("scenario") || "five-images") as CustomerGenerationScenario;
@@ -77,7 +77,7 @@ new MutationObserver(changes => {
 
 function Harness() {
     const [nodes, setNodesState] = useState<CanvasNodeData[]>(project.nodes);
-    const [activeNodeId, setActiveNodeId] = useState("target");
+    const activeNodeId = pageUi(state => state.selectedNodeIds.values().next().value ?? "target");
     const [historyOpen, setHistoryOpen] = useState(false);
     const [connections, setConnectionsState] = useState<CanvasConnection[]>(project.connections);
     const target = nodes.find(node => node.id === activeNodeId)!;
@@ -90,7 +90,7 @@ function Harness() {
     nodesRef.current = nodes;
     const connectionsRef = useRef(project.connections);
     connectionsRef.current = connections;
-    const selectedNodeIdsRef = useRef(new Set(["target"]));
+    const selectedNodeIdsRef = useRef(pageUi.getState().selectedNodeIds);
     const setConnections = useCallback<Dispatch<SetStateAction<CanvasConnection[]>>>(update => setConnectionsState(current => {
         const next = typeof update === "function" ? update(current) : update;
         connectionsRef.current = next;
@@ -103,9 +103,6 @@ function Harness() {
         harness.nodes = next;
         useCanvasStore.getState().updateProject(project.id, { nodes: next });
         return next;
-    }), []);
-    useEffect(() => pageUi.subscribe((state, previous) => {
-        if (state.dialogNodeId && state.dialogNodeId !== previous.dialogNodeId) setActiveNodeId(state.dialogNodeId);
     }), []);
     const nodeOperations = useCanvasNodeOperations({ pageUi, projectId: project.id, defaultDrawingEngine: "excalidraw", nodesRef, connectionsRef, selectedNodeIdsRef,
         getCanvasCenter: () => ({ x: 400, y: 300 }), setNodes, setConnections, onNodesDeleted: noop });

@@ -86,6 +86,8 @@ async function shot(page: Page, name: string) {
 test("vendor shortcuts are discoverable and async address details do not shift the connection dialog", async () => {
     const page = await browser.newPage({ viewport: { width: 1120, height: 900 }, reducedMotion: "reduce" });
     try {
+        // 两个内置合作伙伴都在展示期，用完整列表验证窄窗口布局。
+        await page.clock.setFixedTime(new Date("2026-12-01T00:00:00+08:00"));
         const { contributes } = await Bun.file(import.meta.dir + "/../../plugin-packages/openai-chat-completions/manifest.json").json();
         const protocol = contributes.providers[0];
         await page.route("**/api/plugins/catalog?*", (route) => route.fulfill({ json: { code: 0, data: {
@@ -100,6 +102,13 @@ test("vendor shortcuts are discoverable and async address details do not shift t
         const shortcuts = sidebar.getByRole("group", { name: "其他服务商" });
         const more = shortcuts.getByRole("button", { name: "更多服务商" });
         await more.waitFor();
+        await page.waitForFunction(() => {
+            const dialog = document.querySelector('.model-service-modal [role="dialog"]');
+            if (!dialog || /(?:appear|enter|leave)(?:-|$)/.test(dialog.className)) return false;
+            const { opacity, transform } = getComputedStyle(dialog);
+            return opacity === "1" && transform === "none"
+                && !dialog.getAnimations().some(animation => animation.pending || animation.playState === "running");
+        });
         expect(await more.getAttribute("aria-expanded")).toBe("false");
         for (const viewport of [{ width: 1000, height: 560 }, { width: 390, height: 650 }, { width: 1120, height: 900 }]) {
             await page.setViewportSize(viewport);

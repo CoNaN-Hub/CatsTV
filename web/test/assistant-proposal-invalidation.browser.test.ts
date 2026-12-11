@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser } from "playwright";
+import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let turns: Record<string, any>[], active: Record<string, any> | null;
@@ -30,14 +31,7 @@ beforeEach(() => {
     productionStatus = { proposals: [] }; productionRetries = [];
 });
 beforeAll(async () => {
-    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-proposal-invalidation-harness.tsx"], target: "browser", define: {
-        "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"', "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"',
-        "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"',
-    }, plugins: [{ name: "test-source", setup(builder) {
-        builder.onResolve({ filter: /^@\/components\/model-logo$/ }, () => ({ path: "model-logo", namespace: "test-icons" }));
-        builder.onLoad({ filter: /.*/, namespace: "test-icons" }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
-        builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
-    } }] });
+    const build = await buildAssistantBrowserHarness(`${import.meta.dir}/fixtures/assistant-proposal-invalidation-harness.tsx`);
     if (!build.success) throw new Error(build.logs.join("\n"));
     const js = await build.outputs.find(output => output.path.endsWith(".js"))!.text();
     const css = await build.outputs.find(output => output.path.endsWith(".css"))?.text() || "";
@@ -192,12 +186,13 @@ test("specialist media cards confirm through Go after sibling edits and report t
 test("submitted specialist cards survive missing local state, a replaced task, and later invalidation", async () => {
     const actor = { taskId: "visual-draft", role: "visual", revision: 1, dependencyVersions: {} };
     const submitted = { ...turn("specialist"), proposals: [{ ...turn("specialist").proposals[0], nodeIds: ["image"], specialist: actor, status: "submitted" }] };
-    const ordinary = { ...turn("ordinary"), proposals: [{ ...turn("ordinary").proposals[0], status: "submitted" }] };
+    const ordinary = turn("ordinary");
     turns = [submitted, ordinary];
     canvasAtRead = { ...canvas, nodes: canvas.nodes.map(node => node.id === "image" ? { ...node, metadata: {
         ...node.metadata, taskId: "newer-task", taskClientOperationId: "proposal:different:image", taskStatus: "failed",
     } } : node) };
     const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1") + "?specialist=1&withCanvasNodes=1");
         const card = (name: string) => page.locator(".canvas-assistant-turn").filter({ hasText: `方案${name}` });

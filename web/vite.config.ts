@@ -26,19 +26,23 @@ const opsProxyHeaders = {
 };
 const heavyMediaEnabled = resolveHeavyMediaEnabled(process.env.BEEFTV_FULL_MEDIA_RESOURCES);
 
-function pruneOptionalMediaPlugin() {
+function pruneOptionalMediaPlugin(): Plugin {
+    let outputDirectory: string;
     return {
         name: "beeftv-prune-optional-media",
+        apply: "build",
+        configResolved(config) {
+            outputDirectory = resolve(config.root, config.build.outDir);
+        },
         closeBundle() {
-            const dist = resolve(webDir, "dist");
             // The retired public welcome site is never part of the application.
-            rmSync(resolve(dist, "welcome"), { recursive: true, force: true });
+            rmSync(resolve(outputDirectory, "welcome"), { recursive: true, force: true });
             if (heavyMediaEnabled) return;
             for (const directory of ["mediapipe", "lighting-presets", "three"]) {
-                rmSync(resolve(dist, directory), { recursive: true, force: true });
+                rmSync(resolve(outputDirectory, directory), { recursive: true, force: true });
             }
-            rmSync(resolve(dist, "canvas/models/blaze-face-full-range-sparse.tflite"), { force: true });
-            const staticDir = resolve(dist, "static");
+            rmSync(resolve(outputDirectory, "canvas/models/blaze-face-full-range-sparse.tflite"), { force: true });
+            const staticDir = resolve(outputDirectory, "static");
             for (const file of readdirSync(staticDir)) {
                 if (file.startsWith("ffmpeg-core-")) rmSync(resolve(staticDir, file), { force: true });
             }

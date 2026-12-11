@@ -301,10 +301,13 @@ func TestBeefTVVideoOptInOnlyAtVideoStatusEndpoint(t *testing.T) {
 	}
 }
 
-type queuedVideoDownloadLimits struct{ stubLimits }
+type queuedVideoDownloadLimits struct {
+	stubLimits
+	queueWait time.Duration
+}
 
-func (queuedVideoDownloadLimits) AcquireChannelSlot(ctx context.Context, _, _ string, _ time.Duration) (func(), int, error) {
-	if err := SleepContext(ctx, 250*time.Millisecond); err != nil {
+func (limits queuedVideoDownloadLimits) AcquireChannelSlot(ctx context.Context, _, _ string, _ time.Duration) (func(), int, error) {
+	if err := SleepContext(ctx, limits.queueWait); err != nil {
 		return nil, 0, err
 	}
 	return func() {}, 1, nil
@@ -316,8 +319,14 @@ func TestVideoIdleTimerStartsAfterChannelAdmission(t *testing.T) {
 		_, _ = w.Write([]byte("complete video"))
 	}))
 	defer server.Close()
-	ctx := WithRuntime(context.Background(), Runtime{Limits: queuedVideoDownloadLimits{}, Call: CallMeta{RequestKind: "download"}})
-	data, _, err := getVideoBinaryWithIdleTimeout(ctx, Config{}, server.URL, 100*time.Millisecond)
+	// Wait in the queue longer than the idle limit while leaving the loopback
+	// transfer time to run under load from the other integration tests.
+	const idleTimeout = time.Second
+	ctx := WithRuntime(context.Background(), Runtime{
+		Limits: queuedVideoDownloadLimits{queueWait: 2 * idleTimeout},
+		Call:   CallMeta{RequestKind: "download"},
+	})
+	data, _, err := getVideoBinaryWithIdleTimeout(ctx, Config{}, server.URL, idleTimeout)
 	if err != nil || string(data) != "complete video" {
 		t.Fatalf("local queue triggered media timeout: bytes=%q err=%v", data, err)
 	}

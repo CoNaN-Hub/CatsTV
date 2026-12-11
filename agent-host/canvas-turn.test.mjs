@@ -688,8 +688,11 @@ describe('会话亲和性透传与升级恢复', () => {
       }
 
       // 检查 SQLite 中 beeftv.host 文档的快照基线（轮次结束 active===null 时写 base 并裁掉历史 delta）
-      const db = new DatabaseSync(sqliteFile, { readOnly: true });
+      // Closing the writer removes the WAL sidecars. Allow SQLite to initialize them on
+      // this temporary database before restricting the inspection connection to queries.
+      const db = new DatabaseSync(sqliteFile);
       try {
+        db.exec('PRAGMA query_only = ON');
         const docRow = db.prepare('SELECT id FROM documents WHERE kind = ?').get(JSON.stringify('beeftv.host'));
         expect(docRow).toBeDefined();
         const revisions = db.prepare('SELECT seq, kind FROM document_revisions WHERE document_id = ? ORDER BY seq ASC').all(docRow.id);

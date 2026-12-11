@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -48,15 +49,14 @@ func TestDesktopProfileStartupChain(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(agentDir, "runtime", "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{
-		"server.mjs", "session-identity.mjs", "canvas-turn.mjs", "request-budget.mjs", "durable-request-budget.mjs",
-		"goal-team-tool.mjs", "goal-specialist.mjs", "goal-workers.mjs", "goal-rule-checks.mjs", "goal-delivery.mjs", "goal-media.mjs", "model-dispatch.mjs", "host-http.mjs",
-		"durable-session-repository.mjs", "durable-turn-admission.mjs",
-		"durable-watch-observer.mjs", "durable-detached-reconciler.mjs", "durable-pointer-resolver.mjs",
-		"durable-session-owner.mjs", "durable-turn-projection.mjs", "durable-extensions.mjs", "business-progress.mjs", "durable-turn-budget.mjs", "media-content.mjs", "native-part-store.mjs",
-		"native-history.mjs", "skill-resource.mjs", "active-skills.mjs", "operation-bridge.mjs", "await-business-tasks.mjs", "timeline-delivery.mjs", "canvas-read-view.mjs", "canvas-write-view.mjs",
-		"session-owner.mjs", "system-prompt.mjs", "model-stream-idle.mjs", "model-transport-error.mjs", "plan.mjs", "studio-digest.mjs", "dispatch-diagnostics.mjs", "plugin-packages.mjs", "package.json", "run-agent-host.sh",
-	} {
+	modules, err := filepath.Glob(filepath.Join(hostSource, "*.mjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range modules {
+		copyFile(t, source, filepath.Join(agentDir, filepath.Base(source)))
+	}
+	for _, name := range []string{"package.json", "run-agent-host.sh"} {
 		copyFile(t, filepath.Join(hostSource, name), filepath.Join(agentDir, name))
 	}
 	if err := os.Chmod(filepath.Join(agentDir, "run-agent-host.sh"), 0o755); err != nil {
@@ -72,7 +72,11 @@ func TestDesktopProfileStartupChain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("定位 agent-host 依赖目录失败: %v", err)
 	}
-	if output, err := exec.Command("cp", "-R", dependencies, filepath.Join(agentDir, "node_modules")).CombinedOutput(); err != nil {
+	copyMode := "-R"
+	if runtime.GOOS == "darwin" {
+		copyMode = "-Rc" // On APFS, clone files and fall back to copying as needed.
+	}
+	if output, err := exec.CommandContext(t.Context(), "cp", copyMode, dependencies, filepath.Join(agentDir, "node_modules")).CombinedOutput(); err != nil {
 		t.Fatalf("复制 node_modules 失败: %v %s", err, output)
 	}
 

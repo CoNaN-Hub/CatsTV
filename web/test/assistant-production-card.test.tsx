@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import { assistantProposalProgress, assistantProposalText } from "@/pages/canvas/canvas-assistant-copy";
 import { normalizeAssistantProposal, type AssistantGenerationProposal, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const proposal: AssistantGenerationProposal = {
     proposalId:"gp-film",kind:"image",nodeIds:["frame"],model:"image",modelKey:"custom::image",
@@ -22,11 +22,12 @@ test("a specialist's retried image reads the saved result of its submitted propo
     queryClient.setQueryData(["assistant-production-status", "canvas", turn.turnId], { proposals: [{ proposalId: image.proposalId,
         targets: [{ nodeId: "frame", kind: "image", taskId: "replacement", bindingState: "ready",
             outcome: { phase: "ready", regenerate: "blocked", reason: "ready" } }] }] });
-    const html = renderToStaticMarkup(<QueryClientProvider client={queryClient}>
+    const html = renderCanvasView(
         <CanvasAssistantTurnView turn={turn} canvasId="canvas" handledProposals={new Set()} nodes={[]}
             proposalFeedback={{ [image.proposalId]: "正在按已确认方案制作，素材保存后会自动继续。" }}
-            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />
-    </QueryClientProvider>);
+            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />,
+        queryClient,
+    );
     expect(html).toContain(">已完成<");
     expect(html).not.toContain("已开始生成");
     expect(html).not.toContain("正在按已确认方案制作");
@@ -47,11 +48,12 @@ test("reloaded Super Agent production shows the saved audio and genuine new deci
     client.setQueryData(["assistant-production-status", "canvas", source.turnId], { proposals: [{ proposalId: audio.proposalId,
         targets: [{ nodeId: "speech", kind: "audio", taskId: "saved-voice", bindingState: "ready",
             outcome: { phase: "ready", regenerate: "blocked", reason: "ready" } }] }] });
-    const html = renderToStaticMarkup(<QueryClientProvider client={client}>
-        {[source, automatic, decision, direct].map(turn => <CanvasAssistantTurnView key={turn.turnId} turn={turn}
+    const html = renderCanvasView(
+        [source, automatic, decision, direct].map(turn => <CanvasAssistantTurnView key={turn.turnId} turn={turn}
             separateDispatch canvasId="canvas" handledProposals={new Set()} nodes={[]}
-            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />)}
-    </QueryClientProvider>);
+            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />),
+        client,
+    );
     expect(html).toContain(">已完成<");
     expect(html).not.toContain(stale);
     expect(html).not.toContain("确认生成音频");
@@ -64,7 +66,7 @@ test("a generation confirmation is only offered for an order still awaiting appr
     const render = (status: AssistantGenerationProposal["status"]) => {
         const turn: AssistantTurn = { turnId: "image-order", userText: "做图片", selectedNodeIds: ["frame"], agentMode: "super",
             reply: "", toolCalls: [], change: null, error: null, cancelled: false, createdAt: "2026-11-27", proposals: [{ ...image, status }] };
-        return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} separateDispatch handledProposals={new Set()} nodes={[]}
+        return renderCanvasView(<CanvasAssistantTurnView turn={turn} separateDispatch handledProposals={new Set()} nodes={[]}
             onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
     };
     expect(render("pending")).toContain("确认生成图片");
@@ -118,7 +120,7 @@ test("proposal card reflects started progress when Pi confirms and admits tasks 
         proposals: [proposal],
         proposalsInvalidated: true,
     };
-    const html = renderToStaticMarkup(
+    const html = renderCanvasView(
         <CanvasAssistantTurnView
             turn={turn}
             handledProposals={new Set()}
@@ -147,7 +149,7 @@ test("proposal card reflects started progress when Pi confirms and admits tasks 
 });
 test("started production does not ask the user to manually continue the next step",()=>{
     const turn:AssistantTurn={turnId:"film",userText:"做短片",selectedNodeIds:[],reply:"",toolCalls:[],change:null,error:null,cancelled:false,createdAt:"2026-10-19",proposals:[proposal]};
-    const html=renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} handledProposals={new Set([proposal.proposalId])} nodes={[]}
+    const html=renderCanvasView(<CanvasAssistantTurnView turn={turn} handledProposals={new Set([proposal.proposalId])} nodes={[]}
         onLocate={()=>{}} onUndo={()=>{}} onRunProposal={()=>{}} onDismissProposal={()=>{}} onCheckResults={()=>{}} />);
     expect(html).not.toContain("填入检查要求");
     expect(html).not.toContain(">检查结果<");
@@ -166,7 +168,7 @@ test("production proposal card collapses per-item target details by default whil
         createdAt: "2026-10-28",
         proposals: [proposal],
     };
-    const html = renderToStaticMarkup(
+    const html = renderCanvasView(
         <CanvasAssistantTurnView
             turn={turn}
             handledProposals={new Set()}
@@ -196,7 +198,7 @@ test("legacy proposal without turn reply shows proposal note inside the card wit
         createdAt: "2026-10-28",
         proposals: [{ ...proposal, note: "已将首帧调整为竖屏 9:16。" }],
     };
-    const html = renderToStaticMarkup(
+    const html = renderCanvasView(
         <CanvasAssistantTurnView
             turn={turn}
             handledProposals={new Set()}
@@ -353,7 +355,7 @@ test("ordinary proposal with generation order targets renders collapsible order 
         createdAt: "2026-11-01",
         proposals: [ordinaryWithOrder],
     };
-    const html = renderToStaticMarkup(
+    const html = renderCanvasView(
         <CanvasAssistantTurnView
             turn={turn}
             handledProposals={new Set()}
@@ -368,7 +370,7 @@ test("ordinary proposal with generation order targets renders collapsible order 
     expect(html).toContain("雨夜霓虹街角，主角回头");
     expect(html).toContain("预计费用：暂无价格，按所选渠道实际计费");
     expect(html).toContain("费用：自带 Key 的渠道暂无价格，按该渠道实际计费");
-    const invalidated = renderToStaticMarkup(
+    const invalidated = renderCanvasView(
         <CanvasAssistantTurnView
             turn={{ ...turn, proposalsInvalidated: true }}
             handledProposals={new Set()}
@@ -415,7 +417,7 @@ test("skill script proposal card renders confirmation actions and collapsible ou
         cancelled: false,
         createdAt: "2026-11-06",
     };
-    const pendingHtml = renderToStaticMarkup(
+    const pendingHtml = renderCanvasView(
         <CanvasAssistantTurnView
             turn={pendingTurn}
             handledProposals={new Set()}
@@ -436,7 +438,7 @@ test("skill script proposal card renders confirmation actions and collapsible ou
     expect(pendingHtml).toContain("本对话始终允许");
     expect(pendingHtml).toContain("先不用");
 
-    const completedHtml = renderToStaticMarkup(
+    const completedHtml = renderCanvasView(
         <CanvasAssistantTurnView
             turn={{
                 ...pendingTurn,
@@ -505,7 +507,7 @@ test("production proposal tolerates legacy null referenceNodeIds and parameters 
     const progress = assistantProposalProgress(legacyProposal, []);
     expect(progress.text).toContain("0/1");
 
-    const html = renderToStaticMarkup(
+    const html = renderCanvasView(
         <CanvasAssistantTurnView
             turn={{
                 turnId: "turn-null-refs",

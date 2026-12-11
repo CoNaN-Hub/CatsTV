@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { chromium, type Browser } from "playwright";
 import { productCss } from "./fixtures/product-css";
 
@@ -17,7 +18,7 @@ beforeAll(async () => {
     });
     if (!bundle.success) throw new Error(bundle.logs.join("\n"));
     const js = await bundle.outputs.find(output => output.path.endsWith(".js"))!.text();
-    const css = await productCss();
+    const css = (await productCss()) + (await Promise.all(bundle.outputs.filter(output => output.path.endsWith(".css")).map(output => output.text()))).join("\n");
     server = Bun.serve({ port: 0, fetch(req) {
         const path = new URL(req.url).pathname;
         if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
@@ -25,7 +26,8 @@ beforeAll(async () => {
         if (path.startsWith("/api/")) return Response.json({ code: 0, data: { items: [], providers: [], total: 0 } });
         return new Response('<!doctype html><html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/harness.css"><body class="app-product-overlays"><div id="root"></div><script type="module" src="/harness.js"></script></body></html>', { headers: { "Content-Type": "text/html" } });
     } });
-    browser = await chromium.launch({ headless: true });
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    browser = await chromium.launch({ headless: true, executablePath });
 }, 60000);
 
 afterAll(async () => { await browser?.close(); server?.stop(true); });
@@ -33,14 +35,18 @@ afterAll(async () => { await browser?.close(); server?.stop(true); });
 for (const mode of ["image", "video"]) {
     test(`new nodes restore the active ${mode} defaults at the expected confirmation point`, async () => {
         const page = await browser.newPage();
+        page.setDefaultTimeout(6_000);
         const errors: string[] = [];
         page.on("pageerror", error => errors.push(error.message));
         await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
         try {
             await page.goto(`${server.url}?mode=${mode}`);
             const panel = page.getByTestId("node-panel");
-            await panel.getByRole("button", { name: `${mode}-a`, exact: true }).click();
-            await page.getByRole("option", { name: `${mode}-b`, exact: true }).click();
+            const modelPicker = panel.getByRole("combobox", { name: "生成模型", exact: true });
+            const modelDialog = page.getByRole("dialog", { name: "选择生成模型", exact: true });
+            expect(await modelPicker.getAttribute("title")).toBe(`${mode}-a`);
+            await modelPicker.click();
+            await modelDialog.getByRole("option", { name: `${mode}-b`, exact: true }).click();
             let current = JSON.parse((await page.getByTestId("current-config").textContent())!);
             expect(current.model).toBe(`fixture::${mode}-b`);
             expect(current.size).toBe(mode === "image" ? "1:1" : "9:16");
@@ -70,8 +76,9 @@ for (const mode of ["image", "video"]) {
                 await settingsButton.click();
                 expect(JSON.parse((await page.getByTestId("current-config").textContent())!).videoSeconds).toBe("5");
                 for (const [from, to] of [["video-b", "video-a"], ["video-a", "video-b"]]) {
-                    await panel.getByRole("button", { name: from, exact: true }).click();
-                    await page.getByRole("option", { name: to, exact: true }).click();
+                    expect(await modelPicker.getAttribute("title")).toBe(from);
+                    await modelPicker.click();
+                    await modelDialog.getByRole("option", { name: to, exact: true }).click();
                 }
                 expect(JSON.parse((await page.getByTestId("current-config").textContent())!).videoSeconds).toBe("10");
             }
@@ -82,33 +89,54 @@ for (const mode of ["image", "video"]) {
 
 test("video channels appear alongside the model list and persist independently of the node model", async () => {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    page.setDefaultTimeout(6_000);
     try {
         await page.goto(server.url + "?mode=video");
-        const open = page.getByRole("button", { name: "video-a", exact: true });
+        const open = page.getByRole("combobox", { name: "生成模型", exact: true });
         await open.click();
-        const picker = page.getByRole("dialog", { name: "选择视频模型" });
-        const providers = picker.getByRole("group", { name: "渠道" });
+        const picker = page.getByRole("dialog", { name: "选择生成模型", exact: true });
+        const custom = picker.getByRole("group", { name: "自定义渠道", exact: true });
+        const official = picker.getByRole("group", { name: "官方与本地工具", exact: true });
+        const second = custom.getByRole("button", { name: "Second", exact: true });
+        await picker.getByRole("option", { name: "video-a", exact: true }).waitFor();
+        const channelBounds = (await second.boundingBox())!;
+        const modelsBounds = (await picker.getByRole("listbox", { name: "生成模型", exact: true }).boundingBox())!;
+        expect(modelsBounds.x).toBeGreaterThanOrEqual(channelBounds.x + channelBounds.width);
         expect(await picker.getByRole("option").allTextContents()).toEqual(["video-a", "video-b"]);
-        await providers.getByRole("button", { name: "BeefTV" }).click();
+        await official.getByRole("button", { name: "BeefTV", exact: true }).click();
         expect(await picker.getByRole("option").allTextContents()).toEqual([
             "Seedance 2.0 Fast", "Seedance 2.0 Mini", "Seedance 2.0", "Seedance 2.5", "Wan 3.0",
             "MiniMax H3", "MiniMax H3 Max", "MiniMax H3 Max Turbo", "TokenHub 可灵 V3",
         ]);
-        await providers.getByRole("button", { name: "Second" }).click();
+        await second.click();
         expect(await picker.getByRole("option").allTextContents()).toEqual(["video-c"]);
-        expect(await open.isVisible()).toBe(true);
+        expect(await open.getAttribute("title")).toBe("video-a");
         await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
         await open.click();
-        expect(await providers.getByRole("button", { name: "Second" }).getAttribute("aria-pressed")).toBe("true");
+        expect(await second.getAttribute("aria-pressed")).toBe("true");
+
+        await page.reload();
+        await open.click();
+        expect(await second.getAttribute("aria-pressed")).toBe("true");
+        expect(await open.getAttribute("title")).toBe("video-a");
         await picker.getByRole("option", { name: "video-c" }).click();
-        await page.getByRole("button", { name: "video-c", exact: true }).waitFor();
+        expect(await open.getAttribute("title")).toBe("video-c");
         expect(JSON.parse((await page.getByTestId("current-config").textContent())!).model).toBe("second::video-c");
+
+        await page.reload();
+        await page.getByRole("button", { name: "Hide second channel", exact: true }).click();
+        await open.click();
+        await custom.getByRole("button", { name: "Fixture", exact: true }).waitFor();
+        expect(await second.count()).toBe(0);
+        expect(await custom.getByRole("button", { name: "Fixture", exact: true }).getAttribute("aria-pressed")).toBe("true");
     } finally { await page.close(); }
 }, 20000);
 
 
 test("video reference mode defaults to all and follows the last completed generation", async () => {
     const page = await browser.newPage();
+    page.setDefaultTimeout(6_000);
     try {
         await page.goto(server.url + "?mode=video&references");
         const modeGroup = page.getByRole("group", { name: "视频参考模式" });

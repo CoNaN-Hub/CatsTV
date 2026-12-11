@@ -9,6 +9,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasProjectEditorDialogsProps } from "@/pages/canvas/canvas-project-editor-dialogs";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const panelOverlayCalls: Array<Record<string, unknown>> = [];
 const scriptEditorCalls: Array<Record<string, unknown>> = [];
@@ -156,7 +157,7 @@ describe("storyboard prompt panel rules", () => {
             expect(resolvePromptDialogNode(node)).toBeNull();
 
             panelOverlayCalls.length = 0;
-            renderToStaticMarkup(
+            renderCanvasView(
                 createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: node })),
             );
             expect(panelOverlayCalls).toHaveLength(0);

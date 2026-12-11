@@ -101,16 +101,7 @@ describe("旧内置 Agent 页面入口退场", () => {
         );
         expect(markup).not.toContain("BeefTV Agent");
         expect(markup).not.toContain('data-mode="agent"');
-        expect(markup).toContain("新建画布创作");
-        for (const [label, href] of [
-            ["自由画布", "/canvas?mode=new"],
-            ["视频生成", "/canvas?mode=new&amp;add=video"],
-            ["图片生成", "/canvas?mode=new&amp;add=image"],
-            ["音频生成", "/canvas?mode=new&amp;add=audio"],
-        ] as const) {
-            expect(markup).toContain(label);
-            expect(markup).toContain(href);
-        }
+        expect(markup).toMatch(/<a\b[^>]*href="\/canvas\?mode=new"[^>]*>从空白画布开始/);
     });
 
     test("创作页模式切换只剩图片/视频/文本，不再渲染 Agent 模式", () => {

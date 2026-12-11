@@ -16,10 +16,17 @@
 }
 
 .canvas-node-generation-composer .canvas-node-composer-model {
-    flex: 1 1 0;
+    flex: 1 1 120px;
 }
 
-.canvas-node-generation-composer .channel-model-trigger[data-variant="node"],
+.canvas-node-composer-model .channel-model-trigger[data-variant="node"] {
+    max-width: min(200px, 100%);
+    min-height: 30px;
+    color: inherit;
+    font-size: var(--canvas-composer-ui-fs, var(--fs-caption));
+    line-height: var(--canvas-composer-ui-lh, 1.5);
+}
+
 .canvas-node-composer-model-parameters {
     max-width: 100%;
     min-height: 30px;

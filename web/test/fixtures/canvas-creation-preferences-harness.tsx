@@ -77,6 +77,7 @@ function Harness() {
         </section>
         {useVideoReferences && <button onClick={() => setNode((current) => ({ ...initial, id: current.id + "-next" }))}>Open fresh video node</button>}
         <button onClick={() => setNext({ ...initial, id: "next", metadata: preferredMediaGeneratorMetadata(config, mode) })}>New node</button>
+        {mode === "video" && <button onClick={() => useCreationPreferencesStore.getState().setModelChannelDisplay({ hideUnconfigured: false, hiddenChannelIds: ["second"] })}>Hide second channel</button>}
         <output data-testid="current-config">{JSON.stringify(buildGenerationConfig(config, node, mode))}</output>
         <output data-testid="next-config">{next ? JSON.stringify(buildGenerationConfig(config, next, mode)) : ""}</output>
         <output data-testid="preferences">{JSON.stringify(preferences[mode])}</output>

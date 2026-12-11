@@ -7,7 +7,7 @@ import { localCreationProviderIcon } from "@/lib/creation-channels";
 import { modelChannelGroup, modelChannelGroups, modelChannelVisible, modelPlatformIcon, nativeModelChannelGroups, nativeModelProviderById } from "@/lib/model-channel-display";
 import { MODEL_SERVICE_PRESETS, servicePresetFor } from "@/lib/model-service-presets";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
-import { modelDisplayName, resolveModelChannel, useConfigStore, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { modelDisplayName, resolveModelChannel, useConfigStore, type AiConfig, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { ModelIcon } from "@/components/model-picker";
 import "./channel-model-menu.css";
 
@@ -36,7 +36,7 @@ export function useChannelModelOptions(config: AiConfig, models: string[], curre
     });
 }
 
-export function ChannelModelMenu({ label, options, value, disabled, placeholder, onSelect, onManage, resetLabel, variant, footer, emptyChannels, triggerDetail, configuredChannels, onOpenChange, selectedOption }: {
+export function ChannelModelMenu({ label, options, value, disabled, placeholder, onSelect, onManage, resetLabel, variant, footer, emptyChannels, triggerDetail, configuredChannels, onOpenChange, selectedOption, channelPreferenceKey }: {
     label: string;
     options: ChannelModelOption[];
     value?: string;
@@ -52,9 +52,11 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
     configuredChannels?: ModelChannel[];
     onOpenChange?: (open: boolean) => void;
     selectedOption?: ChannelModelOption;
+    channelPreferenceKey?: ModelCapability;
 }) {
     const { token } = theme.useToken();
     const visibility = useCreationPreferencesStore(state => state.preferences.modelChannels);
+    const preferredChannel = useCreationPreferencesStore(state => channelPreferenceKey ? state.preferences.providers?.[channelPreferenceKey] : undefined);
     const storedChannels = useConfigStore(state => state.config.channels);
     const catalogChannels = configuredChannels ?? storedChannels;
     const layout = visibility?.style || "split";
@@ -87,13 +89,20 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
     })).filter(group => group.channels.length);
     const channels = sections.flatMap(section => section.channels);
     const showAll = layout === "grouped" && channels.length > 1;
-    const initialChannel = showAll ? allGroup : selection?.channelId || channels[0]?.id;
-    const activeChannel = (showAll && channelId === allGroup) || channels.some(item => item.id === channelId) ? channelId : initialChannel;
+    const selectedChannel = selection?.channelId || channels[0]?.id;
+    const initialChannel = showAll ? allGroup : selectedChannel;
+    const browsedChannel = preferredChannel ?? channelId;
+    const canBrowseChannel = (showAll && browsedChannel === allGroup) || channels.some(item => item.id === browsedChannel);
+    const activeChannel = canBrowseChannel ? browsedChannel : (preferredChannel ? selectedChannel : initialChannel);
     const filter = query.trim().toLowerCase();
     const emptyChannel = !filter && activeChannel ? emptyChannels?.[activeChannel] : undefined;
     const filtered = options.filter(option => (activeChannel === allGroup || filter || option.channelId === activeChannel) &&
         [option.label, option.value].some(text => text.toLowerCase().includes(filter)));
-    const changeChannel = (next: string) => { setChannelId(next); setQuery(""); };
+    const changeChannel = (next: string) => {
+        if (channelPreferenceKey) useCreationPreferencesStore.getState().rememberModelProvider(channelPreferenceKey, next);
+        else setChannelId(next);
+        setQuery("");
+    };
 
     const optionButtons = () => Array.from(popup.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') || []);
     const focusSelected = () => {
@@ -104,7 +113,7 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
     const changeOpen = (next: boolean) => {
         if (next) {
             if (disabled) return;
-            setChannelId(initialChannel || "");
+            if (!channelPreferenceKey) setChannelId(initialChannel || "");
             setQuery("");
         }
         setOpen(next);

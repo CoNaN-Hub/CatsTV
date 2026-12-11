@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 test("a settled tool-only turn keeps its confirmation card after history serialization", () => {
     const turn: AssistantTurn = {
@@ -13,7 +13,7 @@ test("a settled tool-only turn keeps its confirmation card after history seriali
     };
     let actions = 0;
     for (const current of [turn, JSON.parse(JSON.stringify(turn))]) {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} handledProposals={new Set()}
+        const html = renderCanvasView(<CanvasAssistantTurnView turn={current} handledProposals={new Set()}
             onLocate={() => actions++} onUndo={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} />);
         expect(html).toContain("canvas-assistant-card");
         expect(html).toContain("fixture-image");

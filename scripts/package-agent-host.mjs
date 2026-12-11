@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, mkdirSync, rmSync, existsSync, chmodSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdtempSync, mkdirSync, renameSync, rmSync, existsSync, chmodSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = { 'darwin/arm64': ['darwin', 'arm64'], 'darwin/amd64': ['darwin', 'x64'], 'windows/amd64': ['win32', 'x64'], 'linux/amd64': ['linux', 'x64'] };
 const runtimeModules = ['session-identity.mjs', 'canvas-turn.mjs', 'request-budget.mjs', 'durable-request-budget.mjs',
   'goal-team-tool.mjs', 'goal-specialist.mjs', 'goal-workers.mjs', 'goal-rule-checks.mjs', 'goal-delivery.mjs', 'goal-media.mjs',
-  'goal-extensions.mjs', 'goal-node-scope.mjs', 'goal-storyboard.mjs', 'goal-text-review.mjs', 'model-dispatch.mjs', 'host-http.mjs',
+  'goal-extensions.mjs', 'goal-node-scope.mjs', 'goal-storyboard.mjs', 'goal-text-review.mjs', 'model-dispatch.mjs', 'gemini-overload.mjs', 'local-model.mjs', 'host-http.mjs',
   'goal-project-tool.mjs', 'goal-project-worker.mjs', 'goal-project-image.mjs', 'goal-project-media.mjs',
   'goal-project-runtime.mjs', 'goal-project-summary.mjs', 'goal-draft-review.mjs', 'goal-media-evidence.mjs', 'vega-media-completion.mjs',
   'durable-session-owner.mjs', 'durable-session-repository.mjs', 'durable-turn-admission.mjs', 'durable-pointer-resolver.mjs', 'durable-detached-reconciler.mjs', 'durable-turn-projection.mjs', 'durable-extensions.mjs', 'durable-watch-observer.mjs', 'business-progress.mjs', 'durable-turn-budget.mjs', 'media-content.mjs', 'native-part-store.mjs', 'native-history.mjs', 'skill-resource.mjs', 'active-skills.mjs',
@@ -85,10 +84,13 @@ export function bundleNpmRuntime({ runtime, node, target, stage }) {
 export function packageAgentHost({ runtime, target, destination, source = path.join(root, 'agent-host') }) {
   const node = verifyRuntime(runtime, target);
   if (!destination) throw new Error('agent-host destination is required');
+  if (existsSync(destination)) throw new Error(`Refusing to overwrite existing agent-host: ${destination}`);
   for (const name of sourceFiles) {
     if (!existsSync(path.join(source, name))) throw new Error(`Missing agent-host source: ${name}`);
   }
-  const stage = mkdtempSync(path.join(tmpdir(), 'beeftv agent host '));
+  const parent = path.dirname(path.resolve(destination));
+  mkdirSync(parent, { recursive: true });
+  const stage = mkdtempSync(path.join(parent, '.agent-host-'));
   try {
     for (const name of sourceFiles) cpSync(path.join(source, name), path.join(stage, name));
     // Install from the committed lock into a clean tree, never from developer node_modules.
@@ -109,7 +111,7 @@ export function packageAgentHost({ runtime, target, destination, source = path.j
     run(bundledNode, ['--check', 'server.mjs'], stage);
     run(bundledNode, ['--check', 'plugin-host.mjs'], stage);
     if (existsSync(destination)) throw new Error(`Refusing to overwrite existing agent-host: ${destination}`);
-    cpSync(stage, destination, { recursive: true, dereference: true });
+    renameSync(stage, destination);
     console.log(`Packaged agent-host with Node ${NODE_VERSION} for ${target}: ${destination}`);
   } finally {
     rmSync(stage, { recursive: true, force: true });

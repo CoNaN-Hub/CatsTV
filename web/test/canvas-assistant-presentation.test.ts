@@ -46,12 +46,10 @@ describe("助手不可用原因映射成一句用户语加一个出路", () => {
         expect(notice.starting).toBe(true);
     });
 
-    test("启动失败和连不上都给重试", () => {
-        for (const reason of ["host_start_failed", "host_unreachable"]) {
-            const notice = assistantStatusNotice(reason);
-            expect(notice.text).toBe("助手没有启动成功");
-            expect(notice.action).toBe("retry");
-        }
+    test("区分启动失败、助手重连与本地服务重连", () => {
+        expect(assistantStatusNotice("host_start_failed")).toMatchObject({ text: "助手没有启动成功", action: "retry" });
+        expect(assistantStatusNotice("host_unreachable")).toMatchObject({ text: "正在重新连接助手…", action: "retry" });
+        expect(assistantStatusNotice("backend_unreachable")).toEqual({ text: "正在重新连接 BeefTV 本地服务…" });
     });
 
     test("原因缺失或还不认识时走兜底，不显示原始值", () => {

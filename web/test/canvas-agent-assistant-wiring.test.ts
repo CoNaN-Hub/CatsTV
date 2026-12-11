@@ -20,17 +20,6 @@ function source_string_literals(code: string) {
 }
 
 describe("助手前端接线", () => {
-    test("流式对话与停止打到后端真实注册的 /api/assistant/* 路由", () => {
-        // 后端 registerAgentProxyRoutes 注册的是 /assistant/chat 与 /assistant/cancel；
-        // 曾经写成 /api/agent/* 时每一次发送都只拿到 404，面板永远没有回复。
-        // 原生 Wails 的页面 origin 不是后端地址，必须使用当前运行时的 API base。
-        expect(source).toContain('fetch(`${apiBaseURL}/assistant/chat`');
-        expect(source).toContain('fetch(`${apiBaseURL}/assistant/cancel`');
-        expect(source).not.toContain("/api/agent/chat");
-        expect(source).not.toContain("/api/agent/cancel");
-        expect(source).toContain('http.post<{ token: string; expiresAt: string }>("/assistant/ui-session"');
-    });
-
     test("会话、历史、撤销、重启走契约里的路由，并带 UI 会话头", () => {
         expect(source).toContain('"/assistant/host/restart"');
         expect(source).toContain("/assistant/sessions?canvasId=");

@@ -8,6 +8,7 @@ import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics
 import { canvasNodeDragEndChrome, resolvePromptDialogNode } from "@/pages/canvas/canvas-pointer-chrome";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
+import { renderCanvasView } from "./helpers/render-canvas-view";
 
 const panelOverlayCalls: Array<Record<string, unknown>> = [];
 const toolbarCalls: Array<Record<string, unknown>> = [];
@@ -79,7 +80,7 @@ describe("text node selection (#429)", () => {
         expect(resolvePromptDialogNode(result)).toBeNull();
         expect(resolvePromptDialogNode(textNode)).toBe(textNode);
 
-        renderToStaticMarkup(
+        renderCanvasView(
             createElement(
                 CanvasProjectStageOverlays,
                 createCanvasStageOverlayProps({

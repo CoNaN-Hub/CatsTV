@@ -144,6 +144,33 @@ test("editing an image, video, or audio prompt keeps a single set of generation 
     }
 }, 30000);
 
+test("the video editor exposes presets and camera controls below the prompt through More tools", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(new URL("?kind=video", server.url).toString());
+        const prompt = page.getByRole("textbox", { name: "视频提示词", exact: true });
+        const moreTools = page.getByRole("button", { name: "更多工具", exact: true });
+        const tools = page.getByRole("group", { name: "提示词工具", exact: true });
+        await prompt.waitFor();
+        expect(await moreTools.getAttribute("aria-expanded")).toBe("false");
+        expect(await tools.count()).toBe(0);
+
+        await moreTools.click();
+        await tools.getByRole("button", { name: "预设", exact: true }).waitFor();
+        await tools.getByRole("button", { name: "运镜", exact: true }).waitFor();
+        expect(await moreTools.getAttribute("aria-expanded")).toBe("true");
+        expect(await moreTools.getAttribute("aria-controls")).toBe(await tools.getAttribute("id"));
+        const promptBounds = (await prompt.boundingBox())!;
+        expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(promptBounds.y + promptBounds.height);
+
+        await moreTools.click();
+        await tools.waitFor({ state: "hidden" });
+        expect(await moreTools.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+        await page.close();
+    }
+}, 15000);
+
 test("the node prompt sends its native model, saves a submission ID first, and receives the result after closing the editor", async () => {
     operations.length = 0;
     const page = await browser.newPage();

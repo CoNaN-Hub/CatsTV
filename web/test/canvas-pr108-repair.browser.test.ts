@@ -149,7 +149,7 @@ test("persisted drafts survive reload and can be previewed and downloaded withou
     expect(errors).toEqual([]);
 }, 15000);
 
-test("the task diagnostic URL opens scoped account diagnostics and closes back to model settings", async () => {
+test("the task diagnostic URL opens scoped account diagnostics and returns to the task list", async () => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto(`${server.url}?mode=diagnostics&section=diagnostics&taskId=task-1&projectId=canvas-1`);
     const dialog = page.getByRole("dialog");
@@ -158,7 +158,7 @@ test("the task diagnostic URL opens scoped account diagnostics and closes back t
     expect(diagnosticInputs[0]).toMatchObject({ taskId: "task-1", projectId: "canvas-1" });
     await dialog.getByRole("button", { name: "关闭账户设置" }).click();
     await dialog.waitFor({ state: "hidden" });
-    await page.getByText("本地模型渠道", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "任务列表" }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 }, 15000);

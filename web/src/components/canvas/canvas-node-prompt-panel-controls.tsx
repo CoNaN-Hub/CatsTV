@@ -450,6 +450,7 @@ export function CanvasNodePromptFooterControls({
         <div className="canvas-node-composer-model">
             <ChannelModelMenu
                 variant="node"
+                channelPreferenceKey={mode}
                 label="生成模型"
                 placeholder="选择生成模型"
                 value={native.active?.value ?? config.model}

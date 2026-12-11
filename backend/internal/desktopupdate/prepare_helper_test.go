@@ -148,13 +148,25 @@ func TestWaitForPreparedEarlyExitTimeoutAndRace(t *testing.T) {
 
 	t.Run("prepared-then-nil-exit-succeeds-and-remains-observable", func(t *testing.T) {
 		preparedPath := filepath.Join(t.TempDir(), "prepared")
+		exit := make(chan struct{})
+		ctx := t.Context()
 		waiter := startHelperWaiter(func() error {
-			time.Sleep(10 * time.Millisecond)
-			_ = os.WriteFile(preparedPath, []byte("ok\n"), 0o600)
-			return nil
+			if err := os.WriteFile(preparedPath, []byte("ok\n"), 0o600); err != nil {
+				return err
+			}
+			select {
+			case <-exit:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		})
-		if err := waitForPrepared(context.Background(), preparedPath, time.Second, waiter); err != nil {
-			t.Fatalf("expected nil when prepared was created and helper exited cleanly, got %v", err)
+		if err := waitForPrepared(ctx, preparedPath, time.Second, waiter); err != nil {
+			t.Fatalf("expected readiness while the helper is still running, got %v", err)
+		}
+		close(exit)
+		if err, exited := waiter.WaitTimeout(time.Second); !exited || err != nil {
+			t.Fatalf("waiter.WaitTimeout() = (%v, %t), want (nil, true)", err, exited)
 		}
 		if err, exited := waiter.Result(); !exited || err != nil {
 			t.Fatalf("waiter.Result() = (%v, %t), want (nil, true)", err, exited)
@@ -591,9 +603,10 @@ func TestInstallUpdateWaitPreparedTimeoutLogsTimeoutTrue(t *testing.T) {
 	removeCalls := 0
 	logPath := filepath.Join(t.TempDir(), "update.log")
 	engine := &Engine{
-		enabled:        true,
-		currentVersion: "v2.3.2",
-		logPath:        logPath,
+		enabled:             true,
+		currentVersion:      "v2.3.2",
+		logPath:             logPath,
+		waitPreparedTimeout: 120 * time.Millisecond,
 		staged: &stagedUpdate{
 			version:  "v2.3.3",
 			archive:  archive,
@@ -613,9 +626,7 @@ func TestInstallUpdateWaitPreparedTimeoutLogsTimeoutTrue(t *testing.T) {
 		},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
-	defer cancel()
-	if err := engine.InstallUpdate(ctx); err == nil {
+	if err := engine.InstallUpdate(t.Context()); err == nil {
 		t.Fatal("expected preparation timeout")
 	}
 	if removeCalls != 0 {

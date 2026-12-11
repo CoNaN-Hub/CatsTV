@@ -480,9 +480,22 @@ test("goal presence reconnect renews the UI session rejected after backend resta
     }) as typeof fetch;
     const snapshots: unknown[] = [];
     const signal = new AbortController().signal;
-    const open = () => watchAssistantGoalCollaboration("canvas", snapshot => snapshots.push(snapshot), signal);
-    await expect(open()).rejects.toMatchObject({ status: 403 });
-    await open();
+    await watchAssistantGoalCollaboration("canvas", snapshot => snapshots.push(snapshot), signal);
+    expect(issuances).toBe(2);
     expect(usedTokens).toEqual(["goal-session-1", "goal-session-2"]);
     expect(snapshots).toEqual([[event]]);
+});
+
+test("助手从当前运行时签发会话，再向同一后端发送和停止", async () => {
+    chatResponse = () => chatResponseOf([`${TURN_END}\n`]);
+    await streamAgentChat("canvas", "测试", {});
+    await cancelAgentChat("canvas");
+    expect(httpPostSpy.mock.calls.map(([url]) => url)).toEqual([
+        "/assistant/ui-session",
+        "/assistant/ui-session",
+    ]);
+    expect(requests.map(({ url, method }) => ({ url, method }))).toEqual([
+        { url: "http://127.0.0.1:54321/api/assistant/chat", method: "POST" },
+        { url: "http://127.0.0.1:54321/api/assistant/cancel", method: "POST" },
+    ]);
 });
