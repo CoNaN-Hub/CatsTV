@@ -660,3 +660,21 @@ test('summary waits for an occupied canvas and reuses the persisted reply after 
     worker.stop();
   }
 });
+
+test('review discovers missing canvas evidence, pauses only this draft and requests a read-only prerequisite once', async () => {
+  const { goalPrerequisiteTool } = await import('./goal-project-tool.mjs');
+  const requests = [];
+  const tool = goalPrerequisiteTool({ request: async spec => requests.push(spec), lease: { taskId: 'draft' } });
+  const reply = brief => brief.deliverable.phase === 'review' ? JSON.stringify({
+    checks: brief.acceptance.map(({ id }) => ({ id, status: 'unchecked', evidence: '角色设定卡上外套是什么颜色？', needsCanvasResearch: true })),
+  }) : '她穿着红色外套。';
+  const task = { kind: 'text', title: '造型', instruction: '根据角色设定描述外套' };
+  const options = { authorTools: [tool] };
+  await assert.rejects(runTaskWithReplies(task, reply, {}, options).outcome, { reason: 'goal_task_requeued' });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].tasks[0].kind, 'analysis');
+  assert.equal(requests[0].tasks[0].deliverToCanvas, false);
+  await assert.rejects(runTaskWithReplies(task, reply, { checkpoint: { prerequisiteIds: [requests[0].tasks[0].id] } }, options).outcome,
+    error => error.reason !== 'goal_task_requeued');
+  assert.equal(requests.length, 1);
+});

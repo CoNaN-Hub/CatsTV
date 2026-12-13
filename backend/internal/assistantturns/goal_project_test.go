@@ -240,3 +240,11 @@ func TestRecentGoalsScopedToOpenTurn(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestGoalSchedulerPrioritizesLongestReadyBranch(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("standalone"), graphTask("script"), graphTask("storyboard", "script"), graphTask("review", "storyboard")})
+	claimGraphTasks(t, fx, 1, "script")
+	claimGraphTasks(t, fx, 1, "standalone")
+}

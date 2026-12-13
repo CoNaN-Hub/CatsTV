@@ -18,8 +18,9 @@ export function projectAcceptance(tasks) {
     const reviews = tasks.filter(t => t.kind === 'analysis' && t.dependsOn?.includes(task.id));
     const checks = reviews.map(t => {
       const review = t.output?.review;
-      if (t.status !== 'completed' || !review?.approved || !Array.isArray(review.mediaFindings)) return;
-      return review.mediaFindings.find(row => row.taskId === task.id && row.evidence &&
+      if (!review?.approved || !Array.isArray(review.mediaFindings)) return;
+      return review.mediaFindings.find(row => row?.taskId === task.id && row.evidence &&
+        (t.status === 'completed' || (t.status === 'failed' && t.qualityGate && row.status === 'fail')) &&
         row.resourceId && row.resourceId === task.output?.resourceId && row.nodeId === task.output?.nodeId);
     });
     const rejected = checks.find(row => row?.status === 'fail');

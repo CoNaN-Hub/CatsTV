@@ -89,7 +89,10 @@ func goalMediaTarget(domain Domain, work assistantturns.GoalMediaWork, prompt, u
 		return GenerationTarget{}, nil, 0, Conflict("goal_media_stale", "媒体原卡不存在或类型已变化", nil)
 	}
 	meta, _ := node["metadata"].(map[string]any)
-	if dependencyString(meta, "taskId") != "" || dependencyString(meta, "storageKey") != "" || dependencyString(meta, "content") != "" || dependencyString(meta, "generationSubmissionState") == "submitting" {
+	// Only replace the exact delivery verified by the goal service in this transaction.
+	occupied := dependencyString(meta, "taskId") != "" || dependencyString(meta, "storageKey") != ""
+	repair := work.RepairTaskID != "" && work.RepairResourceID != "" && dependencyString(meta, "taskId") == work.RepairTaskID && dependencyString(meta, "storageKey") == "resource:"+work.RepairResourceID
+	if (occupied && !repair) || dependencyString(meta, "content") != "" || dependencyString(meta, "generationSubmissionState") == "submitting" {
 		return GenerationTarget{}, nil, 0, Conflict("goal_media_stale", "原卡已有任务或成品，请先使用空白媒体卡", nil)
 	}
 	if _, err := applyGenerationPreference(&Context{Domain: domain}, doc, work.NodeID, work.Kind, preferenceForMedia(work.GenerationPreferences, work.Kind)); err != nil {

@@ -1,3 +1,4 @@
+import { planGoalTasks } from './goal-planning.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,7 +11,8 @@ const evidenceTools = ['canvas_get', 'canvas_nodes_get', 'media_overview', 'medi
 const researchTools = [...evidenceTools, 'skill_catalog', 'skill_get', 'skill_file', 'asset_list', 'asset_get'];
 
 function goalTaskTools(ops, job, request, imageEnabled, author, reviewer) {
-  const authorToolNames = job.task.kind === 'image' || job.task.mediaMode === 'confirm' ? evidenceTools : researchTools;
+  const auditResearch = job.task.requestedByTaskId && /^verify_[a-f0-9]{20}$/.test(job.task.id);
+  const authorToolNames = auditResearch || job.task.kind === 'image' || job.task.mediaMode === 'confirm' ? evidenceTools : researchTools;
   const build = (toolNames, model) => ops.buildTools(job.canvasId, [], { permissionMode: job.permissionMode || 'canvas' },
     { turnId: job.runId }, job.runId, {
       goalLease: job.lease, toolNames, ...(model ? { mediaModel: { api: model.api, modelId: model.id } } : {}),
@@ -19,7 +21,7 @@ function goalTaskTools(ops, job, request, imageEnabled, author, reviewer) {
     authorTools: [...build(authorToolNames, author).map(tool => tool.name === 'skill_get' ? {
       ...tool, name: 'skill_load',
       description: '读取已安装或来源会话选定的技能正文。通过 skill_catalog 取得准确的 skillId、versionId 和 contentHash。',
-    } : tool), goalPrerequisiteTool({ request, lease: job.lease, imageEnabled })],
+    } : tool), ...(auditResearch ? [] : [goalPrerequisiteTool({ request, lease: job.lease, imageEnabled })])],
     reviewerTools: build(evidenceTools, reviewer),
   };
 }
@@ -87,8 +89,15 @@ export function createGoalProjectRuntime({ ops, dataDir, modelDispatch, getDurab
     },
     projects: {
       async start(entry, spec, signal) {
+        const tasks = spec.tasks.map(task => goalProjectMediaDefaults({ ...task, deliverToCanvas: task.kind !== 'analysis' }, imageEnabled));
+        const reviewers = [];
+        if (tasks.some(task => task.mediaMode === 'confirm')) {
+          const models = modelDispatch.getModels(entry);
+          const ref = modelDispatch.getModelRef();
+          for (const model of [ref, entry.reviewerModelRef || ref]) reviewers.push(models.getModel(model.provider, model.modelId));
+        }
         const project = await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(entry.turn.turnId)}/goals`, {
-          ...spec, tasks: spec.tasks.map(task => goalProjectMediaDefaults({ ...task, deliverToCanvas: task.kind !== 'analysis' }, imageEnabled)),
+          ...spec, tasks: planGoalTasks(tasks, reviewers, spec.userRequest || spec.goal),
         }, signal, entry.turn.turnId);
         worker.wake();
         return project;

@@ -20,6 +20,8 @@ type GoalMediaRef struct {
 }
 
 type GoalMediaWork struct {
+	RepairTaskID          string
+	RepairResourceID      string
 	GenerationPreferences model.AssistantGenerationPreferences
 	Ref                   GoalMediaRef
 	ProposalID            string
@@ -40,6 +42,7 @@ type goalMediaOrder struct {
 }
 
 type GoalMediaResult struct {
+	Kind           string `json:"kind,omitempty"`
 	State          string `json:"state"`
 	ProposalID     string `json:"proposalId"`
 	TaskID         string `json:"taskId,omitempty"`
@@ -100,7 +103,23 @@ func (s *Service) goalMediaWork(tx *gorm.DB, goal model.AssistantGoal, task mode
 		return GoalMediaWork{}, err
 	}
 	ref := mediaGoalRef(goal, task)
-	return GoalMediaWork{Ref: ref, ProposalID: goalMediaProposalID(ref), CanvasID: goal.CanvasID,
+	var priorID string
+	if view.RepairResourceID != "" {
+		prior := ref
+		prior.Revision = view.RepairRevision
+		order, err := lookupGoalMediaOrder(tx, goal, prior)
+		if err != nil {
+			return GoalMediaWork{}, err
+		}
+		previously := task
+		previously.Revision = prior.Revision
+		result, err := s.inspectGoalMedia(tx, goal, previously, view.Kind, order)
+		if err != nil || result.State != "ready" || result.ResourceID != view.RepairResourceID || result.TaskID == "" {
+			return GoalMediaWork{}, goalError("goal_media_stale", "返修前的原卡已更换")
+		}
+		priorID = result.TaskID
+	}
+	return GoalMediaWork{RepairTaskID: priorID, RepairResourceID: view.RepairResourceID, Ref: ref, ProposalID: goalMediaProposalID(ref), CanvasID: goal.CanvasID,
 		SourceTurnID: goal.SourceTurnID, NodeID: task.TargetNodeID, Kind: view.Kind, Operation: view.MediaOperation,
 		Title: view.Title, Prompt: view.SpeechText, GenerationPreferences: source.GenerationPreferences}, nil
 }
@@ -211,7 +230,7 @@ func (s *Service) GoalMediaApprovalWork(tx *gorm.DB, userID, proposalID string, 
 }
 
 func (s *Service) inspectGoalMedia(tx *gorm.DB, goal model.AssistantGoal, task model.AssistantGoalTask, kind string, order *goalMediaOrder) (GoalMediaResult, error) {
-	result := GoalMediaResult{State: "waiting", ProposalID: goalMediaProposalID(mediaGoalRef(goal, task)), NodeID: task.TargetNodeID}
+	result := GoalMediaResult{Kind: kind, State: "waiting", ProposalID: goalMediaProposalID(mediaGoalRef(goal, task)), NodeID: task.TargetNodeID}
 	if order == nil || order.Status != "submitted" {
 		return result, nil
 	}

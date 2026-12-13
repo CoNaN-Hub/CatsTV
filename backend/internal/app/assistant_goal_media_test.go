@@ -10,6 +10,15 @@ import (
 )
 
 func TestGoalMediaOwnerApprovalAndDeliveryUnlocksDependents(t *testing.T) {
+	checkMediaWorkflow(t, "direct")
+}
+func TestGoalMediaRepairRequotesAndRechecksOnlyRejectedImage(t *testing.T) {
+	for _, mode := range []string{"pass", "fail", "changed", "group"} {
+		t.Run(mode, func(t *testing.T) { checkMediaWorkflow(t, mode) })
+	}
+}
+func checkMediaWorkflow(t *testing.T, mode string) {
+	repair := mode != "direct"
 	svc, canvasID, revision := newAssistantTurnService(t)
 	t.Cleanup(func() { closeDB(t, svc.Database()) })
 	if err := svc.SaveLocalModelConfig([]byte(`{
@@ -61,6 +70,14 @@ func TestGoalMediaOwnerApprovalAndDeliveryUnlocksDependents(t *testing.T) {
 		spec.Tasks = append(spec.Tasks, task)
 	}
 	spec.Tasks = append(spec.Tasks, assistantturns.GoalTaskSpec{ID: "check", Kind: "analysis", Title: "交付核对", Instruction: "核对素材", DependsOn: kinds})
+	if repair {
+		spec.Tasks[1].DependsOn = append(spec.Tasks[1].DependsOn, "inspect")
+		spec.Tasks[3].DependsOn = append(spec.Tasks[3].DependsOn, "inspect")
+		spec.Tasks = append(spec.Tasks, assistantturns.GoalTaskSpec{ID: "inspect", Title: "核对", Kind: "analysis", Instruction: "核对衣服", QualityGate: "repair", DependsOn: []string{"image"}})
+	}
+	if mode == "group" {
+		spec.Tasks[4].DependsOn = append(spec.Tasks[4].DependsOn, "audio")
+	}
 	project, err := turns.CreateGoalProject("local", source, spec)
 	if err != nil {
 		t.Fatal(err)
@@ -161,20 +178,110 @@ func TestGoalMediaOwnerApprovalAndDeliveryUnlocksDependents(t *testing.T) {
 	claim()
 	completeProgressTaskMaterial(t, svc, canvasID, "image", image)
 	finish("image", claim("image")["image"], image)
+	if repair {
+		if mode == "group" {
+			completeProgressTaskMaterial(t, svc, canvasID, "audio", audio)
+			finish("audio", claim("audio")["audio"], audio)
+		}
+		withAudio := func(data json.RawMessage) json.RawMessage {
+			if mode != "group" {
+				return data
+			}
+			var report map[string]any
+			if err := json.Unmarshal(data, &report); err != nil {
+				t.Fatal(err)
+			}
+			report["text"] = report["text"].(string) + "\n台词正确"
+			qa := report["review"].(map[string]any)
+			qa["mediaFindings"] = append(qa["mediaFindings"].([]any), map[string]string{"taskId": "audio", "nodeId": "audio", "resourceId": "material-audio", "status": "pass", "evidence": "台词正确"})
+			raw, _ := json.Marshal(report)
+			return raw
+		}
+		review := claim("inspect")["inspect"]
+		reject := json.RawMessage(`{"text":"蓝衣应为红衣","review":{"approved":true,"mediaFindings":[{"taskId":"image","nodeId":"image","resourceId":"material-image","status":"fail","evidence":"蓝衣应为红衣"}]}}`)
+		if err := turns.FinishGoalTask("local", review.Lease, withAudio(reject), ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := turns.FinishGoalTask("local", review.Lease, withAudio(reject), ""); err == nil {
+			t.Fatal("old reviewer reused")
+		}
+		retry := claim("image")["image"]
+		if retry.Task.Revision != 2 || retry.Task.RepairResourceID != "material-image" {
+			t.Fatal(retry)
+		}
+		revised := prepare(retry)
+		if revised == imageOrder {
+			t.Fatal("reused approval")
+		}
+		claim()
+		if mode == "changed" {
+			raw, _ := svc.UserCanvasProject("local", canvasID)
+			var doc map[string]any
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range doc["nodes"].([]any) {
+				node := n.(map[string]any)
+				if node["id"] == "image" {
+					node["metadata"].(map[string]any)["storageKey"] = "resource:user-edit"
+				}
+			}
+			raw, _ = json.Marshal(doc)
+			if _, err := svc.UpsertUserCanvasProject("local", raw); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.ApproveGenerationOrder("local", revised, "ui"); err == nil {
+				t.Fatal("overwrote user edit")
+			}
+			return
+		}
+		replacement := approve(revised)
+		completeProgressVersion(t, svc, canvasID, "image", replacement, "replacement")
+		current := claim("image")["image"]
+		if err := turns.FinishGoalTask("local", current.Lease, json.RawMessage(`{}`), ""); err != nil {
+			t.Fatal(err)
+		}
+		second := claim("inspect")["inspect"]
+		if second.Task.Revision != 2 {
+			t.Fatal(second)
+		}
+		if mode == "fail" {
+			if err := turns.FinishGoalTask("local", second.Lease, json.RawMessage(`{"text":"仍为蓝衣","review":{"approved":true,"mediaFindings":[{"taskId":"image","nodeId":"image","resourceId":"material-replacement","status":"fail","evidence":"仍为蓝衣"}]}}`), ""); err != nil {
+				t.Fatal(err)
+			}
+			claim()
+			state, err := turns.GoalProject("local", project.ID)
+			if err != nil || state.Tasks[1].Status != "blocked" || state.PlanVersion != 2 {
+				t.Fatal(state, err)
+			}
+			return
+		}
+		pass := json.RawMessage(`{"text":"红衣","review":{"approved":true,"mediaFindings":[{"taskId":"image","nodeId":"image","resourceId":"material-replacement","status":"pass","evidence":"红衣"}]}}`)
+		if err := turns.FinishGoalTask("local", second.Lease, withAudio(pass), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	videoOrder := prepare(claim("video")["video"])
 	video := approve(videoOrder)
 	completeProgressTaskMaterial(t, svc, canvasID, "video", video)
-	completeProgressTaskMaterial(t, svc, canvasID, "audio", audio)
-	last := claim("video", "audio")
-	finish("video", last["video"], video)
-	finish("audio", last["audio"], audio)
+	if mode == "group" {
+		finish("video", claim("video")["video"], video)
+	} else {
+		completeProgressTaskMaterial(t, svc, canvasID, "audio", audio)
+		last := claim("video", "audio")
+		finish("video", last["video"], video)
+		finish("audio", last["audio"], audio)
+	}
 	next := claim("check")["check"]
+	if repair {
+		delete(next.Inputs, "inspect")
+	}
 	if len(next.Inputs) != 3 {
 		t.Fatalf("downstream missing receipts: %+v", next.Inputs)
 	}
 	for taskID, input := range next.Inputs {
 		var result assistantturns.GoalMediaResult
-		if err := json.Unmarshal(input, &result); err != nil || result.ResourceID != "material-"+taskID || result.NodeID != taskID {
+		if err := json.Unmarshal(input, &result); err != nil || result.ResourceID != "material-"+taskID && !(repair && taskID == "image" && result.ResourceID == "material-replacement") || result.NodeID != taskID {
 			t.Fatalf("downstream received an unverified result: %s, %v", input, err)
 		}
 	}
@@ -186,7 +293,11 @@ func TestGoalMediaOwnerApprovalAndDeliveryUnlocksDependents(t *testing.T) {
 		t.Fatalf("originating chat summary: %+v, %v", summaries, err)
 	}
 	svc.Database().Model(&model.Task{}).Count(&count)
-	if count != 3 {
-		t.Fatalf("want three provider tasks, got %d", count)
+	want := int64(3)
+	if repair {
+		want++
+	}
+	if count != want {
+		t.Fatalf("want %d provider tasks, got %d", want, count)
 	}
 }

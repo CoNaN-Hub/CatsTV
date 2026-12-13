@@ -20,7 +20,7 @@ export async function runGoalProjectMedia(job, { models, author, signal, budget,
     if (!author) throw fail('缺少撰写生成提示词的模型。');
     const instruction = '只完成 deliverable 指定的这一项素材。最终答复只交付 JSON {"input":""}，把 input 替换成实际生成输入。图片和视频只写这段画面及拍摄条件，音乐只写声音特征，配音只写朗读原文。时长、尺寸、分辨率由原卡控制，提示词中不另设这些参数。不要在输入里复述派工、创建卡片、报价、确认、其他素材或交付流程。系统负责解析模型和报价。';
     const brief = {
-      goal: task.title, upstreamRefs: job.inputs,
+      goal: task.title, context: job.context, upstreamRefs: job.inputs,
       resumeContext: goalResumeContext(job.checkpoint),
       deliverable: { kind: task.kind, operation: task.mediaOperation, title: task.title, instruction: task.instruction },
       acceptance: task.acceptance,

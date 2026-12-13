@@ -23,3 +23,13 @@ test('truthful review may pass while the image fails, and old findings never cer
   media.output = { ...raw, resourceId: 'replacement' };
   assert.equal(result(), 'unchecked');
 });
+
+test('a failed or stale gate cannot certify an old passing verdict', () => {
+  const media = { id: 'a', kind: 'image', status: 'completed', output: { nodeId: 'n', resourceId: 'r' } };
+  const finding = { taskId: 'a', ...media.output, status: 'pass', evidence: '红衣' };
+  const audit = { kind: 'analysis', qualityGate: 'repair', status: 'failed', dependsOn: ['a'],
+    output: { review: { approved: true, mediaFindings: [finding] } } };
+  assert.equal(projectAcceptance([media, audit])[0].status, 'unchecked');
+  finding.status = 'fail';
+  assert.equal(projectAcceptance([media, audit])[0].status, 'fail');
+});

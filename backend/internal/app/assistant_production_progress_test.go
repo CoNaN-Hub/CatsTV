@@ -75,19 +75,23 @@ func completeProgressMaterial(t *testing.T, svc *Service, canvasID, nodeID strin
 
 func completeProgressTaskMaterial(t *testing.T, svc *Service, canvasID, nodeID string, task model.Task) {
 	t.Helper()
+	completeProgressVersion(t, svc, canvasID, nodeID, task, nodeID)
+}
+func completeProgressVersion(t *testing.T, svc *Service, canvasID, nodeID string, task model.Task, version string) {
+	t.Helper()
 	if err := svc.Database().Model(&task).Update("status", model.TaskStatusSucceeded).Error; err != nil {
 		t.Fatal(err)
 	}
 	kind := task.Type[len("canvas_"):]
-	resourceID := "material-" + nodeID
+	resourceID := "material-" + version
 	if err := svc.Database().Create(&model.Resource{ID: resourceID, UserID: "local", Status: model.ResourceStatusReady}).Error; err != nil {
 		t.Fatal(err)
 	}
 	output, _ := json.Marshal(localtask.CanonicalOutput{OutputIndex: 0, MediaType: kind, ResourceID: resourceID, TargetBinding: &localtask.TargetBinding{NodeID: nodeID}})
-	if err := svc.Database().Create(&model.Result{ID: "result-" + nodeID, UserID: "local", TaskID: task.ID, Kind: localtask.ResultKindGenerationOutput, Payload: string(output)}).Error; err != nil {
+	if err := svc.Database().Create(&model.Result{ID: "result-" + version, UserID: "local", TaskID: task.ID, Kind: localtask.ResultKindGenerationOutput, Payload: string(output)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	asset, _ := json.Marshal(map[string]any{"id": "asset-" + nodeID, "title": nodeID, "kind": kind, "coverUrl": "", "tags": []any{}, "data": map[string]any{"storageKey": "resource:" + resourceID, "width": 1, "height": 1, "bytes": 1, "mimeType": "video/mp4"}})
+	asset, _ := json.Marshal(map[string]any{"id": "asset-" + version, "title": nodeID, "kind": kind, "coverUrl": "", "tags": []any{}, "data": map[string]any{"storageKey": "resource:" + resourceID, "width": 1, "height": 1, "bytes": 1, "mimeType": "video/mp4"}})
 	if _, err := svc.UpsertUserAsset("local", asset); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ export function goalMediaReceipts(job) {
   if (job.task.kind !== 'analysis') return [];
   return Object.entries(job.inputs ?? {}).filter(([, output]) =>
     output?.state === 'ready' && output.nodeId && output.resourceId)
-    .map(([id, { nodeId, resourceId }]) => ({ id, nodeId, resourceId }));
+    .map(([id, { nodeId, resourceId }]) => ({ id, nodeId, resourceId, ...(job.inputs[id].kind ? { kind: job.inputs[id].kind } : {}) }));
 }
 
 export async function loadGoalMediaEvidence(ops, { goalMediaReceipts, goalLease, canvasId }, signal, model) {

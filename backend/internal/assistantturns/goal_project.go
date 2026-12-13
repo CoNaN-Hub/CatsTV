@@ -39,18 +39,21 @@ type GoalProjectSpec struct {
 }
 
 type GoalTaskSpec struct {
-	ID              string          `json:"id"`
-	Title           string          `json:"title"`
-	GroupTitle      string          `json:"groupTitle,omitempty"`
-	Instruction     string          `json:"instruction"`
-	Kind            string          `json:"kind"`
-	MediaMode       string          `json:"mediaMode,omitempty"`
-	MediaOperation  string          `json:"mediaOperation,omitempty"`
-	SpeechText      string          `json:"speechText,omitempty"`
-	TargetNodeID    string          `json:"targetNodeId,omitempty"`
-	DeliverToCanvas bool            `json:"deliverToCanvas,omitempty"`
-	DependsOn       []string        `json:"dependsOn,omitempty"`
-	Acceptance      json.RawMessage `json:"acceptance,omitempty"`
+	RepairRevision   int             `json:"repairRevision,omitempty"`
+	QualityGate      string          `json:"qualityGate,omitempty"`
+	RepairResourceID string          `json:"repairResourceId,omitempty"`
+	ID               string          `json:"id"`
+	Title            string          `json:"title"`
+	GroupTitle       string          `json:"groupTitle,omitempty"`
+	Instruction      string          `json:"instruction"`
+	Kind             string          `json:"kind"`
+	MediaMode        string          `json:"mediaMode,omitempty"`
+	MediaOperation   string          `json:"mediaOperation,omitempty"`
+	SpeechText       string          `json:"speechText,omitempty"`
+	TargetNodeID     string          `json:"targetNodeId,omitempty"`
+	DeliverToCanvas  bool            `json:"deliverToCanvas,omitempty"`
+	DependsOn        []string        `json:"dependsOn,omitempty"`
+	Acceptance       json.RawMessage `json:"acceptance,omitempty"`
 }
 
 type GoalTaskView struct {
@@ -133,6 +136,9 @@ func validateGoal(spec GoalProjectSpec) error {
 }
 
 func validateGoalTaskSpec(task GoalTaskSpec, instructionLimit int) error {
+	if task.QualityGate != "" && (task.Kind != "analysis" || task.DeliverToCanvas || len(task.DependsOn) == 0 || (task.QualityGate != "repair" && task.QualityGate != "review")) {
+		return invalidGoalProject()
+	}
 	if !goalTaskKey.MatchString(task.ID) ||
 		strings.TrimSpace(task.Title) == "" || utf8.RuneCountInString(task.Title) > 80 ||
 		utf8.RuneCountInString(task.GroupTitle) > 80 ||
@@ -470,7 +476,13 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 			if parseErr != nil {
 				return parseErr
 			}
-			if task.MediaMode == GoalMediaConfirm {
+			if task.QualityGate != "" {
+				var replanned bool
+				replanned, failure, err = s.settleMediaReview(tx, &goal, task, output, now)
+				if replanned || err != nil {
+					return err
+				}
+			} else if task.MediaMode == GoalMediaConfirm {
 				output, failure, err = s.finishGoalMedia(tx, goal, saved, task)
 			} else if task.Kind == "image" && task.DeliverToCanvas {
 				output, failure, err = s.finishGoalImage(tx, goal, lease, output)

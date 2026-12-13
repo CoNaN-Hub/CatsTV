@@ -28,7 +28,7 @@ function wireMediaPart(part, videoField) {
 
 export function nativeMediaParts(entries, model) {
   const videoField = nativeVideoField(model);
-  if (!videoField) throw new Error('media_input_unsupported');
+  if (!videoField && (model.api !== 'openai-completions' || entries.some(({ part }) => part.type !== 'image' || !part.mimeType?.startsWith('image/')))) throw new Error('media_input_unsupported');
   let bytes = 0;
   return entries.flatMap(({ upstreamTaskId, imageView, part }) => {
     bytes += validatePart(part);

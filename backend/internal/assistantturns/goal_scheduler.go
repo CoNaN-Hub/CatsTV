@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -92,6 +93,7 @@ func (s *Service) claimProjectTasks(tx *gorm.DB, goal model.AssistantGoal, permi
 		}
 	}
 	limit = min(limit, concurrency-active)
+	prioritizeGoalBranches(tasks, byID, limit, now)
 	var result []GoalTaskClaim
 	var revisedTaskIntents map[string]bool
 	for _, task := range tasks {
@@ -165,4 +167,47 @@ func (s *Service) claimProjectTasks(tx *gorm.DB, goal model.AssistantGoal, permi
 		})
 	}
 	return result, nil
+}
+
+// Recompute on each claim, including after steering and prerequisite changes.
+// Under contention release the longest dependency chain first. Keep original
+// order for ties and whenever all ready tasks fit.
+func prioritizeGoalBranches(tasks []goalTaskState, byID map[string]goalTaskState, slots int, now time.Time) {
+	if slots <= 0 {
+		return
+	}
+	children := map[string][]string{}
+	ready := 0
+	for _, t := range tasks {
+		if !goalTaskLive(t.Status) {
+			continue
+		}
+		runnable := t.Status == goalQueued || t.LeaseUntil == nil || !t.LeaseUntil.After(now)
+		for _, id := range t.view.DependsOn {
+			children[id] = append(children[id], t.TaskID)
+			runnable = runnable && byID[id].Status == goalCompleted
+		}
+		if runnable {
+			ready++
+		}
+	}
+	if ready <= slots {
+		return
+	}
+	depth := map[string]int{}
+	var length func(string) int
+	length = func(id string) int {
+		if n := depth[id]; n > 0 {
+			return n
+		}
+		depth[id] = 1
+		for _, child := range children[id] {
+			depth[id] = max(depth[id], 1+length(child))
+		}
+		return depth[id]
+	}
+	for _, t := range tasks {
+		length(t.TaskID)
+	}
+	sort.SliceStable(tasks, func(i, j int) bool { return depth[tasks[i].TaskID] > depth[tasks[j].TaskID] })
 }
