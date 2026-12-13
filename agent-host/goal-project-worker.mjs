@@ -241,7 +241,8 @@ export async function runGoalProjectTask(job, options) {
   const rangeLabel = characterRange ? `${characterRange.min} 至 ${characterRange.max} 字` : '';
   const authorChecks = characterRange ? [...checks, { id: 'character-range', required: true,
     instruction: `完整正文须为 ${rangeLabel}（含标点），尽量写在区间中部，写完后提交完整稿。` }] : checks;
-  const mediaReview = goalMediaReceipts(job).length > 0;
+  const receipts = goalMediaReceipts(job);
+  const mediaReview = receipts.length > 0;
   if (mediaReview && [author, reviewer].some(model => !supportsNativeMedia({ api: model.api, modelId: model.id }))) {
     throw failure('这项核对需要能读取原生音视频的专员和审稿模型。请为 Super Agent 选择支持音视频的模型再重试。');
   }
@@ -374,7 +375,7 @@ export async function runGoalProjectTask(job, options) {
     }
     if (savedDraft === undefined || text !== draft) await save({ version, text });
     const review = await reviewTextDraft({
-      checklist: checks, output: text, facts, feedbackLimit: 1100, useLineCitations: mediaReview, mediaReview,
+      checklist: checks, output: text, facts, feedbackLimit: 1100, useLineCitations: mediaReview, mediaReview, receipts,
       ask: (prompt, acceptance) => run('review', reviewer, characterRange
         ? `${prompt}\n系统已核对字数，正文为 ${characterCount} 字，符合 ${rangeLabel} 的要求。按清单审查其余要求。${rangeOnly ? '用户没有指定句数。' : ''}`
         : prompt, { phase: 'review', draft: text }, acceptance, version),

@@ -424,6 +424,7 @@ test('a goal summary in the original durable chat cites persisted failures witho
           claimed = true;
           return [{ id: 'goal', canvasId: 'canvas', sessionId: entry.sessionId, summaryTurnId: 'goal-summary',
             summaryClaimedAt: 'clock', goal: '交付分镜', tasks: [
+              { id: 'still', kind: 'image', title: '未审剧照', status: 'completed', output: { nodeId: 'still-node', resourceId: 'img' } },
               { id: 'note', kind: 'text', title: '氛围便条', status: 'completed', output: { nodeId: 'note-node', text: '黄昏灯亮了。' } },
               { id: 'script', kind: 'script', title: '两镜分镜', status: 'failed', failure: '分镜稿须为包含 rows 的 JSON', output: { nodeId: 'not-delivered' } },
               { id: 'hand-off', title: '后续交付', status: 'blocked', dependsOn: ['script'] },
@@ -438,6 +439,7 @@ test('a goal summary in the original durable chat cites persisted failures witho
     worker.wake();
     assert.equal((await finished.promise).failed, false);
     assert.match(record.reply, /氛围便条.*画布/u);
+    assert.match(record.reply, /未审剧照.*内容尚未核实/u);
     assert.deepEqual(record.deliveredNodes, [{ nodeId: 'note-node', title: '氛围便条', kind: 'text', snippet: '黄昏灯亮了。' }]);
     assert.match(record.nextStep, /未交付/u);
     const history = await fixture.store.history('canvas', entry.sessionId);
@@ -547,15 +549,19 @@ test('a persisted goal releases the main chat and two specialist jobs can overla
       },
     });
     fixture = await modelFixture(directory, 'fixture', ['fixture'], body => {
-      const lastInput = body.messages.findLast(message => message.role === 'user');
+      const lastInput = body.messages.findLast(message => message.role === 'user' && !JSON.stringify(message).includes('<beeftv_studio>'));
       if (JSON.stringify(lastInput).includes('交付便条和口播')) {
         return { toolCalls: [{ id: 'create', name: 'goal_project_start', args: { goal: '交付便条和口播', tasks } }] };
       }
       return { reply: '主对话可以继续。' };
     }, {
+      readCanvas: async () => ({ revision: 1, nodes: [
+        { id: 'note1', type: 'text', title: '项目记忆', metadata: { content: '用粤语口播' } },
+      ] }),
       goalProjects: {
         async start(entry, spec) {
           assert.equal(entry.turn.turnId, 'main-a');
+          assert.match(spec.context, /用粤语口播/);
           assert.deepEqual(spec.tasks, tasks);
           const goalId = 'goal-acceptance';
           queue.push(...tasks.map(task => ({ lease: { goalId, taskId: task.id }, task })));

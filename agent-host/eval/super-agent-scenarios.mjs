@@ -1,3 +1,4 @@
+import { projectAcceptance } from '../goal-acceptance.mjs';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { completeGoalScriptRows, parseScriptGoalDraft } from '../goal-delivery.mjs';
@@ -140,10 +141,20 @@ function structuredDelivery(node, spec) {
 }
 
 function addDeliveryChecks(check, spec, turn, canvas) {
+  const receipt = turn?.project?.tasks.find(item => item.id === spec.id);
   const task = taskIn(turn, spec.id);
-  const node = nodeIn(canvas, task?.deliveryRef?.nodeId);
+  const node = nodeIn(canvas, receipt?.output?.nodeId ?? task?.deliveryRef?.nodeId);
   const prefix = `${turn?.id ?? 'draft'}:${spec.id}`;
-  check(`${prefix}:binding`, !turn?.end || !Array.isArray(canvas?.nodes) ? null : approvedBinding(task, node, spec.kind),
+  let bound;
+  if (turn?.project) {
+    const output = receipt?.output;
+    bound = receipt?.kind === spec.kind && receipt.status === 'completed' && output?.review?.approved === true &&
+      node?.type === spec.kind && (spec.kind === 'script'
+        ? Array.isArray(output.rows) && output.rows.length > 0 && output.rows.length === node.metadata?.storyboard?.rows?.length &&
+          output.rows.every((row, i) => Object.entries(row).every(([k, value]) => isDeepStrictEqual(node.metadata.storyboard.rows[i]?.[k], value)))
+        : nonempty(output.text) && node.metadata?.content === output.text);
+  } else bound = approvedBinding(task, node, spec.kind);
+  check(`${prefix}:binding`, !turn?.end || !Array.isArray(canvas?.nodes) ? null : bound,
     '当前画布上的真实节点绑定本稿次，保存内容与放行稿一致。');
   check(`${prefix}:structure`, node ? structuredDelivery(node, spec) : null,
     '保存内容符合简报的字段、固定文字或逐镜时长。');
@@ -272,6 +283,14 @@ export function evaluateSuperAgentScenario(scenario, { turns = [], canvas, media
     const expectedRejection = turnSpec.manualEdit && byLabel.get(turnSpec.manualEdit.labelId)?.humanVerdict === 'fail' &&
       turn.end?.errorReason === 'goal_team_incomplete' && taskIn(turn, turnSpec.manualEdit.taskId)?.manualDraftNeedsReview === true;
     const snapshot = turn.canvasAfter ?? (index === scenario.turns.length - 1 ? canvas : undefined);
+    if (turn.project) {
+      for (const item of projectAcceptance(turn.project.tasks)) {
+        check(`${turnSpec.id}:${item.id}:media-quality`, item.status === 'unchecked' ? null : item.status === 'pass',
+          '实物核对必须绑定当前媒体资源。');
+      }
+      check(`${turnSpec.id}:project`, turn.project.status === 'completed' && turn.project.summaryStatus === 'completed' &&
+        turn.project.tasks.every(t => t.status === 'completed'), '后台任务和工程汇总均成功结束。');
+    }
     if (turnSpec.directResult) {
       check(`${turnSpec.id}:official-turn`, turn.end ? !!turn.end.turnId && !turn.end.error && !turn.end.cancelled : null,
         '直接执行的目标正常结束。');
@@ -279,7 +298,7 @@ export function evaluateSuperAgentScenario(scenario, { turns = [], canvas, media
       continue;
     }
     check(`${turnSpec.id}:official-turn`, turn.end ? !!turn.end.turnId && (!turn.end.error || expectedRejection) &&
-      !turn.end.cancelled && Array.isArray(turn.end.goalTeam?.tasks) && turn.end.goalTeam.tasks.length > 0 : null,
+      !turn.end.cancelled && (turn.project?.tasks?.length > 0 || turn.end.goalTeam?.tasks?.length > 0) : null,
     '官方结束事件包含已执行的 Super Agent 协作记录。');
     for (const spec of turnSpec.deliveries ?? []) addDeliveryChecks(check, spec, turn, snapshot);
     if (turnSpec.qualitative) check(`${turnSpec.id}:creative-quality`, null, `待独立评阅。${turnSpec.qualitative}`);

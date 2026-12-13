@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reviewTextDraft } from './goal-text-review.mjs';
+import { projectAcceptance } from './goal-acceptance.mjs';
+
+test('truthful review may pass while the image fails, and old findings never certify a replacement', async () => {
+  const raw = { id: 'third', nodeId: 'original', resourceId: 'blue' };
+  const output = '第三镜实际为蓝衣，要求红衣。';
+  const review = await reviewTextDraft({ checklist: [{ id: 'qa', required: true }], facts: [], output, feedbackLimit: 200,
+    useLineCitations: true, mediaReview: true, receipts: [raw], ask: async () => JSON.stringify({
+      checks: [{ id: 'qa', status: 'pass', evidenceLine: 1 }],
+      mediaFindings: [{ taskId: raw.id, status: 'fail', evidenceLine: 1 }],
+    }) });
+  assert.equal(review.approved, true);
+  const media = { id: raw.id, kind: 'image', status: 'completed', output: raw };
+  const report = { kind: 'analysis', status: 'completed', dependsOn: [raw.id], output: { review } };
+  const result = () => projectAcceptance([media, report])[0].status;
+  assert.equal(result(), 'fail');
+  assert.deepEqual(projectAcceptance([report]), []);
+  assert.equal(projectAcceptance([media])[0].status, 'unchecked');
+  review.mediaFindings[0].status = 'pass';
+  assert.equal(result(), 'pass');
+  media.output = { ...raw, resourceId: 'replacement' };
+  assert.equal(result(), 'unchecked');
+});

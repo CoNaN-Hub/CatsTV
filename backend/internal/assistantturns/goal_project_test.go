@@ -212,3 +212,31 @@ func TestGoalTextTargetEditThenRestoreFencesOnlyThatTarget(t *testing.T) {
 		t.Fatalf("a duplicate title should not prevent the independent delivery: %#v", nodes)
 	}
 }
+
+func TestRecentGoalsScopedToOpenTurn(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	plan := assistantturns.GoalProjectSpec{Goal: "角色设定", Tasks: []assistantturns.GoalTaskSpec{{ID: "copy", Title: "写设定", Instruction: "描述人物", Kind: "text"}}}
+	g, err := fx.turns.CreateGoalProject(fx.userID, continuationSource, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := fx.turns.RecentGoals(fx.userID, continuationSource); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.turns.RecentGoals(fx.userID, continuationSource); err == nil {
+		t.Fatal("closed turn")
+	}
+	const next = "abcde0aabbccddee"
+	openGoalSource(t, fx, next, assistantturns.PermissionCanvas)
+	if _, err := fx.turns.RecentGoals("other", next); err == nil {
+		t.Fatal("wrong owner")
+	}
+	rows, err := fx.turns.RecentGoals(fx.userID, next)
+	if err != nil || len(rows) != 1 || rows[0].ID != g.ID || rows[0].Counts["queued"] != 1 {
+		t.Fatal(rows, err)
+	}
+}

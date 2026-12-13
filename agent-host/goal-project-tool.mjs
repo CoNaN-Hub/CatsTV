@@ -213,6 +213,11 @@ export function goalProjectTool({ entry, state, update, projects }) {
       if (active.clarification) throw new Error('先等待用户提交澄清答复');
       const { opening, ...plan } = spec;
       const userRequest = active.clarifiedGoal || active.userText?.trim() || '';
+      const note = entry.projectNote;
+      if (note?.turnId === active.turnId && note?.memory) {
+        const context = [plan.context, note.memory].filter(Boolean).join('\n');
+        if (Buffer.byteLength(context) <= 24000) plan.context = context;
+      }
       const tasks = plan.tasks.map(task => {
         const range = goalTaskTextLength(userRequest, task);
         const planned = range && !range.sentenceCount ? withoutPlannerSentenceCount(task) : task;

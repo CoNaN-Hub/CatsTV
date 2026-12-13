@@ -13,6 +13,8 @@ const stopReasons = {
   budget_unconfigured: '人民币评测预算未配置',
   price_unconfigured: '模型计量单价未配置',
   eval_turn_incomplete: '未取得本轮官方结束回执',
+  eval_project_timeout: '等待目标工程或汇总超时',
+  eval_project_invalid: '工程与当前画布、回合或计划版本不匹配',
   eval_turn_timeout: '等待本轮结束超时',
   eval_run_failed: '评测运行中断',
 };

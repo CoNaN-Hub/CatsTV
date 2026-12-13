@@ -1,13 +1,15 @@
+import { projectAcceptance } from './goal-acceptance.mjs';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 
 const startTag = '<goal_project_summary>\n';
 const endTag = '\n</goal_project_summary>';
 const inlineText = value => String(value || '').replace(/[\r\n]+/gu, ' ').replace(/[\\`*_\[\]<>]/gu, '\\$&').trim();
 
-function deliveredNodeReceipts(tasks) {
+function deliveredNodeReceipts(tasks, assessments) {
   const seen = new Set();
   const delivered = [];
   for (const task of tasks) {
+    if (assessments.has(task.id) && assessments.get(task.id).status !== 'pass') continue;
     const output = task.status === 'completed' && task.output;
     const nodeId = output?.nodeId;
     if (typeof nodeId !== 'string' || !nodeId || seen.has(nodeId)) continue;
@@ -21,17 +23,18 @@ function deliveredNodeReceipts(tasks) {
   return delivered;
 }
 
-function summaryNextStep(tasks, deliveredNodes) {
+function summaryNextStep(tasks, deliveredNodes, assessments) {
   if (tasks.some(task => task.status !== 'completed')) return '可以先处理未交付的任务，已经交付的卡片可继续使用。';
+  if ([...assessments.values()].some(item => item.status !== 'pass')) return '请先处理未通过或尚未核实的素材。';
   if (deliveredNodes.some(node => node.kind === 'script')) return '可以从这份分镜里挑一个镜头，继续细化画面和运镜。';
   if (deliveredNodes.length) return `可以从「${deliveredNodes[0].title}」继续细化。`;
   return undefined;
 }
 
-function summaryContent(project, deliveredNodes) {
+function summaryContent(project, deliveredNodes, assessments) {
   const snippets = new Map(deliveredNodes.map(node => [node.nodeId, node.snippet]));
   const tasks = project.tasks.map(({ id, title, dependsOn, status, failure, output }) => ({
-    id, title, dependsOn, status, failure,
+    id, title, dependsOn, status, failure, assessment: assessments.get(id),
     ...(status === 'completed' && output ? {
       nodeId: output.nodeId,
       text: output.nodeId ? undefined : output.text?.slice(0, 1600),
@@ -51,7 +54,10 @@ function formatSummary(tasks) {
   const delivered = [], incomplete = [];
   for (const task of tasks) {
     const title = inlineText(task.title);
-    if (task.status === 'completed') {
+    if (task.assessment && task.assessment.status !== 'pass') {
+      const issue = task.assessment.status === 'fail' ? '内容未通过核对 · ' + inlineText(task.assessment.evidence) : '内容尚未核实';
+      incomplete.push(`- ${title}（已生成，${issue}）`);
+    } else if (task.status === 'completed') {
       const shots = task.shotCount ? `，${task.shotCount} 镜${task.duration ? `，共 ${task.duration} 秒` : ''}` : '';
       const highlight = task.snippet && task.snippet !== task.title ? ` · ${inlineText(task.snippet)}` : '';
       delivered.push(`- ${title}${task.nodeId ? `（已写入画布${shots}）` : ''}${highlight}${task.text ? `\n\n${task.text}` : ''}`);
@@ -66,7 +72,7 @@ function formatSummary(tasks) {
     ? `这次先交付了 ${delivered.length} 项，剩下的进度也一并记在这里。`
     : `这次的 ${delivered.length} 项工作都交付了。`;
   return [opening, delivered.length && `**已交付**\n\n${delivered.join('\n')}`,
-    incomplete.length && `**未交付**\n\n${incomplete.join('\n')}`].filter(Boolean).join('\n\n');
+    incomplete.length && `**未交付或待验收**\n\n${incomplete.join('\n')}`].filter(Boolean).join('\n\n');
 }
 
 export function streamGoalSummary(model, context) {
@@ -127,10 +133,11 @@ export function createGoalSummaryWorker({ runtime, getDurable, followTurn, ops, 
               turnId, canvasId, sessionId, permissionMode: 'read-only',
             }, signal);
             let pending;
-            const deliveredNodes = deliveredNodeReceipts(project.tasks);
+            const assessments = new Map(projectAcceptance(project.tasks).map(item => [item.id, item]));
+            const deliveredNodes = deliveredNodeReceipts(project.tasks, assessments);
             const submission = authority.open === false ? null : await durable.submit(entry, {
-              turnId, requestId, goalSummaryId: goalId, content: summaryContent(project, deliveredNodes), deliveredNodes,
-              nextStep: summaryNextStep(project.tasks, deliveredNodes),
+              turnId, requestId, goalSummaryId: goalId, content: summaryContent(project, deliveredNodes, assessments), deliveredNodes,
+              nextStep: summaryNextStep(project.tasks, deliveredNodes, assessments),
               userText: '目标工程自动汇总', revisionBefore: authority.revision ?? 0,
             }, { onSubmitted: current => { pending = followTurn(entry, current); } });
             if (!submission && authority.open === false) await durable.recoverForRead(entry);

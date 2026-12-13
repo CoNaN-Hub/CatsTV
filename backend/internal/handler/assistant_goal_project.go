@@ -123,6 +123,10 @@ func registerAssistantGoalRuntime(r gin.IRouter, svc assistantRuntimeRouteServic
 		}
 		c.Set("goalProjectOwner", user.ID)
 	})
+	routes.GET("/turns/:turnId/goal-history", func(c *gin.Context) {
+		history, err := svc.AssistantTurns().RecentGoals(c.GetString("goalProjectOwner"), c.Param("turnId"))
+		goalRuntimeReply(c, gin.H{"recent": history}, err)
+	})
 	routes.POST("/turns/:turnId/goals", func(c *gin.Context) {
 		var spec assistantturns.GoalProjectSpec
 		if !decodeGoalBody(c, &spec) {

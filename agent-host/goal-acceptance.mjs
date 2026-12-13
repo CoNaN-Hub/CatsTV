@@ -1,0 +1,31 @@
+// An accurate review may describe a defective artifact. Keep these verdicts independent.
+export function mediaFindings(receipts, findings, lines) {
+  const rows = Array.isArray(findings) ? findings : [];
+  return receipts.map(({ id, nodeId, resourceId }) => {
+    const matches = rows.filter(row => row?.taskId === id);
+    const row = matches.length === 1 ? matches[0] : null;
+    const quote = Number.isSafeInteger(row?.evidenceLine) && lines[row.evidenceLine - 1];
+    const valid = quote && ['pass', 'fail'].includes(row.status);
+    return { taskId: id, nodeId, resourceId, status: valid ? row.status : 'unchecked',
+      ...(valid ? { evidence: quote } : {}) };
+  });
+}
+
+export function projectAcceptance(tasks) {
+  const results = [];
+  for (const task of tasks) {
+    if (task.status !== 'completed' || !['image', 'video', 'audio'].includes(task.kind)) continue;
+    const reviews = tasks.filter(t => t.kind === 'analysis' && t.dependsOn?.includes(task.id));
+    const checks = reviews.map(t => {
+      const review = t.output?.review;
+      if (t.status !== 'completed' || !review?.approved || !Array.isArray(review.mediaFindings)) return;
+      return review.mediaFindings.find(row => row.taskId === task.id && row.evidence &&
+        row.resourceId && row.resourceId === task.output?.resourceId && row.nodeId === task.output?.nodeId);
+    });
+    const rejected = checks.find(row => row?.status === 'fail');
+    results.push({ id: task.id, title: task.title, status: rejected ? 'fail' :
+      checks.length && checks.every(row => row?.status === 'pass') ? 'pass' : 'unchecked',
+      evidence: rejected?.evidence });
+  }
+  return results;
+}

@@ -160,6 +160,7 @@ export function createDurableSessionStore({
   }
   async function refreshStudioDigest(entry, turnId = entry.turn.turnId,
     { selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, computeDiff = false, signal } = {}) {
+    delete entry.projectNote;
     if (typeof readCanvas !== 'function') return '';
     try {
       const canvas = await readCanvas(entry, signal, turnId);
@@ -170,7 +171,9 @@ export function createDurableSessionStore({
         entry.turn.textHandoffReferences = materials.references;
         textHandoff.captureSnapshot(canvas);
       }
-      const digest = buildStudioDigest(canvas, { selectedNodeIds, continuation });
+      const recentGoals = entry.goalHistory?.id === turnId ? entry.goalHistory?.recent : undefined;
+      const digest = buildStudioDigest(canvas, { selectedNodeIds, continuation, recentGoals });
+      if (digest.memory) entry.projectNote = { turnId, memory: digest.memory };
       entry.turn.studioReadAvailable = true;
       let diffText = '';
       await update(entry, (doc) => {

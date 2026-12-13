@@ -88,7 +88,26 @@ function client(config) {
   };
 }
 
-async function runScenario(request, scenario, canvasId, meter) {
+export async function waitForProject(request, canvasId, end, { timeout = 480000, interval = 400 } = {}) {
+  const deadline = Date.now() + timeout;
+  let version;
+  do {
+    const response = await request('/api/assistant/goals/' + codec(end.goalProjectId));
+    const project = response?.data;
+    if (response?.code !== 0 || project?.id !== end.goalProjectId || project.canvasId !== canvasId ||
+        !end.turnId || ![project.sourceTurnId, project.latestTurnId].includes(end.turnId) ||
+        (end.sessionId && project.sessionId !== end.sessionId) || !Number.isInteger(project.planVersion) ||
+        !Array.isArray(project.tasks) || !project.tasks.length) throw new Error('eval_project_invalid');
+    if (version !== undefined && project.planVersion < version) throw new Error('eval_project_invalid');
+    version = project.planVersion;
+    if (setOfStableStatuses.has(project.status) && project.tasks.every(task => setOfStableStatuses.has(task.status)) &&
+        ['completed', 'failed'].includes(project.summaryStatus)) return project;
+    await delay(interval);
+  } while (Date.now() < deadline);
+  throw new Error('eval_project_timeout');
+}
+
+export async function runScenario(request, scenario, canvasId, meter) {
   const path = '/__eval/canvases/' + codec(canvasId);
   const turns = [];
   let sessionId;
@@ -118,14 +137,17 @@ async function runScenario(request, scenario, canvasId, meter) {
     turn.end = terminalOf(stream, 'turn_end');
     if (!turn.end) throw new Error('eval_turn_incomplete');
     sessionId = turn.end?.sessionId || terminalOf(stream, 'session')?.sessionId || sessionId;
+    if (turn.end.goalProjectId) {
+      turn.project = await waitForProject(request, canvasId, turn.end);
+    }
     turn.canvasAfter = canvas = await request(path);
   }
   return { turns, canvas };
 }
 
-function evaluateCase(scenario, evidence, meter, meterId) {
+export function evaluateCase(scenario, evidence, meter, meterId) {
   const { checks, qa, prechecks } = evaluateSuperAgentScenario(scenario, evidence);
-  const counts = checks.filter(check => !check.id.endsWith(':creative-quality')).reduce((totals, { status }) => {
+  const counts = checks.reduce((totals, { status }) => {
     totals[status] = (totals[status] || 0) + 1;
     return totals;
   }, {});

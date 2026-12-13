@@ -3,6 +3,8 @@
 // 纯函数、无 IO、结果确定（同一画布状态永远得到同一段文字），便于提示词缓存与测试。
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai/utils/transcript';
 
+import { isProjectNote, projectNotePreview, historyPreview } from './project-memory.mjs';
+
 const TYPE_LABEL = {
   image: '图片', video: '视频', audio: '音频', text: '文本', markdown: '文档', script: '分镜板',
   frame: '分组', svg: 'SVG', html: '网页', panorama: '全景', compare: '对比', chart: '图表',
@@ -326,7 +328,7 @@ function boundGenerationResult(node) {
   return `nodeId=${node.id} resourceId=${id} taskId=${taskId}`;
 }
 
-export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [], continuation = false } = {}) {
+export function buildStudioDigest(canvas, { maxBytes = 3600, recentGoals, selectedNodeIds = [], continuation = false } = {}) {
   const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : [];
   const connections = Array.isArray(canvas?.connections) ? canvas.connections : [];
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -351,7 +353,10 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
     const results = selected.slice(0, 8).map(boundGenerationResult).filter(Boolean);
     if (results.length) lines.push(`目标卡当前绑定的产物（按 taskId 核对本次任务；检查时直接给 media_overview 传 nodeId 和 resourceId）：${results.join('；')}`);
   }
-  const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script');
+  const memory = projectNotePreview(nodes);
+  if (memory) lines.push(memory);
+  if (recentGoals?.length) lines.push(historyPreview(recentGoals));
+  const documents = nodes.filter(node => !isProjectNote(node) && !MEDIA.has(node.type) && node.type !== 'script');
   if (documents.length) {
     lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => {
       const raw = String(node.metadata?.content || node.metadata?.composerContent || '');
@@ -396,7 +401,7 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
     if (!hidden) lines.push('…分镜明细已收缩，需要时用 canvas_get 读取分镜板');
     text = lines.join('\n');
   }
-  return { text, snapshot: snapshotOf(nodes), stats: { revision: canvas?.revision ?? null, nodes: nodes.length, connections: connections.length } };
+  return { text, memory, snapshot: snapshotOf(nodes), stats: { revision: canvas?.revision ?? null, nodes: nodes.length, connections: connections.length } };
 }
 
 // 快照：节点 id → 内容指纹/状态/标题。只存很小的几个字段，进会话文档。

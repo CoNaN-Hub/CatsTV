@@ -120,6 +120,17 @@ const durable = createDurableSessionStore({
         !Number.isSafeInteger(canvas.revision) || canvas.revision < 0 ||
         (canvas.nodes != null && !Array.isArray(canvas.nodes)) ||
         (canvas.connections != null && !Array.isArray(canvas.connections))) throw new Error('invalid_canvas_read_result');
+    const id = turnId || entry.turn.turnId;
+    if (entry.superAgent && !entry.input?.goalNodeScope && !entry.input?.goalSummaryId && entry.goalHistory?.id !== id) {
+      try {
+        const { recent } = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(id)}/goal-history`, undefined, signal);
+        entry.goalHistory = { id, recent };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        // Older backends can still provide a usable live canvas.
+        delete entry.goalHistory;
+      }
+    }
     return { ...canvas, nodes: canvas.nodes ?? [], connections: canvas.connections ?? [] };
   },
   authorizeTurn: async ({canvasId, turnId,sessionId,includeUndoneTurns}) => {
