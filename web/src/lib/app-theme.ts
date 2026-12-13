@@ -242,6 +242,17 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = "classic"): T
                 hoverBorderColor: interactiveBorder,
                 activeShadow: focusShadow,
             },
+            Slider: {
+                railSize: 3,
+                railBg: color.controlBorder,
+                trackBg: color.solidBg,
+                trackHoverBg: color.solidHoverBg,
+                colorBgElevated: color.solidBg,
+                handleSize: 12,
+                handleSizeHover: 14,
+                handleLineWidth: 0,
+                handleLineWidthHover: 0,
+            },
             Switch: {
                 handleBg: color.switchOffHandle,
                 handleShadow: dark ? "0 1px 4px rgba(0, 0, 0, 0.42)" : "0 1px 2px rgba(0, 0, 0, 0.2)",
@@ -296,6 +307,7 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = "classic"): T
                 darkItemSelectedColor: controlTheme.dark.menuText,
             },
             Select: {
+                boxShadowSecondary: "var(--menu-shadow)",
                 borderRadius: metrics.inputRadius,
                 selectorBg: elevatedBackground,
                 optionHeight: 40,
@@ -352,6 +364,8 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = "classic"): T
                 verticalLabelPadding: "0 0 6px",
             },
             Dropdown: {
+                boxShadowSecondary: "var(--menu-shadow)",
+                colorSplit: "var(--menu-border)",
                 paddingBlock: 6,
             },
             Skeleton: {
@@ -376,6 +390,7 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = "classic"): T
                 colorTextLightSolid: color.selectedFg,
             },
             Popover: {
+                boxShadowSecondary: "var(--menu-shadow)",
                 colorBgElevated: elevatedBackground,
             },
         },

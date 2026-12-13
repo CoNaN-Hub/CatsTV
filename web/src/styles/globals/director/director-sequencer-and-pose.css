@@ -187,8 +187,6 @@
 
 .director-pose-controls .ant-slider-handle::after {
     background: var(--cn-text);
-    border: 1px solid var(--background);
-    box-shadow: none;
 }
 
 .director-pose-controls .ant-input-number {

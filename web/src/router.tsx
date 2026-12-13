@@ -2,22 +2,20 @@ import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 
 import { createWorkspaceRouter } from "@/lib/app-routing";
-import "@/lib/plugins/builtin";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { setPluginHostNavigator } from "@/lib/plugins/plugin-host-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
-import { loadAgentsPage, loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadHomePage, loadProjectDetailPage, loadToolsPage } from "@/lib/workspace-route-modules";
+import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadChatPage, loadHomePage, loadProjectDetailPage, loadToolsPage } from "@/lib/workspace-route-modules";
 import { legacyApplicationsLocation } from "@/lib/workspace-routes";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
 
-const AgentsPage = lazy(loadAgentsPage);
 const AssetsPage = lazy(loadAssetsPage);
 const HomePage = lazy(loadHomePage);
+const ChatPage = lazy(loadChatPage);
 const CanvasPage = lazy(loadCanvasPage);
 const CanvasProjectPage = lazy(loadCanvasProjectPage);
-const CreatePage = lazy(loadCreatePage);
 const ToolsPage = lazy(loadToolsPage);
 const NotFound = lazy(() => import("@/pages/not-found"));
 const ProjectDetailPage = lazy(loadProjectDetailPage);
@@ -113,7 +111,7 @@ export const router = createWorkspaceRouter([
         errorElement: <RouteErrorPage />,
         children: [
             { path: "/", element: deferred(<HomePage />) },
-            { path: "/create", element: deferred(<CreatePage />) },
+            { path: "/create", element: <Navigate to="/" replace /> },
             { path: "/tools", element: deferred(<ToolsPage />) },
             {
                 path: "/tasks",
@@ -146,7 +144,8 @@ export const router = createWorkspaceRouter([
                 element: <RequireFeature feature="pluginCenterEnabled"><PluginHostPageRoute /></RequireFeature>,
             },
             { path: "/settings", element: deferred(<SettingsPage />) },
-            { path: "/agents", element: deferred(<AgentsPage />) },
+            // Direct MCP links open the same workspace dialog over the home screen.
+            { path: "/agents", element: deferred(<HomePage />) },
             { path: "/test-voice-recording", element: deferred(<TestVoiceRecording />) },
             {
                 path: "/projects",
@@ -176,6 +175,8 @@ export const router = createWorkspaceRouter([
                 path: "/projects/:projectId/workflow/:unitId/:stage",
                 element: <LocalAwareProjectRoute />,
             },
+            { path: "/chat", element: deferred(<ChatPage />) },
+            { path: "/chat/:id", element: <CanvasProjectPage chat /> },
             { path: "/canvas", element: deferred(<CanvasPage />) },
             { path: "/canvas/:id", element: <CanvasProjectPage /> },
         ],

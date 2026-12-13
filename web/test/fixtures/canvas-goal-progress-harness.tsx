@@ -83,8 +83,8 @@ function Harness() {
         {stream ? <button type="button" style={{ position: "absolute", right: 0 }}
             onClick={() => void assistant.send("制作开场素材", [], [], { agentMode: "super" })}>启动测试回合</button> : null}
         {assistant.open || conversation?.kind === "main" ? <CanvasAssistantSidebar assistant={assistant} canvasTitle="短片画布" dockable={false} readOnly={false}
-            hidden={Boolean(route)} onOpenDispatch={dispatchFixture ? () => go({ kind: "hub" }) : undefined}
-            taskDiscussion={taskDiscussion} onGoalTaskLocated={onGoalTaskLocated}
+            hidden={Boolean(route)}
+            taskDiscussion={taskDiscussion} onGoalTaskLocated={dispatchFixture ? undefined : onGoalTaskLocated}
             goalProjects={goalData.projects} goalAdjustment={goalAdjustment} onClearGoalAdjustment={() => setGoalAdjustment(undefined)}
             selectedNodeIds={[selected]} references={[]} onLocateNodes={ids => setSelected(ids[0])}
             onRunProposal={() => {}} onOpenModelSettings={() => {}} /> : null}

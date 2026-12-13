@@ -25,7 +25,7 @@ function StandaloneStartupErrorHost({
 
     const activeFailure = snapshot.failure || localFailure || normalizeWorkspaceStartupFailure(null);
 
-    const handleRetry = async () => {
+    const handleRetry = React.useCallback(async () => {
         if (retrying) return;
         setRetrying(true);
         try {
@@ -35,7 +35,13 @@ function StandaloneStartupErrorHost({
             setLocalFailure(recorded);
             setRetrying(false);
         }
-    };
+    }, [retrying, onRetryBootstrap]);
+
+    React.useEffect(() => {
+        if (retrying || !["http_502", "http_503", "http_504", "bootstrap_timeout", "bootstrap_network_failed"].includes(activeFailure.reason)) return;
+        const timer = window.setTimeout(() => void handleRetry(), 8000);
+        return () => window.clearTimeout(timer);
+    }, [activeFailure, retrying, handleRetry]);
 
     return (
         <WorkspaceStartupError

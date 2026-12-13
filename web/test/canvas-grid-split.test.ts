@@ -7,9 +7,10 @@ import { CANVAS_GRID_SPLIT_GAP, clampGridSplitSize, isValidGridSplit, layoutGrid
 import { CanvasNodeType } from "../src/types/canvas";
 
 describe("canvas-grid-split", () => {
-    test("clamps size into 1..5", () => {
+    test("clamps size into 1..8", () => {
         expect(clampGridSplitSize(0)).toBe(1);
-        expect(clampGridSplitSize(8)).toBe(5);
+        expect(clampGridSplitSize(8)).toBe(8);
+        expect(clampGridSplitSize(9)).toBe(8);
         expect(clampGridSplitSize(2.6)).toBe(3);
     });
 

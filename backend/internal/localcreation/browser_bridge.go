@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,10 +31,11 @@ var (
 )
 
 type BrowserTask struct {
-	ID       string  `json:"id"`
-	Provider string  `json:"provider"`
-	Request  Request `json:"request"`
-	Action   string  `json:"action,omitempty"`
+	ID        string                 `json:"id"`
+	Provider  string                 `json:"provider"`
+	Request   Request                `json:"request"`
+	Action    string                 `json:"action,omitempty"`
+	Reference *BrowserImageReference `json:"reference,omitempty"`
 }
 
 type BrowserModelCatalog struct {
@@ -226,6 +228,7 @@ func (b *BrowserBridge) Status(provider string) ProviderStatus {
 	}
 	status.FlowRecovery = provider == "google-flow" && b.flowRecovery
 	status.MediaRecovery = b.mediaRecovery
+	status.GeminiImageEdit = provider == "gemini-web" && b.ready["gemini-image-edit"]
 	status.GeminiVideoRecovery = provider == "gemini-web" && b.ready["gemini-video-recovery"]
 	status.FlowSettings = provider == "google-flow" && b.ready["flow-settings"]
 	if catalog, ok := b.catalog[provider]; ok {
@@ -260,7 +263,7 @@ func (b *BrowserBridge) supportsRecovery(request Request) bool {
 
 func (b *BrowserBridge) Executor(provider string) Executor {
 	return func(ctx context.Context, req Request, dir string) (Result, error) {
-		return b.run(ctx, BrowserTask{Provider: provider, Request: req}, dir)
+		return b.run(ctx, BrowserTask{Provider: provider, Request: req, Reference: req.BrowserReference}, dir)
 	}
 }
 
@@ -289,6 +292,9 @@ func (b *BrowserBridge) taskReady(task BrowserTask) bool {
 	request := task.Request
 	needsFlowSettings := task.Provider == "google-flow" && request.Kind != "audio" &&
 		(task.Action == "settings" || request.Model != "" || request.DurationSeconds > 0 || request.Thinking != "")
+	if request.ImageEdit != "" && !b.ready["gemini-image-edit"] {
+		return false
+	}
 	return browserCanRun(b.ready, browserBinding(task.Provider, request.Kind)) && b.supportsRecovery(request) && (!needsFlowSettings || b.ready["flow-settings"])
 }
 
@@ -374,6 +380,13 @@ func (b *BrowserBridge) Finish(secret, id, outcome string, body io.Reader, setti
 	if len(settings) > 0 && settings[0] != nil && settings[0].valid() && task.Provider == "google-flow" && task.Request.Kind != "audio" {
 		receipt = settings[0]
 	}
+	if outcome == "completed" && task.Request.Model == GeminiFlowShotExplorer {
+		if len(settings) == 0 || settings[0] == nil || !validFlowTemplateProject(settings[0].FlowProjectURL) {
+			outcome = "flow_template_unverified"
+		} else {
+			receipt = &CreationSettings{Model: GeminiFlowShotExplorer, FlowProjectURL: settings[0].FlowProjectURL}
+		}
+	}
 	var result browserResult
 	if task.Action == "settings" {
 		if outcome == "completed" && receipt != nil && receipt.Model != "" {
@@ -382,7 +395,13 @@ func (b *BrowserBridge) Finish(secret, id, outcome string, body io.Reader, setti
 			result.err = ErrJobNotFound
 		}
 	} else if task.Action != "check" || outcome != "completed" {
-		result = receiveBrowserResult(task, outcome, body)
+		if outcome == "completed" && task.Request.ImageEdit == "layers" && len(settings) > 0 && settings[0] != nil && settings[0].ImageSizes != nil {
+			result = receiveShotGallery(task, body, *settings[0].ImageSizes)
+		} else if task.Request.Model == GeminiFlowShotExplorer && receipt != nil && settings[0].ImageSizes != nil {
+			result = receiveShotGallery(task, body, *settings[0].ImageSizes)
+		} else {
+			result = receiveBrowserResult(task, outcome, body)
+		}
 		if result.err == nil {
 			result.result.Settings = receipt
 		}
@@ -397,6 +416,15 @@ func receiveBrowserResult(task *browserTask, outcome string, body io.Reader) bro
 		return browserResult{err: errors.New("当前浏览器标签需要登录 Google 或完成网页验证。")}
 	case "controls":
 		return browserResult{err: errors.New("未能确认 Google 网页的生成控件，请检查浏览器中的创作页面。")}
+	case "flow_image_unacknowledged":
+		if task.Provider != "google-flow" || task.Request.Kind != "image" {
+			return browserResult{err: ErrInvalidRequest}
+		}
+		return browserResult{err: errors.New("Google Flow 未确认受理这次图片生成。提示词仍在 Flow 草稿中。")}
+	case "reference_upload":
+		return browserResult{err: errors.New("Gemini 未确认收到参考图片。")}
+	case "flow_template_unverified":
+		return browserResult{err: errors.New("Gemini 未提供可确认的 Google Flow 模板成品。")}
 	case "timeout":
 		return browserResult{err: errors.New("等待网页生成超时，请在原网页核对是否完成。")}
 	case "media":
@@ -431,6 +459,19 @@ func receiveBrowserResult(task *browserTask, outcome string, body io.Reader) bro
 	return browserResult{result: Result{Path: path}}
 }
 
+func validFlowTemplateProject(raw string) bool {
+	address, err := url.Parse(raw)
+	if err != nil || len(raw) > 512 || address.Scheme != "https" || address.User != nil {
+		return false
+	}
+	segments := strings.Split(strings.Trim(address.Path, "/"), "/")
+	if address.Host == "flow.google.com" {
+		return len(segments) == 2 && segments[0] == "project" && segments[1] != ""
+	}
+	return address.Host == "labs.google" && (len(segments) == 5 || len(segments) == 6) &&
+		segments[0] == "fx" && strings.HasPrefix(strings.Join(segments[len(segments)-4:], "/"), "tools/flow/project/")
+}
+
 func (b *BrowserBridge) remove(task *browserTask) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -459,4 +500,50 @@ func browserNonce() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(raw[:]), nil
+}
+
+// The bridge concatenates the images in response order. Validate the complete
+// frame before handing any image to the owned media store.
+func receiveShotGallery(task *browserTask, body io.Reader, sizes []int64) browserResult {
+	invalid := browserResult{err: errors.New("镜头探索图片组不完整，请重新取回。")}
+	if len(sizes) < 1 || len(sizes) > 32 || task.Request.Kind != "image" {
+		return invalid
+	}
+	var total int64
+	for _, size := range sizes {
+		if size <= 0 || size > BrowserResultLimit-total {
+			return invalid
+		}
+		total += size
+	}
+	seen := map[[32]byte]bool{}
+	var out Result
+	for _, size := range sizes {
+		data, err := io.ReadAll(io.LimitReader(body, size))
+		if err != nil || int64(len(data)) != size {
+			return invalid
+		}
+		digest := sha256.Sum256(data)
+		if seen[digest] {
+			continue
+		}
+		seen[digest] = true
+		file, err := os.CreateTemp(task.dir, "shot-*")
+		if err != nil {
+			return invalid
+		}
+		_, err = file.Write(data)
+		if errors.Join(err, file.Close()) != nil {
+			return invalid
+		}
+		if out.Path == "" {
+			out.Path = file.Name()
+		} else {
+			out.AnglePaths = append(out.AnglePaths, file.Name())
+		}
+	}
+	if tail, err := io.ReadAll(io.LimitReader(body, 1)); err != nil || len(tail) != 0 {
+		return invalid
+	}
+	return browserResult{result: out}
 }

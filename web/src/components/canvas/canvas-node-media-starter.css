@@ -38,31 +38,18 @@
 .canvas-node-shell[data-canvas-work-card] {
     --canvas-work-card-accent: #81ada1;
     --canvas-work-card-ink: color-mix(in srgb, var(--canvas-work-card-accent) 65%, var(--canvas-work-card-text));
-    --canvas-work-card-surface: color-mix(in srgb, var(--canvas-work-card-paper) 30%, var(--canvas-work-card-base));
-    --canvas-work-card-rim: color-mix(in srgb, var(--canvas-work-card-text) 17%, transparent);
+    --canvas-work-card-surface: var(--canvas-work-card-paper);
     --canvas-work-card-dock: color-mix(in srgb, var(--canvas-work-card-text) 7%, var(--canvas-work-card-surface));
     --canvas-work-card-label: color-mix(in srgb, var(--canvas-work-card-muted) 80%, var(--canvas-work-card-text));
-    border-radius: var(--r-lg);
+    border-radius: var(--node-radius);
 }
 
 .canvas-node-shell[data-canvas-work-card="image"] { --canvas-work-card-accent: #c7a77f; }
 .canvas-node-shell[data-canvas-work-card="video"] { --canvas-work-card-accent: #9caee3; }
 .canvas-node-shell[data-canvas-work-card="audio"] { --canvas-work-card-accent: #c69bb7; }
 
-.canvas-node-shell[data-canvas-work-card-mode="document"] {
-    --canvas-work-card-surface: color-mix(in srgb, var(--canvas-work-card-paper) 73%, var(--canvas-work-card-base));
-}
-
-.canvas-node-shell[data-canvas-work-card][data-node-selected="true"] {
-    --canvas-work-card-rim: color-mix(in srgb, var(--canvas-work-card-ink) 74%, transparent);
-}
-
-.canvas-node-shell[data-canvas-work-card][data-node-selected="true"]:not([data-canvas-node-dragging="true"] *) {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-work-card-ink) 13%, transparent);
-}
-
 .canvas-node-shell[data-canvas-work-card-mode="editor"] {
-    --canvas-work-card-surface: color-mix(in srgb, var(--canvas-work-card-paper) 39%, var(--canvas-work-card-base));
+    --canvas-work-card-surface: color-mix(in srgb, var(--canvas-work-card-paper) 98%, var(--canvas-work-card-text));
     --canvas-mention-placeholder-color: var(--canvas-work-card-label);
     --canvas-mention-placeholder-opacity: 1;
 }
@@ -241,7 +228,6 @@
 }
 
 @container canvas-inline-composer (max-height: 148px) {
-    .canvas-node-composer--in-card { --canvas-work-dock-edge: calc(34px + var(--space-2)); }
 
     .canvas-node-composer--in-card .canvas-node-composer-editor .canvas-node-composer-header-action {
         width: 22px;
@@ -252,10 +238,14 @@
         padding-block: 1px;
     }
 
+}
+
+@container canvas-inline-composer (height > 0px) {
     .canvas-node-composer--in-card .canvas-node-composer-extra-tools:not([hidden]) {
         position: absolute;
         z-index: 1;
         inset-inline-end: var(--space-1);
+        --canvas-work-dock-edge: calc(44px + var(--space-2));
         inset-block-end: var(--canvas-work-dock-edge);
         width: max-content;
         max-width: calc(100% - 2 * var(--space-1));

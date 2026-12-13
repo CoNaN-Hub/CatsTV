@@ -1,5 +1,4 @@
-import "./editor/editor-shell";
 import { syncActiveClientPlugins } from "../plugin-client-loader";
 
-// Start loading enabled client packages immediately once registered builtins settle.
+// The legacy editor registers its own slots only when opened.
 syncActiveClientPlugins();

@@ -3,7 +3,7 @@ export function isCanvasEditorPath(pathname: string) {
 }
 
 export function shouldHydrateCanvasLibraryOnResume(pathname: string, hidden: boolean) {
-    return !hidden && !isCanvasEditorPath(pathname);
+    return !hidden && !isCanvasEditorPath(pathname) && !pathname.startsWith("/chat/");
 }
 
 export function isSpatialWorkbenchPath(pathname: string) {
@@ -15,7 +15,7 @@ export function legacyApplicationsLocation(section: "applications" | "skills" | 
     const params = new URLSearchParams(search);
     if (section === "skills") {
         const skillTab = params.get("tab");
-        if (skillTab === "mine" || skillTab === "publish") params.set("skillTab", skillTab);
+        if (skillTab === "market" || skillTab === "mine" || skillTab === "publish") params.set("skillTab", skillTab);
     }
     const formerTab = params.get("tab");
     const tab = section === "applications"

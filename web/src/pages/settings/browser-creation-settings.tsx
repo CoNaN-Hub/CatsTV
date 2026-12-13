@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { Button } from "antd";
 import { useState } from "react";
 import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
@@ -29,7 +30,7 @@ export function BrowserCreationSettings({ provider }: { provider: BrowserCreatio
     async function connect() {
         const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: ChromePairingRuntime } }).chrome?.runtime;
         if (!runtime?.sendMessage || !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
-            setDetail("请在已安装 BeefTV 浏览器桥接的 Chrome 或 Edge 中打开 BeefTV 本地页面。");
+            setDetail(`请在已安装 ${PRODUCT_NAME} 浏览器桥接的 Chrome 或 Edge 中打开 ${PRODUCT_NAME} 本地页面。`);
             return;
         }
         setBusy(true);

@@ -36,8 +36,12 @@ beforeAll(async () => {
             case "/api/assistant/local-creation/providers/lovart": return ok({ available: true, connected: true });
             case "/api/assistant/local-creation/providers/gemini-web": return ok({ available: true, connected: true, catalogReady: true,
                 imageModels: ["Nano Banana 3"], videoModels: ["Gemini Omni 1.2 Flash"] });
-            case "/api/assistant/local-creation/providers/google-flow": return ok({ available: true, connected: true, audioConnected: true,
-                flowSettings: true, catalogReady: true, imageModels: ["Nano Banana 2.1"], videoModels: ["Omni 1.2 Flash"], audioModels: ["Lyria 3.5"] });
+            case "/api/assistant/local-creation/providers/google-flow": {
+                const musicCatalogPending = req.headers.get("referer")?.includes("music-catalog-pending");
+                return ok({ available: true, connected: true, audioConnected: true, automaticTabs: true,
+                    flowSettings: true, catalogReady: true, imageModels: ["Nano Banana 2.1"], videoModels: ["Omni 1.2 Flash"],
+                    audioModels: musicCatalogPending ? [] : ["Lyria 3.5"] });
+            }
             case "/api/assistant/local-creation/jobs/previous-creation/settings": return ok({ model: "Omni 1.2 Flash", ratio: "16:9", resolution: "360p", durationSeconds: 3 });
             case "/api/assistant/local-creation/jobs": {
                 submitted = await req.json();
@@ -248,6 +252,25 @@ test("an API model still uses the same node submit after selecting an external m
         await page.close();
     }
 }, 25000);
+
+test("a connected Flow Music channel can submit from an audio node before discovering Lyria models", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(new URL("?kind=audio&music-catalog-pending", server.url).toString());
+        await page.getByRole("combobox", { name: "生成模型", exact: true }).click();
+        const menu = page.getByRole("dialog", { name: "选择生成模型", exact: true });
+        await menu.getByRole("button", { name: "Flow Music", exact: true }).click();
+        await menu.getByRole("option", { name: "网页当前模型", exact: true }).click({ timeout: 5000 });
+        const dispatch = page.waitForResponse(response => response.url().endsWith("/local-creation/jobs") && response.request().method() === "POST");
+        await page.getByRole("button", { name: "生成", exact: true }).click();
+        await dispatch;
+        expect(submitted).toMatchObject({ provider: "google-flow", kind: "audio", prompt: "一片春天的草地" });
+        expect(submitted?.model).toBeUndefined();
+        await page.getByText("resource:copied-image", { exact: true }).waitFor({ timeout: 9000 });
+        expect(await page.getByLabel("当前节点结果").textContent()).toBe("resource:copied-image");
+        expect(await page.getByLabel("自动新增结果数").textContent()).toBe("0");
+    } finally { await page.close(); }
+}, 20000);
 
 test("the node picker exposes only the official models for its image, video, or audio output", async () => {
     const page = await browser.newPage();

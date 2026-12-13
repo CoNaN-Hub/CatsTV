@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { runBackendGenerationTask, type BackendGenerationResult } from "@/services/api/generation-task";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { channelHasGenerationCredential, defaultConfig, encodeChannelModel, isBuiltinBeefTVChannel, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
@@ -7,7 +8,7 @@ import { upgradeBuiltinModelProfile } from "@/lib/builtin-service-presets";
 export async function testChannelModelConnection(channel: ModelChannel, model: string, capability: ModelCapability, protocol: ModelProtocol, runTask = runBackendGenerationTask) {
     if (!channel.baseUrl.trim()) throw new Error("请先填写 Base URL");
     if (!channelHasGenerationCredential(channel, model)) {
-        throw new Error(isBuiltinBeefTVChannel(channel) ? "请先连接 BeefTV" : "请先填写 API Key");
+        throw new Error(isBuiltinBeefTVChannel(channel) ? `请先连接 ${PRODUCT_NAME}` : "请先填写 API Key");
     }
     const selectedModel = encodeChannelModel(channel.id, model);
     const rawProfile = channel.modelProfiles?.find((item) => item.model === model);

@@ -80,14 +80,17 @@ func mergeBuiltinProviderPresets(config map[string]any) (map[string]any, error) 
 
 	for _, preset := range providerpreset.BuiltinChannels() {
 		local := channels[preset.ID]
+		// A preset describes an existing service. Older clients also saved a
+		// blank copy on first launch, before any account or API was configured.
+		if local == nil || (preset.ID == "beeftv" && emptyOfficialChannel(local)) {
+			delete(channels, preset.ID)
+			continue
+		}
 		merged, err := presetChannelMap(preset, local)
 		if err != nil {
 			return nil, err
 		}
 		channels[preset.ID] = merged
-		if !containsString(order, preset.ID) {
-			order = append([]string{preset.ID}, order...)
-		}
 	}
 
 	mergedChannels := make([]any, 0, len(order))
@@ -98,6 +101,20 @@ func mergeBuiltinProviderPresets(config map[string]any) (map[string]any, error) 
 	}
 	result["channels"] = mergedChannels
 	return result, nil
+}
+
+func emptyOfficialChannel(channel map[string]any) bool {
+	for _, field := range []string{"apiKey", "secretKey", "credentialRef"} {
+		if value, _ := channel[field].(string); strings.TrimSpace(value) != "" {
+			return false
+		}
+	}
+	for _, field := range []string{"models", "modelProfiles", "headers"} {
+		if items, _ := channel[field].([]any); len(items) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func overlayHostedBeefTVMediaProfiles(channel map[string]any) map[string]any {
@@ -263,7 +280,7 @@ func presetChannelMap(preset providerpreset.ChannelPreset, local map[string]any)
 	if len(preset.LegacyIDs) > 0 {
 		result["legacyIds"] = append([]string(nil), preset.LegacyIDs...)
 	}
-	for _, key := range []string{"apiKey", "secretKey", "headers", "enabled"} {
+	for _, key := range []string{"apiKey", "secretKey", "headers", "enabled", "disabledModels"} {
 		if value, ok := local[key]; ok {
 			result[key] = value
 		}

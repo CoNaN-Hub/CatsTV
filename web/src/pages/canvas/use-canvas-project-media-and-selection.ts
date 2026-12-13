@@ -53,6 +53,7 @@ type MediaAndSelectionParams = {
     directorScenes?: CanvasProject["directorScenes"];
     addedSkills: ReturnType<typeof useCanvasProjectLifecycle>["addedSkills"];
     projectLoaded: boolean;
+    prewarmThumbnails: boolean;
     mediaPerformanceMode: ReturnType<typeof useCanvasPreferences>["mediaPerformanceMode"];
     showConnections: boolean;
     snapToGrid: boolean;
@@ -93,6 +94,7 @@ export function useCanvasProjectMediaAndSelection({
     directorScenes,
     addedSkills,
     projectLoaded,
+    prewarmThumbnails,
     mediaPerformanceMode,
     showConnections,
     snapToGrid,
@@ -238,13 +240,14 @@ export function useCanvasProjectMediaAndSelection({
         observeTask: observeAIUpscale,
         bindTask: bindUpscaleTask,
     });
-    const createUpscaleProcessingNode = useCallback((source: CanvasNodeData) => {
+    const createUpscaleProcessingNode = useCallback((source: CanvasNodeData, settings?: import("@/lib/canvas/canvas-upscale").CanvasUpscaleSettings) => {
         if (!source.metadata?.content && !source.metadata?.storageKey) {
             if (source.metadata?.workflowOperation?.id.endsWith(".ai-upscale")) void recoverAIUpscale(source).catch((error) => message.error(generationErrorMessage(error)));
             else message.warning("请先选择可读取的图片或视频");
             return;
         }
-        const plan = planUpscaleProcessingNode(nodesRef.current, connectionsRef.current, source, selectedNodeIdsRef.current);
+        const plan = planUpscaleProcessingNode(nodesRef.current, connectionsRef.current, source, settings ? new Set([source.id]) : selectedNodeIdsRef.current);
+        if (settings) plan.processor.metadata = { ...plan.processor.metadata, upscale: settings };
         connectionsRef.current = plan.connections;
         setConnections(plan.connections);
         setNodes((current) => [...current, plan.processor]);
@@ -421,6 +424,7 @@ export function useCanvasProjectMediaAndSelection({
         assets,
         viewport: virtualizationViewport ?? viewport,
         viewportSize: size,
+        prewarmThumbnails,
         mediaPerformanceMode,
         selectedNodeIds,
         hoveredNodeId,

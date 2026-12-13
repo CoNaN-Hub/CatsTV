@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ImagePlus, Images, RotateCcw, ScanLine, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Images, RotateCcw, ScanLine, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { sanitizeDownloadFileName } from "@/lib/canvas/canvas-media-download";
@@ -36,11 +36,10 @@ const adjustmentsFields = [
 type PreviewMode = typeof modeChoices[number]["value"];
 
 export function ToolTextureEnhance({
-    source, previewUrl, previewError, busy, sourceControls, onBrowseSource, onChooseFile, result, resultActions, run,
+    source, previewUrl, previewError, busy, sourceControls, onChooseFile, result, resultActions, run,
 }: AiToolControlsProps & {
     previewError?: string;
     sourceControls: ReactNode;
-    onBrowseSource?: () => void;
     onChooseFile: (file: File) => void;
     result?: AiToolResult;
     resultActions?: ReactNode;
@@ -148,16 +147,15 @@ export function ToolTextureEnhance({
                 </figure>
             </> : <div className="tools-texture-empty">
                 <Sparkles size={32} aria-hidden="true" />
-                <h2>调整颜色与纹理细节</h2>
                 {failed ? <p className="tools-error" role="alert">{failed}</p> :
-                    <p>{source ? "正在读取原图…" : "拖入一张图片开始，处理后保留原始尺寸。"}</p>}
-                {onBrowseSource ? <Button icon={<ImagePlus size={16} />} disabled={busy} onClick={onBrowseSource}>选择图片</Button> : null}
+                    source ? <p role="status">正在读取原图…</p> : <h2>拖入图片，按原尺寸增强</h2>}
+                {sourceControls}
             </div>}
         </div>
-        <div className="tools-texture-material">
+        {image && <div className="tools-texture-material">
             {source?.name ? <span title={source.name}><Images size={16} />{source.name}</span> : null}
             {sourceControls}
-        </div>
+        </div>}
         <div className="tools-texture-dock">
             <div className="tools-texture-setting">
                 <span>质感风格</span>

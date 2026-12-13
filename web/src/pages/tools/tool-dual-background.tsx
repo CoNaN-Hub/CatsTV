@@ -218,7 +218,7 @@ export function ToolDualBackground({
                             </> : null}
                             <label><input type="checkbox" checked={correctBackground} disabled={busy} onChange={(event) => setCorrectBackground(event.target.checked)} />偏灰底色校正</label>
                             <p>适合背景偏灰的双图。主体贴边时建议关闭。</p>
-                            <p>调整参数后，点击开始抠图更新结果。</p>
+                            {generated && <p>调整参数后需重新抠图。</p>}
                         </details>
                     </div>
                     <DualBackgroundPreview image={preview} tab={tab} onTab={setTab} processing={processing} />

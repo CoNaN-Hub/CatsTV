@@ -20,7 +20,7 @@ const fixtureConfig: AiConfig = {
     channels: [
         {
             id: "beeftv",
-            name: "BeefTV 官方算力",
+            name: "Cat‘s TV 官方算力",
             baseUrl: "https://beeftv.example",
             apiKey: "fixture",
             apiFormat: "openai",

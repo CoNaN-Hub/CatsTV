@@ -42,7 +42,7 @@ class WindowsInstallerContractTests(unittest.TestCase):
         self.assertNotIn('MUI_PAGE_COMPONENTS', text)
         self.assertNotIn('StageDir', text)
         self.assertIn('!define MUI_FINISHPAGE_RUN "$INSTDIR\\BeefTV.exe"', text)
-        self.assertIn('CreateShortcut "$DESKTOP\\BeefTV.lnk" "$INSTDIR\\BeefTV.exe"', text)
+        self.assertIn('CreateShortcut "$DESKTOP\\${PRODUCT_NAME}.lnk" "$INSTDIR\\BeefTV.exe"', text)
         self.assertIn('taskkill.exe', text)
         self.assertIn('reclaim-webview.ps1', text)
         self.assertNotIn("''", text)

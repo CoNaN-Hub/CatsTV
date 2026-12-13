@@ -83,7 +83,7 @@ PATCHES = {
         ),
         (
             'value:Q,options:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>v(r=>Ge(r,s))',
-            'value:motionModels?"beeftv":Q,options:motionModels?[{value:"beeftv",label:"BeefTV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
+            'value:motionModels?"beeftv":Q,options:motionModels?[{value:"beeftv",label:"Cat‘s TV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
         ),
         (
             'options:[{value:"std",label:"STD"},{value:"pro",label:"PRO"},...Q==="platform"?[{value:"4k",label:"4K"}]:[]]',
@@ -111,6 +111,157 @@ PATCHES = {
         ),
     ],
 }
+
+
+# Disable the old platform pricing fetch and its key/group selector. Only
+# Cat‘s TV's task centre can determine the cost of a workspace model.
+PATCHES["api.manager-DmRLoYT9.js"].append((
+    'function Iw(e,t){const i=String(e||"").trim();',
+    f'function Iw(e,t){{if({GLOBAL})return Promise.resolve(null);const i=String(e||"").trim();',
+))
+PATCHES["StudioRoot-CM1rLxTZ.js"].append((
+    'preserveSelectionOnModelChange:E=!1,menuClassName:C="",disabled:$=!1})=>{Se();',
+    f'preserveSelectionOnModelChange:E=!1,menuClassName:C="",disabled:$=!1}})=>{{if({GLOBAL})return null;Se();',
+))
+
+# Provider menus have their own list of platform presets, independent of apiManager.
+# Retain the workspace's capability filtering and the host's display names.
+PATCHES["StudioRoot-CM1rLxTZ.js"].append((
+    'buttonDetail:j,menuFooter:N,effort:U}){Se();const R=tu(t)',
+    f'buttonDetail:j,menuFooter:N,effort:U}}){{if({GLOBAL}){{E=false;n={GLOBAL}.pickerModels(n)}}Se();const R=tu(t)',
+))
+PATCHES["toolVisionModels-Mg7pUZbz.js"].extend([
+    ('function M(e,n=[],t={}){const o=', f'function M(e,n=[],t={{}}){{if({GLOBAL})return {GLOBAL}.pickerModels(e).filter(r=>!t.requireImages||r.chatCapabilities?.images!==false);const o='),
+    ('function y(e,n){if(!e)return;', f'function y(e,n){{if({GLOBAL})return {GLOBAL}.pickerModels(n).find(i=>i.id===e);if(!e)return;'),
+])
+PATCHES["CutoutRepairWorkspace-DJ69WElK.js"] = [
+    ("LLM 识别目标 · GPT 抠图补图 · 分层 PSD", "识别目标 · 抠图补图 · 分层 PSD"),
+]
+
+# Three workspaces use the same extraction API but build independent selectors.
+# Each receives a qualified model id, never a provider alias or an API key choice.
+PATCHES["layerSplitApi-vhwLEPwY.js"] = [
+    ('function x(e){const t=String(e||"").trim().toLowerCase();', f'function x(e){{if({GLOBAL})return e;const t=String(e||"").trim().toLowerCase();'),
+    ('function ce(e,t,r=""){const a=', f'function ce(e,t,r=""){{if({GLOBAL})return [];const a='),
+    ('function Ze(){try{const e=JSON.parse(localStorage.getItem(le)', f'function Ze(){{if({GLOBAL})return {{}};try{{const e=JSON.parse(localStorage.getItem(le)'),
+    ('function tt(e="api",t=k){const r=', f'function tt(e="api",t=k){{if({GLOBAL})return {{channel:e,modelId:e,baseUrl:"",apiKey:""}};const r='),
+]
+PATCHES["imageExtractService-C-af8iNU.js"] = [
+    ('let n=[];if(a.channel==="nb3")',
+     f'let n=[];if({GLOBAL})n=await {GLOBAL}.splitArtwork({{...a,imageUrl:r.dataUrl,layerCount:a.nb3LayerCount,prompt:i,width:r.width,height:r.height}});else if(a.channel==="nb3")'),
+]
+
+
+def split_picker(state, options, configs, value, button):
+    """Share selection and empty-state handling without changing the editor state."""
+    return [
+        (state, state.replace(f"[{value},", "[layerChoice,") + f',layerMenu={GLOBAL}.layerPicker({configs},layerChoice),{value}=layerMenu.value'),
+        (options, 'layerMenu.options'),
+        (button, button.replace('disabled:', f'disabled:!{value}||')),
+    ]
+
+
+PATCHES["ImageExtractWorkspace-TYQj064K.js"] = split_picker(
+    '[p,ia]=l.useState(()=>{const e=ne(Ve,"nb3");return Oe(e||"nb3")})',
+    'l.useMemo(()=>ve.map(e=>({value:e.id,label:`${e.label}（${e.badge}）`})),[])',
+    'S', 'p', 'className:"ie-start-submit",disabled:!f||x.active',
+) + [
+    ('（支持 Flow 渠道与全部画布模型）', '（使用 Cat‘s TV 绘图模型）'),
+    ('"先上传或选择图片预览，自由切换 ",a.jsx("strong",{children:"Fal（Nano Banana 3 / Seedream 5.5）"})," 或 ",a.jsx("strong",{children:"Soon（Seedream 5.5）"})," 等拆层渠道与参数，确认后再点击开始拆解。"',
+     '"上传图片后，选择支持拆层的 Cat‘s TV 模型，确认参数后开始拆解。"'),
+    ('a.jsx("strong",{children:_e?.label}),"：",_e?.hint,"。拆解完成后，单层指令改图与 AI 放大支持使用 ",a.jsx("strong",{children:"Flow 渠道"})," 及全部画布模型。"',
+     'p?"拆解完成后可用绘图模型修改或放大单个图层。":"请先在 Cat‘s TV 中配置支持图层拆分的模型。"'),
+]
+PATCHES["SvgEditorWorkspace-CFnQzO6a.js"] = split_picker(
+    '[x,k]=c.useState(()=>gt(Ce(bt,"nb3")))',
+    'c.useMemo(()=>ua.map(e=>({value:e.id,label:`${e.label}（${e.badge}）`})),[])',
+    'o', 'x', 'disabled:!_||I.active,onClick:()=>void Ms()',
+) + [
+    ('（支持 Flow 渠道）', '（使用 Cat‘s TV 绘图模型）'),
+    ('结合 Flow / Fal / Soon 模型', '使用已配置的 Cat‘s TV 模型'),
+    # Text-to-SVG has a private HTTP client. Keep its structured prompt and parser.
+    ('async function Qa(a){const o=ye.getResolvedModelBaseUrl(a.chatConfig.id),g=ga(a.chatConfig.key,ye.getGlobalApiKey(),a.chatConfig.savedApiKeyId,{platformGroup:a.platformGroup,modelId:a.chatConfig.id,modelName:a.chatConfig.modelName,baseUrl:o,modelSavedApiKeyId:a.chatConfig.savedApiKeyId});if(!g)throw new Error("请先在 API 设置中为所选对话模型填写 Key");if(!o)throw new Error("未配置对话模型接口地址");const m=_s(o),i=',
+     'async function Qa(a){const i='),
+    ('h=await pa(m,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${g}`},body:JSON.stringify({model:a.chatConfig.modelName||a.chatConfig.id,temperature:.4,max_tokens:4096,messages:[{role:"system",content:i},{role:"user",content:a.prompt.trim()}]})});if(!h.ok){const j=await h.text().catch(()=>"");throw new Error(`文生 SVG 请求失败（HTTP ${h.status}）${j?`: ${j.slice(0,140)}`:""}`)}const p=(await h.json()).choices?.[0]?.message?.content,',
+     f'p=await {GLOBAL}.runVision(a.chatConfig,i+"\\n"+a.prompt.trim(),[],a.signal),'),
+]
+PATCHES["ParallaxPosterWorkspace-RsbA_fbo.js"] = split_picker(
+    '[d,f]=l.useState(()=>Ve(et(Qe,"nb3")))',
+    'l.useMemo(()=>Fa.map(t=>({value:t.id,label:`${t.label}（${t.badge}）`})),[])',
+    'n', 'd', 'disabled:!G||X.active,onClick:()=>void Ht()',
+) + [
+    ('（支持 Flow 渠道）', '（使用 Cat‘s TV 绘图模型）'),
+    ('请上传风格参考图或切换到 Flow 渠道模型', '请上传风格参考图或切换绘图模型'),
+    ('请切换到 Flow 渠道模型或上传一张风格参考图', '请上传一张风格参考图'),
+]
+
+
+PATCHES["CharacterPartsWorkspace-8zpObarQ.js"] = [
+    ('const tn=[{id:"nb3",label:"Nano Banana 3 按原图拆 · Fal",hint:"首次按原图整图拆一次，不加约束；拆完在 3D 分层视角里选中图层，用对话描述怎么继续拆"},{id:"flow",label:"Nano Banana 3 按原图拆 · Flow",hint:"同上，使用内置浏览器已登录的 Flow 项目拆层，无需 API Key"},{id:"analyze"',
+     'const analyzeModes=[{id:"analyze"'),
+    ('splitMode:"nb3",splitRounds:tr', 'splitMode:"analyze",splitRounds:tr'),
+    ('An();const Ct=G.useMemo(',
+     f'An();const layerMenu={GLOBAL}.layerPicker(e,a.splitMode),tn=[...analyzeModes,...layerMenu.options.filter(item=>item.value).map(item=>({{id:item.value,label:item.label,hint:"使用所选模型按原图拆层，支持继续细分单个图层。"}}))];'
+     'G.useEffect(()=>{if(a.splitMode!=="analyze"&&!tn.some(item=>item.id===a.splitMode))pt({splitMode:"analyze"})},[e,a.splitMode]);const Ct=G.useMemo('),
+    ('channel:m.splitMode==="flow"?"flow":"nb3",signal:r', 'channel:m.splitMode,signal:r'),
+    ('et=l.current.splitMode==="nb3"?"nb3":"flow"', 'et=layerMenu.value'),
+    ('t.onStatus(t.channel==="flow"?"Flow 正在按原图拆层（约 40 秒）…":"Nano Banana 3 正在按原图拆层…");const d=await an(t.channel)(h,"",6,s);',
+     f't.onStatus("正在按原图拆层…");const d=await {GLOBAL}.splitArtwork({{channel:t.channel,imageUrl:h,layerCount:6,signal:s}});'),
+    ('i=an(t.channel,{keyChoice:t.keyChoice,browserScope:t.browserScope});t.onStatus?.(`正在把「${e.name}」送入 ${t.channel==="flow"?"Flow":"Fal"} 二次拆分为 ${d.count} 块…`);const a=await i(await qn(c.canvas),n.prompt,n.numLayers,s);',
+     f'i={GLOBAL};t.onStatus?.("正在二次拆分图层…");const a=await i.splitArtwork({{channel:t.channel,imageUrl:await qn(c.canvas),prompt:n.prompt,layerCount:n.numLayers,signal:s}});'),
+    ('Ue=()=>void yt("Nano Banana 3 正在按原图拆层…"', 'Ue=()=>void yt("正在按原图拆层…"'),
+    ('a.splitMode==="nb3"?"NB3 · Fal":"NB3 · Flow"', 'layerMenu.label||"暂无可用的拆层模型"'),
+    ('disabled:!!M,onClick:()=>_e(!0),"aria-label":y("发送二次拆图")', 'disabled:!!M||!layerMenu.value,onClick:()=>_e(!0),"aria-label":y("发送二次拆图")'),
+    ('把当前层送入 Flow / NB3 二次拆图', '对当前层二次拆图'),
+    ('仅编辑当前选中的这一层，支持 Flow 渠道与全部生图模型', '使用所选绘图模型编辑当前图层'),
+    ('for(let g=1;g<d.length;g++){s.throwIfAborted();let l=d[g]', 'for(let g=0;g<d.length;g++){s.throwIfAborted();let l=d[g]'),
+    ('await Zn(a.slice(1),c.region,c.mask)', 'await Zn(a,c.region,c.mask)'),
+    ('点击「NB3 按原图拆层」，按原图整图拆一次', '点击「按原图拆层」拆分整张图片'),
+    ('Nano Banana 3 按原图整图拆一次，不加约束；之后选中图层用对话继续拆', '先拆分整张图片，再选择需要细分的图层'),
+    ('y("NB3 按原图拆层")', 'y("按原图拆层")'),
+    ('dt?.modelName||y("生图/Flow")', 'dt?.modelName||y("请选择绘图模型")'),
+    ('function de(r,m){if(!w||!dt)throw new Error("请选择支持参考图的补图模型（如 Nano Banana / GPT-Image）。")',
+     'function de(r,m){if(!w||!dt)throw new Error("请选择支持参考图的补图模型。")'),
+    ('if(!dt)throw new Error("请选择支持参考图的补图模型（如 Nano Banana / GPT-Image）。");const m={...Z}',
+     'if(!dt)throw new Error("请选择支持参考图的补图模型。");const m={...Z}'),
+]
+for workspace, suffix in [
+    ("StickerMakerWorkspace-ByU9UMzD.js", ""),
+    ("ImageBrushWorkspace-90qLQrht.js", ""),
+    ("CollageStudioWorkspace-2rXHNvpc.js", "与全生图模型"),
+    ("FormFillWorkspace-1tcbJbKB.js", "与全生图模型"),
+]:
+    PATCHES[workspace] = [(f"（支持 Flow 渠道{suffix}）", "（使用 Cat‘s TV 绘图模型）")]
+
+
+# Empty states and validation errors should point to the actual settings page.
+for workspace, edits in {
+    "StudioRoot-CM1rLxTZ.js": [
+        ('u("请先启用生成模型"):u("请添加 Chat 模型")', 'u("暂无可用的绘图模型"):u("暂无可用的文本模型")'),
+    ],
+    "CutoutRepairWorkspace-DJ69WElK.js": [("请在 API 设置中启用绘图模型。", "请在 Cat‘s TV 的模型设置中启用绘图模型。")],
+    "EightDirectionsWorkspace-HGIKFKWP.js": [
+        ('m(e||"请先在 API 接入中配置图像模型。"', 'm(e||"请先在 Cat‘s TV 中配置绘图模型。"'),
+        ('children:r("请先在 API 接入中配置图像模型。"', 'children:r("请先在 Cat‘s TV 中配置绘图模型。"'),
+    ],
+    "SceneGenerationWorkspace-Drsrl2pV.js": [
+        ("请先在 API 接入中启用图像模型，再选择模型。", "请先在 Cat‘s TV 中启用绘图模型。"),
+        ("请先在 API 接入中配置并启用图像模型。", "请先在 Cat‘s TV 中配置绘图模型。"),
+    ],
+    "TerrainEditorWorkspace-BxJSeVOh.js": [("在 API 接入中配置图像模型后，可按地形布局生成概念图。", "在 Cat‘s TV 中配置绘图模型后，可按地形布局生成概念图。")],
+    "AssetFlowWorkspace-DJ5ifTbi.js": [
+        ('!C.length?"请先在 API 接入中配置图像模型。"', '!C.length?"请先在 Cat‘s TV 中配置绘图模型。"'),
+        ('children:i("请先在 API 接入中配置图像模型。"', 'children:i("请先在 Cat‘s TV 中配置绘图模型。"'),
+    ],
+    "assetFlowRuntime-D24Jfs65.js": [("请先在 API 接入中配置图像模型。", "请先在 Cat‘s TV 中配置绘图模型。")],
+    "PixelCharacterWorkspace-CECTCjsr.js": [("使用当前模型与 Key；一键处理在本地完成，不消耗生图额度。", "生成角色使用所选绘图模型。一键处理在本地完成，不消耗生图额度。")],
+    "StickerMakerWorkspace-ByU9UMzD.js": [
+        ("当前非 Flow 模型未配置文生图通道，请切换到 Flow 渠道模型", "请在 Cat‘s TV 中配置支持文生图的模型"),
+        ("当前环境未提供纯文生图执行器，请切换到 Flow 渠道模型", "当前环境暂不支持纯文生图，请上传参考图"),
+    ],
+    "ImageBrushWorkspace-90qLQrht.js": [("当前环境未提供文生图执行器，请切换到 Flow 渠道模型", "当前环境暂不支持文生图，请上传参考图")],
+}.items():
+    PATCHES.setdefault(workspace, []).extend(edits)
 
 
 def main():

@@ -129,7 +129,7 @@ func startCodex(ctx context.Context, command codexCommand, dir string) (*codexPr
 	p := &codexProcess{cmd: cmd, stdin: stdin, stdout: stdout, cancel: cancel, stop: make(chan struct{}), packets: make(chan codexPacket, 4)}
 	go p.read()
 	if err := p.call(ctx, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "beeftv", "title": "BeefTV", "version": "1"},
+		"clientInfo": map[string]string{"name": "beeftv", "title": "Cat‘s TV", "version": "1"},
 	}, nil); err != nil {
 		p.close()
 		return nil, err
@@ -193,7 +193,7 @@ func (p *codexProcess) next(ctx context.Context) (codexPacket, error) {
 			}
 			// Reject shell, file, permission, and credential requests from the server.
 			if err := p.write(ctx, map[string]any{"id": msg.ID, "error": map[string]any{
-				"code": -32601, "message": "Unavailable in BeefTV creation tasks",
+				"code": -32601, "message": "Unavailable in Cat‘s TV creation tasks",
 			}}); err != nil {
 				return codexPacket{}, err
 			}
@@ -212,7 +212,7 @@ func (p *codexProcess) call(ctx context.Context, method string, params any, resu
 		if err != nil {
 			return err
 		}
-		if method == "turn/start" && (msg.Method == "item/completed" || msg.Method == "turn/completed" || msg.Method == "error") {
+		if method == "turn/start" && (msg.Method == "item/started" || msg.Method == "item/completed" || msg.Method == "turn/completed" || msg.Method == "error") {
 			if len(p.earlyItems) == 16 {
 				return errors.New("Codex 在接受请求前返回了过多结果")
 			}

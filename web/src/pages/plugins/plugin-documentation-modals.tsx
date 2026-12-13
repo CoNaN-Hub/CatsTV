@@ -1,3 +1,4 @@
+import { formatCatalogCopy, PRODUCT_NAME } from "@/lib/product-brand";
 import { Modal, Upload } from "antd";
 import { AlertTriangle, CloudUpload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -91,7 +92,7 @@ export function UploadPluginModal({ open, onClose, onUpload }: UploadPluginModal
                     </div>
                     <div className="plugin-upload-notice">
                         <AlertTriangle className="size-4" />
-                        <span>插件会运行它自带的代码，能读取你在 BeefTV 里的数据和本机保存的 API Key。请只上传你信任的插件。</span>
+                        <span>插件会运行它自带的代码，能读取你在 {PRODUCT_NAME} 里的数据和本机保存的 API Key。请只上传你信任的插件。</span>
                     </div>
                 </aside>
             </div>
@@ -134,10 +135,10 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }
                     <div className="plugin-details-overview">
                         <dl className="plugin-details-metadata">
                             <div><dt>版本</dt><dd>{plugin.manifest.version}</dd></div>
-                            {plugin.manifest.author ? <div><dt>作者</dt><dd>{plugin.manifest.author}</dd></div> : null}
+                            {plugin.manifest.author ? <div><dt>作者</dt><dd>{formatCatalogCopy(plugin.manifest.author, "author")}</dd></div> : null}
                             <div><dt>来源</dt><dd>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]}</dd></div>
                         </dl>
-                        {plugin.manifest.description ? <p>{plugin.manifest.description}</p> : null}
+                        {plugin.manifest.description ? <p>{formatCatalogCopy(plugin.manifest.description)}</p> : null}
                     </div>
                     <div className="plugin-details-sections">
                     <details>

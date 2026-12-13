@@ -53,7 +53,7 @@ export function mediaGeneratorMetadata(metadata: CanvasNodeMetadata = {}): Canva
 }
 
 export function mediaResultMetadata(origin: CanvasMediaResultOrigin, metadata: CanvasNodeMetadata = {}): CanvasNodeMetadata {
-    const normalized = normalizeAudioSetting(metadata);
+    const normalized = normalizeAudioSetting(origin !== "derived" && metadata.imageOperation ? { ...metadata, imageOperation: undefined } : metadata);
     if (origin !== "upload" && origin !== "imported" && "fileUploadAttemptId" in normalized) {
         const { fileUploadAttemptId: _attempt, ...rest } = normalized;
         return { ...rest, nodeRole: "result", resultOrigin: origin };
@@ -78,6 +78,7 @@ function isDerivedMediaResult(node: CanvasNodeData): boolean {
 /** Reads explicit provenance first and conservatively recovers legacy results. */
 export function canvasMediaNodeOrigin(node: CanvasNodeData | null | undefined): CanvasMediaResultOrigin | null {
     if (!node || (canvasMediaNodeRole(node) !== "result" && !hasMediaResource(node))) return null;
+    if (node.metadata?.externalCreation?.runId && (!node.metadata.resultOrigin || node.metadata.resultOrigin === "unknown")) return "generated";
     if (node.metadata?.resultOrigin) return node.metadata.resultOrigin;
     if (isDerivedMediaResult(node)) return "derived";
     if (node.metadata?.importSource) return "imported";
@@ -125,6 +126,11 @@ export function canAutoOpenCanvasNodePromptPanel(node: CanvasNodeData | null | u
     return node.type !== CanvasNodeType.Text && !node.metadata?.locked && !isCanvasMediaResultNode(node) && !canShowCanvasMediaStarter(node);
 }
 
+export function usesInlineMediaEditor(node: CanvasNodeData): boolean {
+    return canShowCanvasMediaStarter(node) || (isCanvasMediaResultNode(node) && canOpenCanvasNodePromptPanel(node)
+        && !node.metadata?.isBatchRoot && !node.metadata?.locked);
+}
+
 export function canShowCanvasMediaStarter(node: CanvasNodeData): boolean {
     const status = node.metadata?.status;
     return isCanvasMediaNode(node)
@@ -156,7 +162,21 @@ export function normalizeCanvasMediaNodeSemantics(node: CanvasNodeData): CanvasN
         && hasStaleSettledFileUploadFlag(node.metadata)
         && (!node.metadata.resultOrigin || node.metadata.resultOrigin === "upload"),
     );
-    const cleaned = stripStaleFileUploadMetadata(node);
+    let cleaned = stripStaleFileUploadMetadata(node);
+    const image = cleaned.metadata;
+    if (cleaned.type === CanvasNodeType.Image && (image?.storageKey || image?.content)
+        && image.naturalWidth && image.naturalWidth > 0 && image.naturalHeight && image.naturalHeight > 0
+        && cleaned.width > 0 && cleaned.height > 0 && !image.workflowSlot) {
+        const ratio = image.naturalWidth / image.naturalHeight;
+        if (Math.abs(cleaned.width - cleaned.height * ratio) > Math.max(2, ratio)) {
+            const width = Math.min(cleaned.width, cleaned.height * ratio);
+            const height = width / ratio;
+            cleaned = { ...cleaned, width, height, position: {
+                x: cleaned.position.x + (cleaned.width - width) / 2,
+                y: cleaned.position.y + (cleaned.height - height) / 2,
+            } };
+        }
+    }
     if (!isCanvasMediaNode(cleaned)) return cleaned;
     const metadata = normalizeAudioSetting(cleaned.metadata || {});
     const nodeRole = canvasMediaNodeRole(cleaned);

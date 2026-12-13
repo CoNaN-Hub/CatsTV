@@ -1,3 +1,4 @@
+import { isBackendInterruption } from "@/services/backend-interruption";
 import { canvasDocumentBase, clearCanvasDocumentBase, flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { ApiError, http } from "@/services/api/request";
@@ -509,6 +510,10 @@ export async function adoptServerConfirmedGenerationPatch(rawProject: CanvasProj
 }
 
 export function scheduleLocalCanvasBackendSync(id: string) {
+    scheduleCanvasSync(id, 500);
+}
+
+function scheduleCanvasSync(id: string, delay: number) {
     const scope = getActiveUserScope();
     const key = saveKey(scope, id);
     if (canvasDeleting.has(key)) return;
@@ -516,15 +521,22 @@ export function scheduleLocalCanvasBackendSync(id: string) {
     if (existing) clearTimeout(existing);
     backendSaveTimers.set(key, setTimeout(() => {
         backendSaveTimers.delete(key);
+        if (scope !== getActiveUserScope()) return;
         if (canvasDeleting.has(key)) {
             publishCanvasSaveProgress(id, scope, true);
             return;
         }
         void syncLocalCanvasProject(id).catch((error) => {
             if (isCanvasSubmitControlError(error)) return;
+            if (isBackendInterruption(error)) {
+                if (getActiveUserScope() === scope && !backendSaveTimers.has(key) && !backendSaveTails.has(key)) {
+                    scheduleCanvasSync(id, Math.min(delay * 2, 8000));
+                }
+                return;
+            }
             console.error("画布后端持久化失败，等待下次编辑重试", { id, error });
         });
-    }, 500));
+    }, delay));
     publishCanvasSaveProgress(id, scope);
 }
 

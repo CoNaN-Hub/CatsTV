@@ -40,6 +40,17 @@ beforeAll(async () => {
 beforeEach(async () => { await page?.close(); creates = []; page = await browser.newPage({ viewport: { width: 390, height: 844 } }); });
 afterAll(async () => { await browser?.close(); server?.stop(true); });
 
+test("opening an upscale node offline never requests cloud capabilities or a quote", async () => {
+    const requests: string[] = [];
+    page.on("request", request => {
+        if (request.url().includes("/api/media-upscale/")) requests.push(request.url());
+    });
+    await page.goto(new URL("?local", server.url).toString());
+    await page.getByText(/当前未配置云端超分服务/).waitFor();
+    expect(await page.getByRole("button", { name: "开始批量超分" }).isDisabled()).toBeTrue();
+    expect(requests).toHaveLength(0);
+}, 15_000);
+
 test("official-only account can cancel CNY confirmation without creating a task", async () => {
     await page.goto(server.url.toString());
     const start = page.getByRole("button", { name: "开始批量超分", exact: true });

@@ -25,12 +25,12 @@ const (
 // ErrElevatedWebViewResidual reports that an orphaned WebView2 process running
 // at higher integrity (Administrator) holds the profile lock and cannot be
 // terminated by a normal-integrity desktop launch.
-var ErrElevatedWebViewResidual = errors.New("检测到管理员权限残留的 WebView2 进程占用浏览器目录，请在任务管理器结束残留的 msedgewebview2.exe 或重启电脑后再打开 BeefTV")
+var ErrElevatedWebViewResidual = errors.New("检测到管理员权限残留的 WebView2 进程占用浏览器目录，请在任务管理器结束残留的 msedgewebview2.exe 或重启电脑后再打开 Cat‘s TV")
 
 // ErrWebViewProfileBusy reports that the WebView2 lockfile remains held after
 // the graceful shutdown window by a process that cannot be identified or safely
 // terminated (for example another session, service, or security-software hook).
-var ErrWebViewProfileBusy = errors.New("检测到 WebView2 浏览器目录仍被其他进程占用，请关闭占用程序或重启电脑后再打开 BeefTV")
+var ErrWebViewProfileBusy = errors.New("检测到 WebView2 浏览器目录仍被其他进程占用，请关闭占用程序或重启电脑后再打开 Cat‘s TV")
 
 // IsBlockingProfileError reports whether err prevents WebView2 from opening
 // its userDataFolder and should abort desktop startup with a user-visible notice.

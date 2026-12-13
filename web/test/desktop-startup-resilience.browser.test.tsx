@@ -177,7 +177,7 @@ beforeAll(async () => {
                                                     state: "failed",
                                                     phase: "lock",
                                                     reason: "workspace_locked",
-                                                    error: "当前数据目录正被另一个 BeefTV 窗口占用，请先关闭其他窗口或结束残留进程后重试。",
+                                                    error: "当前数据目录正被另一个 Cat‘s TV 窗口占用，请先关闭其他窗口或结束残留进程后重试。",
                                                     dataDir: "D:\\\\BeefTV-Workspace\\\\VeryLongDirectorySegment_For_MobileViewport_OverflowCheck",
                                                     diagnosticPath: "D:\\\\BeefTV-Workspace\\\\diagnostics\\\\startup-001.zip",
                                                 };

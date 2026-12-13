@@ -120,16 +120,16 @@ func (s *Service) requestDeviceCode() (deviceCodeResponse, error) {
 		Hostname:      s.hostname,
 	}, nil)
 	if err != nil {
-		return deviceCodeResponse{}, fmt.Errorf("无法连接 BeefTV 服务，请检查网络后重试")
+		return deviceCodeResponse{}, fmt.Errorf("无法连接 Cat‘s TV 服务，请检查网络后重试")
 	}
 	if response.StatusCode >= 300 {
 		if response.StatusCode == http.StatusTooManyRequests {
 			return deviceCodeResponse{}, fmt.Errorf("连接尝试过于频繁，请稍后重试")
 		}
 		if response.StatusCode >= 500 {
-			return deviceCodeResponse{}, fmt.Errorf("BeefTV 连接服务暂时不可用，请稍后重试")
+			return deviceCodeResponse{}, fmt.Errorf("Cat‘s TV 连接服务暂时不可用，请稍后重试")
 		}
-		return deviceCodeResponse{}, fmt.Errorf("BeefTV 服务未接受连接，请更新应用后重试")
+		return deviceCodeResponse{}, fmt.Errorf("Cat‘s TV 服务未接受连接，请更新应用后重试")
 	}
 	var result deviceCodeResponse
 	if err := json.Unmarshal(raw, &result); err != nil || strings.TrimSpace(result.DeviceCode) == "" || strings.TrimSpace(result.UserCode) == "" {

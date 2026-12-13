@@ -1,6 +1,6 @@
-# BeefTV 插件市场（`beeftv-plugin-market`）
+# Cat‘s TV 插件市场（`beeftv-plugin-market`）
 
-`beeftv-plugin-market` 随 BeefTV 桌面包预装并默认启用（位于 `agent-host/bundled-plugins/`），通过 `pluginCenter.section` 插槽挂载在插件中心左侧的「插件市场」栏。
+`beeftv-plugin-market` 随 Cat‘s TV 桌面包预装并默认启用（位于 `agent-host/bundled-plugins/`），通过 `pluginCenter.section` 插槽挂载在插件中心左侧的「插件市场」栏。
 
 ## 功能特性
 

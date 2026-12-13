@@ -182,6 +182,51 @@ func TestResolveTaskModelSelectionStillRequiresLogicalModelWithoutExplicitSystem
 	}
 }
 
+func TestLocalAPISwitchesGuardSavedTaskSelections(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "switches.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(database.LocalModels()...); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewLocal(repository.New(db), t.TempDir())
+	t.Cleanup(func() { _ = svc.Close() })
+	err = svc.SaveLocalModelConfig([]byte(`{"channels":[
+		{"id":"paused","enabled":false,"baseUrl":"https://example.invalid/v1","apiKey":"test-1","models":["one","two"]},
+		{"id":"active","baseUrl":"https://example.invalid/v1","apiKey":"test-2","models":["one","two"],"disabledModels":["one"]}
+	]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		channelID, key, modelID string
+		disabled                bool
+	}{
+		{"paused", "test-1", "two", true},
+		{"active", "test-2", "one", true},
+		{"", "test-1", "two", true},
+		{"", "test-2", "one", true},
+		{"", "test-2", "two", false},
+		{"active", "test-2", "two", false},
+	} {
+		task, err := svc.CreateTask("user", CreateTaskRequest{Type: "canvas_text", Prompt: "Hello", Input: map[string]any{
+			"mode": "text", "prompt": "Hello", "config": map[string]any{
+				"localChannelId": tc.channelID, "model": tc.modelID, "interfaceType": "chat-completion",
+				"baseUrl": "https://example.invalid/v1", "apiKey": tc.key,
+			},
+		}})
+		if tc.disabled {
+			var modelErr *ModelError
+			if !errors.As(err, &modelErr) || modelErr.ErrorCode != ErrCodeInvalidModelSelection {
+				t.Errorf("%+v should be blocked, got %v", tc, err)
+			}
+		} else if err != nil || task.Status != model.TaskStatusQueued {
+			t.Errorf("%+v should be queued, got %v", tc, err)
+		}
+	}
+}
+
 func TestCreateTaskPersistsAuthoritativeSystemChannelSelection(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "admit.db")+"?_journal_mode=WAL&_busy_timeout=5000"), &gorm.Config{})
 	if err != nil {

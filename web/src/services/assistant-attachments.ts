@@ -72,6 +72,7 @@ const drafts = localforage.createInstance({ name: "beeftv-assistant-input", stor
 const draftWrites = new Map<string, Promise<unknown>>();
 export type AssistantInputDraft = { agentMode?: AssistantMode; revisionTarget?: { sessionId: string; title: string; revision: GoalRevision }; text: string; attachments: AssistantAttachment[]; skills: AssistantSkillSelection[];
     goalAdjustment?: { id: string; canvasId: string; sessionId: string; goal: string };
+    pickedNodeIds?: string[];
     resultSelection?: { sessionId: string; nodeIds: string[] } | null };
 export function assistantInputDraftMode(saved?: AssistantInputDraft | null): AssistantMode {
     if (saved?.agentMode) return saved.agentMode;

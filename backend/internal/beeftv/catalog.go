@@ -457,6 +457,16 @@ func RedactConfig(config map[string]any, managed bool) map[string]any {
 		return config
 	}
 	channels, _ := redacted["channels"].([]any)
+	// An existing authorization can predate its first successful catalog
+	// fetch. Keep that connection recoverable without seeding new workspaces.
+	if managed && findChannel(channels, ChannelID) == nil {
+		preset := providerpreset.BeefTV()
+		channels = append([]any{map[string]any{
+			"id": ChannelID, "name": preset.DisplayName, "baseUrl": preset.BaseURL,
+			"apiFormat": preset.CatalogProtocol, "scope": "user", "pinned": preset.Pinned,
+			"models": []any{}, "modelProfiles": []any{}, "enabled": true,
+		}}, channels...)
+	}
 	for index, raw := range channels {
 		channel, ok := raw.(map[string]any)
 		if !ok {

@@ -10,7 +10,7 @@ import {
 } from "@/services/api/local-creation";
 import type { CanvasWebProvider } from "./canvas-web-provider-handoff";
 import type { CanvasCreationSettings } from "@/types/canvas";
-import { localCreationConnected, localCreationModelLabel, localCreationModels, externalProviderLabel, isLocalMediaCLI, type ExternalCreationProvider } from "@/lib/creation-channels";
+import { localCreationConnected, localCreationModelLabel, localCreationModels, externalProviderLabel, flowTemplateProjectUrl, geminiFlowShotExplorer, isLocalMediaCLI, type ExternalCreationProvider } from "@/lib/creation-channels";
 import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
 import { CanvasDreaminaGenerationOptions } from "./canvas-dreamina-generation-options";
 import "./canvas-external-creation.css";
@@ -22,7 +22,7 @@ const kinds = { antigravity: ["text"], codex: ["text", "image"], dreamina: ["ima
 const kindLabel = { text: "文字", image: "图片", video: "视频", audio: "音频" };
 const pending = (job?: LocalCreationJob) => job?.state === "pending" || job?.state === "running";
 
-export type CanvasCreationTarget = { id: string; kind: "image" | "video"; title: string; lovartFirstFrame?: CanvasCreationSettings["firstFrame"] };
+export type CanvasCreationTarget = { id: string; kind: "image" | "video"; title: string; lovartFirstFrame?: CanvasCreationSettings["firstFrame"]; hasReferenceImage?: boolean };
 
 export type CanvasCreationContext = {
     canvasId: string;
@@ -31,7 +31,7 @@ export type CanvasCreationContext = {
     prompt: string;
     onImportFiles: (files: File[], provider: CanvasWebProvider) => Promise<void>;
     onImportText: (value: string, provider: ExternalCreationProvider, jobId?: string, generationPrompt?: string, settings?: CanvasCreationSettings) => Promise<void>;
-    onImportResult: (id: string, provider: LocalCreationProvider, jobId: string, generationPrompt?: string, settings?: CanvasCreationSettings) => Promise<void>;
+    onImportResult: (id: string, provider: LocalCreationProvider, jobId: string, generationPrompt?: string, settings?: CanvasCreationSettings, angleIds?: string[]) => Promise<void>;
     onAutoDeliverJob: (jobId: string) => void;
     isDelivered?: (jobId: string) => boolean;
     target?: CanvasCreationTarget;
@@ -75,7 +75,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     const status = statusQuery.data;
     const flowAudio = provider === "google-flow" && options.kind === "audio";
     const connected = localCreationConnected(status, provider, options.kind);
-    const canRecover = flowAudio ? status?.audioRecovery : provider === "google-flow" && options.kind === "video" ? status?.flowRecovery :
+    const generalRecovery = flowAudio ? status?.audioRecovery : provider === "google-flow" && options.kind === "video" ? status?.flowRecovery :
         provider === "gemini-web" && options.kind === "video" ? status?.geminiVideoRecovery : Boolean(status?.mediaRecovery &&
         ((provider === "google-flow" && options.kind === "image") || (provider === "gemini-web" && options.kind === "text")));
     const checking = statusQuery.isFetching;
@@ -93,6 +93,10 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     const [polling, setPolling] = useState(true);
     const models = localCreationModels(status, options.kind);
     const selectedModel = options.model && models?.includes(options.model) ? options.model : provider === "libtv" ? models?.[0] || "" : "";
+    const flowTemplate = provider === "gemini-web" && options.kind === "image" && selectedModel === geminiFlowShotExplorer;
+    const referenceNodeId = flowTemplate && target?.hasReferenceImage ? target.id : undefined;
+    const canRecover = flowTemplate ? status?.mediaRecovery && job?.state === "failed" && job.settings?.model === geminiFlowShotExplorer : generalRecovery;
+    const templateProject = flowTemplateProjectUrl(job?.settings);
     const canTarget = cli && onSubmitToNode && target?.kind === options.kind;
     const firstFrame = provider === "lovart" && options.kind === "video" ? target?.lovartFirstFrame : undefined;
     const awaiting = job?.state === "awaiting_confirmation";
@@ -137,7 +141,8 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     }, [autoDeliver, busy, canvasId, job, jobId, jobTarget, polling]);
 
     const submit = async (retrieveExisting = false) => {
-        if (admission.current || !connected || !draft.trim() || awaiting || (provider === "libtv" && !selectedModel) || (retrieveExisting && !canRecover)) return;
+        if (admission.current || !connected || !draft.trim() || awaiting || (flowTemplate && !referenceNodeId) ||
+            (provider === "libtv" && !selectedModel) || (retrieveExisting && !canRecover)) return;
         admission.current = true;
         const id = submitRetry && jobId ? jobId : createClientId();
         const destination = canTarget && !createNewNode && !retrieveExisting && !submitRetry ? target.id : "";
@@ -150,9 +155,11 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         setBusy(true);
         setError("");
         try {
-            const request = retrieveExisting ? { kind: options.kind, ...(options.kind === "video" && provider === "google-flow" ? { existingVideo: true } : { existingMedia: true }), prompt: draft } : {
+            const request = retrieveExisting ? { kind: options.kind, ...(options.kind === "video" && provider === "google-flow" ? { existingVideo: true } : { existingMedia: true }),
+                ...(flowTemplate ? { model: selectedModel, referenceNodeId } : {}), prompt: draft } : {
                 ...options, model: selectedModel || undefined, ratio: provider === "gemini-web" ? undefined : options.ratio, prompt: draft,
                 firstFrame: includeFirstFrame ? firstFrame : undefined,
+                referenceNodeId,
             };
             if (destination && onSubmitToNode) {
                 if (!await onSubmitToNode(destination, id, provider, request)) {
@@ -227,7 +234,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         setImporting(true);
         setError("");
         try {
-            if (job.resourceId) await onImportResult(job.resourceId, provider, job.id, job.prompt, job.settings);
+            if (job.resourceId) await onImportResult(job.resourceId, provider, job.id, job.prompt, job.settings, job.angleIds);
             else if (job.text) await onImportText(job.text, provider, job.id, job.prompt, job.settings);
             setImported(true);
         } catch (failure) {
@@ -241,7 +248,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     return <div className="canvas-external-creation">
         {!embedded && <div className="canvas-external-status">
             <div><strong>{externalProviderLabel[provider]}</strong>
-                <p role="status">{checking ? "正在检测本机渠道…" : flowAudio ? (connected ? "Flow Music 已连接。" : "请在扩展中绑定已登录的 Flow Music 标签。") : status?.detail || "请在官方工具完成登录。"}</p>
+                <p role="status">{checking ? "正在检测本机渠道…" : flowAudio ? (connected ? "Flow Music 已连接。" : "请在浏览器扩展中允许自动打开 Flow Music，并确认 Chrome 已登录。") : status?.detail || "请在官方工具完成登录。"}</p>
             </div>
             <Button loading={checking} onClick={() => void statusQuery.refetch()}>检测连接</Button>
             {!checking && !connected && onOpenProviderSettings && <Button onClick={() => onOpenProviderSettings(provider)}>连接渠道</Button>}
@@ -261,6 +268,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
             {firstFrame && <Checkbox checked={includeFirstFrame} onChange={event => setIncludeFirstFrame(event.target.checked)}>
                 使用「{target?.title}」作首帧
             </Checkbox>}
+            {flowTemplate && <p>{referenceNodeId ? `参考图 · ${target?.title}` : "请先在画布中选中一张已保存的参考图片。"}</p>}
             {provider === "lovart" && options.kind === "video" && <label>时长（秒）
                 <InputNumber aria-label="Lovart 视频时长" precision={0} min={1} max={60} placeholder="模型默认"
                     value={options.durationSeconds ?? null} onChange={value => persistOptions({ ...options, durationSeconds: value ?? undefined })} />
@@ -278,7 +286,8 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         </fieldset>
         <div className="canvas-external-actions">
             <Button type="primary" onClick={() => void submit(submitRetry && existingVideo)} loading={busy}
-                disabled={!connected || !draft.trim() || pending(job) || awaiting || (provider === "libtv" && !selectedModel) || Boolean(jobId && !job && !submitRetry) || Boolean(submitRetry && existingVideo && !canRecover)}>
+                disabled={!connected || !draft.trim() || pending(job) || awaiting || (flowTemplate && !referenceNodeId) ||
+                    (provider === "libtv" && !selectedModel) || Boolean(jobId && !job && !submitRetry) || Boolean(submitRetry && existingVideo && !canRecover)}>
                 {submitRetry ? (existingVideo ? "重试取回已有结果" : "重试本次提交") : "提交到渠道"}
             </Button>
             {canRecover && !submitRetry &&
@@ -294,6 +303,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
                     : job.state === "completed" ? (autoDeliver ? (isDelivered?.(job.id) ? (jobTarget ? "已回填原节点" : "已添加到画布") : "结果已返回，正在同步画布") : "结果可导入")
                         : awaiting ? "Lovart 等待确认费用" : "任务需要处理"}</strong>
             {job.detail && <p>{job.detail}</p>}
+            {templateProject && <a href={templateProject} target="_blank" rel="noreferrer">镜头探索 · Google Flow 项目</a>}
             {job.providerJobId && <p>渠道任务编号 {job.providerJobId}</p>}
             {job.text && <pre>{job.text}</pre>}
             {!autoDeliver && job.state === "completed" && <Button onClick={() => void importResult()} disabled={imported} loading={importing}>

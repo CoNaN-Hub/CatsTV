@@ -64,7 +64,7 @@ export function CanvasNodeResizeHandles({ node, scale, visible, allowWidthResize
     const [dragging, setDragging] = useState(false);
     const session = useRef<{ pointerId: number; node: CanvasNodeData; handle: Handle; scale: number; x: number; y: number } | null>(null);
     const showEdges = allowWidthResize && !node.metadata?.workflowSlot && !node.metadata?.reusableWorkflow
-        && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video);
+        && ((node.type === CanvasNodeType.Image && !node.metadata?.content && !node.metadata?.storageKey) || node.type === CanvasNodeType.Video);
 
     const start = (event: PointerEvent<HTMLElement>, handle: Handle) => {
         if (!event.isPrimary || event.button !== 0) return;
@@ -100,7 +100,7 @@ export function CanvasNodeResizeHandles({ node, scale, visible, allowWidthResize
     if (!visible && !dragging) return null;
     return <>
         {(Object.keys(cornerStyles) as (keyof typeof cornerStyles)[]).map(corner => (
-            <div key={corner} className={`absolute z-[var(--node-z-handle)] size-7 touch-none ${cornerStyles[corner]}`} {...pointerHandlers(corner)} />
+            <div key={corner} data-resize-corner={corner} className={`absolute z-[var(--node-z-handle)] size-7 touch-none ${cornerStyles[corner]}`} {...pointerHandlers(corner)} />
         ))}
         {showEdges ? (["left", "right"] as const).map(side => (
             <button key={side} type="button" data-canvas-no-zoom data-node-width-handle={side}

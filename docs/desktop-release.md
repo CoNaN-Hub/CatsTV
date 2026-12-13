@@ -1,4 +1,4 @@
-# BeefTV 桌面发布
+# Cat‘s TV 桌面发布
 
 公开发布还须核对[媒体组件的许可与源码交付](media-source-distribution.md)。流水线会附带许可文件和 macOS FFmpeg/ffprobe 源码包；预构建组件的完整源码材料仍需分发者落实，不能把构建成功视为已完成全部许可义务。
 
@@ -16,7 +16,7 @@
 ./scripts/build-beeftv-release.sh
 ```
 
-macOS 构建会从固定源码构建并校验原生 LGPL 媒体运行时（`ffmpeg` 与 `ffprobe`），不要求构建机预装 BeefTV 或第三方媒体库。打包时同步校验两个可执行文件的目标架构、SHA-256 哈希和系统动态库依赖，并将哈希写入 `sources.json` 与对应源码包；公开分发须满足上方媒体组件交付要求。
+macOS 构建会从固定源码构建并校验原生 LGPL 媒体运行时（`ffmpeg` 与 `ffprobe`），不要求构建机预装 Cat‘s TV 或第三方媒体库。打包时同步校验两个可执行文件的目标架构、SHA-256 哈希和系统动态库依赖，并将哈希写入 `sources.json` 与对应源码包；公开分发须满足上方媒体组件交付要求。
 
 如果系统没有全局 Go，可通过 `BEEFTV_GO_DIR` 指定本地工具链目录：
 
@@ -98,7 +98,7 @@ backend\cmd\desktop\build\bin\agent-host\bundled-plugins\{beeftv-plugin-market,b
 
 - 安装位置可选。默认 `%LOCALAPPDATA%\Programs\BeefTV`；覆盖安装默认沿用上一次的安装位置（读取注册表 `InstallLocation`），用户仍可另选。静默安装用 `/D=<目录>` 指定。
 - 无论选择哪个文件夹，安装包都装入其下名为 `BeefTV` 的子目录：选择 `D:\Apps` 会安装到 `D:\Apps\BeefTV`。
-- 安装器以当前用户权限运行（`RequestExecutionLevel user`）。它会拒绝盘符根目录、非空的非 BeefTV 目录（避免覆盖用户数据）以及当前用户无写权限的目录（例如 `Program Files`，需改用其他文件夹），并在目录页给出提示。
+- 安装器以当前用户权限运行（`RequestExecutionLevel user`）。它会拒绝盘符根目录、非空的非 Cat‘s TV 目录（避免覆盖用户数据）以及当前用户无写权限的目录（例如 `Program Files`，需改用其他文件夹），并在目录页给出提示。
 - 卸载只删除随包文件、`agent-host`、`plugin-packages`、`cli`、`media-runtime` 和根目录清单内的文件；未知用户文件保留。安装位置的临时暂存和备份目录与被替换目录同卷，替换完成前不删除旧程序。
 
 在非 Windows 主机交叉编译出来的 exe，不能当作 Windows 验收通过。
@@ -132,7 +132,7 @@ backend\cmd\desktop\build\bin\agent-host\bundled-plugins\{beeftv-plugin-market,b
 
 `v1.5.2` 及以前的安装包里没有更新器。给仓库补上更新源或签名清单，不会让这些已经装好的版本自己升级。
 
-用户需要先手动下载并安装第一个带更新器的版本。之后就可以在应用里检查更新。项目、素材、设置、BeefTV 账号连接和自定义插件会留在原来的数据目录，不会跟着安装包走。
+用户需要先手动下载并安装第一个带更新器的版本。之后就可以在应用里检查更新。项目、素材、设置、Cat‘s TV 账号连接和自定义插件会留在原来的数据目录，不会跟着安装包走。
 
 ### 会保留的数据
 

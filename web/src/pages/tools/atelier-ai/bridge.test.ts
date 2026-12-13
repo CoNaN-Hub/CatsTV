@@ -6,6 +6,7 @@ import type { ImageResolutionTier } from "@/lib/image-resolution-tiers";
 import { createModelChannel, defaultConfig, type AiConfig } from "@/stores/use-config-store";
 import type { GenerationTask } from "@/services/api/task-center";
 import { atelierModelOptions, prepareAtelierGeneration, projectAtelierResult } from "./bridge";
+import { visibleToolConfig } from "./model-policy";
 
 const config: AiConfig = {
     ...defaultConfig,
@@ -33,11 +34,34 @@ describe("Atelier generation bridge", () => {
         assert.ok(!JSON.stringify(models).includes("workspace-secret"));
     });
 
-    it("keeps the vision picker available for models with undeclared image support", () => {
+    it("ignores cached, hidden, disabled, unconfigured and invalid model channels on both listing and submission", async () => {
+        const channel = config.channels[0];
+        const catalog = visibleToolConfig({
+            ...config,
+            models: ["cached::game-image", "game-image"],
+            channels: [
+                { ...channel, id: "off", enabled: false },
+                { ...channel, id: "hidden" },
+                { ...channel, id: "missing-key", apiKey: "", hasApiKey: false },
+                { ...channel, id: "missing-secret", scope: "user", interfaceType: "volcengine-jimeng-image", hasSecretKey: false },
+                { ...channel, id: "bad-url", baseUrl: "invalid" },
+                channel,
+            ],
+        }, ["hidden"]);
+        assert.deepEqual(atelierModelOptions(catalog, "image").map(option => option.id), ["studio::game-image"]);
+        for (const model of ["game-image", "cached::game-image", "off::game-image", "hidden::game-image", "missing-key::game-image", "missing-secret::game-image", "bad-url::game-image"]) {
+            await assert.rejects(prepareAtelierGeneration({ toolId: "edit", model, mode: "image", prompt: "Edit" }, {}, catalog), /模型.*不可用/);
+        }
+        await assert.rejects(prepareAtelierGeneration({
+            toolId: "script", model: "studio::game-image", mode: "text", prompt: "Write",
+        }, {}, catalog), /模型.*不可用/);
+    });
+
+    it("keeps the vision picker available for models with undeclared image support", async () => {
         const text = {
             ...config,
             channels: [createModelChannel({
-                id: "chat", name: "Chat", scope: "system", interfaceType: "chat-completion",
+                id: "chat", name: "Chat", scope: "system", interfaceType: "chat-completion", hasApiKey: true,
                 models: ["undeclared", "text-only", "vision"],
                 modelProfiles: [
                     {model: "undeclared", capability: "text"},
@@ -52,6 +76,10 @@ describe("Atelier generation bridge", () => {
         };
         const supported = atelierModelOptions(text, "text").map(({id, supportsImageReference}) => [id, supportsImageReference]);
         assert.deepEqual(supported, [["chat::undeclared", undefined], ["chat::text-only", false], ["chat::vision", true]]);
+        await assert.rejects(prepareAtelierGeneration({
+            toolId: "character-parts", mode: "text", prompt: "Describe", model: "chat::text-only",
+            images: [{ resourceId: "input" }],
+        }, {}, text), /模型.*不可用/);
     });
 
     it("uses the selected catalogue tier for a scene preset and for the same tier without a fixed ratio", async () => {
@@ -64,7 +92,7 @@ describe("Atelier generation bridge", () => {
         const seedream = {
             ...config,
             channels: [createModelChannel({
-                id: "ark", name: "Ark", scope: "system", interfaceType: "volcengine-ark-image",
+                id: "ark", name: "Ark", scope: "system", interfaceType: "volcengine-ark-image", hasApiKey: true,
                 models: [model], modelProfiles: [{
                     model, capability: "image", imageCapabilitiesVersion: "fixture",
                     capabilityConfig: { version: 1, image },
@@ -117,7 +145,7 @@ describe("Atelier generation bridge", () => {
         const seedream = {
             ...config,
             channels: [createModelChannel({
-                id: "ark", name: "Ark", scope: "system", interfaceType: "volcengine-ark-image",
+                id: "ark", name: "Ark", scope: "system", interfaceType: "volcengine-ark-image", hasApiKey: true,
                 models: [model], modelProfiles: [{ model, capability: "image" }],
             })],
             imageModel: `ark::${model}`,

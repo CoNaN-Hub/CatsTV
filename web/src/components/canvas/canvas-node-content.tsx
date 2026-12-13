@@ -47,6 +47,7 @@ import { useNodeResourceUrl } from "./use-node-resource-url";
 import { useNearViewport } from "./use-near-viewport";
 import { CanvasNodeGenerationProgress } from "./canvas-node-generation-progress";
 import { MarkdownNodeContent } from "./nodes/markdown-node";
+import { SequenceNodeContent } from "./nodes/sequence-node";
 import { CompareNodeContent } from "./nodes/compare-node";
 import { ColorGradeNodeContent } from "./nodes/color-grade-node";
 import { HtmlNodeContent } from "./nodes/html-node";
@@ -265,6 +266,7 @@ const nodeContentRenderers: Partial<Record<string, (props: CanvasNodeContentProp
     [CanvasNodeType.Svg]: SvgNodeContent,
     [CanvasNodeType.Html]: HtmlNodeContent,
     [CanvasNodeType.Panorama]: PanoramaNodeContent,
+    [CanvasNodeType.Sequence]: SequenceNodeContent,
     [CanvasNodeType.Compare]: CompareNodeContent,
     [CanvasNodeType.Chart]: ChartNodeContentFallback,
     [CanvasNodeType.ColorGrade]: ColorGradeNodeContent,
@@ -712,6 +714,7 @@ export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true,
         return <div ref={previewRef} className="group/video-preview relative size-full overflow-hidden rounded-[var(--node-radius)] bg-black">
             <CachedResourceImage
                 key={previewUrl}
+                eager={nearViewport}
                 storageKey={serverPosterUrl || derivedPreviewUrl === previewUrl ? undefined : node.metadata?.videoPreview?.storageKey}
                 src={previewUrl}
                 alt={`${node.title || "视频"} 静态预览`}
@@ -818,7 +821,7 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
                                 </button>
                             </div>
                         </div>
-                    ) : url ? <img src={url} alt={node.title} loading="lazy" decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} className="pointer-events-none block h-full w-full select-none object-contain" /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin" /> : <ImageIcon className="size-5" />}</span></div>}
+                    ) : url ? <img src={url} alt={node.title} loading="eager" decoding="auto" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} className="pointer-events-none block h-full w-full select-none object-contain" /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin" /> : <ImageIcon className="size-5" />}</span></div>}
                 </div>
             </BatchFrame>
         </CanvasHistoryStackFrame>
@@ -833,37 +836,10 @@ export function CanvasNodeImageInfo({ node }: { node: CanvasNodeData }) {
     return <span className="ml-auto max-w-full shrink-0 truncate rounded-[var(--r-sm)] bg-black/55 px-2 py-1 text-[var(--fs-label)] font-medium leading-none text-white backdrop-blur-sm">{width} x {height}{size ? ` · ${size}` : ""}</span>;
 }
 
-function BatchPreviewImage({ node }: { node: CanvasNodeData }) {
-    const ref = useRef<HTMLDivElement>(null);
-    const nearViewport = useNearViewport(ref);
-    const { url } = useNodeResourceUrl(node, nearViewport, 256);
-    return <div ref={ref} className="h-full w-full overflow-hidden rounded-[inherit]">{url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
-}
-
-function BatchFrame({ batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, theme, onToggleBatch, children }: { batchCount: number; batchPreviewNodes?: CanvasNodeData[]; batchExpanded: boolean; batchOpening: boolean; batchRecovering: boolean; theme: CanvasTheme; onToggleBatch?: () => void; children: ReactNode }) {
+function BatchFrame({ batchCount, onToggleBatch, children }: { batchCount: number; batchPreviewNodes?: CanvasNodeData[]; batchExpanded: boolean; batchOpening: boolean; batchRecovering: boolean; theme: CanvasTheme; onToggleBatch?: () => void; children: ReactNode }) {
     const isBatchRoot = batchCount > 1;
     return (
         <div className="group/batch relative h-full w-full overflow-visible" onDoubleClick={isBatchRoot ? (event) => { event.stopPropagation(); onToggleBatch?.(); } : undefined}>
-            {isBatchRoot ? (
-                <div className="pointer-events-none absolute inset-0 overflow-visible">
-                    {Array.from({ length: Math.min(batchCount - 1, 5) }).map((_, index) => (
-                        <div
-                            key={index}
-                            className="absolute rounded-[var(--r-lg)] transition-all duration-300 group-hover/batch:translate-x-2"
-                            style={{
-                                inset: 0,
-                                background: theme.node.panel,
-                                boxShadow: `inset 0 0 0 1px ${theme.node.stroke}`,
-                                opacity: batchExpanded && !batchOpening ? 0.34 : 1,
-                                transform: batchOpening || batchRecovering ? `translate(${54 + index * 22}px, ${20 + index * 12}px) rotate(${8 + index * 5}deg) scale(.98)` : `translate(${34 + index * 18}px, ${14 + index * 10}px) rotate(${6 + index * 4}deg)`,
-                                zIndex: -index - 1,
-                            }}
-                        >
-                            {batchPreviewNodes?.[index] ? <BatchPreviewImage node={batchPreviewNodes[index]} /> : null}
-                        </div>
-                    ))}
-                </div>
-            ) : null}
             {children}
         </div>
     );

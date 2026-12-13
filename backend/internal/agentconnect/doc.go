@@ -1,4 +1,3 @@
-// Package agentconnect connects externally installed agents (Claude Code and
-// Codex) to the desktop workspace by invoking their official MCP CLIs and
-// installing the managed canvas skill. It never rewrites agent config files.
+// Package agentconnect connects installed agents to the desktop workspace
+// using their official MCP CLIs or managed entries in their user MCP files.
 package agentconnect

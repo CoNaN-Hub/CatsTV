@@ -190,7 +190,7 @@ export async function saveOwnedOrBrowserBlob(fileName: string, blob: Blob): Prom
 }
 
 export async function saveDiagnosticBundleBlob(fileName: string, blob: Blob): Promise<DiagnosticBundleSaveOutcome> {
-    const name = sanitizeDownloadFileName(fileName, "beeftv-diagnostics.zip");
+    const name = sanitizeDownloadFileName(fileName, "cats-tv-diagnostics.zip");
     if (isWailsNativeShell()) {
         if (blob.size > MAX_OWNED_ARTIFACT_BYTES) throw new Error("导出包太大，请减少所选内容后再导出");
         const bytes = new Uint8Array(await blob.arrayBuffer());

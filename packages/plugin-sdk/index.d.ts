@@ -56,7 +56,7 @@ export type PluginProviderOperation = {
   headers?: Record<string, string>;
 };
 
-/** How BeefTV sends the key. `none` is for services without one; users can leave the key empty. */
+/** How Cat‘s TV sends the key. `none` is for services without one; users can leave the key empty. */
 export type PluginProviderAuth = {
   type: "none" | "bearer" | "header" | "api-key" | "query" | "basic";
   /** Which key to send: `apiKey` or `secretKey`. */
@@ -79,7 +79,7 @@ type PluginProviderBase = {
   parameters?: PluginParameter[];
 };
 
-/** A generation service described as HTTP requests; BeefTV sends them. */
+/** A generation service described as HTTP requests; Cat‘s TV sends them. */
 export type PluginHttpProviderContribution = PluginProviderBase & {
   variables?: Array<{ name: string; value: unknown }>;
   validations?: Array<{ assert: unknown; message: string }>;
@@ -140,11 +140,11 @@ export type PluginContributions = {
 /**
  * The `beeftv` block of package.json. The plugin ID, version, description and author come
  * from package.json's own `name`, `version`, `description` and `author`. Assistant skills
- * and extensions go in package.json's `pi` block. BeefTV refuses to install a package whose
+ * and extensions go in package.json's `pi` block. Cat‘s TV refuses to install a package whose
  * `beeftv` block has keys other than these and says how to fix each one.
  */
 export type PluginManifest = {
-  /** Name shown in BeefTV; defaults to package.json's `name`. */
+  /** Name shown in Cat‘s TV; defaults to package.json's `name`. */
   name?: string;
   /** Browser entry, a relative path such as `./client/index.js`. */
   client?: string;
@@ -167,7 +167,7 @@ export type MediaReference = {
   metadata?: Record<string, unknown>;
 };
 
-/** What BeefTV passes to `submit` and `query`. Provider-specific values are in `extra`. */
+/** What Cat‘s TV passes to `submit` and `query`. Provider-specific values are in `extra`. */
 export type GenerationRequest = {
   capability?: ProtocolCapability;
   model: string;
@@ -188,7 +188,7 @@ export type GenerationRequest = {
   operation?: string;
   output?: Record<string, unknown>;
   providerOptions?: Record<string, Record<string, unknown>>;
-  /** `extra.idempotencyKey` stays the same if BeefTV has to submit the same task again. */
+  /** `extra.idempotencyKey` stays the same if Cat‘s TV has to submit the same task again. */
   extra?: Record<string, unknown>;
 };
 
@@ -203,7 +203,7 @@ export type GenerationResult = {
 export type GenerationTaskState = {
   taskId?: string;
   status: "pending" | "processing" | "succeeded" | "failed" | "cancelled";
-  /** Required once `status` is `"succeeded"`. BeefTV downloads the media URLs into the workspace. */
+  /** Required once `status` is `"succeeded"`. Cat‘s TV downloads the media URLs into the workspace. */
   result?: GenerationResult;
   /** Shown to the user when the task failed. */
   message?: string;
@@ -212,9 +212,9 @@ export type GenerationTaskState = {
 export type ProviderModuleContext = {
   /** The channel the user picked: its base URL and API key. */
   config: { baseUrl?: string; apiKey?: string };
-  /** Aborted when BeefTV stops this call, for example when the user cancels the task. */
+  /** Aborted when Cat‘s TV stops this call, for example when the user cancels the task. */
   signal: AbortSignal;
-  /** Writes a line to the BeefTV backend log. Do not log keys. */
+  /** Writes a line to the Cat‘s TV backend log. Do not log keys. */
   log(message: string): void;
 };
 
@@ -226,19 +226,19 @@ export type ProviderModel = {
 };
 
 /**
- * The file a `module` provider points to. It runs in a Node process next to the BeefTV
+ * The file a `module` provider points to. It runs in a Node process next to the Cat‘s TV
  * backend, so it can use fetch and Node built-ins.
  *
  * - `submit` starts a task and returns its `taskId`, or the final result when the service
- *   answers at once. If `submit` throws, BeefTV cannot tell whether the task was created
+ *   answers at once. If `submit` throws, Cat‘s TV cannot tell whether the task was created
  *   and does not retry.
- * - `query` is called until the task finishes, including after BeefTV restarts. If it throws,
- *   BeefTV tries again later; three throws in a row fail the task with the last error's message.
+ * - `query` is called until the task finishes, including after Cat‘s TV restarts. If it throws,
+ *   Cat‘s TV tries again later; three throws in a row fail the task with the last error's message.
  * - `models` is optional. When the user adds this service under model services and clicks
- *   "读取模型", BeefTV calls it with the address and key they entered. Without it, users
+ *   "读取模型", Cat‘s TV calls it with the address and key they entered. Without it, users
  *   type model IDs by hand.
  *
- * BeefTV does not ask the service to cancel a task; cancelling only stops BeefTV waiting.
+ * Cat‘s TV does not ask the service to cancel a task; cancelling only stops Cat‘s TV waiting.
  */
 export type ProviderModule = {
   submit(request: GenerationRequest, ctx: ProviderModuleContext): GenerationTaskState | Promise<GenerationTaskState>;
@@ -285,7 +285,7 @@ export type PluginCanvasNodeProps<TPluginData = Record<string, unknown>> = {
 };
 
 export type PluginInstallConfirmRequest = {
-  /** npm spec, local package directory, or the name of a sample shipped with BeefTV. */
+  /** npm spec, local package directory, or the name of a sample shipped with Cat‘s TV. */
   source: string;
   name?: string;
   version?: string;

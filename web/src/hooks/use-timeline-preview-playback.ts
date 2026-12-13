@@ -11,6 +11,7 @@ export type TimelinePreviewPlaybackOptions = {
     nodes: CanvasNodeData[];
     playheadMs: number;
     playing: boolean;
+    playbackRate?: number;
     durationMs?: number;
     videoRef: RefObject<HTMLVideoElement | null>;
     activeVideoClipId: string | null;
@@ -108,7 +109,7 @@ class TimelinePreviewPlayback {
             if (this.running) this.frame = requestAnimationFrame(this.tick);
             return;
         }
-        let next = this.lastTick === null ? this.position : Math.min(this.duration(), this.position + Math.max(0, now - this.lastTick));
+        let next = this.lastTick === null ? this.position : Math.min(this.duration(), this.position + Math.max(0, now - this.lastTick) * (this.options.playbackRate ?? 1));
         const boundary = this.options.clips.filter(clip => clip.kind === "audio" || clip.kind === "video").flatMap(clip => [clip.startMs, clip.startMs + clip.durationMs]).filter(time => time > this.position && time <= next).sort((a, b) => a - b)[0];
         if (boundary !== undefined) next = boundary;
         this.position = next;
@@ -216,6 +217,7 @@ class TimelinePreviewPlayback {
         }
         const shouldPlay = active && (clip.kind === "video" || !muted) && this.running && this.prepared();
         element.muted = muted;
+        if (element.playbackRate !== (this.options.playbackRate ?? 1)) element.playbackRate = this.options.playbackRate ?? 1;
         const gain = timelinePreviewGain(clip, this.position);
         if ((clip.volume ?? 1) > 1 && shouldPlay) { this.fail("当前音量超过预览范围，请将片段音量调至 100% 以内后试听。"); return; }
         element.volume = clamp(gain, 0, 1);
@@ -287,6 +289,6 @@ export function useTimelinePreviewPlayback(options: TimelinePreviewPlaybackOptio
         instance.update(current.current);
         return () => { instance.dispose(); if (playback.current === instance) playback.current = null; };
     }, []);
-    useEffect(() => playback.current?.update(options), [options.clips, options.tracks, options.nodes, options.playheadMs, options.playing, options.durationMs, options.activeVideoClipId]);
+    useEffect(() => playback.current?.update(options), [options.playbackRate, options.clips, options.tracks, options.nodes, options.playheadMs, options.playing, options.durationMs, options.activeVideoClipId]);
     return { syncVideoMetadata: () => playback.current?.syncVideoMetadata() };
 }

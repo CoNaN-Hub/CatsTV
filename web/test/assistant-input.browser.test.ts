@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename } from "node:path";
 import { execFileSync } from "node:child_process";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { readZip } from "../src/lib/zip";
 import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
 
@@ -192,7 +192,7 @@ test("canvas bottom accepts text before opening the conversation and sends it as
         await inline.press("Shift+Enter");
         await inline.press("End");
         await page.keyboard.insertText("保留角色造型");
-        expect(await page.getByRole("complementary", { name: "BeefTV Agent" }).count()).toBe(0);
+        expect(await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).count()).toBe(0);
         expect(chats).toHaveLength(0);
         await inline.press("Escape");
         await page.keyboard.press("/");
@@ -204,7 +204,7 @@ test("canvas bottom accepts text before opening the conversation and sends it as
         expect(chats[0]).toMatchObject({ agentMode: "super", selectedNodeIds: ["n1"] });
         expect(chats[0].message).toContain("@[node:n1]");
         expect(chats[0].message).toContain("\n保留角色造型");
-        await page.getByRole("complementary", { name: "BeefTV Agent" }).getByText("已读取提供的参考素材。").waitFor();
+        await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).getByText("已读取提供的参考素材。").waitFor();
     } finally {
         chats.splice(chatCount);
         turns.splice(turnCount);
@@ -231,7 +231,7 @@ test("node handoff sends a typed goal for exactly that card without submitting t
             expect(chats.slice(chatCount)).toEqual([expect.objectContaining({ agentMode: "super", nodeHandoff: kind, selectedNodeIds: [nodeId],
                 message: expect.stringContaining(action) })]);
             expect(chats.at(-1)?.message).not.toContain("单独保留的草稿");
-            const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+            const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
             await main.getByText("已读取提供的参考素材。").waitFor();
             expect(await main.getByText(/关联了.*画布节点/).count()).toBe(0);
             await main.getByRole("button", { name: "关闭 Agent" }).click();
@@ -258,7 +258,7 @@ test("answering a clarification keeps the original node bound in the main conver
     try {
         await page.goto(new URL("?inline&handoff", server.url.toString().replace("localhost", "127.0.0.1")).toString());
         await page.getByRole("group", { name: "文字" }).getByRole("button", { name: "交给 Agent" }).click();
-        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await main.getByText("这张卡想写给谁？").waitFor();
         expect(await main.getByText("很长的内部说明。", { exact: false }).count()).toBe(0);
         expect(await main.getByText("继续处理「文字」").count()).toBe(0);
@@ -292,11 +292,17 @@ test("canvas composer scopes a point mark and an uploaded attachment to the same
         await page.getByRole("button", { name: "添加画布对话附件" }).click();
         await (await picker).setFiles(scratch + "/portrait.png");
         await page.getByRole("button", { name: "移除 portrait.png" }).waitFor();
+        const thumb = await editAttachment(page, "portrait.png");
+        await thumb.locator("img").waitFor();
+        expect(await thumb.boundingBox()).toMatchObject({ width: 32, height: 32 });
+        await page.getByRole("combobox", { name: "portrait.png 的用途" }).click();
+        await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("人物参考", { exact: true }).click();
+        await thumb.click();
         expect(chats).toHaveLength(chatCount);
         const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
         await page.getByRole("button", { name: "发送创作目标" }).click();
         await posted;
-        expect(chats.at(-1)).toMatchObject({ agentMode: "super", selectedNodeIds: ["n1"], attachments: [{ name: "portrait.png", kind: "image" }] });
+        expect(chats.at(-1)).toMatchObject({ agentMode: "super", selectedNodeIds: ["n1"], attachments: [{ name: "portrait.png", kind: "image", purpose: "character" }] });
         expect(chats.at(-1)?.message).toContain("请调暖这个位置");
         expect(chats.at(-1)?.message).toContain("@[node:n1]");
         await page.getByText("已附画布标记", { exact: true }).waitFor();
@@ -308,19 +314,28 @@ test("canvas composer scopes a point mark and an uploaded attachment to the same
     }
 }, 15000);
 
-test("Tab accepts a selected canvas reference from the empty composer and keeps the caret after it", async () => {
+test("Tab inserts a suggested canvas reference from the empty composer and keeps the caret after it", async () => {
     const page = await browser.newPage();
+    const chatCount = chats.length;
+    const turnCount = turns.length;
     try {
         await page.goto(new URL("?inline", server.url.toString().replace("localhost", "127.0.0.1")).toString());
-        await page.locator("[data-node-id='n1']").click();
-        await page.keyboard.press("/");
         const composer = page.getByRole("textbox", { name: "输入创作目标" });
-        await page.getByText("基于 @画布人像", { exact: true }).waitFor();
+        await composer.waitFor();
+        await page.keyboard.press("/");
+        await page.getByText("把 @画布人像 调暖一点", { exact: true }).waitFor();
         await page.keyboard.press("Tab");
-        await page.keyboard.insertText("保持原来的姿态");
-        expect(await composer.textContent()).toBe("基于 @画布人像 保持原来的姿态");
-        await composer.locator("[data-mention-reference-id='node:n1']").waitFor();
-    } finally { await page.close(); }
+        await page.keyboard.insertText("，保持原来的姿态");
+        await composer.locator("[data-mention-reference-id='node:n1']").getByText("画布人像", { exact: true }).waitFor();
+        const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"), { timeout: 6000 });
+        await composer.press("Enter");
+        await posted;
+        expect(chats.at(-1)).toMatchObject({ selectedNodeIds: ["n1"], message: "把 @[node:n1] 调暖一点，保持原来的姿态" });
+    } finally {
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+        await page.close();
+    }
 }, 15000);
 
 test("composer expands to show selected references and remembers only retained nodes in the submitted draft", async () => {
@@ -496,7 +511,7 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         await page.keyboard.up("Space");
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来");
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("1");
-        expect(await page.getByRole("complementary", { name: "BeefTV Agent" }).count()).toBe(0);
+        expect(await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).count()).toBe(0);
 
         await page.locator("[data-node-id='n1']").click();
         const videoStarter = page.locator("[data-canvas-node-voice-target='n2']");
@@ -522,18 +537,40 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         await page.keyboard.up("Space");
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来 港口 亮起来 港口 亮起来");
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("3");
-        expect(await page.getByRole("complementary", { name: "BeefTV Agent" }).count()).toBe(0);
+        expect(await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).count()).toBe(0);
     } finally { await page.close(); }
 }, 15000);
 
+async function chooseAddAction(page: Page, name: "技能" | "上传附件" | "从画布添加" | "添加本地文件夹") {
+    await page.getByRole("button", { name: "添加参考素材", exact: true }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+async function editAttachment(page: Page, name: string) {
+    const thumbnail = page.getByRole("button", { name: `附件设置 ${name}`, exact: true });
+    await thumbnail.click();
+    await page.getByRole("combobox", { name: `${name} 的用途` }).waitFor();
+    return thumbnail;
+}
+
+async function locateTask(page: Page, taskId: string, turnId?: string) {
+    await page.waitForFunction(() => typeof (window as any).assistantInputFixture?.locateTask === "function");
+    await page.evaluate(location => (window as any).assistantInputFixture.locateTask(location), { sessionId: "s1", taskId, turnId });
+    await page.locator(`details[data-goal-discussion-task="${taskId}"][open]`).waitFor();
+}
+
 test("real Sidebar handles file, paste, drop, attachment-only, purpose/range, draft restore and busy supplement", async () => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 900 } }); await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 } }); await page.goto(new URL("?pickCanvas", server.url.toString().replace("localhost", "127.0.0.1")).toString());
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('button[aria-label="添加参考素材"]')?.disabled);
-    await page.locator('input[type="file"]').setInputFiles({ name: "portrait.jpg", mimeType: "image/jpeg", buffer: jpeg });
-    await page.getByRole("combobox", { name: "portrait.jpg 的用途" }).waitFor();
+    const fileChooser = page.waitForEvent("filechooser");
+    await chooseAddAction(page, "上传附件");
+    await (await fileChooser).setFiles({ name: "portrait.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    const imageThumb = await editAttachment(page, "portrait.jpg");
     await page.getByText("正在读取预览…", { exact: true }).waitFor({ timeout: 3000 }).catch(async error => { throw new Error(error.message + " BODY " + await page.locator("body").innerText() + " MEDIA " + JSON.stringify(mediaRequests)); });
     await firstPreviewStarted;
     expect(releaseFirstPreview).not.toBeNull(); releaseFirstPreview!();
+    expect(await imageThumb.boundingBox()).toMatchObject({ width: 38, height: 38 });
+    await imageThumb.locator("img").waitFor();
     await page.waitForFunction(() => { const image = document.querySelector<HTMLImageElement>('img[alt="portrait.jpg"]'); return image?.src.startsWith("blob:") && image.complete && image.naturalWidth === 64; });
     expect(mediaRequests.some(item => item.token === "synthetic-desktop-preview" && item.path.includes("proxy=1"))).toBe(true);
     await page.getByRole("combobox", { name: "portrait.jpg 的用途" }).click();
@@ -542,32 +579,39 @@ test("real Sidebar handles file, paste, drop, attachment-only, purpose/range, dr
     expect(imagePurposes).toContain("首帧"); expect(imagePurposes).toContain("人物参考");
     expect(imagePurposes).not.toContain("声音参考"); expect(imagePurposes).not.toContain("节奏参考");
     await page.getByRole("combobox", { name: "portrait.jpg 的用途" }).press("Escape");
-    await page.getByRole("button", { name: "选择技能", exact: true }).click(); await page.getByRole("button", { name: "分镜 · 1.0", exact: true }).click();
+    await chooseAddAction(page, "技能"); await page.getByRole("button", { name: "分镜 · 1.0", exact: true }).click();
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("已读取提供的参考素材。", { exact: true }).waitFor();
     expect(chats[0]?.message).toBe(""); expect(chats[0]?.attachments[0]?.assetId).toBeDefined();
     expect(chats[0]?.references).toEqual([{ kind: "asset", id: chats[0]?.attachments[0]?.assetId }]);
     expect(chats[0]?.skills).toEqual([{ skillId: "story", versionId: "story-v1", contentHash: "a".repeat(64) }]);
     await page.evaluate(bytes => { const transfer = new DataTransfer(); transfer.items.add(new File([new Uint8Array(bytes)], "paste.png", { type: "image/png" })); document.querySelector('.canvas-assistant-composer')!.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: transfer })); }, [...png]);
-    await page.getByRole("combobox", { name: "paste.png 的用途" }).waitFor();
+    await page.getByRole("button", { name: "附件设置 paste.png" }).waitFor();
     await page.evaluate(bytes => { const transfer = new DataTransfer(); transfer.items.add(new File([new Uint8Array(bytes)], "motion.mp4", { type: "video/mp4" })); document.querySelector('.canvas-assistant-composer')!.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: transfer })); }, [...video]);
-    await page.getByRole("combobox", { name: "motion.mp4 的用途" }).waitFor();
+    const videoThumb = await editAttachment(page, "motion.mp4");
+    await videoThumb.locator("img").waitFor();
     await page.waitForFunction(() => { const video = document.querySelector<HTMLVideoElement>('video[aria-label="motion.mp4"]'); return video?.src.startsWith("blob:") && video.readyState >= 1 && video.videoWidth === 64; });
     expect(mediaRequests.some(item => item.path.includes("variant=playback") && item.token === "synthetic-desktop-preview")).toBe(true);
     await page.getByRole("combobox", { name: "motion.mp4 的用途" }).click(); await page.locator('.ant-select-item-option-content').getByText("运镜参考", { exact: true }).click();
     await page.getByRole("spinbutton", { name: "motion.mp4 起始秒" }).fill("0"); await page.getByRole("spinbutton", { name: "motion.mp4 结束秒" }).fill("0.2");
     await page.getByRole("spinbutton", { name: "motion.mp4 结束秒" }).press("Tab");
     await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.attachments.some((item: any) => item.name === "motion.mp4" && item.end === 0.2));
-    await page.reload(); await page.getByRole("combobox", { name: "motion.mp4 的用途" }).waitFor();
+    await page.setViewportSize({ width: 860, height: 900 });
+    await page.reload(); await editAttachment(page, "motion.mp4");
     expect(await page.getByRole("spinbutton", { name: "motion.mp4 结束秒" }).inputValue()).toBe("0.2");
-    await page.getByRole("button", { name: "画布素材", exact: true }).click(); await page.getByRole("button", { name: "画布人像", exact: true }).click();
+    await chooseAddAction(page, "从画布添加");
+    const portrait = page.locator("[data-canvas-editor][data-reference-picking] [data-node-id=n1]");
+    await portrait.click();
+    expect(await page.locator("[data-node-id=n1]").getAttribute("aria-pressed")).toBe("false");
+    await page.getByRole("button", { name: "附件设置 画布人像" }).waitFor();
+    await page.getByRole("button", { name: "退出从画布添加" }).click();
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.canvas-assistant-log .canvas-assistant-reply').length === 2);
     expect(chats[1]?.attachments.some((item: any) => item.name === "motion.mp4" && item.purpose === "motion" && item.end === 0.2)).toBe(true);
     expect(chats[1]?.attachments.some((item: any) => item.nodeId === "n1" && item.resourceId === "existing")).toBe(true);
     running = true; await page.reload(); await page.getByRole("button", { name: "停止", exact: true }).waitFor();
-    await page.locator('input[type="file"]').setInputFiles({ name: "beat.wav", mimeType: "audio/wav", buffer: wav });
-    await page.getByRole("combobox", { name: "beat.wav 的用途" }).waitFor();
+    await page.getByLabel("添加参考素材文件").setInputFiles({ name: "beat.wav", mimeType: "audio/wav", buffer: wav });
+    await editAttachment(page, "beat.wav");
     await page.waitForFunction(() => { const audio = document.querySelector<HTMLAudioElement>('audio[aria-label="beat.wav"]'); return audio?.src.startsWith("blob:") && audio.readyState >= 1; });
     expect(mediaRequests.every(item => item.token === "synthetic-desktop-preview")).toBe(true);
     await page.getByRole("combobox", { name: "beat.wav 的用途" }).click();
@@ -585,10 +629,68 @@ test("real Sidebar handles file, paste, drop, attachment-only, purpose/range, dr
     expect(await page.getByRole("button", { name: "停止", exact: true }).count()).toBe(0);
     expect(chats).toHaveLength(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: "/tmp/beeftv-assistant-input-ui.png" }); await page.close();
+    const sent = page.getByRole("button", { name: "预览附件 beat.wav" });
+    expect(await sent.boundingBox()).toMatchObject({ width: 54, height: 54 });
+    await sent.click();
+    const preview = page.getByRole("dialog", { name: "预览附件 beat.wav" });
+    await preview.getByText("声音参考", { exact: true }).waitFor();
+    await preview.locator("audio").waitFor();
+    expect(await preview.getByRole("combobox").count()).toBe(0);
+    await page.close();
     // 这条用例串了文件、粘贴、拖放和草稿恢复；机器繁忙时 30 秒会不够，超时会被 bun 杀掉
     // 共享浏览器，连累同文件其余用例，所以和其他重用例一样给 60 秒。
 }, 60000);
+
+test("choosing a folder uploads only checked media after confirmation", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4500);
+    try {
+        const before = uploadMetadata.length;
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        const picker = page.waitForEvent("filechooser");
+        await chooseAddAction(page, "添加本地文件夹");
+        await (await picker).setFiles(scratch);
+        const dialog = page.getByRole("dialog", { name: "添加本地文件夹" });
+        await dialog.getByRole("checkbox", { name: /portrait.png$/ }).waitFor();
+        expect(await dialog.getByRole("checkbox").count()).toBe(5);
+        for (const box of await dialog.getByRole("checkbox").all()) await box.uncheck();
+        await dialog.getByRole("checkbox", { name: /portrait.png$/ }).check();
+        expect(uploadMetadata.length).toBe(before);
+        await dialog.getByRole("button", { name: /添加素材/ }).click();
+        await page.getByRole("button", { name: "附件设置 portrait.png" }).waitFor();
+        expect(uploadMetadata.slice(before).map(file => file.name)).toEqual(["portrait.png"]);
+    } finally { await page.close(); }
+}, 18_000);
+
+test("closing Super Agent during upload preserves the completed attachment in this canvas draft", async () => {
+    const page = await browser.newPage();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    try {
+        await page.route("**/api/resources", async route => {
+            if (route.request().method() === "POST") await promise;
+            await route.continue();
+        });
+        page.setDefaultTimeout(4500);
+        await page.goto(new URL("?workbench", server.url.toString().replace("localhost", "127.0.0.1")).href);
+        const choose = page.waitForEvent("filechooser");
+        await chooseAddAction(page, "上传附件");
+        const started = page.waitForRequest(request => request.url().endsWith("/api/resources") && request.method() === "POST");
+        await (await choose).setFiles({ name: "hidden-upload.png", mimeType: "image/png", buffer: png });
+        await started;
+        await page.getByRole("button", { name: "关闭 Agent" }).click();
+        const panel = page.locator(".canvas-assistant-sidebar");
+        await panel.waitFor({ state: "hidden" });
+        resolve();
+        await panel.waitFor({ state: "detached" });
+        await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.attachments[0]?.name === "hidden-upload.png");
+        await page.reload();
+        const launcher = page.getByRole("button", { name: "打开 Super Agent" });
+        await launcher.click();
+        await page.getByRole("button", { name: "附件设置 hidden-upload.png" }).waitFor();
+        expect(await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).isVisible()).toBe(true);
+        expect(await launcher.isVisible()).toBe(false);
+    } finally { resolve(); await page.close(); }
+}, 20_000);
 
 test("asset registration failure remains unsent; explicit upload retry keeps its idempotency key and invalid range blocks send", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
@@ -596,16 +698,17 @@ test("asset registration failure remains unsent; explicit upload retry keeps its
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('button[aria-label="添加参考素材"]')?.disabled);
     const before = chats.length, firstKey = uploadKeys.length;
     failNextAsset = true;
-    await page.locator('input[type="file"]').setInputFiles({ name: "retry.png", mimeType: "image/png", buffer: png });
+    await page.getByLabel("添加参考素材文件").setInputFiles({ name: "retry.png", mimeType: "image/png", buffer: png });
     await page.getByRole("button", { name: "重试上传", exact: true }).waitFor();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.assets())).toEqual([]);
     expect(await page.evaluate(() => (window as any).assistantInputFixture.libraryInvalidated())).toBe(false);
     expect(await page.getByRole("button", { name: "发送", exact: true }).isDisabled()).toBe(true);
     expect(chats).toHaveLength(before);
     await page.getByRole("button", { name: "重试上传", exact: true }).click();
-    await page.getByRole("combobox", { name: "retry.png 的用途" }).waitFor();
+    await page.getByRole("button", { name: "附件设置 retry.png" }).waitFor();
     expect(uploadKeys[firstKey]).not.toBe(""); expect(uploadKeys[firstKey + 1]).toBe(uploadKeys[firstKey]);
-    await page.locator('input[type="file"]').setInputFiles({ name: "range.wav", mimeType: "audio/wav", buffer: wav });
+    await page.getByLabel("添加参考素材文件").setInputFiles({ name: "range.wav", mimeType: "audio/wav", buffer: wav });
+    await editAttachment(page, "range.wav");
     await page.getByRole("spinbutton", { name: "range.wav 结束秒" }).fill("3");
     await page.getByText("结束时间超过素材时长", { exact: true }).waitFor();
     expect(await page.getByRole("button", { name: "发送", exact: true }).isDisabled()).toBe(true);
@@ -623,6 +726,7 @@ test("asset registration failure remains unsent; explicit upload retry keeps its
         };
     }));
     await page.reload();
+    await editAttachment(page, "range.wav");
     const legacy = page.locator('.canvas-assistant-attachment').filter({ hasText: "range.wav" });
     await legacy.locator('.ant-select').getByText("首帧", { exact: true }).waitFor({ timeout: 4000 }).catch(async error => { throw new Error(error.message + " UI " + await page.locator("body").innerText()); });
     expect(await legacy.locator('.ant-select').innerText()).toBe("首帧");
@@ -640,8 +744,9 @@ test("native-local Sidebar publishes accepted uploads for immediate @ reuse, and
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('button[aria-label="添加参考素材"]')?.disabled);
     expect(await page.evaluate(() => (window as any).assistantInputFixture.nativeLocal())).toBe(true);
-    await page.locator('input[type="file"]').setInputFiles({ name: "reuse.jpg", mimeType: "image/jpeg", buffer: jpeg });
-    await page.getByRole("combobox", { name: "reuse.jpg 的用途" }).waitFor();
+    await page.getByLabel("添加参考素材文件").setInputFiles({ name: "reuse.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    const thumb = page.getByRole("button", { name: "附件设置 reuse.jpg" });
+    await thumb.waitFor();
     const registered = await page.evaluate(() => (window as any).assistantInputFixture.assets());
     expect(registered).toHaveLength(1);
     expect(registered[0]).toMatchObject({ title: "reuse.jpg", kind: "image" });
@@ -649,6 +754,7 @@ test("native-local Sidebar publishes accepted uploads for immediate @ reuse, and
     expect(registeredAssets.find(asset => asset.id === registered[0].id)?.data).toEqual(registered[0].data);
     expect(uploadMetadata.find(upload => upload.name === "reuse.jpg")).toMatchObject({ width: "64", height: "48" });
     expect(await page.evaluate(() => (window as any).assistantInputFixture.libraryInvalidated())).toBe(true);
+    await thumb.hover();
     await page.getByRole("button", { name: "移除 reuse.jpg", exact: true }).click();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.assets())).toEqual(registered);
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("@reuse");
@@ -670,8 +776,8 @@ test("missing resource duration is recovered from a real twelve-second WAV for r
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('button[aria-label="添加参考素材"]')?.disabled);
-    await page.locator('input[type="file"]').setInputFiles({ name: "twelve-seconds.wav", mimeType: "audio/wav", buffer: longWav });
-    await page.getByRole("combobox", { name: "twelve-seconds.wav 的用途" }).waitFor();
+    await page.getByLabel("添加参考素材文件").setInputFiles({ name: "twelve-seconds.wav", mimeType: "audio/wav", buffer: longWav });
+    await editAttachment(page, "twelve-seconds.wav");
     await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.attachments.some((item: any) => item.name === "twelve-seconds.wav" && item.durationMs === 12000));
     expect(uploadMetadata.find(upload => upload.name === "twelve-seconds.wav")?.durationMs).toBe("12000");
     const draft = await page.evaluate(() => (window as any).assistantInputFixture.draft());
@@ -724,7 +830,7 @@ test("the unified conversation selects a skill with Slash and exports a confirme
         await editor.press("Enter");
         expect(chats).toHaveLength(chatCount);
         await page.getByRole("button", { name: /移除技能 分镜/ }).waitFor({ timeout: 4000 });
-        await page.getByRole("button", { name: "选择技能" }).click();
+        await chooseAddAction(page, "技能");
         await page.getByRole("button", { name: "做成技能" }).click();
         await page.getByRole("button", { name: "发送", exact: true }).click();
         const receipt = page.getByRole("region", { name: "已保存为私人技能" });
@@ -747,13 +853,21 @@ test("the unified conversation selects a skill with Slash and exports a confirme
     }
 }, 18000);
 
-test("canvas conversation keeps independent image and video choices through reload and includes them on each turn", async () => {
+async function saveAudioPreference(page: Page) {
+    const prefs = page.getByRole("dialog", { name: "本对话生成偏好" });
+    await prefs.getByRole("combobox", { name: "音频模型" }).click();
+    await page.getByRole("option", { name: "偏好声音" }).click();
+    await prefs.getByRole("button", { name: "保存偏好" }).click();
+    await prefs.waitFor({ state: "hidden" });
+}
+
+test("canvas conversation keeps independent image, video and audio choices through reload and includes them on each turn", async () => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const chatCount = chats.length;
     const turnCount = turns.length;
     try {
         await page.goto(new URL("?generationPreferences", server.url.toString().replace("localhost", "127.0.0.1")).toString());
-        await page.getByRole("button", { name: "对话设置" }).click();
+        await page.getByRole("button", { name: "历史对话", exact: true }).click();
         await page.getByRole("menuitem", { name: "本对话生成偏好" }).click({ timeout: 4500 });
         const prefs = page.getByRole("dialog", { name: "本对话生成偏好" });
         await prefs.getByRole("combobox", { name: "图片模型" }).click();
@@ -764,17 +878,19 @@ test("canvas conversation keeps independent image and video choices through relo
         await page.getByText("9:16", { exact: true }).last().click();
         await prefs.getByRole("combobox", { name: "视频分辨率" }).click();
         await page.getByText("1080p", { exact: true }).last().click();
-        await prefs.getByRole("button", { name: "保存偏好" }).click();
+        await saveAudioPreference(page);
         await page.reload();
-        for (const prompt of ["生成一张图片", "生成一段视频"]) {
+        for (const prompt of ["生成一张图片", "生成一段视频", "给视频生成一段配音"]) {
             const editor = page.getByRole("textbox", { name: "给助手的消息" });
             await editor.fill(prompt);
             const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
             await editor.press("Enter");
             await posted;
+            expect(chats.at(-1)?.message).toBe(prompt);
             expect(chats.at(-1)?.generationPreferences).toMatchObject({
                 image: { model: "prefs-fixture::偏好图片", size: expect.any(String) },
                 video: { model: "prefs-fixture::偏好视频", size: "9:16", resolution: "1080p" },
+                audio: { model: "prefs-fixture::偏好声音" },
             });
             await page.getByText("已读取提供的参考素材。").last().waitFor();
         }
@@ -791,6 +907,98 @@ test("canvas conversation keeps independent image and video choices through relo
         await page.close();
     }
 }, 20000);
+
+test("Chat edits a poster idea and sends a canvas portrait with an independent audio preference", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const chatCount = chats.length;
+    const history = turns.splice(0);
+    try {
+        await page.goto(new URL("?chat&generationPreferences", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        await page.getByRole("button", { name: "设计海报" }).click();
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "给助手的消息");
+        const prompt = await editor.innerText();
+        expect(prompt).toContain("海报");
+        const detail = "夏日音乐节，再为文案生成一段配音。";
+        await page.keyboard.insertText(detail);
+        await chooseAddAction(page, "从画布添加");
+        await page.getByRole("dialog", { name: "从画布添加" }).getByRole("button", { name: "画布人像" }).click();
+        await page.getByRole("button", { name: "附件设置 画布人像" }).waitFor();
+        await page.getByRole("button", { name: "生成模型", exact: true }).click();
+        await saveAudioPreference(page);
+        expect(chats).toHaveLength(chatCount);
+        const posted = page.waitForResponse(response => response.url().endsWith("/assistant/chat"));
+        await editor.press("Enter");
+        await posted;
+        await page.getByText("已读取提供的参考素材。", { exact: true }).waitFor();
+        expect(chats).toHaveLength(chatCount + 1);
+        expect(chats.at(-1)).toMatchObject({
+            agentMode: "super",
+            message: prompt + detail,
+            attachments: [{ nodeId: "n1", resourceId: "existing", kind: "image" }],
+        });
+        expect(chats.at(-1)?.generationPreferences).toEqual({ audio: { model: "prefs-fixture::偏好声音" } });
+    } finally {
+        chats.splice(chatCount);
+        turns.splice(0, turns.length, ...history);
+        await page.close();
+    }
+}, 20000);
+
+test("Chat limits native drafts to new nodes on this canvas and waits for explicit credit confirmation", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const history = turns.splice(0);
+    const base = { agentMode: "super", selectedNodeIds: [], toolCalls: [], proposals: [], error: null, cancelled: false };
+    const change = { revisionBefore: 2, revisionAfter: 3, createdEdgeIds: [], updatedNodeIds: ["existing"] };
+    turns.push({
+        ...base, turnId: "poster", userText: "生成一张雨夜海报", reply: "海报已生成。",
+        nativeMedia: { image: { model: "local-codex::@default" } },
+        change: { ...change, revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["n1", "replaced"] },
+    }, {
+        ...base, turnId: "video", userText: "制作一段视频", reply: "已准备视频草稿。",
+        nativeMedia: { video: { model: "local-dreamina::seedance", size: "9:16", resolution: "720p", durationSeconds: 5 } },
+        change: { ...change, createdNodeIds: ["foreign", "n2"], canvasChanges: [
+            { ...change, canvasId: "other-canvas", operationIds: ["other"], createdNodeIds: ["foreign"] },
+            { ...change, canvasId: "input-canvas", operationIds: ["local"], createdNodeIds: ["n2"] },
+        ] },
+    });
+    const calls = () => page.evaluate(() => (window as any).assistantInputFixture.nativeCalls());
+    try {
+        await page.goto(new URL("?chat&nativeDraft", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        const results = page.getByRole("group", { name: "本轮作品" });
+        const poster = results.getByRole("img", { name: "雨夜海报" });
+        await poster.waitFor({ timeout: 5000 });
+        expect(await poster.evaluate(async (img: HTMLImageElement) => { await img.decode(); return img.naturalWidth; })).toBe(64);
+        expect(await results.getByRole("figure").count()).toBe(1);
+        const card = page.getByRole("region", { name: "视频生成确认" });
+        await card.getByText("雨夜中的霓虹缓慢亮起").waitFor();
+        expect(await page.getByRole("region", { name: /生成确认$/ }).count()).toBe(1);
+        expect(await calls()).toEqual([]);
+        await card.getByRole("button", { name: "生成视频" }).click();
+        const approve = card.getByRole("button", { name: "确认预计 12 积分" });
+        await approve.waitFor();
+        const submitted = { action: "submit", nodeId: "n2", input: {
+            provider: "dreamina", kind: "video", model: "seedance", ratio: "9:16", resolution: "720p", durationSeconds: 5,
+            request: { prompt: "雨夜中的霓虹缓慢亮起" },
+        } };
+        const pending = await calls();
+        expect(pending).toHaveLength(1);
+        expect(pending[0]).toMatchObject(submitted);
+        // A follow-up retires old draft actions but must not hide the existing quote.
+        turns[1].proposalsInvalidated = true;
+        turns.push({ ...base, turnId: "note", userText: "写一段文案", reply: "灯光，点亮了长街。" });
+        await page.evaluate(() => (window as any).assistantInputFixture.reloadHistory());
+        await page.getByText("灯光，点亮了长街。", { exact: true }).waitFor();
+        await approve.click();
+        await card.getByRole("status").filter({ hasText: "正在生成" }).waitFor();
+        expect(await calls()).toMatchObject([submitted, { action: "confirm", nodeId: "n2", run: {
+            id: "video-quote", state: "awaiting_confirmation", confirmationCredits: 12,
+        } }]);
+    } finally {
+        turns.splice(0, turns.length, ...history);
+        await page.close();
+    }
+}, 15000);
 
 test("canvas conversation edits its skill package and reimports the exported references and template", async () => {
     const page = await browser.newPage({ acceptDownloads: true, reducedMotion: "reduce" });
@@ -818,7 +1026,7 @@ test("canvas conversation edits its skill package and reimports the exported ref
         await card.getByRole("button", { name: "导出技能包" }).click();
         const portable = await download;
         const zip = readFileSync((await portable.path())!);
-        await page.getByRole("button", { name: "选择技能" }).click();
+        await chooseAddAction(page, "技能");
         await page.getByRole("button", { name: "安装技能", exact: true }).click();
         const install = page.getByRole("dialog", { name: "安装技能" });
         await install.getByText("ZIP 技能包", { exact: true }).click();
@@ -917,10 +1125,12 @@ test("a specialist undo targets only the chosen draft and prevents another write
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
         await page.getByRole("textbox", { name: "给助手的消息" }).fill("整理开场和结尾");
         await page.getByRole("button", { name: "发送", exact: true }).click();
-        await page.getByText("查看分工记录", { exact: true }).click();
+        await page.locator('[data-goal-discussion-turn="scoped-layout"]').waitFor();
+        expect(await page.getByText("查看分工记录", { exact: true }).count()).toBe(0);
+        await locateTask(page, first.id, "scoped-layout");
         const task = (title: string) => page.locator("details[data-goal-discussion-task]").filter({ has: page.locator("summary").getByText(title, { exact: true }) });
         const openTask = (title: string) => task(title).locator("summary").click();
-        for (const item of [first, second, reader]) await openTask(item.title);
+        for (const item of [second, reader]) await openTask(item.title);
         const undo = (title: string, revision: number) => task(title).getByRole("button", { name: `撤销第 ${revision} 稿的画布改动`, exact: true });
         expect(await task(reader.title).getByRole("button", { name: /撤销第/ }).count()).toBe(0);
         const sent = page.waitForRequest(request => request.url().includes("/specialists/"), { timeout: 5000 });
@@ -953,8 +1163,7 @@ test("a specialist undo targets only the chosen draft and prevents another write
         expect(await page.evaluate(() => (window as any).assistantInputFixture.changedNodes())).toEqual([[], ["old"]]);
         expect(requests).toEqual([{ path: "/api/assistant/turns/scoped-layout/specialists/layout-first/undo", body: { canvasId: "input-canvas", revision: 1 } }]);
         await page.reload();
-        await page.getByText("查看分工记录", { exact: true }).click();
-        await openTask(first.title);
+        await locateTask(page, first.id, "scoped-layout");
         await task(first.title).getByText("第 1 稿的画布改动已撤销", { exact: true }).waitFor();
     } finally {
         releaseUndo();
@@ -971,7 +1180,7 @@ for (const mode of ["markdown", "zip"] as const) {
         running = false; installedSkills = [];
         const page = await browser.newPage();
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-        await page.getByRole("button", { name: "选择技能", exact: true }).click();
+        await chooseAddAction(page, "技能");
         await page.getByText("还没有已安装的技能。", { exact: true }).waitFor();
         await page.getByRole("button", { name: "安装技能", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "安装技能" });
@@ -1117,6 +1326,7 @@ test("cold-start 503 hides false failure banner until ready and deleting non-cur
     // delete non-current session s2 WHILE #3 is held in flight, let #3 return an active turn (2s poll),
     // and verify 2s background poll #4 still fires (proving historyInFlight returned to 0)!
     await page.getByRole("button", { name: "历史对话", exact: true }).click();
+    await page.locator(".canvas-assistant-session-menu").getByText("历史对话", { exact: true }).hover({ timeout: 4000 });
     await page.getByRole("button", { name: "删除会话 旧支线对话", exact: true }).waitFor({ timeout: 4000 });
     let releaseThirdRead!: () => void;
     const thirdReadGate = new Promise<void>(resolve => { releaseThirdRead = resolve; });
@@ -1159,7 +1369,7 @@ test("cold-start 503 hides false failure banner until ready and deleting non-cur
     await page.close();
 }, 35000);
 
-test("Super Agent sends an explicit goal and shows live handoffs, dependencies and durable results", async () => {
+test("Super Agent keeps orchestration in the background until a task is explicitly opened", async () => {
     turns.length = 0;
     running = false;
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
@@ -1201,16 +1411,14 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await sessionMenu.click();
         expect(await page.getByRole("radio", { name: /普通对话|Super Agent/ }).count()).toBe(0);
         await sessionMenu.click();
-        const example = page.getByRole("button", { name: "试试 30 秒短片方案" });
-        await example.waitFor();
-        const welcome = page.locator(".canvas-team-welcome");
+        const welcome = page.locator(".super-agent-welcome");
+        await welcome.waitFor();
         expect(await welcome.getByRole("button", { name: /打招呼/ }).count()).toBe(0);
-        const idleAvatar = welcome.locator(".canvas-team-avatar[data-state=idle] img");
-        expect(await idleAvatar.evaluate(async (avatar: HTMLImageElement) => {
-            await avatar.decode();
-            return avatar.naturalWidth / avatar.naturalHeight;
-        })).toBe(4);
-        await example.click();
+        const scene = welcome.locator(".super-agent-scene");
+        expect(await scene.evaluate(el => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        expect(await scene.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
         const goal = "写一个雨天开场，并交付审读意见";
         await input.fill(goal);
         await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.agentMode === "super");
@@ -1221,9 +1429,10 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await send.click();
         const liveCard = page.getByRole("region", { name: "专员协作进度" });
         const liveDispatch = page.getByText("查看分工进度", { exact: true });
-        await liveDispatch.waitFor({ timeout: 5000 });
-        expect(await liveCard.isVisible()).toBe(false);
-        await liveDispatch.click();
+        await page.waitForFunction(() => (window as any).assistantInputFixture.goalTeam?.tasks.length === 2);
+        expect(await liveDispatch.count()).toBe(0);
+        expect(await liveCard.count()).toBe(0);
+        await locateTask(page, "review");
         await liveCard.getByText("专员协作中").waitFor();
         const writerSprite = liveCard.locator("summary .canvas-team-avatar[data-role=writer]");
         const runningAnimations = await writerSprite.evaluate(el => el.getAnimations({ subtree: true })
@@ -1246,7 +1455,6 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await sessionMenu.click();
         expect(await page.getByRole("radio", { name: /普通对话|Super Agent/ }).count()).toBe(0);
         await sessionMenu.click();
-        await liveCard.getByText("审读剧本").click();
         await liveCard.getByText("依赖任务 · 写开场").waitFor();
         advance!("revising");
         await liveCard.getByText("修改中", { exact: true }).waitFor();
@@ -1269,7 +1477,9 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         await liveCard.getByText("3 / 3 已交付").waitFor();
         await liveCard.getByText("第 2 轮分工").waitFor();
         await page.reload();
-        await page.getByText("查看分工记录", { exact: true }).click();
+        await page.locator('[data-goal-discussion-turn="goal-turn"]').waitFor();
+        expect(await page.getByText("查看分工记录", { exact: true }).count()).toBe(0);
+        await locateTask(page, "draft", "goal-turn");
         await liveCard.getByText("专员交付记录").waitFor();
         expect(await liveCard.locator("summary .canvas-team-avatar[data-state=completed]").count()).toBe(3);
         const historicalAnimations = await writerSprite.evaluate(el => el.getAnimations({ subtree: true })
@@ -1277,7 +1487,6 @@ test("Super Agent sends an explicit goal and shows live handoffs, dependencies a
         expect(runningAnimations.some(name => !historicalAnimations.includes(name))).toBe(true);
         await liveCard.getByText("核对时长").click();
         await liveCard.getByText("依赖任务 · 审读剧本").waitFor();
-        await liveCard.getByText("写开场", { exact: true }).click();
         await liveCard.getByText("雨落在空站台的长椅上。").waitFor();
         await liveCard.getByRole("region", { name: "写开场的独立验收记录", exact: true }).getByText("第 2 稿 · 通过").waitFor();
         await liveCard.getByText("审读剧本", { exact: true }).click();
@@ -1319,8 +1528,7 @@ test("verified media displays its rules as passed and has no text revision actio
     const page = await browser.newPage();
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-        await page.locator('[data-goal-discussion-turn="verified-media-turn"]').getByText("查看分工记录", { exact: true }).click();
-        await page.getByText("十五秒港口成片", { exact: true }).click();
+        await locateTask(page, "verified-media", "verified-media-turn");
         const details = page.locator(".canvas-team-task").filter({ hasText: "十五秒港口成片" });
         await details.getByRole("region", { name: "十五秒港口成片的媒体验收记录" }).getByText("第 1 稿 · 通过").waitFor();
         expect(await details.getByRole("button", { name: "修改并复检" }).count()).toBe(0);
@@ -1329,3 +1537,92 @@ test("verified media displays its rules as passed and has no text revision actio
         await page.close();
     }
 }, 20000);
+
+test("workbench keeps Super Agent beside the bottom of the composer while references and draft text reflow", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    try {
+        await page.goto(new URL("?inline&workbench", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        for (const file of ["theme-tokens", "globals/foundation/component-tokens-and-base", "globals/canvas/canvas-node-composer-and-mentions"]) {
+            await page.addStyleTag({ path: import.meta.dir + "/../src/styles/" + file + ".css" });
+        }
+        const editor = page.getByRole("textbox", { name: "输入创作目标", exact: true });
+        const portrait = page.getByRole("button", { name: "在画布上定位 画布人像", exact: true });
+        const measureDock = async () => {
+            const form = (await page.locator(".canvas-assistant-launcher").boundingBox())!;
+            const agent = (await page.locator(".super-agent-launch").boundingBox())!;
+            const add = (await page.locator(".canvas-workbench-add").boundingBox())!;
+            expect(agent.x).toBeGreaterThanOrEqual(0);
+            expect(agent.x + agent.width).toBeLessThanOrEqual(form.x);
+            expect(form.x + form.width).toBeLessThanOrEqual(add.x);
+            expect(add.x + add.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+            return { ...form, agentX: agent.x, agentBottom: agent.y + agent.height };
+        };
+
+        await editor.waitFor();
+        const idle = await measureDock();
+        await editor.click();
+        const focused = await measureDock();
+        expect(focused.width - idle.width).toBeGreaterThanOrEqual(80);
+        expect(focused.agentX).toBeLessThan(idle.agentX);
+        expect(Math.abs((focused.x - idle.x) - (focused.agentX - idle.agentX))).toBeLessThanOrEqual(2);
+
+        await editor.press("Escape");
+        await page.locator("[data-node-id='n1']").click();
+        await portrait.waitFor();
+        const linked = await measureDock();
+        const thumb = (await portrait.boundingBox())!;
+        expect(thumb.width).toBe(32);
+        expect(thumb.height).toBe(thumb.width);
+        expect(thumb.x + thumb.width).toBeLessThanOrEqual((await editor.boundingBox())!.x);
+        expect(linked.width).toBeGreaterThan(idle.width);
+
+        await editor.click();
+        await page.getByRole("button", { name: "技能", exact: true }).waitFor();
+        const context = await measureDock();
+        const topThumb = (await portrait.boundingBox())!;
+        expect(topThumb.y + topThumb.height).toBeLessThanOrEqual((await editor.boundingBox())!.y);
+        expect(context.height).toBeGreaterThan(linked.height);
+        await editor.fill("从远处的码头推进，镜头停在人物面前。".repeat(4));
+        await page.waitForFunction(singleLineX => {
+            const input = document.querySelector(".canvas-launcher-editor [role='textbox']")!.getBoundingClientRect();
+            const ref = document.querySelector(".canvas-launcher-references .assistant-reference-thumb")!.getBoundingClientRect();
+            return input.height > 40 && input.left < singleLineX && Math.abs(input.left - ref.left) < 1;
+        }, topThumb.x, { timeout: 3000 });
+        const wrappedX = (await editor.boundingBox())!.x;
+        expect(wrappedX).toBeLessThan(topThumb.x);
+        await editor.fill("保留人物造型");
+        await page.waitForFunction(left => Math.abs(document.querySelector(".canvas-launcher-editor [role='textbox']")!.getBoundingClientRect().left - left) < 1,
+            topThumb.x, { timeout: 3000 });
+        await editor.press("Shift+Enter");
+        await page.keyboard.insertText("把背景换成雨夜");
+        const multiline = await measureDock();
+        expect(multiline.height).toBeGreaterThan(context.height);
+        expect((await editor.boundingBox())!.x).toBe(wrappedX);
+        expect(Math.abs(multiline.agentBottom - linked.agentBottom)).toBeLessThanOrEqual(2);
+
+        await editor.press("Escape");
+        expect((await measureDock()).height).toBeLessThan(multiline.height);
+        await editor.click();
+        expect(await editor.innerText()).toContain("保留人物造型\n把背景换成雨夜");
+        expect(await portrait.isVisible()).toBe(true);
+        await page.setViewportSize({ width: 390, height: 700 });
+        await measureDock();
+        expect(await editor.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+
+        await editor.fill("");
+        await editor.press("Escape");
+        await portrait.hover();
+        await page.getByRole("button", { name: "移除引用 画布人像", exact: true }).click();
+        const chooser = page.waitForEvent("filechooser");
+        await page.getByRole("button", { name: "添加画布对话附件" }).click();
+        await (await chooser).setFiles(scratch + "/portrait.png");
+        const upload = page.getByRole("button", { name: "附件设置 portrait.png", exact: true });
+        await upload.waitFor({ timeout: 3000 });
+        const uploaded = (await upload.boundingBox())!;
+        expect(uploaded).toMatchObject({ width: 32, height: 32 });
+        expect(uploaded.x + uploaded.width).toBeLessThanOrEqual((await editor.boundingBox())!.x);
+        await editor.click();
+        expect((await upload.boundingBox())!.y + uploaded.height).toBeLessThanOrEqual((await editor.boundingBox())!.y);
+        await measureDock();
+    } finally { await page.close(); }
+}, 15000);

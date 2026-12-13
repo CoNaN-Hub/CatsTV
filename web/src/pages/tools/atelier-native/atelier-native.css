@@ -1,7 +1,18 @@
 .atelier-native-workbench {
+    container: layered-tool / inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     padding-block: 16px 24px;
+    color: var(--user-ink);
+    font-size: var(--typ-caption);
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+
+.atelier-native-workbench .ant-input::placeholder,
+.atelier-native-workbench .ant-select .ant-select-placeholder {
+    color: var(--user-ink-muted);
 }
 
 .atelier-native-toolbar {
@@ -15,25 +26,39 @@
     display: grid;
     gap: 12px;
     min-width: 0;
-    padding: 14px;
-    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
-    border-radius: 12px;
-    background: color-mix(in srgb, currentColor 3%, transparent);
+    padding: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
 }
 
 .atelier-native-panel h2 {
-    font-size: 15px;
-    font-weight: 650;
+    margin: 0;
+    font-size: var(--fs-heading);
+    line-height: 24px;
+    font-weight: 500;
 }
 
-.atelier-native-panel p,
+.atelier-native-panel p:not(.tools-error),
 .atelier-native-panel small {
-    opacity: .74;
+    margin: 0;
+    color: var(--user-ink-muted);
+}
+
+.atelier-native-panel small {
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
 }
 
 .atelier-native-panel label:not(.ant-checkbox-wrapper) {
     display: grid;
-    gap: 5px;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    font-weight: 500;
 }
 
 .atelier-native-fields {
@@ -41,6 +66,14 @@
     gap: 8px;
     flex-wrap: wrap;
     align-items: end;
+}
+
+.atelier-native-fields > label {
+    flex: 1 1 70px;
+}
+
+.atelier-native-fields .ant-input-number {
+    width: 100%;
 }
 
 .atelier-native-layers {
@@ -58,16 +91,25 @@
     gap: 8px;
     min-height: 38px;
     padding: 6px 8px;
-    border: 0;
-    border-radius: 6px;
-    color: inherit;
-    background-color: color-mix(in srgb, currentColor 4%, transparent);
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    color: var(--user-ink);
+    background-color: var(--user-surface-muted);
     cursor: pointer;
 }
 
-.atelier-native-layers button:hover,
+.atelier-native-layers button:enabled:hover {
+    background: var(--user-surface-hover);
+}
+
 .atelier-native-layers button[aria-pressed="true"] {
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    background: var(--user-control-pressed);
+    border-color: var(--user-accent);
+}
+
+.atelier-native-layers button:focus-visible {
+    outline: 2px solid var(--user-ink);
+    outline-offset: -3px;
 }
 
 .atelier-native-preview {
@@ -76,8 +118,16 @@
     min-height: 250px;
     padding: 14px;
     overflow: auto;
-    border-radius: 8px;
-    background: color-mix(in srgb, currentColor 5%, transparent);
+    border-radius: var(--user-radius-control);
+    background: var(--user-page-bg);
+}
+
+.atelier-native-preview p {
+    max-inline-size: 35ch;
+    padding: 8px 12px;
+    background: var(--user-page-bg);
+    text-align: center;
+    border-radius: var(--r-md);
 }
 
 .atelier-native-preview img {
@@ -105,19 +155,25 @@
     gap: 12px;
     min-height: 380px;
     padding: 28px;
-    border: 1px dashed color-mix(in srgb, currentColor 26%, transparent);
-    border-radius: 16px;
-    background: color-mix(in srgb, currentColor 3%, transparent);
+    border: 1px dashed var(--user-border-strong);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
     text-align: center;
 }
 
-.atelier-native-drop h2 { font-size: clamp(18px, 2vw, 24px); font-weight: 640; }
-.atelier-native-drop p { max-width: 46ch; opacity: .68; }
+.atelier-native-drop > svg {
+    box-sizing: content-box;
+    padding: 14px;
+    color: var(--user-ink-muted);
+    background: var(--user-surface-muted);
+    border-radius: var(--user-radius-card);
+}
+.atelier-native-drop h2 { margin: 0; font-size: var(--fs-heading); font-weight: 500; line-height: 24px; }
 
 .atelier-unity-toolbar, .atelier-sketch-actions {
     min-height: 42px;
     padding-block-end: 10px;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-bottom: 1px solid var(--user-border);
 }
 
 .atelier-unity-editor, .atelier-sketch-editor, .atelier-psd-editor, .atelier-character-editor {
@@ -138,16 +194,15 @@
 
 .atelier-unity-stage, .atelier-sketch-stage, .atelier-character-stage, .atelier-psd-stage {
     align-content: start;
-    border-color: color-mix(in srgb, currentColor 19%, transparent);
-    background: color-mix(in srgb, currentColor 2%, transparent);
 }
 
 .atelier-unity-viewport, .atelier-sketch-stage .atelier-native-preview, .atelier-character-stage .atelier-native-preview,
 .atelier-psd-stage .atelier-native-preview {
     min-height: clamp(260px, 46vh, 520px);
-    background-color: color-mix(in srgb, currentColor 6%, transparent);
-    background-image: radial-gradient(color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1px);
-    background-size: 14px 14px;
+    border: 1px solid var(--user-border);
+    background-color: var(--user-page-bg);
+    background-image: radial-gradient(var(--user-border-strong) .75px, transparent 1px);
+    background-size: 18px 18px;
 }
 
 .atelier-unity-viewport {
@@ -155,7 +210,7 @@
     place-items: center;
     overflow: auto;
     padding: 18px;
-    border-radius: 8px;
+    border-radius: var(--r-md);
 }
 
 .atelier-unity-image {
@@ -166,8 +221,8 @@
 .atelier-unity-image img { display: block; inline-size: 100%; block-size: auto; }
 .atelier-unity-selection {
     position: absolute;
-    outline: 1px solid var(--primary, #6c9cff);
-    background-color: color-mix(in srgb, var(--primary, #6c9cff) 11%, transparent);
+    outline: 1px solid var(--user-accent);
+    background-color: color-mix(in srgb, var(--user-accent) 11%, transparent);
     pointer-events: none;
 }
 
@@ -179,7 +234,7 @@
     object-fit: contain;
 }
 
-.atelier-sketch-drop { min-height: 78px; padding: 10px; border-radius: 8px; }
+.atelier-sketch-drop { min-height: 68px; padding: 10px; border-radius: var(--r-md); background: var(--user-page-bg); }
 .atelier-sketch-layer-list { max-height: min(240px, 45vh); }
 .atelier-sketch-stage-actions { padding-block-start: 2px; }
 .atelier-sketch-brief textarea { line-height: 1.5; }
@@ -203,12 +258,12 @@
 .atelier-native-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .atelier-native-compare .atelier-native-preview img { block-size: min(34vh, 360px); }
 
-@media (max-width: 960px) {
+@container layered-tool (max-width: 790px) {
     .atelier-unity-editor, .atelier-sketch-editor { grid-template-columns: minmax(180px, .85fr) minmax(200px, 1fr); }
     .atelier-unity-stage, .atelier-sketch-stage { grid-column: 1 / -1; grid-row: 1; }
 }
 
-@media (max-width: 680px) {
+@container layered-tool (max-width: 610px) {
     .atelier-unity-editor, .atelier-sketch-editor, .atelier-character-editor, .atelier-psd-editor {
         grid-template-columns: minmax(0, 1fr);
     }

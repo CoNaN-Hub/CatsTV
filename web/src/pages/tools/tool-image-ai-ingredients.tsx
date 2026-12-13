@@ -115,8 +115,7 @@ export function ToolImageEditIngredients({ source, previewUrl, previewError, sou
                     ) : !source && onBrowseSource ? (
                         <button type="button" className="tools-instruction-empty tools-instruction-add" disabled={busy} onClick={onBrowseSource}>
                             <Images size={25} aria-hidden="true" />
-                            <strong>选择{primaryLabel}</strong>
-                            <span>也可将图片拖到这里</span>
+                            <strong>拖入或选择{primaryLabel}</strong>
                         </button>
                     ) : (
                         <div className="tools-instruction-empty">
@@ -162,8 +161,7 @@ export function ToolImageEditIngredients({ source, previewUrl, previewError, sou
                     })}
                 </ol> : <button type="button" className="tools-instruction-empty tools-instruction-add" disabled={!canAdd} onClick={() => setPickerOpen(true)}>
                     <ImagePlus size={25} aria-hidden="true" />
-                    <strong>选择{referenceLabel}</strong>
-                    <span>可拖入最多 {limit} 张图片</span>
+                    <strong>拖入或选择{referenceLabel}</strong>
                 </button>}
                 <div className="tools-instruction-slot-footer">
                     <Button disabled={!canAdd} icon={<Upload size={16} />} onClick={() => uploadRef.current?.click()}>上传{referenceLabel}</Button>

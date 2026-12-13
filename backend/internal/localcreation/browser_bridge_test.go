@@ -198,3 +198,22 @@ func TestBrowserBridgeClaimsAnAutomaticJobWithoutAnOpenTab(t *testing.T) {
 		t.Fatalf("automatic task did not complete: %+v", completed)
 	}
 }
+
+func TestShotGalleryPreservesOrderAndRejectsTruncation(t *testing.T) {
+	task := &browserTask{dir: t.TempDir(), BrowserTask: BrowserTask{Request: Request{Kind: "image"}}}
+	result := receiveShotGallery(task, bytes.NewBufferString("aabbaaabc"), []int64{2, 2, 2, 3})
+	if result.err != nil || len(result.result.AnglePaths) != 2 {
+		t.Fatalf("gallery: %+v", result)
+	}
+	for i, path := range append([]string{result.result.Path}, result.result.AnglePaths...) {
+		body, err := os.ReadFile(path)
+		if err != nil || string(body) != []string{"aa", "bb", "abc"}[i] {
+			t.Fatalf("frame %d: %s %v", i, body, err)
+		}
+	}
+	for _, sizes := range [][]int64{nil, {0}, {-1}, {2}, {4}, {BrowserResultLimit, 1}} {
+		if receiveShotGallery(task, bytes.NewBufferString("abc"), sizes).err == nil {
+			t.Fatalf("accepted %v", sizes)
+		}
+	}
+}

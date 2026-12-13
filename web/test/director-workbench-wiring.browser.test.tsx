@@ -130,7 +130,7 @@ beforeAll(async () => {
     const build = await Bun.build({
         entrypoints: ["director-workbench-wiring-entry"],
         target: "browser",
-        external: ["/beef-logo.png"],
+        external: ["/cat-mark.svg"],
         define: {
             "import.meta.env.DEV": "false",
             "import.meta.env.PROD": "true",

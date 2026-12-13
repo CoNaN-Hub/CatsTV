@@ -2,16 +2,16 @@ import { LL2_CHANNEL_ID, YSDUI_CHANNEL_ID } from "@/lib/builtin-service-presets"
 import { channelAllowsEmptyAPIKey, servicePresetFor } from "@/lib/model-service-presets";
 import { localCreationChannelId } from "@/lib/creation-channels";
 import type { LocalCreationProvider } from "@/services/api/local-creation";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, type ModelChannel } from "@/stores/use-config-store";
+import { channelHasGenerationCredential, isBuiltinBeefTVChannel, isChannelModelEnabled, type ModelChannel } from "@/stores/use-config-store";
 import type { ModelChannelDisplayPreferences } from "@/stores/use-creation-preferences-store";
 
 export function modelChannelConfigured(channel: ModelChannel, model?: string) {
-    return channel.enabled !== false && channel.models.length > 0 &&
+    return isChannelModelEnabled(channel, model || "") && channel.models.length > 0 &&
         (channel.hasApiKey === true || channelHasGenerationCredential(channel, model) || channelAllowsEmptyAPIKey(channel));
 }
 
 export function modelChannelVisible(channel: ModelChannel, preferences?: ModelChannelDisplayPreferences, model?: string) {
-    return channel.enabled !== false && !preferences?.hiddenChannelIds.includes(channel.id) &&
+    return isChannelModelEnabled(channel, model || "") && !preferences?.hiddenChannelIds.includes(channel.id) &&
         (!preferences?.hideUnconfigured || modelChannelConfigured(channel, model));
 }
 

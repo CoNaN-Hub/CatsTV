@@ -91,14 +91,21 @@ if (scenario.startsWith("jimeng-saved") || scenario === "jimeng-switched") {
     const current = useConfigStore.getState().config;
     useConfigStore.setState({ config: { ...current, channels: [channel] } });
 }
+if (scenario === "new-service" && new URLSearchParams(location.search).has("with-model")) {
+    const reader = createModelChannel({
+        name: "测试助手", baseUrl: "https://reader.example.test/v1", apiKey: "fake-reader-key",
+        models: ["reader"], modelProfiles: [{ model: "reader", protocol: "chat-completion", capability: "text" }],
+    });
+    useConfigStore.setState({ config: { ...useConfigStore.getState().config, channels: [reader] } });
+}
 // 保存结果回写给测试：没有这一步，浏览器用例只能证明文字出现，证明不了行为。
-const saved: Array<{ apiKey: string; secretKey?: string; models: string[]; profiles: Array<{ model: string; capability: string }> }> = [];
+const saved: Array<{ id: string; name: string; apiKey: string; secretKey?: string; models: string[]; profiles: Array<{ model: string; capability: string }> }> = [];
 (globalThis as unknown as { __saved: typeof saved }).__saved = saved;
 
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider theme={getAntThemeConfig(dark)}>
         <App>
-            <ModelServiceEditor initial={scenario === "new-service" ? undefined : channel} onClose={() => {}} onSave={async (savedChannel) => { saved.push({ apiKey: savedChannel.apiKey, secretKey: savedChannel.secretKey, models: savedChannel.models, profiles: (savedChannel.modelProfiles || []).map((profile) => ({ model: profile.model, capability: profile.capability })) }); }} />
+            <ModelServiceEditor initial={scenario === "new-service" ? undefined : channel} onClose={() => {}} onSave={async (savedChannel) => { saved.push({ id: savedChannel.id, name: savedChannel.name, apiKey: savedChannel.apiKey, secretKey: savedChannel.secretKey, models: savedChannel.models, profiles: (savedChannel.modelProfiles || []).map((profile) => ({ model: profile.model, capability: profile.capability })) }); }} />
         </App>
     </ConfigProvider>,
 );

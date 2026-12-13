@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button, Checkbox, InputNumber, Select } from "antd";
-import { ArrowLeft, ArrowUpRight, Crop, Download, Film, FolderOpen, Grid2X2, History, ImagePlus, Maximize2, Music2, Save, ScanLine, Upload, Wrench, X } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { ArrowUpRight, Crop, Download, Film, FolderOpen, Grid2X2, History, ImagePlus, Maximize2, Music2, Save, ScanLine, Upload } from "lucide-react";
+import { useNavigate } from "react-router";
 
 import { AssetLibraryPickerModal } from "@/components/assets/asset-library-picker-modal";
 import { CanvasImageCropEditor } from "@/components/canvas/canvas-node-crop-dialog";
-import { PageHeader } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ASSET_CATEGORY_LABELS } from "@/lib/asset-category";
 import { CANVAS_GRID_SPLIT_MAX, isValidGridSplit } from "@/lib/canvas/canvas-grid-split";
@@ -20,6 +19,7 @@ import { resolveImageUrl } from "@/services/image-storage";
 import { createLocalCanvasProject } from "@/services/local-workspace-repository";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
+import { ToolHeader } from "./tool-header";
 import { ToolDualBackground } from "./tool-dual-background";
 import { ToolFileConversion } from "./tool-file-conversion";
 import { ToolImageAi } from "./tool-image-ai";
@@ -115,10 +115,9 @@ function ResultCard({ result }: { result: AiToolResult }) {
     </article>;
 }
 
-export function ToolWorkbench({ tool, title, description, onBack, mediaKinds, initialSource, originCanvasId, sourceNodeId }: {
+export function ToolWorkbench({ tool, title, onBack, mediaKinds, initialSource, originCanvasId, sourceNodeId }: {
     tool: WorkbenchTool;
     title: string;
-    description: string;
     onBack: () => void;
     mediaKinds: readonly ToolSource["kind"][];
     initialSource?: ToolSource;
@@ -398,33 +397,28 @@ export function ToolWorkbench({ tool, title, description, onBack, mediaKinds, in
         {tool === "image-tile" ? <TileDownload file={results[0].file} /> : null}
         <Button type={tool === "image-tile" ? "default" : "primary"} icon={<ArrowUpRight size={16} />} disabled={busy} onClick={() => setDeliveryOpen(true)}>发到画布</Button>
     </div> : null;
-    const hasHeaderActions = Boolean(originCanvasId || results.length || ai || tool === "dual-background-cutout");
+    const canViewResults = results.length > 0 && tool !== "dual-background-cutout" && tool !== "file-conversion";
+    const hasHistory = ai || tool === "dual-background-cutout";
 
     return <>
-        <nav aria-label="画布与工具" className="tools-detail-tabs">
-            <Link to={originCanvasId ? `/canvas/${encodeURIComponent(originCanvasId)}` : "/"}><Grid2X2 size={15} />画布</Link>
-            <span aria-current="page"><Wrench size={15} />{title}
-                <button type="button" aria-label={`关闭 ${title}`} onClick={onBack}><X size={14} /></button>
-            </span>
-            <ToolLocalModelButton toolId={tool} />
-        </nav>
-        <PageHeader title={title} description={description} leading={<Button type="text" icon={<ArrowLeft size={16} />} onClick={onBack}>工具</Button>}
-            actions={hasHeaderActions ? <>
-                {originCanvasId ? <Link className="tools-return-link" to={`/canvas/${encodeURIComponent(originCanvasId)}`}>返回原画布</Link> : null}
-                {results.length && tool !== "dual-background-cutout" && tool !== "file-conversion" ? <Button size="small" onClick={() => {
+        <ToolHeader title={title} canvasId={originCanvasId} onBack={onBack}>
+            {canViewResults || hasHistory ? <>
+                <ToolLocalModelButton toolId={tool} />
+                {canViewResults ? <Button size="small" onClick={() => {
                     resultPanel.current?.scrollIntoView({ block: "start" });
                     resultPanel.current?.focus({ preventScroll: true });
                 }}>查看结果</Button> : null}
-                {ai || tool === "dual-background-cutout" ? <Button size="small" icon={<History size={16} />} aria-haspopup="dialog"
+                {hasHistory ? <Button size="small" icon={<History size={16} />} aria-haspopup="dialog"
                     onClick={() => setHistoryOpen(true)}>{tool === "dual-background-cutout" ? "图片历史" : "生成历史"}</Button> : null}
-            </> : undefined} />
+            </> : null}
+        </ToolHeader>
         <input ref={uploadRef} type="file" accept={mediaKinds.map((kind) => inputMedia[kind].accept).join(",")} aria-label="上传工具素材" hidden onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) chooseFile(file);
             event.target.value = "";
         }} />
         <div className="tools-workbench">
-            {tool === "texture-enhance" ? <ToolTextureEnhance {...aiControls} previewError={previewError} sourceControls={sourceControls} onBrowseSource={onBrowseSource}
+            {tool === "texture-enhance" ? <ToolTextureEnhance {...aiControls} previewError={previewError} sourceControls={sourceControls}
                 onChooseFile={chooseFile} result={results[0]} resultActions={resultActions}
                 run={(action) => runAi("正在生成质感增强结果…", action)} /> : null}
             {tool === "file-conversion" ? <ToolFileConversion {...aiControls} sourceControls={sourceControls} onBrowseSource={onBrowseSource}
@@ -432,7 +426,7 @@ export function ToolWorkbench({ tool, title, description, onBack, mediaKinds, in
             {tool === "instruction-edit" || tool === "product-composite" ? <ToolImageAi {...aiControls} product={tool === "product-composite"} masked={false} previewError={previewError}
                 sourceControls={sourceControls} onBrowseSource={onBrowseSource} onChooseFile={chooseFile} onClearSource={() => changeSource(undefined)} /> : null}
             {tool === "image-tile" ? <ToolImageTile {...aiControls} previewError={previewError} sourceControls={sourceControls} onChooseFile={chooseFile}
-                onBrowseSource={onBrowseSource} resultActions={resultActions}
+                resultActions={resultActions}
                 run={(action) => runAi("正在导出平铺图片…", action)} /> : null}
             {tool === "dual-background-cutout" ? <ToolDualBackground {...aiControls} previewError={previewError} sourceControls={sourceControls} onChooseFile={chooseFile}
                 onBrowseSource={onBrowseSource} result={results[0]} resultActions={resultActions}
@@ -467,8 +461,8 @@ export function ToolWorkbench({ tool, title, description, onBack, mediaKinds, in
                 </div> : null}
                 {tool === "video-separate" ? <div className="tools-track-options">
                     <Checkbox.Group value={separatedOutputs} disabled={busy} onChange={(values) => setOptions((previous) => ({ ...previous, separatedOutputs: values as ToolOptions["separatedOutputs"] }))}>
-                        <Checkbox value="audio"><Music2 size={18} /><span><strong>独立音轨</strong><small>保留源视频的声音</small></span></Checkbox>
-                        <Checkbox value="video"><Film size={18} /><span><strong>无声视频</strong><small>保留画面，移除音轨</small></span></Checkbox>
+                        <Checkbox value="audio"><Music2 size={18} /><strong>独立音轨</strong></Checkbox>
+                        <Checkbox value="video"><Film size={18} /><strong>无声视频</strong></Checkbox>
                     </Checkbox.Group>
                     <Button type="primary" disabled={!source || !separatedOutputs.length || busy} onClick={() => void run(options)}>分离所选输出</Button>
                 </div> : null}
@@ -492,7 +486,7 @@ export function ToolWorkbench({ tool, title, description, onBack, mediaKinds, in
                 {error ? <p className="tools-error" role="alert">{error}</p> : null}
             </div> : null}
 
-            {results.length && tool !== "dual-background-cutout" && tool !== "file-conversion" ? <section ref={resultPanel} tabIndex={-1} className="tools-workbench-panel tools-results-panel" aria-label="处理结果">
+            {canViewResults ? <section ref={resultPanel} tabIndex={-1} className="tools-workbench-panel tools-results-panel" aria-label="处理结果">
                 <header className="tools-panel-header">
                     <h2>{tool === "transcription" ? "字幕稿" : tool === "video-frame" ? "截帧结果" : "结果"} <span>{results.length}</span></h2>
                     {inlineResult ? null : resultActions}

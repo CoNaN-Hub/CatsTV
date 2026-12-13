@@ -1,5 +1,5 @@
 import type { ModelProtocol } from "@/lib/model-protocols";
-import { decodeChannelModel, encodeChannelModel, normalizeModelOptionValue, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { decodeChannelModel, encodeChannelModel, isChannelModelEnabled, normalizeModelOptionValue, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 
 /**
  * 画布助手只能走这几种对话协议：它需要多轮工具调用，
@@ -33,14 +33,14 @@ function protocolSupported(protocol: ModelProtocol | undefined, fallback: ModelP
 function channelAssistantModels(channel: ModelChannel, defaultTextModel: string) {
     if (channel.enabled === false) return [];
     const fallbackProtocol = channelFallbackProtocol(channel);
-    const channelModels = new Set(channel.models);
+    const channelModels = new Set(channel.models.filter(model => isChannelModelEnabled(channel, model)));
     const available = (channel.modelProfiles || [])
         .filter((profile) => profile.capability === "text" && protocolSupported(profile.protocol, fallbackProtocol))
         .map((profile) => profile.model.trim())
         .filter((model) => model && channelModels.has(model));
     const textSelection = decodeChannelModel(defaultTextModel);
     if (channel.scope !== "system" && !channel.pinned && !channel.credentialRef &&
-        textSelection?.channelId === channel.id && channel.models.includes(textSelection.model) &&
+        textSelection?.channelId === channel.id && channelModels.has(textSelection.model) &&
         !channel.modelProfiles?.some((profile) => profile.model === textSelection.model)) {
         if (protocolSupported(fallbackProtocol, fallbackProtocol)) available.push(textSelection.model);
     }

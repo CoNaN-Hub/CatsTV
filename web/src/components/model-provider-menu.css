@@ -5,6 +5,8 @@
     gap: 6px;
 }
 .provider-model-rail { min-width: 0; max-height: 235px; overflow: auto; border-inline-end: 1px solid var(--provider-model-border); padding-inline-end: 5px; }
+.provider-model-menu[data-layout="split"] .provider-model-rail,
+.provider-model-options > [role="group"] { display: grid; align-content: start; gap: var(--menu-item-gap); }
 .provider-model-rail button { overflow-wrap: anywhere; text-align: start; }
 .provider-model-rail button[aria-pressed="true"] { background: var(--provider-model-active); }
 .provider-model-menu[data-layout="pills"] .provider-model-rail { display: flex; gap: 3px; padding-bottom: 6px; overflow-x: auto; border-inline-end: none; }

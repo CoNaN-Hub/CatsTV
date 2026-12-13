@@ -60,7 +60,27 @@ export const ASSISTANT_CANVAS_NODE_UPDATE_PATCH = {
   },
 };
 
-function requestOverSocketPath({ socketPath, url, method, headers, body, signal }) {
+// Local inference can prefix its normal envelope with stage-only NDJSON records.
+// TCP and desktop sockets share framing, including split multi-byte characters.
+async function readInference(body, onActivity) {
+  const decoder = new TextDecoder();
+  let buffer = '', result = '';
+  for await (const chunk of body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let end;
+    while ((end = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      if (!line.trim()) continue;
+      const packet = JSON.parse(line);
+      if (Object.hasOwn(packet, 'code')) result = line;
+      else if (['started', 'reasoning', 'output'].includes(packet.stage)) onActivity(packet.stage);
+    }
+  }
+  return (buffer + decoder.decode()).trim() || result;
+}
+
+function requestOverSocketPath({ socketPath, url, method, headers, body, signal, onActivity }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason || Object.assign(new Error('aborted'), { name: 'AbortError' }));
@@ -86,6 +106,12 @@ function requestOverSocketPath({ socketPath, url, method, headers, body, signal 
       method,
       headers: { ...headers, Host: target.host },
     }, (res) => {
+      if (onActivity && res.headers['content-type']?.startsWith('application/x-ndjson')) {
+        readInference(res, onActivity).then(text => finish(resolve, {
+          ok: res.statusCode === 200, status: res.statusCode, text: async () => text,
+        }), error => finish(reject, error));
+        return;
+      }
       const chunks = [];
       res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
       res.on('end', () => {
@@ -131,12 +157,13 @@ export function createOperationBridge({
     finally { if (canvasWrites.get(canvasId) === pending) canvasWrites.delete(canvasId); }
   }
 
-  async function opsRequest(method, apiPath, body, signal, turnId, goalLease) {
+  async function opsRequest(method, apiPath, body, signal, turnId, goalLease, onActivity) {
     const timeoutMs = apiPath === '/assistant/runtime/local-inference' ? 155000
       : apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const headers = {
       'Content-Type': 'application/json',
+      ...(onActivity ? { Accept: 'application/x-ndjson' } : {}),
       'X-Beeftv-Agent-Token': hostToken,
       ...(turnId ? { 'X-Beeftv-Agent-Turn': turnId } : {}),
       ...(goalLease ? { 'X-Beeftv-Goal-Lease': JSON.stringify(goalLease) } : {}),
@@ -145,9 +172,10 @@ export function createOperationBridge({
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const url = `${opsUrl}${apiPath}`;
     const response = resolvedOpsPipe
-      ? await requestOverSocketPath({ socketPath: resolvedOpsPipe, url, method, headers, body: payload, signal: combinedSignal })
+      ? await requestOverSocketPath({ socketPath: resolvedOpsPipe, url, method, headers, body: payload, signal: combinedSignal, onActivity })
       : await fetch(url, { method, headers, body: payload, signal: combinedSignal });
-    const text = await response.text();
+    const text = onActivity && response.headers?.get('content-type')?.startsWith('application/x-ndjson')
+      ? await readInference(response.body, onActivity) : await response.text();
     let envelope = null;
     try { envelope = JSON.parse(text); } catch { /* 非 JSON */ }
     if (!response.ok || !envelope || envelope.code !== 0) {

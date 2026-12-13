@@ -4,11 +4,13 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ModelIcon } from "@/components/model-picker";
 import type { ChannelModelEmptyState, ChannelModelOption } from "@/components/channel-model-menu";
 import { localCreationStatusOptions } from "@/hooks/use-local-creation-status";
-import { browserCreationCatalogDetail, creationModelBrand, externalProviderLabel, localCreationChannelId, localCreationProviderIcon, localCreationProvidersByKind, localCreationModels, localCreationConnected, localCreationModelLabel } from "@/lib/creation-channels";
+import { browserCreationCatalogDetail, creationModelBrand, externalProviderLabel, flowTemplateProjectUrl, geminiFlowShotExplorer, localCreationChannelId, localCreationProviderIcon, localCreationProvidersByKind, localCreationModels, localCreationConnected, localCreationModelLabel } from "@/lib/creation-channels";
 import { getFlowCreationSettings, type LocalCreationStatus } from "@/services/api/local-creation";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { encodeChannelModel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { CanvasCreationSettings, CanvasNativeCreationRun, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
+import { capturedSettings } from "@/lib/canvas/canvas-result-settings";
 import { CanvasNativeGenerationSettings, settingsForNativeModel } from "./canvas-native-generation-settings";
 import { type CanvasNativeNodeRequest, type useCanvasNativeNodeGeneration } from "./use-canvas-native-node-generation";
 import "./canvas-native-node-controls.css";
@@ -43,17 +45,17 @@ function modelOption(provider: Provider, kind: Kind, model?: string, status?: Lo
 
 function completedSettings(run: CanvasNativeCreationRun | undefined, id: string | undefined): CanvasCreationSettings | undefined {
     if (!run || run.id !== id || run.state !== "completed") return undefined;
-    const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame } = run;
-    return { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame };
+    return capturedSettings(run);
 }
 
 export function useCanvasNativeNodeControls({
-    node, kind, prompt, blocked, firstFrame, busy, generation, canvasId, onConfigChange, onOpenProviderSettings,
+    node, kind, prompt, blocked, linkedImageId, firstFrame, busy, generation, canvasId, onConfigChange, onOpenProviderSettings,
 }: {
     node: CanvasNodeData;
     kind: Kind;
     prompt: string;
     blocked: boolean;
+    linkedImageId?: string;
     firstFrame?: CanvasCreationSettings["firstFrame"];
     busy: boolean;
     generation?: ReturnType<typeof useCanvasNativeNodeGeneration>;
@@ -61,12 +63,13 @@ export function useCanvasNativeNodeControls({
     onConfigChange: (id: string, patch: Partial<CanvasNodeMetadata>) => void;
     onOpenProviderSettings?: (provider: Provider) => void;
 }) {
+    const [recovering, setRecovering] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const visibility = useCreationPreferencesStore(state => state.preferences.modelChannels);
     const run = node.metadata?.nativeCreation;
     const source = node.metadata?.externalCreation;
     const draft = node.metadata?.creationModelSelection;
-    const original = Boolean(source?.runId && (kind === "text" || node.metadata?.resultOrigin === "generated"));
+    const original = Boolean(source?.runId && (kind === "text" || node.metadata?.resultOrigin !== "derived"));
     const previous = original && source ? source.settings ?? completedSettings(run, source.runId) ?? {} : undefined;
     const pending = run && run.state !== "completed" && run.state !== "interrupted";
     const keepPendingRoute = pending && (busy || run.state === "awaiting_confirmation" || run.needsConfirmation);
@@ -89,6 +92,11 @@ export function useCanvasNativeNodeControls({
         retry: false,
     });
     const settings = (keepPendingRoute ? run.request ?? run : draft?.settings ?? (replay ? restored.data ?? previous : pending ? run.request ?? run : undefined)) ?? {};
+    const flowTemplate = provider === "gemini-web" && kind === "image" && settings.model === geminiFlowShotExplorer;
+    const referenceNodeId = flowTemplate ? linkedImageId ?? (resourceIdFromStorageKey(node.metadata?.storageKey) ? node.id : undefined) : undefined;
+    const templateProject = replay && flowTemplate ? flowTemplateProjectUrl(settings) : undefined;
+    const templateSize = templateProject && node.metadata?.naturalWidth && node.metadata.naturalHeight
+        ? `${node.metadata.naturalWidth} × ${node.metadata.naturalHeight} 像素` : undefined;
     const options: ChannelModelOption[] = [];
     const emptyChannels: Record<string, ChannelModelEmptyState> = {};
     const selectActions = new Map<string, () => void>();
@@ -103,7 +111,9 @@ export function useCanvasNativeNodeControls({
         const models = [...new Set(localCreationModels(query.data, kind))];
         const legacyWeb = browser && !query.data?.catalogReady && !models.length &&
             (query.data?.automaticTabs || (item === "google-flow" ? !query.data?.flowSettings : kind !== "text"));
-        const choices = ready && legacyWeb ? [undefined] : models;
+        // Google Flow's image/video catalog can arrive before Flow Music has opened.
+        const musicDefault = item === "google-flow" && kind === "audio" && !models.length;
+        const choices = ready && (legacyWeb || musicDefault) ? [undefined] : models;
         if (choices.length) {
             for (const model of choices) {
                 const option = modelOption(item, kind, model, query.data);
@@ -134,7 +144,7 @@ export function useCanvasNativeNodeControls({
     const acceptsFirstFrame = provider === "lovart" && kind === "video";
     const audioTools = (settings.model && status?.data?.audioTools?.[settings.model]) || [];
     const needsVoice = provider === "libtv" && kind === "audio" && audioTools.includes("speech") && !audioTools.includes("music");
-    const referenceBlocked = blocked && !(acceptsFirstFrame && firstFrame);
+    const referenceBlocked = blocked && !(acceptsFirstFrame && firstFrame) && !(flowTemplate && linkedImageId);
     const waitingForFlow = flowProject && (!status?.data?.flowSettings || (readOriginal && !restored.data));
     const resumable = Boolean(run && run.provider === provider && (run.needsConfirmation || (run.state === "failed" && (
         run.canRetrieve ||
@@ -148,11 +158,12 @@ export function useCanvasNativeNodeControls({
                 确认预计 {run.confirmationCredits} 积分
             </Button>
     ) : undefined;
-    const submitDisabled = Boolean(busy || referenceBlocked || !prompt.trim() || !connected || waitingForFlow || (needsVoice && !settings.voice?.trim()) || (provider === "libtv" && !settings.model));
+    const submitDisabled = Boolean(busy || referenceBlocked || !prompt.trim() || !connected || waitingForFlow ||
+        (flowTemplate && !referenceNodeId) || (needsVoice && !settings.voice?.trim()) || (provider === "libtv" && !settings.model));
     const submit = () => {
         if (!provider || !generation || submitDisabled) return false;
         void generation.submit(node.id, {
-            ...settings, provider, kind, request: { prompt: prompt.trim() },
+            ...settings, referenceNodeId, flowProjectUrl: undefined, provider, kind, request: { prompt: prompt.trim() },
             ...(acceptsFirstFrame ? { firstFrame: firstFrame ?? storedFirstFrame } : {}),
         });
         return true;
@@ -168,12 +179,20 @@ export function useCanvasNativeNodeControls({
             <strong>{channelName(provider, kind)}</strong>
             {replay && <span>{(settings.model && localCreationModelLabel(settings.model, status?.data)) || (waitingForFlow ? (restored.isFetching ? "正在读取原模型" : "原模型待同步") : "渠道默认模型")}</span>}
             {details && <span>{details}</span>}
+            {templateSize && <span>{templateSize}</span>}
+            {templateProject && generation && source?.runId && !source.anglesSaved &&
+                <Button size="small" loading={recovering} disabled={busy} onClick={() => {
+                    setRecovering(true);
+                    void generation.recoverAngles(node.id, source.runId!).finally(() => setRecovering(false));
+                }}>补取已有角度</Button>}
+            {templateProject && <a href={templateProject} target="_blank" rel="noreferrer">打开 Flow 项目</a>}
             {acceptsFirstFrame && (firstFrame || storedFirstFrame) && <span>已关联 Lovart 首帧</span>}
         </div>}
         {!connected && status?.isSuccess && onOpenProviderSettings && <p><button type="button" onClick={() => onOpenProviderSettings?.(provider)}>连接 {channelName(provider, kind)}</button></p>}
         {flowProject && connected && status?.isSuccess && !status.data.flowSettings && <p role="status">请重新加载 0.1.6 或更新版本的浏览器桥接，以沿用 Flow 原始设置。</p>}
         {readOriginal && restored.isError && <p role="status">无法读到原始设置。请绑定原 Flow 项目后<button type="button" onClick={() => void restored.refetch()}>重试读取</button>。</p>}
         {needsVoice && !settings.voice?.trim() && <p role="status">请在生成参数中填写 LibTV 官方音色 ID。</p>}
+        {flowTemplate && <p>{linkedImageId ? "已关联上游参考图片。" : referenceNodeId ? "下次生成将以当前节点图片为参考。" : "请先在此节点保存一张参考图片。"}</p>}
         {referenceBlocked && <p role="status">该模型无法接收当前引用。请调整引用或切换模型。</p>}
         {run?.provider === provider && run.detail && <p role={run.state === "failed" || run.needsConfirmation ? "alert" : "status"}>{run.detail}</p>}
         {run?.provider === provider && !run.detail && run.state !== "completed" && <p role="status">{states[run.state]}</p>}

@@ -160,7 +160,13 @@ export function createDurableTurnLifecycle({
     const planView = entry.turn.plan || active.plan || null;
     // 思考是权威值：即使为空也要写进终态和历史，界面才能区分「没有思考」与「字段缺失」并清掉旧内容。
     const reasoning = durableReasoningSegments(turnEntries);
+    const startedAt = Date.parse(active.createdAt);
+    const elapsed = Date.now() - startedAt;
+    const modelStages = entry.budget?.turnId === active.turnId
+      ? entry.budget.modelStages?.map(({ stage, at }) => ({ stage, elapsedMs: at - startedAt })) : undefined;
     return { ...publicDurableTurn(active), ...completion, reasoning,
+      ...(Number.isFinite(elapsed) && elapsed >= 0 ? { metrics: { firstTokenMs: null, totalMs: elapsed,
+        ...(modelStages?.length ? { modelStages } : {}) } } : {}),
       ...(active.goalTeam ? { goalTeam: settleGoalTeam(active.goalTeam, completion.cancelled, awaitsMedia && !completion.error) } : {}),
       toolCalls: [...entry.log], change: turnChange(entry.turn), proposals: [...entry.turn.proposals],
       scriptProposals: [...(entry.turn.scriptProposals || [])],

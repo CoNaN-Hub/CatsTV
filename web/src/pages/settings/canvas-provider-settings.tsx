@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { Button, Input, Switch } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
@@ -51,8 +52,8 @@ function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" })
             {status?.connected ? "已连接" : provider === "lovart" && status && !status.available ? "等待官方开通" : "待授权"}
         </ProviderRow>
         {!status?.connected && (provider === "libtv" || status?.available) && <ProviderRow title="登录授权" detail={status?.usesOfficialPluginClient
-            ? "Lovart 的授权页可能显示 Codex 插件名称。BeefTV 会直接接收授权，并使用你的 Lovart 账号。"
-            : `在 ${name} 官方页面授权 BeefTV。授权后回到这里，连接状态会自动更新。`}>
+            ? `Lovart 的授权页可能显示 Codex 插件名称。${PRODUCT_NAME} 会直接接收授权，并使用你的 Lovart 账号。`
+            : `在 ${name} 官方页面授权 ${PRODUCT_NAME}。授权后回到这里，连接状态会自动更新。`}>
             {authorizationUrl ? <><OpenProviderPage url={authorizationUrl}>打开 {name} 授权页</OpenProviderPage>
                 <Button loading={busy} onClick={() => void authorize()}>重新获取链接</Button></>
                 : <Button type="primary" loading={busy} onClick={() => void authorize()}>登录并授权 {name}</Button>}

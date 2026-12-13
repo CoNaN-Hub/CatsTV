@@ -1,0 +1,50 @@
+.super-agent-launch {
+    display: grid;
+    place-items: center;
+    flex: none;
+    height: 46px;
+    width: 46px;
+    margin-block-end: 4px;
+    border-radius: 50%;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.super-agent-launch:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.super-agent-face { display: block; flex: none; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 14%)); }
+.super-agent-launch:hover { background: color-mix(in srgb, var(--sidebar) 80%, transparent); }
+.super-agent-launch:active { transform: scale(.92); }
+.super-agent-welcome { align-items: center; text-align: center; }
+.super-agent-welcome.canvas-assistant-empty h3 { font-size: 15px; font-weight: 600; margin: 12px 0 0; line-height: 1.4; }
+.super-agent-welcome p { margin: 0; max-width: 224px; font-size: 13px; line-height: 20px; color: var(--muted-foreground); }
+.super-agent-scene { width: 180px; height: 218px; display: flex; align-items: center; flex-direction: column; position: relative; }
+.super-agent-thought {
+    width: 88px; height: 22px; margin-top: 14px; border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.super-agent-thought i { width: 18px; height: 4px; border-radius: 2px; background: currentColor; opacity: .19; }
+.super-agent-thought i:first-child { width: 26px; opacity: .36; }
+.super-agent-branches { position: absolute; top: 68px; color: color-mix(in srgb, var(--foreground) 12%, transparent); overflow: visible; }
+.super-agent-crew { display: flex; justify-content: space-between; width: 100%; margin: 36px 0 19px; }
+.super-agent-crew > span { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--agent-panel-bg); }
+.super-agent-crew b { position: absolute; inset: 0 -1px auto auto; display: grid; place-items: center; border-radius: 50%; width: 15px; height: 15px; font-size: 10px; background: var(--foreground); color: var(--sidebar); }
+.super-agent-scene .canvas-team-avatar { --sprite-size: 32px; }
+@media (prefers-reduced-motion: no-preference) {
+    .super-agent-eyes { transform-origin: center 64%; animation: agent-blink 5s step-end infinite; }
+    .super-agent-scene > .super-agent-face { animation: agent-float 3.2s ease-in-out infinite; }
+    .super-agent-launch:hover .super-agent-crown { transform: translateY(-1px); }
+    .super-agent-thought i { animation: agent-think 2s ease-in-out infinite; }
+    .super-agent-crew b { animation: agent-respond 6.4s ease-out infinite both; }
+    .super-agent-thought i:nth-child(2), .super-agent-crew > :nth-child(2) b { animation-delay: .32s; }
+    .super-agent-thought i:nth-child(3), .super-agent-crew > :nth-child(3) b { animation-delay: .64s; }
+    .super-agent-reunion { animation: agent-resolve 6.4s ease-in-out infinite; }
+}
+@keyframes agent-float { 50% { transform: translateY(-3px); } }
+@keyframes agent-blink { 48%, 54% { transform: scaleY(.2); } 51%, 56% { transform: scaleY(1); } }
+@keyframes agent-think { 50% { opacity: .55; transform: scaleX(.76); } }
+@keyframes agent-respond {
+    0%, 28%, 86%, 100% { opacity: 0; transform: scale(.35); }
+    34% { opacity: 1; transform: scale(1.15); }
+    38%, 80% { opacity: 1; transform: scale(1); }
+}
+@keyframes agent-resolve { 0%, 46%, 97%, 100% { opacity: 0; } 62%, 84% { opacity: 1; } }
+@media (max-height: 610px) { .super-agent-scene { zoom: .7; } }

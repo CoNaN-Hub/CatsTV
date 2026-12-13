@@ -11,11 +11,11 @@ test('local assistant inference passes the selected model and reasoning through 
     return { text: '{"tool":"canvas_get","arguments":{"canvasId":"current"}}' };
   } };
   const response = await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'codex',
-    model: payload.model, thinkingLevel: 'high', budget: { turnId: 'test-turn' } });
+    model: payload.model, thinkingLevel: 'persistent', budget: { turnId: 'test-turn' } });
   expect(requests).toHaveLength(1);
   const [method, route, input, , turnId] = requests[0];
   expect([method, route, input.provider, input.model, input.thinkingLevel, turnId]).toEqual([
-    'POST', '/assistant/runtime/local-inference', 'codex', payload.model, 'high', 'test-turn',
+    'POST', '/assistant/runtime/local-inference', 'codex', payload.model, 'persistent', 'test-turn',
   ]);
   expect(input.prompt).toContain('Summarize my canvas');
   const chunks = (await response.text()).split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
@@ -28,6 +28,43 @@ test('local runtime cannot invoke tools omitted from the host request', async ()
   const response = await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'antigravity',
     model: payload.model, budget: { turnId: 'test-turn' } });
   expect(await response.text()).not.toContain('"tool_calls"');
+});
+
+test('Codex preserves image positions and sends only inlined images separately', async () => {
+  const urls = ['data:image/png;base64,aW1hZ2Ux', 'data:image/jpeg;base64,aW1hZ2Uy'];
+  const body = JSON.stringify({ ...payload, messages: [
+    { role: 'user', content: [{ type: 'text', text: '左边' }, { type: 'image_url', image_url: { url: urls[0] } },
+      { type: 'text', text: '右边' }] },
+    { role: 'tool', tool_call_id: 'tool1', content: [{ type: 'image_url', image_url: { url: urls[1] } }] },
+  ] });
+  let request;
+  const ops = { async opsRequest(_method, _route, input) { request = input; return { text: '好' }; } };
+  const response = await dispatchLocalModel({ body, ops, runtime: 'codex', model: payload.model, budget: { turnId: 'turn' } });
+  expect(response.ok).toBe(true);
+  expect(request.images).toEqual(urls);
+  expect(request.prompt).not.toContain('base64');
+  expect(JSON.parse(request.prompt.split('\n').at(-1)).history).toEqual([
+    { role: 'user', content: '左边\n[Image #1]\n右边' },
+    { role: 'tool', toolCallId: 'tool1', content: '[Image #2]' },
+  ]);
+});
+
+test('local image input rejects external locations, invalid encodings, unsupported channels and excess images', async () => {
+  const url = 'data:image/png;base64,YWJj';
+  let calls = 0;
+  const ops = { async opsRequest() { calls++; return { text: 'unexpected' }; } };
+  for (const [runtime, urls] of [
+    ['codex', ['https://example.invalid/example.png']], ['codex', ['file:///tmp/private.png']],
+    ['codex', ['data:image/png;base64,not!base64']], ['codex', Array(9).fill(url)],
+    ['codex', ['data:image/png;base64,' + 'A'.repeat(12 << 20)]], ['antigravity', [url]],
+  ]) {
+    const content = urls.map(url => ({ type: 'image_url', image_url: { url } }));
+    const body = JSON.stringify({ ...payload, messages: [{ role: 'user', content }] });
+    const response = await dispatchLocalModel({ body, ops, runtime, model: payload.model, budget: { turnId: 'turn' } });
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain(urls[0]);
+  }
+  expect(calls).toBe(0);
 });
 
 test('Gemini web receives the current user text without local tools or workspace instructions', async () => {

@@ -457,7 +457,7 @@ export default function TasksPage() {
     const submitTask = async () => {
         if (localMode) {
             setCreateOpen(false);
-            navigate("/create");
+            navigate("/");
             return;
         }
         const values = await form.validateFields();
@@ -481,7 +481,7 @@ export default function TasksPage() {
                         source: "tasks-page",
                         mode: values.operation === "compare_versions" ? "workflow" : "video",
                         prompt: buildVideoOperationPrompt(values.operation, values.prompt, operationOptions.find((item) => item.value === values.operation)?.label || "其他视频操作"),
-                        config: values.operation === "compare_versions" ? undefined : backendProviderConfig(requestConfig),
+                        config: values.operation === "compare_versions" ? undefined : backendProviderConfig({ ...effectiveConfig, model: videoModel }),
                         metadata: { videoEditOperation: values.operation },
                     },
                 });
@@ -508,7 +508,7 @@ export default function TasksPage() {
                         description="查看文本、图片和视频生成任务，跟踪进度并处理失败任务。"
                         meta={<span className="app-projects-header-meta">{taskStats.total} 个任务</span>}
                         actions={
-                            <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => localMode ? navigate("/create") : setCreateOpen(true)}>
+                            <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => localMode ? navigate("/") : setCreateOpen(true)}>
                                 {localMode ? "开始创作" : "新建任务"}
                             </Button>
                         }
@@ -576,7 +576,7 @@ export default function TasksPage() {
                                 compact
                                 title={tasksIncomplete ? "暂时无法确认任务状态" : taskEmptyState(statusFilter).title}
                                 description={tasksIncomplete ? "任务查询失败，暂时没有可显示的记录。请刷新重试。" : taskEmptyState(statusFilter).description}
-                                action={<Button className="library-primary-action" type="primary" icon={<Plus className="size-3.5" />} onClick={() => localMode ? navigate("/create") : setCreateOpen(true)}>{localMode ? "开始创作" : "新建任务"}</Button>}
+                                action={<Button className="library-primary-action" type="primary" icon={<Plus className="size-3.5" />} onClick={() => localMode ? navigate("/") : setCreateOpen(true)}>{localMode ? "开始创作" : "新建任务"}</Button>}
                             />
                         )
                     ) : null}

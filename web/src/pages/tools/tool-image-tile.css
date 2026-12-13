@@ -112,7 +112,7 @@
 }
 
 .tools-tile-empty { gap: 9px; padding-block: 24px; text-align: center; }
-.tools-tile-empty h2 { margin: 0; color: var(--user-ink); font-size: 20px; letter-spacing: -0.02em; }
+.tools-tile-empty h2 { margin: 0; color: var(--user-ink); font-size: var(--fs-heading); font-weight: 500; line-height: 24px; }
 .tools-tile-empty p { margin: 0; color: var(--user-ink-muted); font-size: 13px; }
 .tools-tile-empty p.tools-error { color: var(--status-error, var(--user-ink)); }
 .tools-tile-empty .ant-btn { margin-block-start: 8px; }

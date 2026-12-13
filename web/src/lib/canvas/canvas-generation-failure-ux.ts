@@ -57,6 +57,7 @@ export function resolveCanvasPromptEditTarget(
     nodes: CanvasNodeData[],
     connections: CanvasConnection[],
 ): CanvasNodeData | undefined {
+    if (node.metadata?.externalCreation?.runId && !node.metadata.batchRootId && canOpenCanvasNodePromptPanel(node) && !isNodeInsideLinkedAssetFolder(node,nodes)) return node;
     const { batchRoot, sourceNode } = resolveCanvasGenerationInputSource(node, nodes, connections);
     const candidate = sourceNode || batchRoot || node;
     if (isNodeInsideLinkedAssetFolder(candidate, nodes)) return undefined;

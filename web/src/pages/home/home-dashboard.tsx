@@ -1,63 +1,89 @@
-import { ArrowRight, CirclePlus } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { ProjectPreview } from "@/components/canvas/canvas-project-card";
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
+import { setCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { assistantInputDraftMode, readAssistantInputDraft, saveAssistantInputDraft } from "@/services/assistant-attachments";
+import { beginLocalCanvasProject } from "@/services/local-workspace-repository";
+import { useInterfaceLanguage } from "@/stores/use-interface-language";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { HomeHorizon } from "./home-horizon";
+import { HomeCover, HomePreview, previewPair } from "./home-preview";
+import { blankCanvas, RecentCanvases } from "./recent-canvases";
 
-const blankCanvas = "/canvas?mode=new";
-const applications = "/tools?tab=skills";
-const sampleCover = new URL("../../assets/workspace-home/sample-cover.jpg", import.meta.url).href;
-const waves = [
-    new URL("../../assets/workspace-home/wave-1.svg", import.meta.url).href,
-    new URL("../../assets/workspace-home/wave-2.svg", import.meta.url).href,
-    new URL("../../assets/workspace-home/wave-3.svg", import.meta.url).href,
-];
-const templates = [
-    { title: "复古", cover: new URL("../../assets/workspace-home/retro.svg", import.meta.url).href },
-    { title: "水墨", cover: new URL("../../assets/workspace-home/ink.svg", import.meta.url).href },
-    { title: "黑色电影", cover: new URL("../../assets/workspace-home/noir.svg", import.meta.url).href },
-    { title: "科幻", cover: new URL("../../assets/workspace-home/sci.svg", import.meta.url).href },
-];
-
-function lastEdited(value: string) {
+function lastEdited(value: string, english: boolean) {
     const minutes = (Date.now() - Date.parse(value)) / 60_000;
-    if (!Number.isFinite(minutes) || minutes < 1) return "刚刚编辑过";
-    if (minutes < 60) return `${Math.floor(minutes)} 分钟前改过`;
-    if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前改过`;
-    return `${Math.floor(minutes / 1440)} 天前改过`;
+    if (!Number.isFinite(minutes) || minutes < 1) return english ? "Edited just now" : "刚刚编辑过";
+    if (english) {
+        const relative = new Intl.RelativeTimeFormat("en-US");
+        if (minutes < 60) return `Edited ${relative.format(-Math.floor(minutes), "minute")}`;
+        if (minutes < 1440) return `Edited ${relative.format(-Math.floor(minutes / 60), "hour")}`;
+        return `Edited ${relative.format(-Math.floor(minutes / 1440), "day")}`;
+    }
+    if (minutes < 60) return `${Math.floor(minutes)}分钟前改过`;
+    if (minutes < 1440) return `${Math.floor(minutes / 60)}小时前改过`;
+    return `${Math.floor(minutes / 1440)}天前改过`;
 }
 
-function CanvasCover({ project }: { project: CanvasLibrarySummary }) {
-    return <ProjectPreview key={project.id} project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage />;
+function ResumeHint({ id, title, nodes }: { id: string; title: string; nodes: CanvasNodeData[][] }) {
+    const english = useInterfaceLanguage(state => state.language === "en-US");
+    if (!id) return english ? <>Start with a <span>blank canvas</span></> : <>从一张<span>空白画布</span>开始创作</>;
+    const photo = nodes.find(([node]) => node.type === CanvasNodeType.Image);
+    const video = nodes.some(([node]) => node.type === CanvasNodeType.Video);
+    const canvas = <span>{photo && <i><HomeCover id={id} sources={photo} /></i>}<b>{title}</b></span>;
+    if (english) return <>Continue editing {canvas}
+        {(photo || video) && <span className="beeftv-home-kinds">· {photo && <span>Images</span>}{video && <span>Videos</span>}</span>}</>;
+    return <>继续编辑{canvas}
+        {(photo || video) && <span className="beeftv-home-kinds">中的{photo && <span>图片</span>}{photo && video && "和"}{video && <span>视频</span>}</span>}</>;
 }
 
 export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySummary[]; loading: boolean }) {
     const navigate = useNavigate();
+    const english = useInterfaceLanguage(state => state.language === "en-US");
     const [selectionId, setSelectionId] = useState<string>();
-    const [voiceDraft, setVoiceDraft] = useState("");
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const [draftError, setDraftError] = useState(false);
     const pending = useRef(false);
+    const gallery = useRef<HTMLDivElement>(null);
     const selected = projects.find(project => project.id === selectionId) ?? projects[0];
-    const selectedPath = selected ? `/canvas/${encodeURIComponent(selected.id)}` : blankCanvas;
-    const title = selected?.title || "未命名画布";
+    const id = selected?.id ?? "";
+    const selectedPath = id ? `/canvas/${encodeURIComponent(id)}` : blankCanvas;
+    const title = selected?.title || (english ? "Untitled canvas" : "未命名画布");
+    const nodes = useMemo(() => previewPair(selected), [selected]);
+    const showLastCanvas = selected === projects[0] && (!nodes.length || !selected?.title || /^未命名(画布|项目)$/.test(title));
+    const label = showLastCanvas ? (english ? "your last canvas" : "上次那张画布") : title;
+    const draft = drafts[id] ?? "";
+    const updateDraft = (value: string) => {
+        setDraftError(false);
+        setDrafts(current => ({ ...current, [id]: value }));
+    };
 
-    async function resumeWithDraft() {
-        if (!selected || pending.current) return;
+    async function resume() {
+        if (pending.current || loading) return;
+        if (!draft.trim()) return navigate(selectedPath);
         pending.current = true;
         setSaving(true);
         setDraftError(false);
         try {
-            const saved = await readAssistantInputDraft(selected.id);
-            const text = [saved?.text, voiceDraft.trim()].filter(Boolean).join("\n\n");
-            await saveAssistantInputDraft(selected.id, {
+            let target = id;
+            if (!target) {
+                const created = beginLocalCanvasProject("未命名项目");
+                target = created.id;
+                setDrafts(current => ({ ...current, [target]: draft }));
+                setSelectionId(target);
+                await created.saved;
+            }
+            const saved = await readAssistantInputDraft(target);
+            const text = [saved?.text, draft.trim()].filter(Boolean).join("\n\n");
+            await saveAssistantInputDraft(target, {
                 attachments: [], skills: [], ...saved, text, agentMode: assistantInputDraftMode(saved),
             });
-            navigate(`${selectedPath}?start=agent`);
+            const search = setCanvasDispatchRoute(new URLSearchParams(), { kind: "main" });
+            navigate(`/canvas/${encodeURIComponent(target)}?${search}`);
         } catch {
             setDraftError(true);
         } finally {
@@ -66,67 +92,48 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
         }
     }
 
+    const start = english ? "Start creating" : "开始创作";
+    const prompt = english ? "Describe what you want to create" : "描述你想做的作品";
+    const action = <>{selected ? (english ? "Continue" : "接着做") : start} <ArrowRight size={16} aria-hidden="true" /></>;
     return (
-        <main className="beeftv-home" aria-label="新建工作区首页">
-            <section className="beeftv-home-scene" aria-label="开始创作" aria-busy={loading}>
-                {selected ? (
-                    <Link className="beeftv-home-hero" to={selectedPath} aria-label={`打开${title}`}>
-                        <div className="beeftv-home-cover"><CanvasCover project={selected} /></div>
-                    </Link>
-                ) : (
-                    <div className="beeftv-home-hero">
-                        <div className="beeftv-home-cover">
-                            <img className="beeftv-home-sample" src={sampleCover} alt="示例封面：黄昏中的水塔" />
-                            <span className="beeftv-home-sample-label">示例封面</span>
-                        </div>
+        <main className="beeftv-home" aria-label={english ? "New canvas" : "新建 Canvas"}>
+            <section className="beeftv-home-scene" aria-label={start} aria-busy={loading}>
+                <HomeHorizon gallery={gallery} />
+                <Link className="beeftv-home-hero" to={selectedPath} aria-label={selected
+                    ? (english ? `Open ${title}` : `打开${title}`)
+                    : (english ? "New blank canvas" : "新建空白画布")}>
+                    <HomePreview key={id} id={id} nodes={nodes} />
+                </Link>
+                <RecentCanvases projects={projects} gallery={gallery} selected={projects.indexOf(selected)}
+                    disabled={saving || loading} onSelect={next => { setSelectionId(next); setDraftError(false); }} />
+                <div className="beeftv-home-resume-copy" key={id}>
+                    <div className="beeftv-home-status" aria-live="polite">
+                        {selected ? <time dateTime={selected.updatedAt}>{lastEdited(selected.updatedAt, english)}</time>
+                            : loading ? (english ? "Loading recent canvases" : "正在读取最近画布")
+                                : (english ? "Create your first canvas" : "创建第一张画布")}
                     </div>
-                )}
-                <div className="beeftv-home-gallery" data-has-recent={Boolean(selected)}>
-                    <div className="beeftv-home-wave" aria-hidden="true">
-                        {waves.map((wave) => <img key={wave} src={wave} alt="" />)}
+                    <div className="beeftv-home-prompt">
+                        {!draft && <h1><ResumeHint id={id} title={label} nodes={nodes} /></h1>}
+                        {!isEmbeddedRuntime() && <textarea aria-label={prompt} rows={1} disabled={loading || saving}
+                            placeholder={prompt} value={draft} onChange={event => updateDraft(event.target.value)}
+                            onKeyDown={event => {
+                                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                                event.preventDefault();
+                                void resume();
+                            }} />}
                     </div>
-                    <Link className="beeftv-home-gallery-label" to="/project">最近项目</Link>
-                    <div className="beeftv-home-thumbnails" role="group" aria-label="最近画布">
-                        {projects.map((project) => (
-                            <button type="button" key={project.id} className="beeftv-home-thumbnail"
-                                aria-pressed={project.id === selected?.id} title={project.title}
-                                aria-label={project.title || "未命名画布"} disabled={saving}
-                                onClick={() => setSelectionId(project.id)}>
-                                <CanvasCover project={project} />
-                            </button>
-                        ))}
-                    </div>
-                    <Link className="beeftv-home-thumbnail beeftv-home-blank-tile" to={blankCanvas} aria-label="新建空白画布" title="新建空白画布">
-                        <CirclePlus size={20} aria-hidden="true" />
-                    </Link>
-                    <Link className="beeftv-home-template-strip" to={applications} aria-label="浏览模板">
-                        {templates.map(template => <img key={template.title} src={template.cover} alt="" title={template.title} />)}
-                        <span className="beeftv-home-gallery-label">模板</span>
-                    </Link>
                 </div>
-                {selected ? (
-                    <div className="beeftv-home-resume-copy">
-                        <time dateTime={selected.updatedAt}>{lastEdited(selected.updatedAt)}</time>
-                        <h1>接着做 <span title={title}>{selected.id === projects[0]?.id ? "上次那张画布" : title}</span></h1>
-                    </div>
-                ) : (
-                    <div className="beeftv-home-resume-copy">
-                        <h1>{loading ? "正在读取最近画布" : "创建第一张画布"}</h1>
-                    </div>
-                )}
                 <div className="beeftv-home-actions">
-                    <Link className="beeftv-home-start" to={blankCanvas}>从空白画布开始 <ArrowRight size={14} aria-hidden="true" /></Link>
-                    {selected ? <div className="beeftv-home-action-group">
-                        {!isEmbeddedRuntime() ? <VoiceRecordingButton className="beeftv-home-mic" disabled={saving} onTranscribed={setVoiceDraft} /> : null}
-                        {voiceDraft.trim()
-                            ? <button type="button" className="beeftv-home-continue" disabled={saving} onClick={() => void resumeWithDraft()}>接着做 <ArrowRight size={16} aria-hidden="true" /></button>
-                            : <Link className="beeftv-home-continue" to={selectedPath}>接着做 <ArrowRight size={16} aria-hidden="true" /></Link>}
-                    </div> : null}
-                    {voiceDraft && selected ? <label className="beeftv-home-voice-draft">语音草稿
-                        <textarea rows={2} value={voiceDraft} disabled={saving} onChange={event => setVoiceDraft(event.target.value)} />
-                    </label> : null}
-                    {draftError ? <p role="alert">语音草稿暂时无法保存，请重试。</p> : null}
+                    <Link className="beeftv-home-start" to={blankCanvas}>{english ? "Start with a blank canvas" : "从空白画布开始"} <ArrowRight size={14} aria-hidden="true" /></Link>
+                    <div className="beeftv-home-action-group">
+                        {!isEmbeddedRuntime() && <VoiceRecordingButton key={id} className="beeftv-home-mic" disabled={saving || loading}
+                            onTranscribed={value => updateDraft([draft, value].filter(Boolean).join(" "))} />}
+                        {draft.trim() || loading || saving
+                            ? <button type="button" className="beeftv-home-continue" disabled={saving || loading} onClick={() => void resume()}>{action}</button>
+                            : <Link className="beeftv-home-continue" to={selectedPath}>{action}</Link>}
+                    </div>
                 </div>
+                {draftError && <p role="alert">{english ? "Couldn’t save. Your draft is still here. Please try again." : "暂时无法保存，请重试。输入内容仍保留在这里。"}</p>}
             </section>
         </main>
     );

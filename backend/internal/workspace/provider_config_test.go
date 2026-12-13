@@ -36,7 +36,7 @@ func TestProviderConfigMigratesLegacyBeefTVStateWithoutLosingLocalChoices(t *tes
 		t.Fatalf("health = %q", health)
 	}
 	channel := requireEffectiveChannel(t, effective, "beeftv")
-	if channel["name"] != "BeefTV" || channel["baseUrl"] != "https://beeftv.app" {
+	if channel["name"] != "Cat‘s TV" || channel["baseUrl"] != "https://beeftv.app" {
 		t.Fatal("preset-owned identity was not repaired")
 	}
 	if channel["apiKey"] != "local-secret" || channel["enabled"] != false {
@@ -64,7 +64,7 @@ func TestProviderConfigMigratesLegacyBeefTVStateWithoutLosingLocalChoices(t *tes
 	}
 }
 
-func TestProviderConfigSeedsBeefTVWhenLocalStateIsMissing(t *testing.T) {
+func TestProviderConfigStartsEmptyAndDropsOnlyLegacyPlaceholder(t *testing.T) {
 	store, err := NewProviderConfig(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -76,9 +76,21 @@ func TestProviderConfigSeedsBeefTVWhenLocalStateIsMissing(t *testing.T) {
 	if health != ConfigHealthDefault {
 		t.Fatalf("health = %q", health)
 	}
-	channel := requireEffectiveChannel(t, effective, "beeftv")
-	if channel["apiKey"] != "" || channel["enabled"] != true {
-		t.Fatal("unexpected seeded local state")
+	if channels, ok := effective.Config["channels"].([]any); !ok || len(channels) != 0 {
+		t.Fatal("a new local workspace must not have model services")
+	}
+	if err := store.SaveLocalModelConfig([]byte(`{"channels":[
+		{"id":"beeftv","pinned":true,"models":[],"apiKey":"","headers":[]},
+		{"id":"custom","name":"BeefTV","baseUrl":"https://example.test","apiKey":"local-key","models":["chat"]}
+	],"assistantModel":"custom::chat"}`)); err != nil {
+		t.Fatal(err)
+	}
+	effective, _, err = store.LoadEffectiveModelConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(effective.Config["channels"].([]any)) != 1 || requireEffectiveChannel(t, effective, "custom")["apiKey"] != "local-key" || effective.Config["assistantModel"] != "custom::chat" {
+		t.Fatal("unexpected channel or changed user configuration")
 	}
 }
 

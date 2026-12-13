@@ -53,40 +53,18 @@ test("third-party market skills always ask for risk confirmation while official 
 test("matches installed GitHub skills against public skill directory items", () => {
     const item = { source: "anthropics/skills", skillId: "frontend-design", name: "frontend-design" };
     const siblingItem = { source: "anthropics/skills", skillId: "mcp-builder", name: "mcp-builder" };
+    const github = {
+        skillName: "前端设计",
+        sourceType: "github",
+        sourceUrl: "https://github.com/anthropics/skills",
+        sourceSubdir: "skills/frontend-design",
+        isAdded: true,
+    };
+    const disabled = { ...github, isAdded: false };
     expect(isPublicMarketSkillInstalled(item, [])).toBe(false);
-    expect(
-        isPublicMarketSkillInstalled(item, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "skills/frontend-design",
-                isAdded: true,
-            },
-        ]),
-    ).toBe(true);
-    expect(
-        isPublicMarketSkillInstalled(item, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "skills/frontend-design",
-                isAdded: false,
-            },
-        ]),
-    ).toBe(true);
-    expect(
-        isPublicMarketSkillInstalled(siblingItem, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "",
-                isAdded: true,
-            },
-        ]),
-    ).toBe(false);
+    expect(isPublicMarketSkillInstalled(item, [github])).toBe(true);
+    expect(isPublicMarketSkillInstalled(item, [disabled])).toBe(true);
+    expect(isPublicMarketSkillInstalled(siblingItem, [{ ...github, sourceSubdir: "" }])).toBe(false);
 });
 
 test("legacy publication requirements stay visible until the author explicitly removes them", () => {

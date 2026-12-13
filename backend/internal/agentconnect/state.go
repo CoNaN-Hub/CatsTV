@@ -73,7 +73,7 @@ var tokenWriteStage = func(stage, path string) {}
 // on the empty temporary file before the secret is written, so a crash cannot
 // leave a readable token file behind.
 func (m *Manager) WriteToken(kind agentops.ClientKind, token string) (string, error) {
-	if !m.Available() || displayName(kind) == "" || strings.TrimSpace(token) == "" {
+	if !m.Available() || DisplayName(kind) == "" || strings.TrimSpace(token) == "" {
 		return "", ErrUnsupported
 	}
 	if err := m.ensureStateDir(); err != nil {
@@ -140,7 +140,7 @@ func writeTokenFile(path, token string) error {
 
 // DeleteToken removes the token file. A missing file is success.
 func (m *Manager) DeleteToken(kind agentops.ClientKind) error {
-	if !m.Available() || displayName(kind) == "" {
+	if !m.Available() || DisplayName(kind) == "" {
 		return ErrUnsupported
 	}
 	if err := os.Remove(m.TokenPath(kind)); err != nil && !errors.Is(err, os.ErrNotExist) {

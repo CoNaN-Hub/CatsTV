@@ -125,18 +125,12 @@
     }
 
     .canvas-composer-popover-surface {
-        border: 0 !important;
-        border-radius: 10px !important;
-        background: var(--workspace-surface-strong) !important;
-        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.22) !important;
+        border: 1px solid var(--menu-border);
+        border-radius: var(--r-lg);
+        background: var(--workspace-surface-strong);
+        box-shadow: var(--menu-shadow);
         overflow: hidden;
         padding: 0 !important;
-        backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    }
-
-    .dark .canvas-composer-popover-surface {
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34) !important;
     }
 
     .canvas-composer-popover-content {
@@ -336,20 +330,6 @@
         width: 28px;
     }
 
-    body.app-spatial-overlays .canvas-composer-popover-surface {
-        border: 0 !important;
-        background: var(--workspace-surface-strong) !important;
-    }
-
-    html:not(.dark) body.app-spatial-overlays .canvas-composer-popover-surface {
-        background: #ffffff !important;
-        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.13) !important;
-    }
-
-    .dark body.app-spatial-overlays .canvas-composer-popover-surface {
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3) !important;
-    }
-
     .agent-text-model-select .ant-select-content {
         padding-inline: 6px !important;
     }
@@ -417,7 +397,7 @@
 
     .canvas-image-settings-popover .ant-popover-inner {
         border-radius: 18px;
-        box-shadow: 0 18px 54px rgba(28, 25, 23, 0.16);
+        box-shadow: var(--menu-shadow);
         padding: 18px;
     }
 
@@ -425,7 +405,7 @@
         appearance: none;
         height: 24px;
         border-radius: var(--r-sm);
-        background: linear-gradient(to right, var(--video-duration-progress) var(--video-duration-fill), var(--video-duration-track) var(--video-duration-fill));
+        background: linear-gradient(to right, var(--video-duration-progress) var(--video-duration-fill), var(--video-duration-track) var(--video-duration-fill)) center / 100% 3px no-repeat;
         padding-inline: 5px;
     }
 
@@ -457,10 +437,6 @@
 
     .canvas-image-settings-popover .ant-segmented-item {
         border-radius: 999px;
-    }
-
-    .dark .canvas-image-settings-popover .ant-popover-inner {
-        box-shadow: 0 18px 54px rgba(0, 0, 0, 0.45);
     }
 
     .canvas-floating-dock,
@@ -548,11 +524,10 @@
     .provider-model-menu { position: relative; width: min(250px, calc(100vw - 40px)); }
     .provider-model-options, .model-provider-options {
         display: grid;
-        gap: 2px;
+        gap: var(--menu-item-gap);
         max-height: min(350px, 45dvh);
         overflow-y: auto;
         overscroll-behavior: contain;
-        scrollbar-width: thin;
     }
     .provider-model-options { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--provider-model-border); }
     .model-provider-options { width: min(176px, calc(100vw - 40px)); }

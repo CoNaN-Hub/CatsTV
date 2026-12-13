@@ -260,7 +260,9 @@ for (const dark of [false, true]) {
             await blockedBadge.click();
             const blockedDetails = page.locator('[data-goal-discussion-turn="main-turn"] details[data-goal-discussion-task="waiting"]');
             await blockedDetails.locator("summary:focus").waitFor();
-            await page.getByRole("button", { name: "测试插件" }).click();
+            await page.getByRole("button", { name: "添加参考素材" }).click();
+            await page.getByRole("menuitem", { name: "全部应用" }).hover();
+            await page.getByRole("menuitem", { name: "测试插件" }).click();
             await page.getByText("插件任务面板").waitFor();
             await blockedDetails.waitFor({ state: "detached" });
             await blockedBadge.click();
@@ -342,15 +344,18 @@ test("dispatch routes isolate specialists, keep the canvas and deliver follow-up
     page.setDefaultTimeout(5000);
     try {
         await page.goto(server.url.toString() + "?dispatchFixture");
-        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await main.getByText("本轮交付摘要").waitFor();
         expect(await main.getByText("内部制作流程").count()).toBe(0);
         await main.getByRole("button", { name: "生成", exact: true }).waitFor();
         expect(await main.getByText("专员协作中").count()).toBe(0);
         const viewport = page.locator("[data-fixture-viewport]");
         const transform = await viewport.evaluate(node => getComputedStyle(node).transform);
-        await main.getByRole("button", { name: "对话设置" }).click();
-        await page.getByRole("menuitem", { name: "调度总台", exact: true }).click();
+        await main.getByRole("button", { name: "历史对话" }).click();
+        await page.getByRole("menuitem", { name: "新对话", exact: true }).waitFor();
+        expect(await page.getByRole("menuitem", { name: "调度总台", exact: true }).count()).toBe(0);
+        // Existing links to an archived discussion remain usable outside the main conversation.
+        await page.goto(server.url.toString() + "?dispatchFixture&dispatch=1");
         const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
         const archived = hub.getByRole("button", { name: "定向审稿 部分未核实" });
         await archived.click();
@@ -421,19 +426,24 @@ test("a media child accepts a change for its original card and shows the result 
     }
 }, 20000);
 
-test("live dispatch shows the assignee and preserves the task address when its receipt arrives", async () => {
+test("live dispatch stays out of the project tree and existing task addresses still receive results", async () => {
     const page = await browser.newPage({ viewport: { width: 1100, height: 680 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(5000);
     try {
         await page.goto(new URL("/canvas/stream?stream&dispatchFixture&treeFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await page.getByRole("button", { name: "启动测试回合" }).click();
         await main.getByRole("status", { name: "助手正在思考" }).waitFor();
-        const activeTask = page.getByRole("navigation", { name: "工作区" }).getByRole("link", { name: "港口生成", exact: true });
-        await activeTask.click();
+        const workspace = page.getByRole("navigation", { name: "工作区" });
+        const legacyBadge = page.getByRole("button", { name: "进行中，查看任务讨论" });
+        await legacyBadge.waitFor();
+        expect(await workspace.getByText(/港口生成|调度总台|任务会话|Super Agent/).count()).toBe(0);
+        expect(await main.locator("[data-goal-dispatch]").count()).toBe(0);
+        // The legacy badge in this fixture still navigates to the saved task address.
+        await legacyBadge.click();
         const thread = page.getByRole("complementary", { name: "子 Agent 会话" });
         await thread.getByRole("heading", { name: "港口生成" }).waitFor();
-        expect(await activeTask.getAttribute("aria-current")).toBe("page");
+        expect(await workspace.getByText("港口生成").count()).toBe(0);
         const address = page.url();
         emitGoalProgress!("goal_media_sync", [{ ...running, status: "reviewing" }]);
         await thread.getByText("独立验收中").waitFor();
@@ -444,57 +454,28 @@ test("live dispatch shows the assignee and preserves the task address when its r
 }, 20000);
 
 
-test("each canvas exposes its own stable conversations directly from the project tree", async () => {
+test("the project tree shows canvas links without loading or exposing agent sessions", async () => {
     selectedSession = "main-session";
     otherCanvasReads = 0;
     const page = await browser.newPage({ viewport: { width: 1100, height: 680 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(5000);
     try {
-        await page.goto(new URL("/canvas/canvas?dispatchFixture&treeFixture", server.url).href);
+        await page.goto(new URL("/canvas/canvas?dispatchFixture&treeFixture&dispatch=main", server.url).href);
         const workspace = page.getByRole("navigation", { name: "工作区" });
-        const branch = workspace.getByRole("list", { name: "开场画布的会话" });
-        const hub = branch.getByRole("link", { name: "开场画布 · 调度总台" });
-        const audit = branch.getByRole("link", { name: "定向审稿", exact: true }).first();
-        const color = branch.getByRole("link", { name: "色彩方案", exact: true });
-        await color.waitFor();
-        expect(otherCanvasReads).toBe(0);
-        const expandOther = workspace.getByRole("button", { name: "展开空白画布的会话" });
-        await expandOther.click();
-        const empty = workspace.getByRole("list", { name: "空白画布的会话" });
-        await empty.getByText("暂无任务会话").waitFor();
-        expect(await empty.getByRole("link", { name: "定向审稿" }).count()).toBe(0);
-        expect(otherCanvasReads).toBe(1);
-        await workspace.getByRole("button", { name: "收起空白画布的会话" }).click();
-        await empty.waitFor({ state: "detached" });
-        const viewport = page.locator("[data-fixture-viewport]");
-        const transform = await viewport.evaluate(node => getComputedStyle(node).transform);
-        await hub.click();
-        await page.getByRole("complementary", { name: "Super Agent 调度总台" }).waitFor();
-        expect(await hub.getAttribute("aria-current")).toBe("page");
-        const main = branch.getByRole("link", { name: "开场画布 · Super Agent" });
-        await main.click();
-        await page.getByRole("complementary", { name: "BeefTV Agent" }).getByRole("textbox").waitFor();
-        expect(await main.getAttribute("aria-current")).toBe("page");
-        await expect(page.getByRole("complementary", { name: "Super Agent 调度总台" }).count()).resolves.toBe(0);
-        await color.click();
-        const thread = page.getByRole("complementary", { name: "子 Agent 会话" });
-        await thread.getByText("只有色彩专员可见的稿件").waitFor();
-        expect(await color.getAttribute("aria-current")).toBe("page");
-        expect(await hub.getAttribute("aria-current")).toBeNull();
+        const current = workspace.getByRole("link", { name: "开场画布", exact: true });
+        const other = workspace.getByRole("link", { name: "空白画布", exact: true });
+        await other.waitFor();
+        expect(await current.getAttribute("aria-current")).toBe("page");
         expect(await workspace.locator('[aria-current="page"]').count()).toBe(1);
-        expect(await audit.getAttribute("aria-current")).toBeNull();
-        expect(await viewport.evaluate(node => getComputedStyle(node).transform)).toBe(transform);
-        const taskUrl = page.url();
-        await page.reload();
-        await thread.getByText("只有色彩专员可见的稿件").waitFor();
-        await color.waitFor();
-        expect(page.url()).toBe(taskUrl);
-        expect(await color.getAttribute("aria-current")).toBe("page");
-        const canvas = workspace.getByRole("link", { name: "开场画布", exact: true });
-        await canvas.click();
-        await thread.waitFor({ state: "detached" });
-        expect(await canvas.getAttribute("aria-current")).toBe("page");
-        expect(await color.getAttribute("aria-current")).toBeNull();
+        expect(await workspace.getByText(/Super Agent|调度总台|任务会话|定向审稿|色彩方案/).count()).toBe(0);
+        const group = workspace.getByRole("button", { name: "短片项目", exact: true });
+        await group.click();
+        await other.waitFor({ state: "detached" });
+        await group.click();
+        await other.waitFor();
+        await current.click();
+        await page.waitForURL(url => !url.searchParams.has("dispatch") && url.searchParams.has("treeFixture"));
+        expect(otherCanvasReads).toBe(0);
     } finally { await page.close(); }
 }, 25000);
 
@@ -587,11 +568,17 @@ test("adjusting a running project opens its main conversation and submits a proj
         await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
         const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
         await hub.getByRole("button", { name: "调整此工程" }).click();
-        const sidebar = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const sidebar = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
         await sidebar.getByRole("textbox", { name: "给助手的消息" }).fill("把开场分镜改成每镜 6 秒");
         await page.reload();
         await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
+        await page.route("**/assistant/chat", route => route.fulfill({ status: 400, json: { reason: "invalid_goal_request" } }), { times: 1 });
+        await sidebar.getByRole("button", { name: "发送" }).click();
+        await sidebar.getByText(/请输入 1 到 16000/).waitFor();
+        await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
+        expect(engineAdjustment).toBeUndefined();
+        // The rejected request left the original text and project binding ready for manual resubmission.
         await sidebar.getByRole("button", { name: "发送" }).click();
         await sidebar.getByText("已调整工程 · 第 2 版").waitFor();
         await sidebar.getByText("开场分镜改为每镜 6 秒", { exact: true }).waitFor();
@@ -633,6 +620,37 @@ test("goal media displays the fixed quote and waits for one explicit confirmatio
     } finally { mediaOrder = undefined; laterMediaOrder = undefined; await page.close(); }
 }, 15000);
 
+test("Super Agent shows a pending quote only on the latest turn and submits once after confirmation", async () => {
+    const still = projectTask("media", "港口片头图", { kind: "image", mediaProposalId: "goal-media-test", mediaStatus: "pending" });
+    engineProject = { ...makeEngineProject(), latestTurnId: "adjust-turn", tasks: [still] };
+    engineHistory = [
+        { ...settlement("goal-source", []), goalTeam: undefined, goalProjectId: "goal", userText: "制作片头" },
+        { ...settlement("adjust-turn", []), goalTeam: undefined, goalAdjustmentId: "goal", userText: "换成港口" },
+    ];
+    mediaOrder = { proposalId: "goal-media-test", kind: "image", model: "本地验证通道", goalMediaQuantity: 1, status: "pending",
+        goalMediaCanApprove: true, goalMediaQuote: { amount: 0.4, text: "预计费用 ¥0.40" }, goalMedia: { goalId: "goal", taskId: "media", revision: 1 } };
+    mediaApprovals = 0;
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&stream&dispatchFixture", server.url).href);
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const confirm = main.getByRole("button", { name: "确认生成 1 张图片" });
+        await main.getByText("预计费用 ¥0.40").waitFor();
+        await main.locator(".canvas-assistant-turn").filter({ hasText: "换成港口" }).getByText("港口片头图").waitFor();
+        expect(await main.getByText("调度总台").count()).toBe(0);
+        await page.reload();
+        await confirm.waitFor();
+        expect(mediaApprovals).toBe(0);
+        await confirm.click();
+        await confirm.waitFor({ state: "detached" });
+        await page.reload();
+        await main.getByText("正在处理…").waitFor();
+        expect(await confirm.count()).toBe(0);
+        expect(mediaApprovals).toBe(1);
+    } finally { mediaOrder = undefined; engineHistory = []; await page.close(); }
+}, 15000);
+
 test("a completed goal summary refreshes main history without replacing the draft or a live turn", async () => {
     engineProject = { ...makeEngineProject(), status: "completed", summaryStatus: "pending", summaryTurnId: "auto-summary",
         tasks: [projectTask("script", "开场分镜", { status: "completed", output: { text: "旧任务回执" } })] };
@@ -641,7 +659,7 @@ test("a completed goal summary refreshes main history without replacing the draf
     page.setDefaultTimeout(7000);
     try {
         await page.goto(new URL("/canvas/engine?engine&stream&dispatchFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await main.getByText("制作开场分镜", { exact: true }).waitFor();
         await main.getByText("正在整理交付总结。").waitFor();
         const input = main.getByRole("textbox");
@@ -680,7 +698,7 @@ test("an automatic summary can be recognized by its turn ID without restoring th
     page.setDefaultTimeout(7000);
     try {
         await page.goto(new URL("/canvas/engine?engine&dispatchFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "BeefTV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
         await main.getByText("正在整理交付总结。").waitFor();
         expect(await main.getByText("合成的内部总结要求").count()).toBe(0);
         engineHistoryPlan = { goal: "原制作计划", items: [{ id: "step", title: "不重新显示的制作步骤", status: "blocked" }] };

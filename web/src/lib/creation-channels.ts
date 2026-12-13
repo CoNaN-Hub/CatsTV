@@ -1,6 +1,8 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import libtvIcon from "@/assets/provider-icons/libtv.png";
 import flowIcon from "@/assets/provider-icons/google-flow.png";
 import type { LocalCreationKind, LocalCreationProvider, LocalCreationStatus, LocalCreationStatusProvider } from "@/services/api/local-creation";
+import type { CanvasCreationSettings } from "@/types/canvas";
 
 export const webCreationProviders = {
     "gemini-web": { name: "Gemini 网页", url: "https://gemini.google.com/" },
@@ -16,6 +18,12 @@ export const externalProviderLabel: Record<ExternalCreationProvider, string> = {
 };
 
 export const localCreationChannelId = (provider: LocalCreationProvider) => `local-${provider}`;
+export const geminiFlowShotExplorer = "gemini-flow-shot-explorer";
+
+export function flowTemplateProjectUrl(settings?: CanvasCreationSettings) {
+    const url = settings?.model === geminiFlowShotExplorer && settings.flowProjectUrl;
+    return url && /^https:\/\/(?:flow\.google\.com\/project|labs\.google\/fx\/(?:[^/]+\/)?tools\/flow\/project)\/[a-z\d_-]+\/?(?:[?#].*)?$/i.test(url) ? url : undefined;
+}
 
 export const localCreationProvidersByKind: Record<LocalCreationKind, readonly LocalCreationProvider[]> = {
     text: ["antigravity", "codex", "gemini-web"],
@@ -41,12 +49,13 @@ export function browserCreationCatalogDetail(provider: CanvasWebProvider, kind: 
         return "已连接，正在读取当前 Google 标签中的模型。";
     }
     if (provider === "google-flow" && kind === "audio") {
-        return "请在 BeefTV 浏览器扩展中允许自动打开 Flow Music，并在 Chrome 登录。";
+        return `请在 ${PRODUCT_NAME} 浏览器扩展中允许自动打开 Flow Music，并在 Chrome 登录。`;
     }
     return status.detail || "请打开并绑定已登录的浏览器标签。";
 }
 
 export function localCreationModelLabel(model: string, status?: LocalCreationStatus) {
+    if (model === geminiFlowShotExplorer) return "Google Flow 模板 · 镜头探索";
     return status?.modelNames?.[model] || (model === "web-default" ? "网页当前模型" : model === "image_gen" ? "Codex 生图（image_gen）" : model);
 }
 

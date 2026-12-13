@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import * as repository from "@/services/local-workspace-repository";
+import { duplicateWorkspaceCanvas, moveWorkspaceCanvas, registerLiveCanvasReader, renameCanvasWorkspace, renameWorkspaceCanvas } from "@/services/workspace-canvas-operations";
 import { useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { readStyleSheet } from "./helpers/app-styles";
 
@@ -90,16 +92,37 @@ describe("canvas workspace project grouping", () => {
         expect(library).toContain("canvasIdsForWorkspaceProjects(localProjects, selectedIds)");
     });
 
-    test("keeps the workspace title stable while switching between child canvases", () => {
-        const editor = readFileSync(new URL("../src/pages/canvas/project.tsx", import.meta.url), "utf8");
-        const lifecycle = readFileSync(new URL("../src/pages/canvas/use-canvas-project-lifecycle.ts", import.meta.url), "utf8");
-        const projectMenu = readFileSync(new URL("../src/pages/canvas/use-canvas-project-menu.ts", import.meta.url), "utf8");
-
-        expect(editor).toContain("const workspaceProject = workspaceCanvases[0] || null");
-        expect(editor).toContain('title={workspaceProject?.title === "未命名项目" || !workspaceProject?.title ? "未命名工作区" : workspaceProject.title}');
-        expect(editor).toContain("workspaceTitle: workspaceProject?.title");
-        expect(projectMenu).toContain('setTitleDraft(workspaceTitle || "未命名工作区")');
-        expect(lifecycle).toContain("renameProject(canvasWorkspaceProjectId(currentProject), title)");
+    test("moving the first canvas preserves both project names, its domain and the other canvas title", async () => {
+        const store = useCanvasStore.getState();
+        const persist = spyOn(repository, "persistCanvasDocument").mockImplementation(async (id, patch) => {
+            withCanvasStorePersistenceSuppressed(() => store.updateProject(id, patch));
+        });
+        try {
+            const [first, child, target] = withCanvasStorePersistenceSuppressed(() => {
+                useCanvasStore.setState({ projects: [] });
+                const first = store.createProject("场景", "domain-a");
+                const child = store.createProject("空镜", "domain-a", first);
+                const target = store.createProject("宣传", "domain-b");
+                return [first, child, target];
+            });
+            await renameWorkspaceCanvas(first, "  外景  ");
+            expect(store.openProject(first)).toMatchObject({ title: "场景", canvasTitle: "外景" });
+            await moveWorkspaceCanvas(first, { groupId: target });
+            expect(store.openProject(first)).toMatchObject({ workspaceProjectId: target, projectId: "domain-a", canvasTitle: "外景" });
+            expect(store.openProject(child)).toMatchObject({ workspaceProjectId: first, title: "场景", canvasTitle: "空镜" });
+            await renameCanvasWorkspace(child, "场景二");
+            expect(store.openProject(child)?.title).toBe("场景二");
+            expect(store.openProject(target)?.title).toBe("宣传");
+            expect(store.openProject(first)?.title).toBe("宣传");
+            await expect(moveWorkspaceCanvas(first, { groupId: "missing" })).rejects.toThrow("目标项目");
+            await expect(moveWorkspaceCanvas(first, { groupId: target })).rejects.toThrow("该画布已在目标项目中");
+            const groupId = await moveWorkspaceCanvas(first, { newProjectTitle: "拍摄" });
+            expect(groupId).not.toBe(first);
+            expect(store.openProject(first)).toMatchObject({ title: "拍摄", workspaceProjectId: groupId, canvasTitle: "外景" });
+        } finally {
+            persist.mockRestore();
+            withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ projects: store.projects }));
+        }
     });
 
     test("duplicates the selected canvas name and complete content inside the same workspace project", () => {
@@ -139,17 +162,37 @@ describe("canvas workspace project grouping", () => {
         }
     });
 
-    test("duplicates the live editor snapshot when the selected canvas is currently open", () => {
-        const editor = readFileSync(new URL("../src/pages/canvas/project.tsx", import.meta.url), "utf8");
-        const projectMenu = readFileSync(new URL("../src/pages/canvas/use-canvas-project-menu.ts", import.meta.url), "utf8");
-
-        expect(projectMenu).toContain("const sourceSnapshot = canvasId === projectId ? { ...source, ...readLiveContent() } : source");
-        expect(editor).toContain("readLiveContent: readLiveCanvasContent");
-        expect(editor).toContain("nodes: nodesRef.current");
-        expect(editor).toContain("connections: connectionsRef.current");
-        expect(editor).toContain("chatSessions: chatSessionsRef.current");
-        expect(editor).toContain("activeChatId: activeChatIdRef.current");
-        expect(editor).toContain("viewport: viewportRef.current");
+    test("copy persists the active editor’s latest media, connections and viewport only for that canvas", async () => {
+        const store = useCanvasStore.getState();
+        const sync = spyOn(repository, "syncLocalCanvasProjectToBackend").mockResolvedValue();
+        const id = withCanvasStorePersistenceSuppressed(() => {
+            useCanvasStore.setState({
+                projects: [],
+                importProject: (source, group) => withCanvasStorePersistenceSuppressed(() => store.importProject(source, group)),
+            });
+            return store.createProject("场景");
+        });
+        const live = {
+            nodes: [{ id: "a", type: "image", metadata: { storageKey: "test.png" } }, { id: "b", type: "video" }] as never,
+            connections: [{ id: "link", sourceNodeId: "a", targetNodeId: "b" }] as never,
+            chatSessions: [], activeChatId: null, viewport: { x: 20, y: 32, k: 0.5 },
+        };
+        const release = registerLiveCanvasReader(id, () => live);
+        try {
+            const copyId = await duplicateWorkspaceCanvas(id, "画布 1");
+            expect(sync).toHaveBeenCalledWith(copyId);
+            const copy = store.openProject(copyId)!;
+            expect(copy).toMatchObject({ ...live, canvasTitle: "画布 1 副本", workspaceProjectId: id });
+            expect(copy.nodes).not.toBe(live.nodes);
+            expect(store.openProject(id)?.nodes).toEqual([]);
+            release();
+            const savedOnly = await duplicateWorkspaceCanvas(id, "画布 1");
+            expect(store.openProject(savedOnly)?.nodes).toEqual([]);
+        } finally {
+            release();
+            sync.mockRestore();
+            withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ projects: store.projects, importProject: store.importProject }));
+        }
     });
 
     test("exposes the four canvas-level actions from every switcher item", () => {

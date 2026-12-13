@@ -47,7 +47,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	codexAuthorization := &localcreation.CodexAuthorization{}
 	allowUI := func(c *gin.Context) bool {
 		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("外部渠道仅支持从当前 BeefTV 界面操作"))
+			fail(c, http.StatusForbidden, app.Forbidden("外部渠道仅支持从当前 Cat‘s TV 界面操作"))
 			return false
 		}
 		return guard(c, true)
@@ -183,11 +183,19 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			Provider string `json:"provider"`
 			localcreation.Request
 		}{})
-		if !valid || !allow(c, input.CanvasID) {
+		if !valid || !allowUI(c) {
+			return
+		}
+		document, permitted := owned(c, input.CanvasID)
+		if !permitted {
 			return
 		}
 		if input.Provider == "google-flow" || input.Provider == "gemini-web" {
 			status := browser.Status(input.Provider)
+			if input.ImageEdit != "" && !status.GeminiImageEdit {
+				fail(c, http.StatusBadRequest, errors.New("请重新加载 Cat‘s TV Google 浏览器桥接扩展以支持图片编辑。"))
+				return
+			}
 			connected := status.Connected
 			canRecover := status.MediaRecovery
 			if input.Provider == "google-flow" && input.Kind == "audio" {
@@ -202,7 +210,16 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 				return
 			}
 		}
-		job, err := jobs.Submit(c.GetString("agentUserId"), input.CanvasID, input.ID, input.Provider, input.Request)
+		owner := c.GetString("agentUserId")
+		if input.Kind == "image" && !input.ExistingMedia && (input.ImageEdit != "" || (input.Provider == "gemini-web" && input.Model == localcreation.GeminiFlowShotExplorer)) {
+			ref, err := readCanvasImageReference(local.ResourceService(), owner, document, input.ReferenceNodeID)
+			if err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+			input.BrowserReference = ref
+		}
+		job, err := jobs.Submit(owner, input.CanvasID, input.ID, input.Provider, input.Request)
 		respondLocalCreation(c, job, err)
 	})
 	r.GET("/assistant/local-creation/jobs/:id", func(c *gin.Context) {
@@ -295,6 +312,48 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		job, err := jobs.Confirm(c.GetString("agentUserId"), canvasID, c.Param("id"), *input.Credits)
 		respondLocalCreation(c, job, err)
 	})
+}
+
+func readCanvasImageReference(service *asset.Service, owner string, document json.RawMessage, nodeID string) (*localcreation.BrowserImageReference, error) {
+	const limit = 4 << 20
+	var canvas struct {
+		Nodes []struct {
+			ID       string `json:"id"`
+			Type     string `json:"type"`
+			Metadata struct {
+				StorageKey string `json:"storageKey"`
+			} `json:"metadata"`
+		} `json:"nodes"`
+	}
+	missing := errors.New("请选择当前画布上一张已保存到素材库的参考图片。")
+	if nodeID == "" || json.Unmarshal(document, &canvas) != nil {
+		return nil, missing
+	}
+	for _, node := range canvas.Nodes {
+		resourceID, stored := strings.CutPrefix(node.Metadata.StorageKey, "resource:")
+		if node.ID != nodeID || node.Type != "image" || !stored || resourceID == "" {
+			continue
+		}
+		resource, body, err := service.Open(owner, resourceID)
+		if err != nil {
+			return nil, missing
+		}
+		defer body.Close()
+		if resource.Kind != "image" || resource.Size > limit {
+			return nil, errors.New("参考图片须小于或等于 4 MB。")
+		}
+		data, err := io.ReadAll(io.LimitReader(body, limit+1))
+		if err != nil || len(data) == 0 || len(data) > limit {
+			return nil, errors.New("无法读取参考图片，或图片超过 4 MB。")
+		}
+		mime := http.DetectContentType(data)
+		extension := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
+		if extension == "" {
+			return nil, errors.New("参考图片须为 JPEG、PNG 或 WebP。")
+		}
+		return &localcreation.BrowserImageReference{Name: "beeftv-flow-reference." + extension, Mime: mime, Data: data}, nil
+	}
+	return nil, missing
 }
 
 func legacyFlowResultPrompt(document json.RawMessage, job localcreation.Job) string {

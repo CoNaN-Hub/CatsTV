@@ -1,7 +1,7 @@
 import { http } from "@/services/api/request";
 
 /** 外部编辑器/CLI 接入 BeefTV 画布的客户端类型。 */
-export type AgentClientKind = "codex" | "claude" | "claude-desktop" | "cursor" | "other";
+export type AgentClientKind = AgentIntegrationKind | "claude-desktop" | "cursor" | "other";
 
 /** 授予外部客户端的画布权限。 */
 export type AgentClientMode = "read-only" | "read-write";
@@ -17,13 +17,13 @@ export type AgentClient = {
     desktopIntegration?: boolean;
 };
 
-/** 桌面版一键接入只支持 Claude Code 和 Codex。 */
-export type AgentIntegrationKind = "claude" | "codex";
+export type AgentIntegrationKind = "workbuddy" | "codex" | "antigravity" | "claude";
 
 /** 本机 agent 配置与技能的当前状态；由桌面后端读取用户目录得到。 */
 export type AgentIntegration = {
     kind: AgentIntegrationKind;
     name: string;
+    mode?: AgentClientMode;
     detected: boolean;
     connected: boolean;
     skillInstalled: boolean;
@@ -65,8 +65,8 @@ export function listAgentClients(signal?: AbortSignal) {
     return http.get<AgentClientList>("/agent-clients", { signal });
 }
 
-export function createAgentClient(body: { kind: AgentClientKind; label?: string }) {
-    return http.post<AgentClientRegistration>("/agent-clients", { kind: body.kind, ...(body.label ? { label: body.label } : {}) });
+export function createAgentClient(body: { kind: AgentClientKind; label?: string; mode?: AgentClientMode }) {
+    return http.post<AgentClientRegistration>("/agent-clients", { kind: body.kind, ...(body.label ? { label: body.label } : {}), ...(body.mode && { mode: body.mode }) });
 }
 
 export function revokeAgentClient(id: string) {
@@ -74,8 +74,8 @@ export function revokeAgentClient(id: string) {
 }
 
 /** 桌面版一键接入：后端负责写入用户级配置和画布技能。 */
-export function connectAgentIntegration(kind: AgentIntegrationKind) {
-    return http.post<{ integration: AgentIntegration }>("/agent-clients/integrations", { kind });
+export function connectAgentIntegration(kind: AgentIntegrationKind, mode?: AgentClientMode) {
+    return http.post<{ integration: AgentIntegration }>("/agent-clients/integrations", { kind, ...(mode && { mode }) });
 }
 
 /** 桌面版一键断开：先切断访问，再尽量移除对方里的 BeefTV 条目。 */

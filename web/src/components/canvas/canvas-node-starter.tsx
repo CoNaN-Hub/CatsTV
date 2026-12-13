@@ -13,8 +13,8 @@ const starterByType = {
     [CanvasNodeType.Audio]: { role: "sound", label: "写音频提示词", hint: "双击写提示词" },
 } as const;
 
-export function CanvasNodeStarter({ node, readOnly, media, children, onOpen }: {
-    node: CanvasNodeData; readOnly?: boolean; media?: boolean; children?: ReactNode; onOpen?: () => void;
+export function CanvasNodeStarter({ node, selected, readOnly, media, children, onOpen }: {
+    node: CanvasNodeData; selected?: boolean; readOnly?: boolean; media?: boolean; children?: ReactNode; onOpen?: () => void;
 }) {
     const { askAboutNode, editGenerationInput, nodeDictationAvailable } = useCanvasNodeActions();
     const voiceAvailable = Boolean(askAboutNode && nodeDictationAvailable);
@@ -35,7 +35,7 @@ export function CanvasNodeStarter({ node, readOnly, media, children, onOpen }: {
                 <button type="button" data-canvas-node-starter-action="edit" data-canvas-no-drag aria-label={starter.label}
                     onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
                     onClick={(event) => { event.stopPropagation(); onOpen(); }}>
-                    {askAboutNode ? "或" : ""}{starter.hint}
+                    {askAboutNode ? "或" : ""}{selected ? starter.hint.replace("双击", "单击") : starter.hint}
                 </button>
             </div>
         </div>

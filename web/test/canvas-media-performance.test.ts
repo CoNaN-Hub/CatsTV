@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { describe, expect, test } from "bun:test";
 
+import { CanvasAudioPlayer } from "../src/components/canvas/canvas-audio-player";
 import { NodeExternalHeader } from "../src/components/canvas/node-external-header";
 import { canvasThemes } from "../src/lib/canvas-theme";
 import { canvasNodeRenderPadding, resolveActiveCanvasMediaNodeId } from "../src/lib/canvas/canvas-performance-mode";
@@ -20,7 +21,6 @@ import { setDirectMediaAssetsEnabled } from "../src/services/media-asset-url";
 import { readStyleSheet } from "./helpers/app-styles";
 
 const canvasNodeContentSource = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-node-content.tsx"), "utf8");
-const canvasAudioPlayerSource = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-audio-player.tsx"), "utf8");
 const canvasMentionSource = [
     "../src/components/canvas/canvas-resource-mention-textarea.tsx",
     "../src/components/canvas/canvas-mention-editable-dom.ts",
@@ -155,24 +155,33 @@ describe("large canvas media rendering", () => {
 });
 
 describe("audio canvas interaction", () => {
-    test("uses a lightweight player without a native audio element or inactive mask", () => {
-        expect(canvasNodeContentSource).toContain("<CanvasAudioPlayer node={node} theme={theme} />");
-        expect(canvasNodeContentSource).not.toContain("<audio");
-        expect(canvasNodeContentSource).not.toContain("InactiveAudioPreview");
-        expect(canvasNodeContentSource.match(/function AudioNodeContent[\s\S]*?\n}\n/)?.[0] || "").not.toContain("useNodeResourceUrl");
-        expect(canvasAudioPlayerSource).not.toContain("播放结束，点击重新播放");
-        expect(canvasAudioPlayerSource).not.toContain("pr-24");
-        expect(canvasAudioPlayerSource).toContain("formatAudioTime(snapshot.currentTimeMs)}/{durationMs ? formatAudioTime(durationMs) : \"--:--\"");
+    const audio = { ...node("配乐", CanvasNodeType.Audio), metadata: { durationMs: 53000, storageKey: "resource:music" } };
+    function renderAudio(large: boolean) {
+        const markup = renderToStaticMarkup(createElement(CanvasAudioPlayer, { node: audio, large }));
+        const controls = new Map<string, { disabled: boolean; max: string | null }>();
+        new HTMLRewriter().on("[data-canvas-no-drag][data-canvas-no-zoom] [aria-label]", {
+            element(el) {
+                controls.set(el.getAttribute("aria-label")!, { disabled: el.hasAttribute("disabled"), max: el.getAttribute("max") });
+            },
+        }).transform(markup);
+        return { markup, controls };
+    }
+    test("shows the real duration and seek bounds before playback without mounting a separate media element", () => {
+        const { markup, controls } = renderAudio(false);
+        expect(markup).not.toContain("<audio");
+        expect(markup).toContain("00:53");
+        expect(controls.get("配乐播放进度")).toEqual({ disabled: false, max: "53000" });
+        expect(controls.get("后退 5 秒")?.disabled).toBe(true);
+        expect(controls.get("前进 5 秒")?.disabled).toBe(false);
     });
 
-    test("isolates player controls from canvas gestures", () => {
-        expect(canvasAudioPlayerSource).toContain("onPointerDown={stopCanvasEvent}");
-        expect(canvasAudioPlayerSource).toContain("onMouseDown={stopCanvasEvent}");
-        expect(canvasAudioPlayerSource).toContain("onWheel={stopCanvasEvent}");
-        expect(canvasAudioPlayerSource).toContain("onClick={(event) => {");
-        expect(canvasAudioPlayerSource).toContain("togglePlayback();");
+    test("keeps the scrubber and playback controls inside canvas gesture boundaries in both views", () => {
+        for (const large of [false, true]) {
+            const { controls } = renderAudio(large);
+            for (const label of ["播放配乐", "配乐播放进度", "静音"]) expect(controls.has(label)).toBe(true);
+            expect(controls.has("播放速度")).toBe(large);
+        }
     });
-
 });
 
 describe("video canvas controls", () => {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Brush, LoaderCircle, Redo2, Save, Square, Type, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Eraser, Brush, LoaderCircle, Redo2, Save, Square, Type, Undo2, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { imageToDataUrl } from "@/services/image-storage";
 import { annotationHistory, normalizeAnnotationRect, type AnnotationHistory, type AnnotationOperation, type AnnotationPoint } from "./canvas-image-annotation-model";
 
-type Tool = "brush" | "rectangle" | "text";
+type Tool = "arrow" | "eraser" | "brush" | "rectangle" | "text";
 const colors = ["#ef4444", "#f59e0b", "#22c55e", "#14b8a6", "#3b82f6", "#a855f7", "#ffffff", "#111827"];
 
 export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm }: { image: { url: string; storageKey?: string }; scale: number; onCancel: () => void; onConfirm: (dataUrl: string) => void | Promise<void> }) {
@@ -45,13 +45,14 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm 
         if (tool === "text") { setTextDraft({ point, value: "" }); return; }
         event.currentTarget.setPointerCapture(event.pointerId);
         rectOriginRef.current = point;
-        draftRef.current = tool === "brush" ? { type: "brush", color, size: strokeSize, points: [point] } : { type: "rectangle", color, size: strokeSize, x: point.x, y: point.y, width: 0, height: 0 };
+        draftRef.current = tool !== "rectangle" ? { type: tool, color, size: strokeSize, points: [point] } : { type: "rectangle", color, size: strokeSize, x: point.x, y: point.y, width: 0, height: 0 };
     };
     const move = (event: ReactPointerEvent<HTMLCanvasElement>) => {
         const draft = draftRef.current;
         if (!draft) return;
         event.preventDefault(); event.stopPropagation();
-        if (draft.type === "brush") draft.points.push(pointFor(event));
+        if (draft.type === "arrow") draft.points[1] = pointFor(event);
+        else if (draft.type === "brush" || draft.type === "eraser") draft.points.push(pointFor(event));
         else if (draft.type === "rectangle" && rectOriginRef.current) Object.assign(draft, normalizeAnnotationRect(rectOriginRef.current, pointFor(event)));
         redraw(canvasRef.current, [...history.items, draft]);
     };
@@ -83,7 +84,9 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm 
         {textDraft ? <input autoFocus aria-label="标注文字" value={textDraft.value} onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })} onBlur={commitText} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") commitText(); if (event.key === "Escape") setTextDraft(null); }} className="absolute z-20 min-w-24 border-b-2 bg-black/55 px-1 py-0.5 text-white outline-none" style={{ left: `${textDraft.point.x / Math.max(1, size.width) * 100}%`, top: `${textDraft.point.y / Math.max(1, size.height) * 100}%`, borderColor: color, fontSize: Math.max(12, textSize * 0.45) }} /> : null}
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border border-white/10 bg-[#242424]/96 p-1.5 text-white shadow-2xl backdrop-blur-xl" style={{ transform: `translateX(-50%) scale(var(--canvas-live-inverse-scale, ${1 / Math.max(scale, 0.01)}))`, transformOrigin: "center bottom" }}>
             <ToolButton title="关闭标注" onClick={onCancel}><X /></ToolButton><Divider />
-            <ToolButton title="画笔" active={tool === "brush"} onClick={() => setTool("brush")}><Brush /></ToolButton><ToolButton title="矩形" active={tool === "rectangle"} onClick={() => setTool("rectangle")}><Square /></ToolButton><ToolButton title="文字" active={tool === "text"} onClick={() => setTool("text")}><Type /></ToolButton><Divider />
+            <ToolButton title="画笔" active={tool === "brush"} onClick={() => setTool("brush")}><Brush /></ToolButton><ToolButton title="箭头" active={tool==="arrow"} onClick={()=>setTool("arrow")}><ArrowUpRight/></ToolButton>
+            <ToolButton title="橡皮擦" active={tool==="eraser"} onClick={()=>setTool("eraser")}><Eraser/></ToolButton>
+            <ToolButton title="方框" active={tool === "rectangle"} onClick={() => setTool("rectangle")}><Square /></ToolButton><ToolButton title="文字" active={tool === "text"} onClick={() => setTool("text")}><Type /></ToolButton><Divider />
             <label className="relative grid size-9 cursor-pointer place-items-center rounded-xl hover:bg-white/10" title="颜色"><span className="size-5 rounded-full border border-white/70" style={{ background: color }} /><input aria-label="标注颜色" type="color" value={color} onChange={(event) => setColor(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0" /></label>
             <input aria-label={tool === "text" ? "文字字号" : "线条粗细"} type="range" min={tool === "text" ? 18 : 3} max={tool === "text" ? 96 : 80} value={currentSize} onChange={(event) => tool === "text" ? setTextSize(Number(event.target.value)) : setStrokeSize(Number(event.target.value))} className="mx-2 w-24 accent-white" /><Divider />
             <ToolButton title="撤销" disabled={!history.items.length} onClick={() => setHistory(annotationHistory.undo)}><Undo2 /></ToolButton><ToolButton title="重做" disabled={!history.redo.length} onClick={() => setHistory(annotationHistory.redo)}><Redo2 /></ToolButton>
@@ -98,7 +101,21 @@ function canvasPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number
 function redraw(canvas: HTMLCanvasElement | null, operations: AnnotationOperation[]) { const context = canvas?.getContext("2d"); if (!canvas || !context) return; context.clearRect(0, 0, canvas.width, canvas.height); operations.forEach((operation) => drawOperation(context, operation)); }
 function drawOperation(context: CanvasRenderingContext2D, operation: AnnotationOperation) {
     context.save(); context.strokeStyle = operation.color; context.fillStyle = operation.color; context.lineWidth = operation.size; context.lineCap = "round"; context.lineJoin = "round";
-    if (operation.type === "brush") { const first = operation.points[0]; if (first) { context.beginPath(); if (operation.points.length === 1) { context.arc(first.x, first.y, operation.size / 2, 0, Math.PI * 2); context.fill(); } else { context.moveTo(first.x, first.y); operation.points.slice(1).forEach((point) => context.lineTo(point.x, point.y)); context.stroke(); } } }
+    if (operation.type === "arrow" && operation.points.length > 1) {
+        const [a,b]=operation.points;
+        const angle=Math.atan2(b.y-a.y,b.x-a.x);
+        const len=Math.min(Math.hypot(b.y-a.y,b.x-a.x)*.45,operation.size*4);
+        context.beginPath();
+        context.moveTo(a.x,a.y); context.lineTo(b.x,b.y);
+        for (const direction of [-1,1]) {
+            const theta=angle+direction*.5;
+            context.moveTo(b.x,b.y);
+            context.lineTo(b.x-len*Math.cos(theta),b.y-len*Math.sin(theta));
+        }
+        context.stroke();
+    }
+    if (operation.type === "eraser") context.globalCompositeOperation = "destination-out";
+    if (operation.type === "brush" || operation.type === "eraser") { const first = operation.points[0]; if (first) { context.beginPath(); if (operation.points.length === 1) { context.arc(first.x, first.y, operation.size / 2, 0, Math.PI * 2); context.fill(); } else { context.moveTo(first.x, first.y); operation.points.slice(1).forEach((point) => context.lineTo(point.x, point.y)); context.stroke(); } } }
     if (operation.type === "rectangle") context.strokeRect(operation.x, operation.y, operation.width, operation.height);
     if (operation.type === "text") { context.font = `600 ${operation.size}px sans-serif`; context.textBaseline = "top"; context.fillText(operation.text, operation.x, operation.y); }
     context.restore();

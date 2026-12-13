@@ -1,3 +1,4 @@
+import {textCheckpoint} from "@/lib/canvas/text-revisions";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
@@ -5,7 +6,7 @@ import { App } from "antd";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { extractNodeFromCanvasFolder, FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode, unpackCanvasFolder } from "@/lib/canvas/canvas-frame";
 import { buildCanvasMediaDownloadFileName } from "@/lib/canvas/canvas-media-download";
-import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
+import { ownedResourceIdFromMediaRef,resourceFileUrl } from "@/services/api/resources";
 import { downloadOwnedOrBrowserMedia, reportOwnedMediaSave } from "@/services/desktop-media-save";
 import {
     activeImageHistoryIndex,
@@ -179,7 +180,8 @@ export function useCanvasNodeEditor({
     }, [setNodes]);
 
     const handleNodeContentChange = useCallback((nodeId: string, content: string) => {
-        setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, content, richText: undefined } } : node)));
+        const now=Date.now();
+        setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...textCheckpoint(node,now,true), content, richText: undefined } } : node)));
     }, [setNodes]);
 
     const toggleBatchExpanded = useCallback((nodeId: string) => {
@@ -286,11 +288,13 @@ export function useCanvasNodeEditor({
     }, [message, nodesRef, persistOwnedEditorNode, setNodes]);
 
     const downloadNodeImage = useCallback((node: CanvasNodeData) => {
-        if ((node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) || !node.metadata?.content) return;
+        if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) return;
+        const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
+        const browserUrl = node.metadata?.content || (resourceId && resourceFileUrl(resourceId));
+        if (!browserUrl) return;
         void reportOwnedMediaSave(message, downloadOwnedOrBrowserMedia({
             fileName: buildCanvasMediaDownloadFileName(node),
-            resourceId: ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content),
-            browserUrl: node.metadata.content,
+            resourceId, browserUrl,
         }));
     }, [message]);
 
@@ -359,7 +363,7 @@ export function useCanvasNodeEditor({
         });
     }, [canvasId, domainProjectId, lifetime, message, mountedRef, nodesRef, queryClient, readOnly, setNodes]);
 
-    const stepNodeHistoryImage = useCallback(async (nodeId: string, offset: -1 | 1): Promise<boolean> => {
+    const stepNodeHistoryImage = useCallback(async (nodeId: string, offset: number): Promise<boolean> => {
         if (readOnly) return false;
         const liveNode = nodesRef.current.find((node) => node.id === nodeId);
         if (!liveNode) return false;

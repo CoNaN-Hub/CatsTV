@@ -63,6 +63,7 @@ export enum CanvasNodeType {
     Svg = "svg",
     Html = "html",
     Panorama = "panorama",
+    Sequence = "sequence",
     Compare = "compare",
     Chart = "chart",
     ColorGrade = "colorgrade",
@@ -218,6 +219,9 @@ export type CanvasSkillSnapshot = {
 };
 
 export type CanvasImageHistoryItem = {
+    externalCreation?: CanvasNodeMetadata["externalCreation"];
+    generationParameters?: CanvasNodeMetadata["generationParameters"];
+    batchRunId?: string;
     id: string;
     taskId?: string;
     outputIndex?: number;
@@ -237,6 +241,8 @@ export type CanvasImageHistoryItem = {
 
 export type CanvasCreationSettings = {
     firstFrame?: { jobId: string; resourceId: string };
+    referenceNodeId?: string;
+    flowProjectUrl?: string;
     model?: string;
     ratio?: string;
     resolution?: string;
@@ -259,7 +265,11 @@ export type CanvasNativeCreationRun = CanvasCreationSettings & {
 };
 
 export type CanvasNodeMetadata = {
-    externalCreation?: { provider: CanvasNativeCreationRun["provider"]; runId?: string; settings?: CanvasCreationSettings };
+    sequenceTimeline?: import("./timeline").TimelineProject;
+    canvasFavorite?: boolean;
+    pinColor?: string;
+    textCardColor?: string;
+    externalCreation?: { anglesSaved?: boolean; provider: CanvasNativeCreationRun["provider"]; runId?: string; settings?: CanvasCreationSettings };
     nativeCreation?: CanvasNativeCreationRun;
     creationModelSelection?: { provider: CanvasNativeCreationRun["provider"]; settings: CanvasCreationSettings } | null;
     /** Deterministic canvas processing recipe, without runtime state or credentials. */
@@ -282,6 +292,10 @@ export type CanvasNodeMetadata = {
     resultOrigin?: CanvasMediaResultOrigin;
     /** Generator or processing node that produced this result. */
     generatedFromNodeId?: string;
+    imageEditJobId?: string;
+    generationParameters?: Pick<CanvasNodeMetadata, "model" | (typeof import("@/lib/canvas/canvas-node-metadata-contract").NODE_MODEL_GENERATION_PARAMS)[number]>;
+    imageOperation?: { request: import("@/lib/canvas/image-edit").ImageEdit; sourceKey?: string; part: number; total: number };
+    textRevisions?: { title: string; content: string; richText?: Record<string, unknown>; savedAt: string }[];
     /** Namespaced extension ownership for nodes contributed by a unified plugin. */
     pluginId?: string;
     pluginNodeId?: string;

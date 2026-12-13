@@ -31,11 +31,11 @@ func (s *Service) read() (*model.SystemSetting, Setting, error) {
 func normalizeDocument(value Setting) Setting {
 	value.SchemaVersion = SchemaVersion
 	value.BrandName = strings.TrimSpace(value.BrandName)
-	if value.BrandName == "" {
+	if value.BrandName == "" || strings.EqualFold(value.BrandName, "beeftv") {
 		value.BrandName = DefaultBrandName
 	}
 	value.BrandSlug = strings.ToLower(strings.TrimSpace(value.BrandSlug))
-	if value.BrandSlug == "" {
+	if value.BrandSlug == "" || value.BrandSlug == "beeftv" {
 		value.BrandSlug = DefaultBrandSlug
 	}
 	value.AuthHeroTitle = normalizeCopy(value.AuthHeroTitle)

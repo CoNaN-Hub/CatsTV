@@ -1,7 +1,9 @@
+import { serveJianyingDraft } from "./atelier-jianying.mjs";
+import { serveAtelierImageEdit } from "./atelier-image-edit.mjs";
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 import { serveAtelierMedia } from "./atelier-media-download.mjs";
 import { serveAtelierFileConvert } from "./atelier-file-convert.mjs";
 import { createTerrainResourceHost, terrainMountPath } from "./atelier-terrain-resources.mjs";
@@ -15,9 +17,16 @@ if (!runtimeDirectory || !hostPage || !Number.isInteger(port) || port < 1 || por
 const root = await realpath(runtimeDirectory);
 const host = new URL(hostPage);
 if (host.origin !== hostPage || !/^https?:$/.test(host.protocol)) throw new Error("Expected the exact BeefTV origin.");
-if (host.origin === `http://127.0.0.1:${port}`) throw new Error("The tool runtime and BeefTV require separate origins.");
 const mountPath = "/atelier-tools/";
 const runtimeOrigin = `http://127.0.0.1:${port}`;
+// Vite's loopback preview can be opened under either name. Trust only its exact scheme and port.
+const hostOrigins = [host.origin];
+if (host.hostname === "127.0.0.1" || host.hostname === "localhost") {
+    const alias = new URL(host.origin);
+    alias.hostname = host.hostname === "localhost" ? "127.0.0.1" : "localhost";
+    hostOrigins.push(alias.origin);
+}
+if (hostOrigins.includes(runtimeOrigin)) throw new Error("The tool runtime and BeefTV require separate origins.");
 const serveTerrainResource = await createTerrainResourceHost(root);
 const mimeTypes = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
@@ -29,7 +38,7 @@ const contentPolicy = (effectAssets, allowWorkerCodeGeneration) => [
     "default-src 'none'", `script-src 'self' blob: 'wasm-unsafe-eval'${allowWorkerCodeGeneration ? " 'unsafe-eval'" : ""}`, "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob:${effectAssets}`, "font-src 'self' data: blob:",
     `media-src 'self' data: blob:${effectAssets}`, `connect-src 'self' data: blob:${effectAssets}`, "frame-src 'self'",
-    `frame-ancestors 'self' ${host.origin}`, "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+    `frame-ancestors 'self' ${hostOrigins.join(" ")}`, "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join("; ");
 
 const server = createServer(async (request, response) => {
@@ -46,6 +55,15 @@ const server = createServer(async (request, response) => {
     }
     if (request.url === `${mountPath}file-convert`) {
         await serveAtelierFileConvert(request, response, runtimeOrigin);
+        return;
+    }
+    if (request.url === `${mountPath}image-edit` || request.url === `${mountPath}jianying-draft`) {
+        const pin = process.env.BEEFTV_ATELIER_REALESRGAN_DIR;
+        const runtime = process.env.BEEFTV_ATELIER_CREATIVE_DIR || (pin && dirname(pin));
+        const origin = hostOrigins.find(value => value === request.headers.origin);
+        response.setHeader("Vary", "Origin");
+        if (request.url === `${mountPath}jianying-draft`) await serveJianyingDraft(request, response, origin, runtime);
+        else await serveAtelierImageEdit(request, response, origin, runtime, root);
         return;
     }
     if (request.url === `${mountPath}image-upscale`) {

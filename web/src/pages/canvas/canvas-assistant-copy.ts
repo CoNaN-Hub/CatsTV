@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
 import type { AgentLifecycleEvent, AgentToolCall, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure } from "@/services/api/agent-assistant";
@@ -23,7 +24,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
         case "model_protocol_unsupported":
             return { text: "还没有可用的助手模型", actionLabel: "去模型配置", action: "model-settings" };
         case "credential_missing":
-            return { text: "BeefTV 还没连接好", actionLabel: "去连接", action: "model-settings" };
+            return { text: `${PRODUCT_NAME} 还没连接好`, actionLabel: "去连接", action: "model-settings" };
         case "host_starting":
             return { text: "助手正在启动…", starting: true };
         case "host_start_failed":
@@ -31,7 +32,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
         case "host_unreachable":
             return { text: "正在重新连接助手…", actionLabel: "重试", action: "retry" };
         case "backend_unreachable":
-            return { text: "正在重新连接 BeefTV 本地服务…" };
+            return { text: `正在重新连接 ${PRODUCT_NAME} 本地服务…` };
         default:
             return { text: ASSISTANT_UNAVAILABLE_FALLBACK, actionLabel: "重试", action: "retry" };
     }
@@ -360,6 +361,14 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total" | "goalTeam"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;
     switch (phase) {
+        case "model":
+            if (!event || typeof event === "string") return null;
+            switch (event.stage) {
+                case "started": return "模型已开始处理";
+                case "reasoning": return "正在思考";
+                case "output": return "模型正在输出";
+                default: return null;
+            }
         case "business": {
             if (!event || typeof event === "string") return null;
             const count = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&
@@ -384,8 +393,8 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
         }
         case "tool": case "tool_end": {
             const tool = typeof event === "string" ? "" : event?.toolName?.replaceAll(".", "_") || "";
+            if (!Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool)) return null;
             const activity = ASSISTANT_TOOL_ACTIVITY[tool];
-            if (!activity) return null;
             if (phase === "tool") return activity[0];
             return typeof event !== "string" && event?.success === true
                 ? `${activity[1]}，正在继续制作。` : "正在核对操作结果，继续处理。";

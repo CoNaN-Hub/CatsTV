@@ -1,12 +1,21 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 
 export function useNearViewport(ref: RefObject<Element | null>) {
     const [nearViewport, setNearViewport] = useState(false);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const element = ref.current;
         if (!element || typeof IntersectionObserver === "undefined") {
             setNearViewport(true);
             return;
+        }
+        // A visible card can use a cached preview on its first paint. Still
+        // defer off-screen work, including cards mounted during a zoom.
+        if (!element.closest('[data-canvas-viewport-interacting="true"],[data-canvas-viewport-zooming="true"]')) {
+            const bounds = element.getBoundingClientRect();
+            if (bounds.width && bounds.height && bounds.bottom > 0 && bounds.right > 0 && bounds.left < window.innerWidth && bounds.top < window.innerHeight) {
+                setNearViewport(true);
+                return;
+            }
         }
         let zoomWaitTimer: ReturnType<typeof setTimeout> | null = null;
         const observer = new IntersectionObserver((entries) => {

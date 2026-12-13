@@ -13,7 +13,7 @@ function createServerConfigFixture(): AiConfig {
         channels: [
             createModelChannel({
                 id: "beeftv",
-                name: "BeefTV 官方算力",
+                name: "Cat‘s TV 官方算力",
                 baseUrl: "https://beeftv.app",
                 scope: "user",
                 pinned: true,

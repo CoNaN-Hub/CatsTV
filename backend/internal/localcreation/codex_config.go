@@ -62,7 +62,13 @@ func codexMCPOverrides(home, workDir string) ([]string, error) {
 	}
 	for _, directory := range codexExternalConfigDirs(workDir) {
 		for _, name := range []string{"config.toml", "managed_config.toml"} {
-			configuration, err := readCodexConfigFlags(filepath.Join(directory, name))
+			// A job under the user's home reaches CODEX_HOME again when
+			// walking ancestors. Its registrations are already disabled below.
+			path := filepath.Join(directory, name)
+			if path == filepath.Join(home, "config.toml") {
+				continue
+			}
+			configuration, err := readCodexConfigFlags(path)
 			if err != nil {
 				return nil, err
 			}

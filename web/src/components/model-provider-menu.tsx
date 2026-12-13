@@ -18,7 +18,7 @@ export function modelMenuSurface(theme: CanvasTheme): CSSProperties {
         color: theme.node.text,
         border: `1px solid ${theme.toolbar.border}`,
         borderRadius: 10,
-        boxShadow: `0 24px 72px ${theme.spatial.shadow}`,
+        boxShadow: "var(--menu-shadow)",
         padding: 6,
     };
 }

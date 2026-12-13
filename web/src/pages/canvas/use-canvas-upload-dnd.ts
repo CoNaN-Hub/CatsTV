@@ -103,7 +103,7 @@ export function useCanvasUploadDnd({
     const fileDragDepthRef = useRef(0);
     const [fileDropActive, setFileDropActive] = useState(false);
 
-    const handleUploadFiles = useCallback(async (files: File[]) => {
+    const handleUploadFiles = useCallback(async (files: File[], sequence?: CanvasNodeData) => {
         const guard = createOwnedCanvasUploadGuard({
             lifetime,
             canvasId,
@@ -111,7 +111,7 @@ export function useCanvasUploadDnd({
             mounted: () => mountedRef.current,
         });
         const current = () => guard.alive();
-        const uploadTarget = uploadTargetRef.current;
+        const uploadTarget = sequence ? undefined : uploadTargetRef.current;
         const supportedFiles = files.filter((file) => uploadTarget?.referenceToNodeId
             ? uploadNodeType(file) === CanvasNodeType.Image
             : Boolean(resolveScriptOrUploadNodeType(file, uploadNodeType(file))));
@@ -119,7 +119,7 @@ export function useCanvasUploadDnd({
             message.warning(uploadTarget?.referenceToNodeId ? "请选择图片作为导演台参考素材" : "请选择图片、视频、音频或剧本/文档文件 (.docx/.txt/.md)");
             return false;
         }
-        const center = uploadTarget?.position || getCanvasCenter();
+        const center = sequence ? { x: sequence.position.x - 550, y: sequence.position.y } : uploadTarget?.position || getCanvasCenter();
         const columns = Math.min(BATCH_UPLOAD_COLUMNS, supportedFiles.length);
         const originX = center.x - ((columns - 1) * BATCH_UPLOAD_COLUMN_GAP) / 2;
         const createdIds: string[] = [];
@@ -135,6 +135,10 @@ export function useCanvasUploadDnd({
             if (createdId) createdIds.push(createdId);
         }
         if (!createdIds.length || !current()) return false;
+        if (sequence && nodesRef.current.some(n => n.id === sequence.id)) {
+            const edges = createdIds.map(fromNodeId => ({ id: crypto.randomUUID(), fromNodeId, toNodeId: sequence.id }));
+            setConnections(prev => [...prev, ...edges]);
+        }
         let linkedReferenceCount = 0;
         if (uploadTarget?.referenceToNodeId) {
             const linked = connectDirectorReferenceNodes(

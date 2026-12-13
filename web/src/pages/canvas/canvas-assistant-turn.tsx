@@ -11,9 +11,10 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
 import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
-import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
-import { assistantDispatchFallback, assistantDispatchTask, assistantPublicDecision, assistantPublicOpening, canvasAssistantGoalResult } from "./canvas-assistant-goal-result";
+import { SentReferences } from "./assistant-reference-strip";
+import { assistantPublicDecision, assistantPublicOpening, canvasAssistantGoalResult } from "./canvas-assistant-goal-result";
 import type { GoalTask, GoalTeam } from "@/services/api/assistant-goal-team";
+import { CanvasDispatchMediaOrder } from "./canvas-dispatch-media-order";
 import { GoalDispatchDetails } from "./canvas-assistant-team";
 import { CanvasAssistantOutputs } from "./canvas-assistant-outputs";
 import { CanvasAssistantMediaFacts } from "./canvas-assistant-media-facts";
@@ -25,7 +26,7 @@ import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-dia
 import { extractCanvasAssistantMark } from "./canvas-assistant-mark";
 import { assistantClarification, clarificationEcho, stripClarificationMarker } from "./canvas-assistant-clarification";
 import { ClarificationCard, type ClarificationSubmit } from "./canvas-assistant-clarification-card";
-import { DeliveredNodeChips, GoalDispatchOpening, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
+import { DeliveredNodeChips, ThinkingStatusTicker, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
 import { AssistantSkillDraftCard } from "./canvas-assistant-skill-draft-card";
@@ -44,6 +45,7 @@ type Props = {
     /** Proposals whose 生成 click is still being checked or submitted. */
     runningProposalIds?: ReadonlySet<string>;
     generationDisabled?: boolean;
+    readOnly?: boolean;
     onLocate: LocateAssistantNodes;
     onQuoteReply?: (quote: string) => void;
     onEditSkillPackage?: (skillId: string) => void;
@@ -127,7 +129,7 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onQuoteReply, onEditSkillPackage, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, onOpenCodexSettings, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, readOnly = true, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onQuoteReply, onEditSkillPackage, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, onOpenCodexSettings, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const automaticSummary = Boolean(turn.goalSummaryId || isGoalSummary);
     const relatedGoalId = turn.goalProjectId ?? turn.goalAdjustmentId;
@@ -171,15 +173,18 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     const goalStart = !turn.goalAdjustmentId && !turn.goalRevision && !turn.error && !turn.cancelled &&
         Boolean(turn.dispatchOpening || goalProject?.sourceTurnId === turn.turnId ||
             turn.toolCalls?.some(call => call.tool === "goal_project_start" && !call.isError));
-    const dispatchTask = goalStart ? assistantDispatchTask(turn.goalTeam, goalProject) : undefined;
     const dispatchOpening = goalStart && !questions.length && !decision
-        ? assistantPublicOpening(turn.reply) || assistantPublicOpening(turn.dispatchOpening || "") || assistantDispatchFallback(Boolean(dispatchTask))
+        ? assistantPublicOpening(turn.reply) || assistantPublicOpening(turn.dispatchOpening || "")
         : "";
     const reply = !appliedAdjustment && (decision || (!dispatchOpening && !goalResult &&
         (!hasGoalProject || turn.goalAdjustmentId || questions.length) && !automaticFollowup ? turn.reply : ""));
     const taskFollowup = resultView && Boolean(turn.goalRevision && !turn.goalRevision.editedNode);
     const failedActions = resultView ? [] : assistantUnresolvedFailures(turn.toolCalls);
     const undone = Boolean(status?.undone);
+    const pendingOrders = !undone && goalProject?.status === "running" &&
+        (goalProject.latestTurnId || goalProject.sourceTurnId) === turn.turnId
+        ? goalProject.tasks.filter(task => task.status === "queued" && task.mediaStatus === "pending" && task.mediaProposalId)
+        : [];
     const deliveryNodes = !undone ? goalResult?.nodeIds.filter(id => !changedNodeIds.includes(id) &&
         (!nodes || nodes.some(node => node.id === id))) ?? [] : [];
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
@@ -196,10 +201,13 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     return (
         <div className="canvas-assistant-turn" data-goal-discussion-turn={turn.goalTeam ? turn.turnId : undefined}>
             {!taskFollowup && !automaticFollowup ? <CanvasAssistantUserMessage text={turn.userText} continuationId={turn.continuationId} nodes={nodes} /> : null}
-            {turn.attachments?.length ? <CanvasAssistantAttachments attachments={turn.attachments} /> : null}
+            <SentReferences attachments={turn.attachments} />
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
-            <AssistantReasoning segments={readableAssistantReasoning(turn.reasoning || [])} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
-            {dispatchOpening ? <GoalDispatchOpening task={dispatchTask}><CanvasAssistantReply text={dispatchOpening} agentLabel="Super Agent" /></GoalDispatchOpening> : null}
+            {turn.agentMode === "super" ?
+                <ThinkingStatusTicker activity={status?.activity} turn={turn} segments={turn.reasoning || []} open={Boolean(reasoningOpen)}
+                    onOpenChange={open => onReasoningOpenChange?.(open)} /> :
+                <AssistantReasoning segments={readableAssistantReasoning(turn.reasoning || [])} open={Boolean(reasoningOpen)} onOpenChange={open => onReasoningOpenChange?.(open)} />}
+            {dispatchOpening ? <CanvasAssistantReply text={dispatchOpening} agentLabel="Super Agent" /> : null}
             {goalResult?.text.map(({ id, title, output, script }, index) => (
                 <div key={id}>
                     {goalResult.text.length > 1 ? <strong>{title}</strong> : null}
@@ -222,7 +230,11 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
                 <p>{appliedAdjustment.reason}</p>
             </div> : null}
             {!goalProject && historicalGoal.isError ? <p role="status" className="canvas-assistant-meta">暂时无法读取目标工程。</p> : null}
-            {hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <p role="status" className="canvas-assistant-meta">目标工程进行中。</p> : null}
+            {goalProject && pendingOrders.map(task => <div key={task.mediaProposalId}>
+                <strong>{task.title}</strong>
+                <CanvasDispatchMediaOrder project={goalProject} task={task} readOnly={readOnly || Boolean(generationDisabled)} />
+            </div>)}
+            {!pendingOrders.length && hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <p role="status" className="canvas-assistant-meta">正在处理…</p> : null}
             {goalProject && ownsGoalResult && goalProject.status !== "running" && awaitingSummary
                 ? <p role="status" className="canvas-assistant-meta">正在整理交付总结。</p> : null}
             {goalProject && ownsGoalResult && goalProject.status !== "running" && showProjectReceipts ? <>
@@ -230,14 +242,14 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
                     {task.output?.resourceId || task.output?.rows?.length ? <p>{task.title}已交付。</p> : <CanvasAssistantReply text={task.output?.text ?? ""} />}
                     {task.output?.nodeId ? <Button type="text" size="small" onClick={() => onLocate([task.output!.nodeId!])}>在画布上查看交付</Button> : null}
                 </div>)}
-                {goalProject.status === "failed" ? <p role="status" className="canvas-assistant-meta">部分任务未交付，请在调度总台查看原因。</p> : null}
+                {goalProject.status === "failed" ? <p role="status" className="canvas-assistant-meta">部分内容未能完成，可在这里补充要求后继续。</p> : null}
             </> : null}
             {!resultView ? <GoalDispatchDetails team={turn.goalTeam}
                 onReviseTask={undone || turn.proposalsInvalidated ? undefined : onReviseTask}
                 specialistWrites={turn.specialistWrites} undoStatus={status?.specialistUndo} undoDisabled={undoDisabled}
                 onUndoSpecialist={!undone && onUndoSpecialist ? (taskId, revision) => onUndoSpecialist(turn.turnId, taskId, revision) : undefined} /> : null}
             {turn.supplementInputs?.length ? turn.supplementInputs.map((input, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement">
-                <CanvasAssistantUserMessage text={input.message} nodes={nodes} /><CanvasAssistantAttachments attachments={input.attachments || []} />
+                <CanvasAssistantUserMessage text={input.message} nodes={nodes} /><SentReferences attachments={input.attachments} />
                 {(input.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             </div>) : (turn.supplements || []).map((text, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement"><CanvasAssistantUserMessage text={text} nodes={nodes} /></div>)}
             {!resultView ? <CanvasAssistantMediaFacts calls={turn.toolCalls || []} nodes={nodes} /> : null}

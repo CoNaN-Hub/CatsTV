@@ -13,7 +13,7 @@ async function send(type) {
 }
 async function refresh() {
     const [current, musicAllowed] = await Promise.all([send('status'), chrome.permissions.contains(flowMusicAccess)]);
-    status.textContent = current.pending ? `等待确认 ${current.pending}` : current.origin ? `已连接 ${current.origin}` : '请在 BeefTV 的画布功能中发起连接。';
+    status.textContent = current.pending ? `等待确认 ${current.pending}` : current.origin ? `已连接 ${current.origin}` : '请在 Cat‘s TV 的画布功能中发起连接。';
     confirm.hidden = !current.pending;
     bind.hidden = !current.provider;
     bind.disabled = confirm.disabled = current.active;
@@ -21,7 +21,7 @@ async function refresh() {
     allowMusic.hidden = !current.origin || musicAllowed;
     detail.textContent = current.origin
         ? '提交时自动打开 Google 网页。绑定当前标签只用于取回旧项目或对话的结果。'
-        : '先从 BeefTV 发起配对，再在这里确认。';
+        : '先从 Cat‘s TV 发起配对，再在这里确认。';
 }
 for (const [button, type] of [[confirm, 'confirm'], [bind, 'bind']]) {
     button.addEventListener('click', () => { button.disabled = true; void send(type).then(refresh).catch(error => { detail.textContent = error.message; button.disabled = false; }); });

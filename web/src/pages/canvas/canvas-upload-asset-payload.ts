@@ -1,3 +1,4 @@
+import { withShotHistory } from "./shot-history";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
@@ -45,7 +46,7 @@ export async function buildCanvasAssetPayloadNode(payload: InsertAssetPayload, c
                 characterVoiceInstructions: payload.voiceInstructions,
                 assetId: payload.assetId,
                 status: NODE_STATUS_SUCCESS,
-                fontSize: 14,
+                fontSize: 17,
             },
         } satisfies CanvasNodeData;
     }
@@ -161,7 +162,7 @@ export async function buildCanvasAssetPayloadNodes(payloads: InsertAssetPayload[
             const metadata = { ...node.metadata, externalCreation: payload.externalCreation };
             if (!payload.generationPrompt) return { ...node, title: payload.title, metadata };
             const generated = { ...metadata, prompt: payload.generationPrompt, composerContent: payload.generationPrompt };
-            return { ...node, title: payload.title, metadata: payload.kind === "text" ? generated : mediaResultMetadata("generated", generated) };
+            return { ...node, title: payload.title, metadata: payload.kind === "text" ? generated : withShotHistory(mediaResultMetadata("generated", generated), payload.angleIds) };
         }),
     );
 }

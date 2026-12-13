@@ -1,6 +1,6 @@
 ---
 name: publish-beeftv-skill
-description: 当用户要求把创作方法、已有 Skill 或文件投稿到 BeefTV 技能市场，或查询本次稿件状态时使用。支持外部 Codex、Claude Code 等有终端能力的 Agent；无需运行 BeefTV 桌面应用。
+description: 当用户要求把创作方法、已有 Skill 或文件投稿到 Cat‘s TV 技能市场，或查询本次稿件状态时使用。支持外部 Codex、Claude Code 等有终端能力的 Agent；无需运行 Cat‘s TV 桌面应用。
 ---
 
 # 整理并投稿创作方法

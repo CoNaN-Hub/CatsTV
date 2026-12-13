@@ -22,7 +22,7 @@ var (
 		"displayName":   "显示名写在 beeftv.name",
 		"apiVersion":    "不用写，npm 插件总按最新的清单规则读取",
 		"schemaVersion": "不用写，删掉这一项",
-		"trusted":       "不用写，只有 BeefTV 自带的插件算内置",
+		"trusted":       "不用写，只有 Cat‘s TV 自带的插件算内置",
 		"renderer":      "写在 beeftv.contributes.canvasNodes[].renderer",
 		"canvasNodes":   "写在 beeftv.contributes.canvasNodes",
 		"providers":     "写在 beeftv.contributes.providers",
@@ -111,7 +111,7 @@ func unknownKeys(prefix string, object map[string]json.RawMessage, allowed map[s
 		hint, known := allowed[key]
 		switch {
 		case !known:
-			problems = append(problems, fmt.Sprintf("- %s.%s：BeefTV 不认识这一项", prefix, key))
+			problems = append(problems, fmt.Sprintf("- %s.%s：Cat‘s TV 不认识这一项", prefix, key))
 		case hint != "":
 			problems = append(problems, fmt.Sprintf("- %s.%s：%s", prefix, key, hint))
 		}

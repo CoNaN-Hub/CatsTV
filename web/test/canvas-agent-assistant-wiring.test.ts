@@ -36,11 +36,8 @@ describe("助手前端接线", () => {
         const userFacing = files.flatMap(source_string_literals).filter((text) => /[一-鿿]/.test(text));
         expect(userFacing.length).toBeGreaterThan(10);
         for (const text of userFacing) {
-            // BeefTV 是用户自己的账户名称，属于产品名，不是实现细节；
-            // 先摘掉它再检查术语，避免把品牌名误判成实现术语。
-            const scrubbed = text.replaceAll("BeefTV", "");
             for (const term of ["agent-host", "宿主", "Node", "幂等", "MCP", "revision", "API", "token", "session"]) {
-                expect(scrubbed).not.toContain(term);
+                expect(text).not.toContain(term);
             }
         }
     });
@@ -81,13 +78,11 @@ describe("助手前端接线", () => {
     });
 
     test("助手入口与快捷键都接上了", () => {
-        const topBar = read("src/pages/canvas/canvas-project-top-bar.tsx");
         const keyboard = read("src/pages/canvas/use-canvas-keyboard.ts");
         const shortcuts = read("src/lib/canvas/canvas-shortcuts.ts");
         const selectionTools = read("src/lib/canvas/tool-registry/definitions/selection-toolbar-tools.tsx");
         const emptyState = read("src/components/canvas/canvas-short-drama-entry.tsx");
-        expect(topBar).toContain("canvas-topbar-agent-button");
-        expect(topBar).toContain('aria-pressed={assistantOpen}');
+        // The floating launcher is exercised by assistant-input.browser.test.ts.
         expect(keyboard).toContain('key === "j"');
         expect(keyboard).toContain("onToggleAssistant?.()");
         expect(shortcuts).toContain('id: "assistant"');

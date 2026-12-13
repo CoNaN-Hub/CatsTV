@@ -185,9 +185,17 @@ export function publicDurableTurn(active, running = false) {
   // provider block; history and turn_end must both carry it or the panel would show
   // thinking while streaming and lose it on reload.
   const keys = ['permissionMode', 'agentMode', 'nodeHandoff', 'goalProjectId', 'goalAdjustmentId', 'goalSummaryId', 'goalTeam', 'goalRevision', 'goalSourceTurnId', 'turnId', 'requestId', 'submissionId', 'continuationId', 'userText', 'selectedNodeIds', 'attachments', 'skills',
-    'references', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'scriptProposals', 'plan',
+    'references', 'nativeMedia', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'scriptProposals', 'plan',
     'reasoning', 'clarification', 'dispatchOpening', 'deliveredNodes', 'nextStep', 'cancelled', 'error', 'errorReason', 'sessionId', 'status'];
   const result = Object.fromEntries(keys.filter((key) => active[key] !== undefined).map((key) => [key, active[key]]));
+  if (!running && Number.isSafeInteger(active.metrics?.totalMs) && active.metrics.totalMs >= 0) {
+    result.metrics = { firstTokenMs: null, totalMs: active.metrics.totalMs };
+    const stages = Array.isArray(active.metrics.modelStages) && active.metrics.modelStages.slice(-40)
+      .filter(item => ['started', 'reasoning', 'output'].includes(item?.stage) &&
+        Number.isSafeInteger(item.elapsedMs) && item.elapsedMs >= 0 && item.elapsedMs <= result.metrics.totalMs)
+      .map(({ stage, elapsedMs }) => ({ stage, elapsedMs }));
+    if (stages?.length) result.metrics.modelStages = stages;
+  }
   // Keep provider detail in the internal record; streams and old history share
   // the same public projection so an upstream body cannot become UI copy.
   if (result.error && ['model_error', 'provider_error'].includes(result.errorReason)) {

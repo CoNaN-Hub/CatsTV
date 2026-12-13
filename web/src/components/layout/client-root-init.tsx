@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { App } from "antd";
 
-import { createModelChannel, useConfigStore } from "@/stores/use-config-store";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { initializeClientDiagnostics, setDiagnosticUserScope } from "@/services/diagnostics/client-diagnostics";
 import { usePluginStore } from "@/stores/use-plugin-store";
@@ -17,7 +16,6 @@ import { getDesktopAppBinding, getDesktopBootSnapshot, subscribeDesktopBootSnaps
 import { appHref } from "@/lib/app-routing";
 
 export function ClientRootInit({ children }: { children: ReactNode }) {
-    const config = useConfigStore((state) => state.config);
     const userId = useUserStore((state) => state.user?.id || "");
     const assetsHydrated = useAssetStore((state) => state.hydrated);
     const canvasHydrated = useCanvasStore((state) => state.hydrated);
@@ -26,7 +24,6 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
     const [fallbackNoticeDismissed, setFallbackNoticeDismissed] = useState(false);
     const { message } = App.useApp();
     const handledConfigParams = useRef(false);
-    const updateConfig = useConfigStore((state) => state.updateConfig);
     const localMediaCleanupScope = useRef("");
     const updateStartupConfirmed = useRef(false);
     const environmentScope = useRef("");
@@ -149,25 +146,9 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
         searchParams.delete("apiKey");
         searchParams.delete("apikey");
         window.history.replaceState(null, "", `${window.location.pathname}${searchParams.size ? `?${searchParams}` : ""}${window.location.hash}`);
-        const firstChannel = config.channels[0];
-        updateConfig(
-            "channels",
-            firstChannel
-                ? config.channels.map((channel, index) =>
-                      index === 0
-                          ? {
-                                ...channel,
-                                ...(baseUrl ? { baseUrl } : {}),
-                            }
-                          : channel,
-                  )
-                : [createModelChannel({ id: "default", name: "默认渠道", baseUrl: baseUrl || undefined })],
-        );
-        if (baseUrl) updateConfig("baseUrl", baseUrl);
         navigateToSettings({ section: "channels" });
-        if (ignoredApiKey) message.warning("出于安全考虑，链接中的 API Key 已忽略，请在配置中手动填写");
-        else message.success("已导入本地直连地址");
-    }, [config.channels, message, updateConfig]);
+        message.info("链接中的配置已忽略，请在 API 接入中添加服务。");
+    }, [message]);
 
     return (
         <>

@@ -25,7 +25,7 @@ import {
 import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { SMART_ERASE_TYPE_LABELS, VideoSmartEraseControls, type SmartEraseControlState } from "./video-smart-erase-controls";
 
@@ -204,9 +204,7 @@ export function CanvasVideoSubtitleEraseDialog({
 }: CanvasVideoSubtitleEraseDialogProps) {
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
-    const officialConnected = config.channels.some(
-        (channel) => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel),
-    );
+    const officialConnected = config.channels.some(isActiveBeefTVChannel);
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);
@@ -328,7 +326,9 @@ export function CanvasVideoSubtitleEraseDialog({
             void resolveMediaUrl(nodeStorageKey, nodeContent, { renderable: true }).then(applyUrl);
         }
 
-        if (existingId) {
+        if (!officialConnected) {
+            setPreparingResource(false);
+        } else if (existingId) {
             preparedMediaKeyRef.current = sourceMediaKey;
             resourceIdRef.current = existingId;
             setResourceId(existingId);
@@ -373,7 +373,7 @@ export function CanvasVideoSubtitleEraseDialog({
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, node.id, nodeStorageKey, nodeContent, nodePreviewContent]);
+    }, [open, officialConnected, node.id, nodeStorageKey, nodeContent, nodePreviewContent]);
 
     useEffect(() => {
         if (!open || !officialConnected) {
@@ -671,10 +671,7 @@ export function CanvasVideoSubtitleEraseDialog({
                 <div className="rounded-[var(--r-md)] border px-3.5 py-2.5 text-xs" style={{ background: theme.node.panel, borderColor: theme.node.edge }}>
                     {!officialConnected ? (
                         <p role="status" style={{ color: theme.node.muted }}>
-                            视频智能擦除需要连接 BeefTV 官方算力。
-                            <a href="#/settings?section=channels" className="ml-1 underline" onClick={onClose}>
-                                前往连接官方算力
-                            </a>
+                            本地模式暂不支持视频智能擦除。
                         </p>
                     ) : serviceUnavailable ? (
                         <p role="status" style={{ color: theme.node.muted }}>

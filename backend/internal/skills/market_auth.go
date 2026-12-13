@@ -93,7 +93,7 @@ func (s *Service) MarketAuthorization(ctx context.Context, user string, start bo
 	websiteURL := website.String()
 	if start {
 		var a skillhub.Authorization
-		e = c.JSON(ctx, "POST", "authorizations", "", "", map[string]string{"clientName": "BeefTV 创作助手"}, &a)
+		e = c.JSON(ctx, "POST", "authorizations", "", "", map[string]string{"clientName": "Cat‘s TV 创作助手"}, &a)
 		if e != nil {
 			return nil, e
 		}

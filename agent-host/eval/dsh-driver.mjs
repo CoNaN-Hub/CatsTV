@@ -4,7 +4,7 @@
 // 模型服务商配置从源 DSH_HOME 的 headless profile 只读复制，凭据通过环境变量或软链在运行时临时提供，
 // 不写进仓库、报告或日志。评测结束由调用方清理临时目录。
 //
-// 工具面尽量和 Claude/Codex 测评一致：只留 BeefTV 的 MCP 工具和技能读取，
+// 工具面尽量和 Claude/Codex 测评一致：只留 Cat‘s TV 的 MCP 工具和技能读取，
 // 关掉命令行、文件读写、网页、子 Agent 等。headless 没有“只给某几类工具”的开关，
 // 所以在 overlay 里逐个禁用内置工具插件，实际工具数从 `beeftv mcp serve` 的 stderr 读回。
 
@@ -72,11 +72,11 @@ export function parseModelOverride(value) {
   return { provider: text.slice(0, slash), model: text.slice(slash + 1) };
 }
 
-// 评测 overlay：挂 BeefTV MCP、关掉不需要的工具、按需覆盖默认模型。
+// 评测 overlay：挂 Cat‘s TV MCP、关掉不需要的工具、按需覆盖默认模型。
 export function buildOverlayPatch({ cli, baseUrl, ownerToken, modelOverride, sourceModel = {} }) {
   const lines = [
-    '# BeefTV 外部测评用的 DSH overlay（运行时生成，含临时 token，不写入仓库）。',
-    '# 只留技能读取与 BeefTV MCP；其余内置工具逐个关闭。',
+    '# Cat‘s TV 外部测评用的 DSH overlay（运行时生成，含临时 token，不写入仓库）。',
+    '# 只留技能读取与 Cat‘s TV MCP；其余内置工具逐个关闭。',
   ];
   for (const id of DISABLED_TOOL_IDS) lines.push(`- id: ${id}`, '  disabled: true');
   const selection = modelOverride

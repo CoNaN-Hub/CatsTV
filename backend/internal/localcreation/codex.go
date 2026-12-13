@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -52,13 +53,14 @@ func readCodexStatus(ctx context.Context, command codexCommand, dir string) (Pro
 	status.Detail = "已读取本机 Codex 的登录状态"
 	status.ImageModels = []string{"image_gen"}
 	status.ModelNames = map[string]string{"image_gen": "Codex 生图（image_gen）"}
-	status.Models, status.ReasoningEfforts, err = readCodexModels(ctx, p)
+	err = readCodexModels(ctx, p, &status)
 	return status, err
 }
 
-func readCodexModels(ctx context.Context, p *codexProcess) ([]string, map[string][]string, error) {
+func readCodexModels(ctx context.Context, p *codexProcess, status *ProviderStatus) error {
 	var models []string
 	efforts := make(map[string][]string)
+	defaults := make(map[string]string)
 	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < 16; page++ {
@@ -71,6 +73,7 @@ func readCodexModels(ctx context.Context, p *codexProcess) ([]string, map[string
 				ID                        string `json:"id"`
 				Model                     string `json:"model"`
 				Hidden                    bool   `json:"hidden"`
+				DefaultReasoningEffort    string `json:"defaultReasoningEffort"`
 				SupportedReasoningEfforts []struct {
 					ReasoningEffort string `json:"reasoningEffort"`
 				} `json:"supportedReasoningEfforts"`
@@ -78,7 +81,7 @@ func readCodexModels(ctx context.Context, p *codexProcess) ([]string, map[string
 			NextCursor string `json:"nextCursor"`
 		}
 		if err := p.call(ctx, "model/list", params, &result); err != nil {
-			return nil, nil, err
+			return err
 		}
 		for _, model := range result.Data {
 			id := strings.TrimSpace(model.Model)
@@ -89,21 +92,25 @@ func readCodexModels(ctx context.Context, p *codexProcess) ([]string, map[string
 				seen[id] = true
 				models = append(models, id)
 				for _, effort := range model.SupportedReasoningEfforts {
-					if ValidThinkingLevel(effort.ReasoningEffort) {
+					if ValidThinkingLevel(effort.ReasoningEffort) && !slices.Contains(efforts[id], effort.ReasoningEffort) {
 						efforts[id] = append(efforts[id], effort.ReasoningEffort)
 					}
+				}
+				if slices.Contains(efforts[id], model.DefaultReasoningEffort) {
+					defaults[id] = model.DefaultReasoningEffort
 				}
 			}
 		}
 		if result.NextCursor == "" {
-			return models, efforts, nil
+			status.Models, status.ReasoningEfforts, status.DefaultReasoningEfforts = models, efforts, defaults
+			return nil
 		}
 		if result.NextCursor == cursor {
 			break
 		}
 		cursor = result.NextCursor
 	}
-	return nil, nil, errors.New("无法读取完整的 Codex 模型列表")
+	return errors.New("无法读取完整的 Codex 模型列表")
 }
 
 func RunCodex(ctx context.Context, req Request, workDir string) (Result, error) {
@@ -147,12 +154,45 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 	var started struct {
 		Turn struct{ ID string } `json:"turn"`
 	}
-	params := map[string]any{
-		"threadId": threadID,
-		"input":    []map[string]string{{"type": "text", "text": codexPrompt(req)}},
+	inputs := []map[string]string{{"type": "text", "text": codexPrompt(req)}}
+	if req.AssistantImages != nil {
+		for _, img := range req.AssistantImages.Parts {
+			ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}[img.Mime]
+			if req.Kind != "text" || ext == "" || len(img.Data) == 0 {
+				return Result{}, errors.New("Codex 对话图片无效")
+			}
+			// Never use client filenames. The host removes this private work directory
+			// on success, cancellation and failure.
+			file, err := os.CreateTemp(workDir, "input-*"+ext)
+			if err != nil {
+				return Result{}, errors.New("无法准备 Codex 对话图片")
+			}
+			_, writeErr := file.Write(img.Data)
+			if closeErr := file.Close(); writeErr != nil || closeErr != nil {
+				return Result{}, errors.New("无法写入 Codex 对话图片")
+			}
+			inputs = append(inputs, map[string]string{"type": "localImage", "path": file.Name()})
+		}
 	}
-	if ValidThinkingLevel(req.ThinkingLevel) {
-		params["effort"] = req.ThinkingLevel
+	if req.ImageEdit == "motion" && req.BrowserReference != nil {
+		reference := filepath.Join(workDir, filepath.Base(req.BrowserReference.Name))
+		if err := os.WriteFile(reference, req.BrowserReference.Data, 0600); err != nil {
+			return Result{}, errors.New("无法准备动图参考素材")
+		}
+		inputs = append(inputs, map[string]string{"type": "localImage", "path": reference})
+	}
+	params := map[string]any{
+		"threadId": threadID, "input": inputs,
+	}
+	if req.Kind == "text" && ValidThinkingLevel(req.ThinkingLevel) {
+		// The account or CLI may have changed since this preference was saved.
+		var catalog ProviderStatus
+		if err := readCodexModels(ctx, p, &catalog); err != nil {
+			return Result{}, err
+		}
+		if slices.Contains(catalog.ReasoningEfforts[model], req.ThinkingLevel) {
+			params["effort"] = req.ThinkingLevel
+		}
 	}
 	if err := p.call(ctx, "turn/start", params, &started); err != nil {
 		return Result{}, err
@@ -169,7 +209,7 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 }
 
 func startCodexThread(ctx context.Context, p *codexProcess, model, dir, kind string) (string, error) {
-	const instructions = "You are a creative service for BeefTV. Use only the user's creative prompt. Do not run commands, inspect local files, use network tools, call other agents, or alter account or workspace state."
+	const instructions = "You are a creative service for Cat‘s TV. Use only the user's creative prompt. Do not run commands, inspect local files, use network tools, call other agents, or alter account or workspace state."
 	params := map[string]any{
 		"modelProvider": "openai", "cwd": dir, "approvalPolicy": "never", "sandbox": "read-only",
 		"ephemeral": true, "baseInstructions": instructions,
@@ -248,6 +288,14 @@ func (e codexTurnError) authorizationFailed() bool {
 }
 
 func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, dir, threadID, turnID string) (Result, error) {
+	lastActivity := ""
+	activity := func(stage string) {
+		if req.Activity != nil && req.Activity.OnStage != nil && stage != lastActivity {
+			lastActivity = stage
+			req.Activity.OnStage(stage)
+		}
+	}
+	activity("started")
 	var text string
 	var image codexTurnItem
 	var authorizationFailed bool
@@ -272,6 +320,27 @@ func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, d
 			}
 		}
 		switch msg.Method {
+		case "item/started", "item/reasoning/summaryPartAdded", "item/agentMessage/delta":
+			if req.Activity == nil || (msg.Method == "item/agentMessage/delta" && lastActivity == "output") {
+				continue
+			}
+			// Never read or forward reasoning, deltas, tool arguments or intermediate messages.
+			var event struct {
+				ThreadID string `json:"threadId"`
+				TurnID   string `json:"turnId"`
+				Item     struct {
+					Type string `json:"type"`
+				} `json:"item"`
+			}
+			if json.Unmarshal(msg.Params, &event) != nil || event.ThreadID != threadID || event.TurnID != turnID {
+				continue
+			}
+			switch {
+			case msg.Method == "item/reasoning/summaryPartAdded" || event.Item.Type == "reasoning":
+				activity("reasoning")
+			case msg.Method == "item/agentMessage/delta" || event.Item.Type == "agentMessage":
+				activity("output")
+			}
 		case "error":
 			var event struct {
 				ThreadID  string         `json:"threadId"`

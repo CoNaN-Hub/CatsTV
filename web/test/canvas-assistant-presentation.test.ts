@@ -35,7 +35,7 @@ describe("助手不可用原因映射成一句用户语加一个出路", () => {
 
     test("缺凭据指向去连接", () => {
         const notice = assistantStatusNotice("credential_missing");
-        expect(notice.text).toBe("BeefTV 还没连接好");
+        expect(notice.text).toBe("Cat‘s TV 还没连接好");
         expect(notice.action).toBe("model-settings");
     });
 
@@ -49,7 +49,7 @@ describe("助手不可用原因映射成一句用户语加一个出路", () => {
     test("区分启动失败、助手重连与本地服务重连", () => {
         expect(assistantStatusNotice("host_start_failed")).toMatchObject({ text: "助手没有启动成功", action: "retry" });
         expect(assistantStatusNotice("host_unreachable")).toMatchObject({ text: "正在重新连接助手…", action: "retry" });
-        expect(assistantStatusNotice("backend_unreachable")).toEqual({ text: "正在重新连接 BeefTV 本地服务…" });
+        expect(assistantStatusNotice("backend_unreachable")).toEqual({ text: "正在重新连接 Cat‘s TV 本地服务…" });
     });
 
     test("原因缺失或还不认识时走兜底，不显示原始值", () => {

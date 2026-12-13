@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,6 +67,7 @@ func (f *fakeIntegrationRegistry) RegisterClientOrigin(kind, label, origin strin
 			}
 		}
 		if !used {
+			token := "token-" + id
 			registration := agentops.ClientRegistration{
 				ID:           id,
 				Label:        label,
@@ -73,9 +75,10 @@ func (f *fakeIntegrationRegistry) RegisterClientOrigin(kind, label, origin strin
 				Origin:       origin,
 				Mode:         mode,
 				ApprovalMode: approval,
+				TokenHash:    fmt.Sprintf("%x", sha256.Sum256([]byte(token))),
 			}
 			f.items = append(f.items, registration)
-			return registration, "token-" + registration.ID, nil
+			return registration, token, nil
 		}
 	}
 }
@@ -106,6 +109,7 @@ type fakeIntegrationRunner struct {
 	blockFirstAdd bool
 	runs          int
 	removeCalls   int
+	lastAdd       []string
 }
 
 func (f *fakeIntegrationRunner) LookPath(file string) (string, error) {
@@ -142,6 +146,7 @@ func (f *fakeIntegrationRunner) Run(ctx context.Context, _ string, args []string
 	}
 	switch args[1] {
 	case "add":
+		f.lastAdd = args
 		if f.addErr != nil {
 			return f.addErr
 		}
@@ -301,12 +306,12 @@ func TestConnectRevokeFailureIsReportedAndVisibleAsRetry(t *testing.T) {
 	runner := &fakeIntegrationRunner{paths: map[string]string{"claude": "/fake/claude"}}
 	router := integrationTestRouter(t, registry, runner, t.TempDir())
 
-	response := callIntegration(t, router, http.MethodPost, "/api/agent-clients/integrations", map[string]string{"kind": "claude"})
+	response := callIntegration(t, router, http.MethodPost, "/api/agent-clients/integrations", map[string]string{"kind": "claude", "mode": "read-only"})
 	if response.Code != http.StatusPreconditionFailed || decodeReason(t, response) != "revoke_failed" {
 		t.Fatalf("response = %d %s", response.Code, response.Body.String())
 	}
 	integration := getIntegration(t, router, "claude")
-	if integration["connected"] != true || integration["needsRetry"] != true {
+	if integration["connected"] != true || integration["needsRetry"] != true || integration["mode"] != nil {
 		t.Fatalf("integration = %+v", integration)
 	}
 }
@@ -490,7 +495,7 @@ func TestDisconnectRemoveFailureSucceedsWithWarning(t *testing.T) {
 	if integration["connected"] != false || integration["needsRetry"] != false {
 		t.Fatalf("integration = %+v", integration)
 	}
-	if warning != "BeefTV 已停止接受 Claude Code 的访问。Claude Code 里的 BeefTV 连接没能自动移除，可以在它的 MCP 设置里手动删除。" {
+	if warning != "Cat‘s TV 已停止接受 Claude Code 的访问。Claude Code 里的 Cat‘s TV 连接没能自动移除，可以在它的 MCP 设置里手动删除。" {
 		t.Fatalf("warning = %q", warning)
 	}
 	if len(registry.List()) != 0 {

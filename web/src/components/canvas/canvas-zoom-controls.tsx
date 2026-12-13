@@ -162,7 +162,7 @@ export function CanvasZoomControls({ scale, onScaleChange, onFitContent, onAutoA
                         role="dialog"
                         aria-label="缩放画布"
                         className="canvas-zoom-menu aceternity-floating-panel absolute bottom-[var(--canvas-dock-popover-offset)] left-0 overflow-hidden border backdrop-blur-2xl"
-                        style={{ left: precisionAnchorX ?? undefined, x: precisionAnchorX === null ? 0 : -ZOOM_MENU_HALF_WIDTH, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: `0 28px 80px ${theme.spatial.shadow}` }}
+                        style={{ left: precisionAnchorX ?? undefined, x: precisionAnchorX === null ? 0 : -ZOOM_MENU_HALF_WIDTH, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: "var(--menu-shadow)" }}
                     >
                         <label className="canvas-zoom-menu-input" style={{ background: theme.spatial.surface }}>
                             <input

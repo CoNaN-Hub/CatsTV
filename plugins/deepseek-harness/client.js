@@ -95,14 +95,14 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
         signal,
       })
       const result = await response.json()
-      if (!response.ok) throw Object.assign(new Error(result.error || 'BeefTV 请求失败 (' + response.status + ')'), { status: response.status })
+      if (!response.ok) throw Object.assign(new Error(result.error || 'Cat‘s TV 请求失败 (' + response.status + ')'), { status: response.status })
       return result
     }
 
     function frameURL(appURL) {
       if (!appURL) return undefined
       const url = new URL(appURL, window.location.href)
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('BeefTV 工作区地址无效')
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Cat‘s TV 工作区地址无效')
       return url.href
     }
 
@@ -486,7 +486,7 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
 
       if (sessionId === undefined) {
         return h('div', { className: 'beeftv-harness-onboarding' },
-          h('p', null, '点击“新建会话”开始与 BeefTV Agent 协作。'))
+          h('p', null, '点击“新建会话”开始与 Cat‘s TV Agent 协作。'))
       }
 
       return renderFactorySlot('conversation.content', {
@@ -499,15 +499,15 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
     function Onboarding({ busy, connect, loading, localApp }) {
       return h('div', { className: 'beeftv-harness-onboarding' },
         h('div', { className: 'beeftv-harness-onboarding-content' },
-          h('h1', null, '在 DSH 中打开 BeefTV'),
-          h('p', null, loading ? '正在读取本机连接状态…' : '选择工作区，BeefTV Agent 会持续协助当前创作。'),
+          h('h1', null, '在 DSH 中打开 Cat‘s TV'),
+          h('p', null, loading ? '正在读取本机连接状态…' : '选择工作区，Cat‘s TV Agent 会持续协助当前创作。'),
           h('div', { className: 'beeftv-harness-options' },
             h('button', { type: 'button', className: 'beeftv-harness-option', disabled: busy || loading, onClick: () => connect('local') },
-              h('strong', null, busy === 'local' ? '正在连接…' : '连接本机 BeefTV'),
-              h('span', null, localApp?.message || '与本机 /Applications/BeefTV.app 彻底互通，共享同一套画布、素材、配置与版本更新。')),
+              h('strong', null, busy === 'local' ? '正在连接…' : '连接本机 Cat‘s TV'),
+              h('span', null, localApp?.message || '与本机 Cat‘s TV 共享画布、素材、配置与版本更新。')),
             h('button', { type: 'button', className: 'beeftv-harness-option', disabled: busy || loading, onClick: () => connect('standalone') },
               h('strong', null, busy === 'standalone' ? '正在创建连接…' : '使用独立工作区'),
-              h('span', null, '为 DSH 使用独立的 BeefTV 本地工作区。')))))
+              h('span', null, '为 DSH 使用独立的 Cat‘s TV 本地工作区。')))))
     }
 
     function Workbench({ renderSlot, returnToConversation, createCreativeSession, askAssistant }) {
@@ -850,10 +850,10 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
         }
       }, [themeStyle])
 
-      return h('section', { ref: root, className: 'beeftv-harness', 'aria-label': 'BeefTV 工作台', 'data-resizing': resizing, 'data-beeftv-themed': themeStyle ? '' : undefined, style: themeStyle },
+      return h('section', { ref: root, className: 'beeftv-harness', 'aria-label': 'Cat‘s TV 工作台', 'data-resizing': resizing, 'data-beeftv-themed': themeStyle ? '' : undefined, style: themeStyle },
         h('span', { ref: clearanceProbe, className: 'beeftv-harness-clearance', 'aria-hidden': true }),
         visibleError && h('div', { className: 'beeftv-harness-error', role: 'alert' }, visibleError),
-        standalone && h('div', { className: 'beeftv-harness-workspace-note' }, '独立工作区，和本机 BeefTV 不是同一份数据'),
+        standalone && h('div', { className: 'beeftv-harness-workspace-note' }, '独立工作区，和本机 Cat‘s TV 不是同一份数据'),
         status?.awayNotice && h('div', { className: 'beeftv-harness-notice', role: 'status' },
           h('span', null, status.awayNotice),
           h('button', { type: 'button', 'aria-label': '关闭离开提示', onClick: () => dismissNotice('away-notice') }, '知道了')),
@@ -861,18 +861,18 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
           h('span', null, status.stepNotice),
           h('button', { type: 'button', 'aria-label': '关闭步数提示', onClick: () => dismissNotice('step-notice') }, '知道了')),
         localReady && h('div', { className: 'beeftv-harness-notice', role: 'status' },
-          h('span', null, '本机 BeefTV 可以连接了，连接后用同一份画布和素材。'),
+          h('span', null, '本机 Cat‘s TV 可以连接了，连接后用同一份画布和素材。'),
           h('button', { type: 'button', disabled: !!busy, onClick: () => connect('local') }, '连接本机'),
           h('button', { type: 'button', disabled: !!busy, onClick: dismissLocalPrompt }, '暂不')),
         h('div', { ref: body, className: 'beeftv-harness-body', style: { '--beeftv-agent-width': `${agentWidth}px` } },
           h('div', { className: 'beeftv-harness-workspace' }, source
-            ? h('iframe', { key: source, ref: frame, src: source, onLoad: publishFrameClearance, title: 'BeefTV 创作工作区', className: 'beeftv-harness-frame', referrerPolicy: 'no-referrer', allow: 'clipboard-read; clipboard-write' })
+            ? h('iframe', { key: source, ref: frame, src: source, onLoad: publishFrameClearance, title: 'Cat‘s TV 创作工作区', className: 'beeftv-harness-frame', referrerPolicy: 'no-referrer', allow: 'clipboard-read; clipboard-write' })
             : h(Onboarding, { busy, connect, loading: status === undefined, localApp: status?.localApp })),
-          h('div', { className: 'beeftv-harness-divider', role: 'separator', tabIndex: 0, 'aria-label': '调整 BeefTV Agent 宽度', 'aria-orientation': 'vertical', 'aria-valuemin': 320, 'aria-valuemax': Math.max(320, availableWidth - 286), 'aria-valuenow': agentWidth, 'aria-controls': 'beeftv-agent-panel', onPointerDown: startResize, onPointerMove: moveResize, onPointerUp: endResize, onPointerCancel: endResize, onLostPointerCapture: endResize, onKeyDown: resizeWithKeyboard }),
-          h('aside', { id: 'beeftv-agent-panel', className: 'beeftv-harness-agent', 'aria-label': 'BeefTV Agent', style: themeStyle },
+          h('div', { className: 'beeftv-harness-divider', role: 'separator', tabIndex: 0, 'aria-label': '调整 Cat‘s TV Agent 宽度', 'aria-orientation': 'vertical', 'aria-valuemin': 320, 'aria-valuemax': Math.max(320, availableWidth - 286), 'aria-valuenow': agentWidth, 'aria-controls': 'beeftv-agent-panel', onPointerDown: startResize, onPointerMove: moveResize, onPointerUp: endResize, onPointerCancel: endResize, onLostPointerCapture: endResize, onKeyDown: resizeWithKeyboard }),
+          h('aside', { id: 'beeftv-agent-panel', className: 'beeftv-harness-agent', 'aria-label': 'Cat‘s TV Agent', style: themeStyle },
             h('div', { className: 'beeftv-harness-agent-header' },
               h('div', { className: 'beeftv-harness-agent-title-row' },
-                h('h2', { className: 'beeftv-harness-agent-heading' }, 'BeefTV Agent'),
+                h('h2', { className: 'beeftv-harness-agent-heading' }, 'Cat‘s TV Agent'),
                 h('div', { className: 'beeftv-harness-actions', onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false) }, onKeyDown: event => { if (event.key === 'Escape') { setActionsOpen(false); actionsButton.current?.focus() } } },
                   h('button', { ref: actionsButton, type: 'button', 'aria-label': '工作台操作', 'aria-expanded': actionsOpen, onClick: () => { skipStepSave.current = false; setActionsOpen(open => !open) } }, '⋯'),
                   actionsOpen && h('div', { className: 'beeftv-harness-action-menu' },
@@ -983,7 +983,7 @@ ${themedScope('[class*="_step_"][data-state="error"]')} { --dsw-alias-label-prim
           name: 'sidebar.panellist',
           id: panelId,
           order: 6,
-          label: 'BeefTV',
+          label: 'Cat‘s TV',
         }, Icon))
       },
     }

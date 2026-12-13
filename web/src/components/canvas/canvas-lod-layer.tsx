@@ -101,15 +101,6 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             if (x > viewRight || y > viewBottom || x + w < viewLeft || y + h < viewTop) continue;
             const box = { x, y, width: w, height: h };
             const isMedia = (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) && Boolean(node.metadata?.content || node.metadata?.previewContent);
-            if (node.metadata?.isBatchRoot && (node.metadata.batchChildIds?.length || 0) > 1) {
-                context.fillStyle = theme.node.panel;
-                context.strokeStyle = theme.node.stroke;
-                context.lineWidth = pixel;
-                for (const offset of [2, 1]) {
-                    fillBox(context, { x: x + 18 * offset, y: y + 10 * offset, width: w, height: h }, radius);
-                    context.stroke();
-                }
-            }
             if (isMedia) {
                 const thumbnail = getCanvasLodThumbnail(node, requestRedraw, allowQueue);
                 if (thumbnail && thumbnail !== "failed") {

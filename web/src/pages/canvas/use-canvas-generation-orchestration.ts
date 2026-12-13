@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { nanoid } from "nanoid";
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelCompatibilityError } from "@/lib/model-selection";
@@ -421,7 +422,7 @@ export function useCanvasGenerationOrchestration({
     );
 
     const createVideoEditNodeFromVideo = useCallback(
-        (node: CanvasNodeData, operation: "extend" | "inpaint") => {
+        (node: CanvasNodeData, operation: "extend" | "inpaint", options?: { model: string; seconds: string; prompt: string }) => {
             if (!node.metadata?.content && !node.metadata?.storageKey) {
                 message.warning("视频节点为空，无法发起视频二创");
                 return;
@@ -430,7 +431,7 @@ export function useCanvasGenerationOrchestration({
             const defaultPrompt = operation === "extend"
                 ? `基于 @视频1 自然顺延后续动作、镜头运动与环境氛围，保持人物与画风一致`
                 : `基于 @视频1 进行画面修改：保持原有构图与节奏，将主体调整为 `;
-            const editSeconds = node.metadata?.seconds || effectiveConfig.videoSeconds;
+            const editSeconds = options?.seconds || node.metadata?.seconds || effectiveConfig.videoSeconds;
             const editQuality = node.metadata?.vquality || "720p";
             const editRequirements = {
                 capability: "video" as const,
@@ -440,29 +441,34 @@ export function useCanvasGenerationOrchestration({
                 input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0 },
             };
             const candidateModels = [node.metadata?.model, effectiveConfig.videoModel, ...selectableModelsByCapability(effectiveConfig, "video")].filter((item): item is string => Boolean(item));
-            const targetModel =
+            const targetModel = options?.model ||
                 candidateModels.find((item) => modelCapabilityConfigFor(effectiveConfig, item).video?.operations?.includes(operation) && !modelCompatibilityError(effectiveConfig, item, editRequirements)) ||
                 candidateModels.find((item) => !modelCompatibilityError(effectiveConfig, item, editRequirements)) ||
                 node.metadata?.model;
+            const useFrame = node.type === CanvasNodeType.Image && operation === "extend";
+            const prompt = useFrame
+                ? `以 @图片1 为首帧，${options?.prompt || "自然延续当前动作与运镜，保持主体与光照一致"}`
+                : options?.prompt ? `基于 @视频1 延续当前片段，${options.prompt}` : defaultPrompt;
             const childNode: CanvasNodeData = {
                 id: nanoid(),
                 type: CanvasNodeType.Video,
                 title: `${node.title || "视频"} · ${label}`.slice(0, 36),
-                position: { x: node.position.x + node.width + 96, y: node.position.y },
+                position: findAvailableGenerationGroupPosition(nodesRef.current, { x: node.position.x + node.width + 96, y: node.position.y }, node),
                 width: node.width,
                 height: node.height,
                 metadata: {
                     status: "idle",
-                    prompt: defaultPrompt,
-                    composerContent: defaultPrompt,
+                    prompt,
+                    composerContent: prompt,
                     model: targetModel,
                     size: "adaptive",
-                    seconds: node.metadata?.seconds,
+                    seconds: options?.seconds || node.metadata?.seconds,
                     vquality: node.metadata?.vquality || "720p",
                     generateAudio: node.metadata?.generateAudio ?? "true",
                     watermark: node.metadata?.watermark ?? "false",
                     draft: "false",
-                    videoEditOperation: operation,
+                    videoEditOperation: useFrame ? "image_to_video" : operation,
+                    ...(useFrame ? { videoStartFrameNodeId: node.id, generationMode: "video" as const } : {}),
                     generatedFromNodeId: node.id,
                 },
             };

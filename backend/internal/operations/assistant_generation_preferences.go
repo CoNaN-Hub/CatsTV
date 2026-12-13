@@ -10,13 +10,15 @@ import (
 )
 
 func hasGenerationPreferences(p model.AssistantGenerationPreferences) bool {
-	return p.Image.Model != "" || p.Video.Model != ""
+	return p.Image.Model != "" || p.Video.Model != "" || p.Audio.Model != ""
 }
 
 func preferenceForMedia(p model.AssistantGenerationPreferences, kind string) model.AssistantMediaPreference {
 	switch kind {
 	case "image":
 		return p.Image
+	case "audio":
+		return p.Audio
 	case "video":
 		return p.Video
 	default:
@@ -27,6 +29,9 @@ func preferenceForMedia(p model.AssistantGenerationPreferences, kind string) mod
 func applyGenerationPreference(ctx *Context, doc map[string]any, nodeID, kind string, p model.AssistantMediaPreference) (bool, error) {
 	if strings.TrimSpace(p.Model) == "" {
 		return false, nil
+	}
+	if p.IsNative(kind) {
+		return false, InvalidArg("native_media_confirmation", "这个类型已选本机渠道。请创建带提示词的媒体草稿节点，由用户在对话里确认生成。")
 	}
 	values := map[string]string{"model": p.Model}
 	if p.Size != "" {

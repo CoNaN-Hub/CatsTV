@@ -134,7 +134,7 @@ test('paid review reads ask for approval and name only the inspected segment and
   assert.match(approvalReason('mcp__beeftv__canvas_create_ab092b275e46', {}, [], new Map(), operations), /未识别的业务操作/)
 })
 
-// The shape canvas.generation.propose returns through the BeefTV MCP server.
+// The shape canvas.generation.propose returns through the Cat‘s TV MCP server.
 const imageTarget = (nodeId, count, amount) => ({
   kind: 'image', model: 'dola-seedream-5-0-flash-260915', nodeId, parameters: { count, size: '2K' }, estimate: { amount, text: `预计 ¥${amount}` },
 })
@@ -161,10 +161,10 @@ test('the approval card names the model, amount and price of the nodes this subm
   }))
   const submit = 'mcp__beeftv__canvas_generation_submit_ab092b275e46'
   const reason = args => approvalReason(submit, args, [], quotes)
-  assert.equal(reason({ proposalId: 'gp-image', nodeIds: ['shot-1', 'shot-2'] }), 'BeefTV 将生成 3 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0366。')
+  assert.equal(reason({ proposalId: 'gp-image', nodeIds: ['shot-1', 'shot-2'] }), 'Cat‘s TV 将生成 3 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0366。')
   // Retrying one failed node shows that node's own quote, not the whole proposal's total.
-  assert.equal(reason({ proposalId: 'gp-image', nodeIds: ['shot-2'] }), 'BeefTV 将生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。')
-  assert.equal(reason({ proposalId: 'gp-video', nodeIds: ['clip-1', 'clip-2'] }), 'BeefTV 将生成 2 段视频（seedance-2.0-fast）。费用按所选渠道实际计费。')
+  assert.equal(reason({ proposalId: 'gp-image', nodeIds: ['shot-2'] }), 'Cat‘s TV 将生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。')
+  assert.equal(reason({ proposalId: 'gp-video', nodeIds: ['clip-1', 'clip-2'] }), 'Cat‘s TV 将生成 2 段视频（seedance-2.0-fast）。费用按所选渠道实际计费。')
   for (const args of [{ proposalId: 'gp-unseen', nodeIds: ['shot-1'] }, { proposalId: 'gp-image', nodeIds: ['shot-1', 'other'] }, { proposalId: 'gp-image' }]) {
     assert.match(reason(args), /和已有报价对不上，无法显示费用/)
   }
@@ -179,11 +179,11 @@ test('the regenerate card says it redos in place and keeps the old result', () =
   }))
   const regenerate = 'mcp__beeftv__canvas_generation_regenerate_ab092b275e46'
   assert.equal(approvalReason(regenerate, { proposalId: 'gp-image', nodeIds: ['shot-1', 'shot-2'] }, [], quotes),
-    'BeefTV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 3 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0366。')
+    'Cat‘s TV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 3 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0366。')
   assert.equal(approvalReason(regenerate, { proposalId: 'gp-image', nodeIds: ['shot-2'] }, [], quotes),
-    'BeefTV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。')
+    'Cat‘s TV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。')
   const noQuote = approvalReason(regenerate, { proposalId: 'gp-unseen', nodeIds: ['shot-1'] }, [], quotes)
-  assert.equal(noQuote, 'BeefTV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。费用按所选渠道实际计费。')
+  assert.equal(noQuote, 'Cat‘s TV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。费用按所选渠道实际计费。')
   // 没有报价时只说明计费方式，不能说已经扣费。
   assert.doesNotMatch(noQuote, /已扣费|已经扣费/)
 })
@@ -290,14 +290,14 @@ test('local connection waits for the native App to publish its control socket', 
 
 test('local connection reports an App launch failure without falling back to a headless owner', async context => {
   const calls = mockRuntimeProcesses(context, { launchError: new Error('launch failed') })
-  await assert.rejects(() => runtime.startLocalRuntime(), /无法打开本机 BeefTV/)
+  await assert.rejects(() => runtime.startLocalRuntime(), /无法打开本机 Cat‘s TV/)
   assert.equal(calls.length, 1)
 })
 
 test('a desktop App older than the first harness release is never opened or started', async context => {
   const calls = mockRuntimeProcesses(context, { appVersion: '2.1.6' })
   assert.deepEqual(await runtime.localAppStatus(), {
-    compatible: false, version: '2.1.6', message: '本机 BeefTV 版本为 2.1.6，需要 2.2.0 或更高版本。请升级后重新连接。',
+    compatible: false, version: '2.1.6', message: '本机 Cat‘s TV 版本为 2.1.6，需要 2.2.0 或更高版本。请升级后重新连接。',
   })
   await assert.rejects(() => runtime.startLocalRuntime(), /版本为 2\.1\.6，需要 2\.2\.0/)
   await assert.rejects(() => runtime.attachLocalRuntime(), /版本为 2\.1\.6，需要 2\.2\.0/)
@@ -313,7 +313,7 @@ test('the version gate accepts the first harness release and later versions only
   }
   await context.test('missing App', async subtest => {
     mockRuntimeProcesses(subtest, { installed: false })
-    assert.match((await runtime.localAppStatus()).message, /未找到本机 BeefTV/)
+    assert.match((await runtime.localAppStatus()).message, /未找到本机 Cat‘s TV/)
   })
 })
 
@@ -326,7 +326,7 @@ test('the standalone workspace only starts the runtime bundled with the plugin',
 
 test('a missing bundled runtime is reported without falling back to the desktop App', async context => {
   const calls = mockRuntimeProcesses(context, { bundled: false })
-  await assert.rejects(() => runtime.startRuntime('/tmp/standalone-workspace'), /插件缺少内置的 BeefTV 运行时/)
+  await assert.rejects(() => runtime.startRuntime('/tmp/standalone-workspace'), /插件缺少内置的 Cat‘s TV 运行时/)
   assert.deepEqual(calls, [])
 })
 
@@ -546,7 +546,7 @@ test('paid submissions ask with the quote unless the user chose the full-access 
     name: 'mcp__beeftv__canvas_generation_submit_ab092b275e46', arguments: { proposalId: 'gp-1', nodeIds: ['node-1'] }, agent: { session: { id: session } },
   })
   const allow = async () => ({ kind: 'allow' })
-  const asked = { kind: 'ask', reason: 'BeefTV 将生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。' }
+  const asked = { kind: 'ask', reason: 'Cat‘s TV 将生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。' }
   assert.deepEqual(await preExecute(submit('workspace-session'), allow), asked)
   assert.deepEqual(await preExecute(submit('full-access-session'), allow), { kind: 'allow' })
   assert.deepEqual(await preExecute(submit('unattended-session'), allow), asked)
@@ -555,20 +555,20 @@ test('paid submissions ask with the quote unless the user chose the full-access 
   const regenerate = session => ({
     name: regenerateName, arguments: { proposalId: 'gp-1', nodeIds: ['node-1'] }, agent: { session: { id: session } },
   })
-  const regenerateAsked = { kind: 'ask', reason: 'BeefTV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。' }
+  const regenerateAsked = { kind: 'ask', reason: 'Cat‘s TV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。生成 1 张图片（dola-seedream-5-0-flash-260915）。预计费用：¥0.0122。' }
   assert.deepEqual(await preExecute(regenerate('workspace-session'), allow), regenerateAsked)
   assert.deepEqual(await preExecute(regenerate('full-access-session'), allow), { kind: 'allow' })
   assert.deepEqual(await preExecute(regenerate('unattended-session'), allow), regenerateAsked)
   // 没有报价时只说计费方式，不编造金额。
   assert.deepEqual(await preExecute({ ...regenerate('workspace-session'), arguments: { proposalId: 'gp-unseen', nodeIds: ['node-2'] } }, allow), {
-    kind: 'ask', reason: 'BeefTV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。费用按所选渠道实际计费。',
+    kind: 'ask', reason: 'Cat‘s TV 将在原节点重新生成并计费，原有结果（如有）会留在素材库。费用按所选渠道实际计费。',
   })
   // 目录里未来新增的付费操作不靠 submit/regenerate 名字兜底，也必须走审批；
   // 这条同时覆盖 connection 保存的 generationTools 与 Host 的传递。
   const extend = session => ({
     name: 'mcp__beeftv__canvas_generation_extend_ab092b275e46', arguments: {}, agent: { session: { id: session } },
   })
-  const extendAsked = { kind: 'ask', reason: 'BeefTV 将提交生成或未识别的业务操作，可能修改工作区或产生费用，请核对本次操作。' }
+  const extendAsked = { kind: 'ask', reason: 'Cat‘s TV 将提交生成或未识别的业务操作，可能修改工作区或产生费用，请核对本次操作。' }
   assert.deepEqual(await preExecute(extend('workspace-session'), allow), extendAsked)
   assert.deepEqual(await preExecute(extend('full-access-session'), allow), { kind: 'allow' })
   assert.deepEqual(await preExecute(extend('unattended-session'), allow), extendAsked)
@@ -717,7 +717,7 @@ test('Host reports an outdated desktop App for upgrade without starting it', asy
   const { call, calls } = await startHost(context, { appVersion: '2.1.6' })
   const status = (await call('GET', '/beeftv/status')).body
   assert.equal(status.connected, false)
-  assert.deepEqual(status.localApp, { compatible: false, version: '2.1.6', message: '本机 BeefTV 版本为 2.1.6，需要 2.2.0 或更高版本。请升级后重新连接。' })
+  assert.deepEqual(status.localApp, { compatible: false, version: '2.1.6', message: '本机 Cat‘s TV 版本为 2.1.6，需要 2.2.0 或更高版本。请升级后重新连接。' })
   const refused = await call('POST', '/beeftv/connect', { mode: 'local' })
   assert.equal(refused.status, 503)
   assert.equal(refused.body.error, status.localApp.message)
@@ -1249,7 +1249,7 @@ test('turning auto-continue off stops starting waits and saves the setting', asy
   assert.equal((await call('POST', '/beeftv/settings', { stepLimit: 12 })).body.stepLimit, 12)
 })
 
-test('the step limit stops only turns that belong to BeefTV', async context => {
+test('the step limit stops only turns that belong to Cat‘s TV', async context => {
   const { call, listeners } = await startHost(context, { pluginSettings: { autoContinue: true, stepLimit: 5 } })
   const connectionId = (await call('POST', '/beeftv/connect', { mode: 'standalone' })).body.connectionId
   await call('POST', '/beeftv/context', { sessionId: 'beef-session', connectionId, context: { route: '/canvas/a' } })
@@ -1281,7 +1281,7 @@ test('the step limit stops only turns that belong to BeefTV', async context => {
   assert.deepEqual(await listeners.get('agent/pre-step')({ agent: { id: 'beef-session' }, turn: 2 }, allow), { kind: 'enter', messages: [] })
 })
 
-test('a BeefTV tool call activates the step limit even without a reported view', async context => {
+test('a Cat‘s TV tool call activates the step limit even without a reported view', async context => {
   const { call, listeners } = await startHost(context, { pluginSettings: { autoContinue: true, stepLimit: 5 } })
   await call('POST', '/beeftv/connect', { mode: 'standalone' })
   const { agent } = fakeAgent('tool-session')

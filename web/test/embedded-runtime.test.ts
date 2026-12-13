@@ -56,7 +56,7 @@ test("bundled assets follow the embedded prefix while external and already-prefi
     embeddedWindow();
     expect(resolveEmbeddedAssetUrl("/canvas/models/person.glb")).toBe("/beeftv/app/session-1/canvas/models/person.glb");
     expect(resolveEmbeddedAssetUrl("/lighting-presets/day.png")).toBe("/beeftv/app/session-1/lighting-presets/day.png");
-    expect(resolveEmbeddedAssetUrl("/beeftv/app/session-1/beef-logo.png")).toBe("/beeftv/app/session-1/beef-logo.png");
+    expect(resolveEmbeddedAssetUrl("/beeftv/app/session-1/cat-mark.svg")).toBe("/beeftv/app/session-1/cat-mark.svg");
     expect(resolveEmbeddedAssetUrl("https://example.com/image.png")).toBe("https://example.com/image.png");
     expect(resolveEmbeddedAssetUrl("//example.com/image.png")).toBe("//example.com/image.png");
     globalThis.window = originalWindow;

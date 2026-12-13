@@ -1,4 +1,4 @@
-# BeefTV 内置创作助手评测台 (`agent-host/eval/`)
+# Cat‘s TV 内置创作助手评测台 (`agent-host/eval/`)
 
 本目录提供内置创作助手评测台（Evaluation Harness）。通过内存版 Go 业务权威模拟器（`sim-go.mjs`）与 11 个固定创作场景（`scenarios.mjs`），驱动真实的 `agent-host/server.mjs`（Durable SQLite 会话、操作桥、画布 CAS 与技能加载）执行回归评测。`fake` 模式使用写好工具调用的本地模型桩，零外部扣费；通过只证明宿主和模拟业务链路可运行，不能证明真实模型的创作质量或实际 Go 后端、桌面交互已验收。
 
@@ -243,7 +243,7 @@ bun eval/run-external-eval.mjs --scenario S1 --runs 1 --budget-cny <元> --out /
 - 模型服务商配置：运行时从源 `DSH_HOME`（`BEEFTV_EVAL_DSH_SOURCE_HOME`，默认当前 `$DSH_HOME` 或 `~/.dsh`）只读复制 `profiles/headless/cordis.patch.yml`。这只包含配置和密钥环境变量名，不含密钥。
 - 凭据：优先只用启动环境变量，变量名取自源配置里声明的密钥变量（`apiKeyEnv`）。声明的变量缺失时，才把源 `.credentials.yaml` 复制成临时 `DSH_HOME` 下权限 `0600` 的副本，评测结束随临时目录删除；不软链、不改动用户真实凭据文件，也不写入仓库、报告或日志。
 - MCP：用 `--patch` 挂 `@deepseek-ai/dsh-mcp-client`，`serverName` 为 `beeftv`，stdio 启动 `beeftv mcp serve`，env 带 `BEEFTV_BASE_URL` 与 `BEEFTV_OWNER_TOKEN`，`toolCallTimeoutMs` 为 120000。`beeftv mcp serve` 报告的「N 个工具」写进报告 meta。
-- 工具面：overlay 逐个关闭命令行、文件读写、网页、子 Agent、任务、待办等内置工具，只留技能读取和 BeefTV MCP。headless 没有更细的类别开关，所以按插件 id 禁用；实际工具数从 stderr 读回，不凭配置推断。权限用 `danger-full-access` 预设加 `--approval-policy never`，避免无人值守时等待审批。
+- 工具面：overlay 逐个关闭命令行、文件读写、网页、子 Agent、任务、待办等内置工具，只留技能读取和 Cat‘s TV MCP。headless 没有更细的类别开关，所以按插件 id 禁用；实际工具数从 stderr 读回，不凭配置推断。权限用 `danger-full-access` 预设加 `--approval-policy never`，避免无人值守时等待审批。
 - 技能：`plugins/beeftv-skills/skills/beeftv-canvas/SKILL.md` 复制到临时 `$DSH_HOME/skills/beeftv-canvas/`。
 - 续聊：第二轮起用 `--session-id` 续同一会话；会话不带 agent preset，工作目录固定为同一个临时目录，满足 headless 的续聊限制。
 - 解析：从 `--json` 事件流取最终回复、`final.reason`、退出码和 `tool_call` 数；每步 `status(step_end)` 的 usage 里 `inputTokens` 是未缓存输入、`cacheReadTokens` 是缓存读、`outputTokens` 是输出。一步至少要同时有有效的输入和输出；有重试的步骤不带 usage、或只带缓存读/只带输出时，从临时 DSH_HOME 下该会话日志的 `assistant/message`/`assistant/attempt` 用量补；没有 `zstd` 命令或补不到时标成「用量不完整」，不按 0 静默通过。

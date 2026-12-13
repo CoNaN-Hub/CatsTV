@@ -1,14 +1,14 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { App, Alert, Button, Dropdown, Select, Skeleton, Tooltip, type MenuProps } from "antd";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { PaginationBar } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { CatalogToolbar } from "@/pages/applications/catalog-controls";
 import { skillsSearch, type SkillTab } from "@/pages/applications/navigation";
 import { addSkill, deleteSkill, getSkill, installGitHubSkill, likeSkill, listSkills, removeSkill, syncSkill, unlikeSkill, type Skill } from "@/services/api/skills";
-import { getAssistantSettings, isAssistantSettingsUnavailableError, updateAssistantSettings } from "@/services/api/assistant-settings";
 import { forkSkill, getInstalledVersions, getMarketRelease, getPublicSkillsAbout, installMarketRelease, rollbackSkill, searchPublicSkillMarket, searchSkillMarket, type InstalledVersion, type MarketItem, type MarketRelease, type PublicMarketSkill } from "@/services/api/skill-market";
+import { PublicSkillCard, SkillCard } from "./skill-market-cards";
 import { SkillEditorDrawer } from "./skill-editor-drawer";
 import { SkillInstallModal } from "./skill-install-modal";
 import { SkillDetailModal } from "./skill-detail-drawer";
@@ -17,28 +17,30 @@ import { SkillPublishingPanel } from "./publishing-panel";
 import { MarketFilePreview } from "./market-file-preview";
 import { SkillFileDetails } from "./skill-file-details";
 import { skillFailureMessage } from "./skill-feedback";
-import { canInstallMarketRelease, isPublicMarketSkillInstalled, marketInstallationState, releaseUnsupportedReasons, requirementLabel } from "./market-copy";
-import { ExternalLink, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { canInstallMarketRelease, groupPublicSkills, isPublicMarketSkillInstalled, marketInstallationState, releaseUnsupportedReasons, requirementLabel } from "./market-copy";
+import { BookOpen, ChevronDown, ExternalLink, MoreHorizontal, Plus, RefreshCw, Store } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import { fallbackSkillCategories, formatSkillCount, skillOrigin } from "./skill-catalog";
 import "./marketplace.css";
 
 const SKILL_PAGE_SIZE = 20;
+type InstallTarget = MarketItem | MarketRelease | PublicMarketSkill;
 
-export default function SkillMarketplace({ query = "", preview = false }: { query?: string; preview?: boolean }) {
+export default function SkillMarketplace({ query = "", search }: { query?: string; search?: ReactNode }) {
     const { message, modal } = App.useApp();
     const [params, setParams] = useSearchParams();
     const { state: navigationState } = useLocation();
     const listTab = params.get("skillTab");
-    const tab: SkillTab = !preview && (listTab === "mine" || listTab === "publish") ? listTab : "market";
-    const marketSkillId = tab === "market" && !preview ? params.get("skillId") : null;
-    const marketReleaseId = tab === "market" && !preview ? params.get("releaseId") : null;
-    const localSkillId = tab !== "publish" && !preview ? params.get("localSkillId") : null;
-    const createFromLink = !preview && params.get("create") === "1";
+    const releaseLink = params.get("skillId") && params.get("releaseId");
+    const tab: SkillTab = listTab === "publish" ? "publish" : listTab === "market" || releaseLink ? "market" : "mine";
+    const publicDirectory = tab === "market" && !releaseLink && params.get("skillSource") === "public";
+    const marketSkillId = tab === "market" ? params.get("skillId") : null;
+    const marketReleaseId = tab === "market" ? params.get("releaseId") : null;
+    const localSkillId = tab !== "publish" ? params.get("localSkillId") : null;
+    const createFromLink = params.get("create") === "1";
     const [items, setItems] = useState<MarketItem[]>([]);
     const [publicItems, setPublicItems] = useState<PublicMarketSkill[]>([]);
     const [publicNotice, setPublicNotice] = useState("");
-    const [marketSource, setMarketSource] = useState<"all" | "beeftv" | "public">("all");
     const [publicDetail, setPublicDetail] = useState<PublicMarketSkill | null>(null);
     const [installed, setInstalled] = useState<Skill[]>([]);
     const [installedLoading, setInstalledLoading] = useState(true);
@@ -46,7 +48,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
     const [installingRelease, setInstallingRelease] = useState("");
     const installing = useRef(false);
     const [local, setLocal] = useState<Skill[]>([]);
-    const pageContext = `${tab}:${query}`;
+    const pageContext = `${publicDirectory ? "public" : tab}:${query}`;
     const [pagination, setPagination] = useState({ context: pageContext, page: 1 });
     const page = pagination.context === pageContext ? pagination.page : 1;
     const [total, setTotal] = useState(0);
@@ -64,47 +66,12 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
     const [pendingInstall, setPendingInstall] = useState<{ request: SkillMarketInstallConfirmRequest; onRun: () => void } | null>(null);
     const [versions, setVersions] = useState<{ skill: Skill; items: InstalledVersion[] } | null>(null);
     const [versionId, setVersionId] = useState("");
-    const [scriptAutoRun, setScriptAutoRun] = useState(false);
-    const [scriptLoadState, setScriptLoadState] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
-    const [scriptLoadError, setScriptLoadError] = useState("");
-    const [scriptReloadKey, setScriptReloadKey] = useState(0);
-    const [scriptSaving, setScriptSaving] = useState(false);
     const listRef = useRef<HTMLDivElement>(null);
     const reload = useCallback(() => setRevision(n => n + 1), []);
     const changeTab = (next: SkillTab, details?: Record<string, string>) => {
         setParams((previous) => skillsSearch(previous, next, details), { state: navigationState });
-        if (next !== tab || details?.q !== undefined) setPagination({ context: `${next}:${details?.q ?? query}`, page: 1 });
-    };
-    useEffect(() => {
-        if (preview) return;
-        let cancelled = false;
-        setScriptLoadState("loading");
-        setScriptLoadError("");
-        getAssistantSettings()
-            .then((settings) => {
-                if (cancelled) return;
-                setScriptAutoRun(settings.skillScriptAutoRun);
-                setScriptLoadState("ready");
-            })
-            .catch((err) => {
-                if (cancelled) return;
-                if (isAssistantSettingsUnavailableError(err)) { setScriptLoadState("unavailable"); return; }
-                // 读取失败时不能沿用默认 OFF，否则会把实际已开启的设置显示成需要确认。
-                setScriptLoadState("error");
-                setScriptLoadError(err instanceof Error ? err.message : "读取技能脚本设置失败");
-            });
-        return () => { cancelled = true; };
-    }, [preview, scriptReloadKey]);
-    const toggleScriptAutoRun = async (checked: boolean) => {
-        setScriptSaving(true);
-        try {
-            const settings = await updateAssistantSettings({ skillScriptAutoRun: checked });
-            setScriptAutoRun(settings.skillScriptAutoRun);
-            message.success(settings.skillScriptAutoRun ? "已开启自动运行技能脚本" : "已关闭自动运行技能脚本");
-        } catch (err) {
-            message.error(err instanceof Error ? err.message : "保存技能脚本设置失败");
-        } finally {
-            setScriptSaving(false);
+        if (next !== tab || details?.q !== undefined || details?.skillSource || publicDirectory) {
+            setPagination({ context: `${details?.skillSource ?? next}:${details?.q ?? query}`, page: 1 });
         }
     };
     useEffect(() => {
@@ -118,26 +85,26 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                 if (page > maxPage) { setPagination({ context: pageContext, page: maxPage }); return false; }
                 return true;
             };
-            const work = tab === "market"
-                ? Promise.allSettled([searchSkillMarket(query, page), searchPublicSkillMarket(query)]).then(([hubRes, pubRes]) => {
+            const load = async () => {
+                if (tab === "mine") {
+                    const result = await listSkills({ scope: "mine", page, pageSize: SKILL_PAGE_SIZE, search: query });
+                    if (!stale && clampPage(result.totalCount)) setLocal(result.skills);
+                } else if (publicDirectory) {
+                    const result = await searchPublicSkillMarket(query);
                     if (stale) return;
-                    const hubItems = hubRes.status === "fulfilled" ? (hubRes.value.items || []) : [];
-                    const hubTotal = hubRes.status === "fulfilled" ? hubRes.value.total : 0;
-                    const pubItems = pubRes.status === "fulfilled" ? (pubRes.value.items || []) : [];
-                    const notice = pubRes.status === "fulfilled" ? (pubRes.value.notice || "") : "";
-                    if (hubRes.status === "rejected" && pubRes.status === "rejected") {
-                        setError(hubRes.reason?.message || "暂时无法读取技能");
-                        return;
-                    }
-                    setPublicItems(pubItems);
-                    setPublicNotice(notice || (hubRes.status === "rejected" ? "技能市场服务暂不可用，当前展示公共技能目录快照。" : ""));
-                    if (clampPage(hubTotal)) setItems(hubItems);
-                })
-                : listSkills({ scope: "mine", page, pageSize: SKILL_PAGE_SIZE, search: query }).then(value => { if (!stale && clampPage(value.totalCount)) setLocal(value.skills); });
-            void work.catch(e => { if (!stale) setError(e.message || "暂时无法读取技能"); }).finally(() => { if (!stale) setLoading(false); });
+                    setPublicItems(result.items || []);
+                    setPublicNotice(result.notice || "");
+                } else {
+                    const result = await searchSkillMarket(query, page);
+                    if (stale || !clampPage(result.total)) return;
+                    const entries = result.items || [];
+                    setItems(query.trim() ? entries : entries.filter(item => item.skillId !== "official-interview-outline"));
+                }
+            };
+            void load().catch(e => { if (!stale) setError(e.message || "暂时无法读取技能"); }).finally(() => { if (!stale) setLoading(false); });
         }, 200);
         return () => { stale = true; clearTimeout(timer); };
-    }, [tab, page, pageContext, query, revision]);
+    }, [tab, publicDirectory, page, pageContext, query, revision]);
     useEffect(() => {
         if (tab !== "market") return;
         let stale = false;
@@ -152,7 +119,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                 if (!result.hasMore) break;
             }
             if (!stale) setInstalled(skills);
-        })().catch(error => { if (!stale) setInstalledError(skillFailureMessage(error, "无法读取安装状态", "请刷新技能市场后重试。")); })
+        })().catch(error => { if (!stale) setInstalledError(skillFailureMessage(error, "无法读取安装状态", "请刷新Skill 市场后重试。")); })
             .finally(() => { if (!stale) setInstalledLoading(false); });
         return () => { stale = true; };
     }, [tab, revision]);
@@ -198,62 +165,47 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
     const openRelease = (skillId: string, releaseId: string) => changeTab("market", { skillId, releaseId });
     const deleteLocal = (skill: Skill) => modal.confirm({ title: `删除本机的“${skill.skillName}”？`, content: "本机技能文件和历史版本会被删除。公开市场中的版本不会改变。", okText: "删除本机技能", cancelText: "取消", okButtonProps: { danger: true }, onOk: async () => { await deleteSkill(skill.skillId); setDetail(null); reload(); } });
     const showVersions = async (skill: Skill) => action(async () => { const value = await getInstalledVersions(skill.skillId); setVersions({ skill, items: value.versions }); setVersionId(skill.versionId); }, undefined, "无法读取历史版本", "请关闭版本窗口后重试。");
-    const install = (target: Pick<MarketRelease, "skillId" | "releaseId">, showMine: boolean) => {
-        if (installing.current) return;
-        installing.current = true;
-        setInstallingRelease(target.releaseId);
-        void action(async () => {
-            const { skill } = await installMarketRelease(target.skillId, target.releaseId);
-            setInstalled(previous => [skill, ...previous.filter(item => item.skillId !== skill.skillId)]);
-            if (showMine) { setRelease(null); changeTab("mine"); }
-        }, "已安装，可在画布助手中选择使用", "安装未完成", "请查看失败原因后重试，或打开技能详情检查使用条件。")
-            .finally(() => { installing.current = false; setInstallingRelease(""); });
-    };
-    const requestInstall = (target: Pick<MarketItem, "skillId" | "releaseId" | "name" | "versionLabel" | "author" | "description">, showMine: boolean) => {
-        if (isOfficialBuiltinMarketSkill(target, installed)) {
-            install(target, showMine);
+    const toggleSkill = (skill: Skill) => void action(async () => {
+        const change = skill.isAdded ? removeSkill : addSkill;
+        const result = await change(skill.skillId);
+        if (localSkillId === skill.skillId) setDetail(result.skill);
+    }, skill.isAdded ? "已停用，不再供助手选择" : "已启用");
+    const requestInstall = (target: InstallTarget, showMine: boolean) => {
+        const github = "source" in target;
+        const install = () => {
+            if (installing.current) return;
+            installing.current = true;
+            setInstallingRelease(github ? target.id : target.releaseId);
+            void action(async () => {
+                const { skill } = github ? await installGitHubSkill({
+                    url: target.sourceUrl || `https://github.com/${target.source}`,
+                    subdir: target.skillId,
+                    tag: "others",
+                    isPrivate: true,
+                    autoUpdate: true,
+                }) : await installMarketRelease(target.skillId, target.releaseId);
+                setInstalled(previous => [skill, ...previous.filter(item => item.skillId !== skill.skillId)]);
+                if (showMine) {
+                    setPublicDetail(null);
+                    setRelease(null);
+                    changeTab("mine", { q: "" });
+                }
+            }, "已保存到「我的 Skill」", "安装未完成", github ? "请检查网络连接或仓库地址后重试。" : "请查看技能详情，检查使用条件后重试。")
+                .finally(() => { installing.current = false; setInstallingRelease(""); });
+        };
+        if (!github && isOfficialBuiltinMarketSkill(target, installed)) {
+            install();
             return;
         }
         setPendingInstall({
-            onRun: () => install(target, showMine),
-            request: {
+            onRun: install,
+            request: github ? {
                 skillId: target.skillId,
-                releaseId: target.releaseId,
                 name: target.name,
-                versionLabel: target.versionLabel,
-                author: target.author,
-                description: target.description,
-                isUpdate: marketInstallationState(target, installed) === "update",
-            },
-        });
-    };
-    const installPublic = (item: PublicMarketSkill, showMine: boolean) => {
-        if (installing.current) return;
-        installing.current = true;
-        setInstallingRelease(item.id);
-        void action(async () => {
-            const { skill } = await installGitHubSkill({
-                url: item.sourceUrl || `https://github.com/${item.source}`,
-                subdir: item.skillId,
-                tag: "others",
-                isPrivate: true,
-                autoUpdate: true,
-            });
-            setInstalled(previous => [skill, ...previous.filter(existing => existing.skillId !== skill.skillId)]);
-            if (showMine) { setPublicDetail(null); changeTab("mine"); }
-        }, "已从 GitHub 安装技能，可在画布助手中选择使用", "GitHub 技能安装未完成", "请检查网络连接或仓库地址后重试。")
-            .finally(() => { installing.current = false; setInstallingRelease(""); });
-    };
-    const requestPublicInstall = (item: PublicMarketSkill, showMine: boolean) => {
-        setPendingInstall({
-            onRun: () => installPublic(item, showMine),
-            request: {
-                skillId: item.skillId,
-                name: item.name,
-                sourceRepo: item.source,
+                sourceRepo: target.source,
                 sourceLabel: "公共技能目录",
-                description: item.description || `来自 GitHub 仓库 ${item.source}（${formatSkillCount(item.installs)} 次安装）`,
-            },
+                description: target.description || `来自 GitHub 仓库 ${target.source}（${formatSkillCount(target.installs)} 次安装）`,
+            } : { ...target, isUpdate: marketInstallationState(target, installed) === "update" },
         });
     };
     const openPublicSkill = (item: PublicMarketSkill) => {
@@ -271,102 +223,64 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
     const releaseItem = release ? items.find(item => item.skillId === release.skillId && item.releaseId === release.releaseId) : undefined;
     const releaseUnsupported = release ? releaseUnsupportedReasons(release, releaseItem?.compatibility) : [];
     const publicDetailInstalled = publicDetail ? isPublicMarketSkillInstalled(publicDetail, installed) : false;
-    const visibleMarketItems = marketSource === "public" ? [] : preview ? items.slice(0, 3) : items;
-    const visiblePublicItems = marketSource === "beeftv" ? [] : preview ? publicItems.slice(0, 3) : publicItems;
-    const scriptAutoRunControl = scriptLoadState === "unavailable" ? undefined : (
-        <div className="skill-script-autorun" role="group" aria-label="技能脚本设置">
-            {scriptLoadState === "error" ? (
-                <Tooltip title={scriptLoadError || "读取技能脚本设置失败，暂时无法修改。"} placement="bottomRight">
-                    <span id="skill-script-autorun-error" role="status" className="skill-script-autorun-error">
-                        读取失败
-                        <button type="button" className="skill-script-autorun-retry" onClick={() => setScriptReloadKey((key) => key + 1)}>重试</button>
-                    </span>
-                </Tooltip>
-            ) : null}
-            <Tooltip title="打开后，助手运行技能里的脚本前不再询问。脚本在技能副本里运行，拿不到你的 API Key。" placement="bottomRight">
-                <label className="skill-script-autorun-toggle">
-                    <span>自动运行技能脚本</span>
-                    <Switch
-                        size="sm"
-                        checked={scriptAutoRun}
-                        loading={scriptLoadState === "loading" || scriptSaving}
-                        disabled={scriptLoadState !== "ready" || scriptSaving}
-                        aria-label="自动运行技能脚本"
-                        aria-describedby={scriptLoadState === "error" ? "skill-script-autorun-error" : undefined}
-                        onChange={(checked) => void toggleScriptAutoRun(checked)}
-                    />
-                </label>
-            </Tooltip>
-        </div>
-    );
+    const publicGroups = publicDirectory ? groupPublicSkills(publicItems) : [];
+    const empty = tab === "mine" ? total === 0 : publicDirectory ? publicGroups.length === 0 : items.length === 0;
     const renderToolbar = ({ actions, createItems }: { actions: ReactNode; createItems: MenuProps["items"] }) => (
         <CatalogToolbar<SkillTab>
-            label="技能分类" choices={[{ value: "market", label: "技能市场" }, { value: "mine", label: "我的技能" }, { value: "publish", label: "我的投稿" }]}
+            label="技能分类" choices={[{ value: "mine", label: "我的 Skill" }, { value: "market", label: "Skill 市场" }]}
             current={tab} onChange={changeTab}
-            filters={<>
-                {tab === "market" ? <SegmentedControl size="sm" value={marketSource} onChange={setMarketSource} options={[{ value: "all", label: "全部来源" }, { value: "beeftv", label: "BeefTV 市场" }, { value: "public", label: "公共技能目录" }]} /> : null}
-                {scriptAutoRunControl}
-            </>}
+            filters={<>{search}{tab === "market" ? <Dropdown trigger={["click"]} menu={{
+                selectable: true,
+                selectedKeys: [publicDirectory ? "public" : "beeftv"],
+                items: [{ key: "beeftv", label: `${PRODUCT_NAME} 市场` }, { key: "public", label: "公共技能目录" }],
+                onClick: ({ key }) => changeTab("market", key === "public" ? { skillSource: "public" } : {}),
+            }}><Button type="text">{publicDirectory ? "公共技能目录" : "更多来源"}<ChevronDown size={14} aria-hidden /></Button></Dropdown>
+                : tab === "publish" ? <strong className="skill-publication-label">我的投稿</strong> : null}</>}
             actions={<>{actions}<Dropdown trigger={["click"]} menu={{ items: createItems }}>
                 <Button type="primary" icon={<Plus className="size-4" />}>新建</Button>
-            </Dropdown></>}
+            </Dropdown>
+                {tab !== "publish" && <Dropdown trigger={["click"]} menu={{ items: [
+                    { key: "publish", label: "我的投稿", onClick: () => changeTab("publish") },
+                ] }}><button className="assets-header-compact-button" type="button" aria-label="更多技能操作" title="更多技能操作"><MoreHorizontal size={17} /></button></Dropdown>}
+            </>}
         />
     );
     return <div className="skill-market-page">
         {tab === "publish" ? <SkillPublishingPanel query={query} planId={params.get("planId") || undefined} renderHeader={renderToolbar} /> : <>
-            {!preview ? renderToolbar({
+            {renderToolbar({
                 actions: <button type="button" className="assets-header-compact-button" aria-label="刷新技能" title="刷新技能" disabled={loading} aria-busy={loading} onClick={reload}><RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} /></button>,
                 createItems: [
                     { key: "create", label: "创建技能", onClick: () => openEditor() },
                     { key: "import", label: "导入文件", onClick: () => setInstallOpen(true) },
                 ],
-            }) : null}
+            })}
             <div ref={listRef} className="skill-market-content">
-            {tab === "market" && publicNotice && marketSource !== "beeftv" ? <Alert type="info" showIcon title={publicNotice} className="mb-3" /> : null}
+            {publicDirectory && !loading && !error && publicNotice ? <Alert type="info" showIcon title={publicNotice} className="mb-3" /> : null}
             {error ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={reload}>重试</Button>} /> : loading ? <Skeleton active paragraph={{ rows: 6 }} /> : <>
                 {tab === "market" && installedError ? <Alert type="warning" showIcon title={installedError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} /> : null}
                 <div className="skill-market-cards">
-                {tab === "market" ? <>
-                    {visibleMarketItems.map(item => {
-                        const installation = marketInstallationState(item, installed);
-                        const installLabel = installation === "installed" ? "已安装" : installation === "update" ? "更新" : "安装";
-                        const itemUnsupported = releaseUnsupportedReasons(item, item.compatibility);
-                        const isOfficial = isOfficialBuiltinMarketSkill(item, installed);
-                        return <article className="workspace-list-row" key={`${item.skillId}/${item.releaseId}`}>
-                            <div className="workspace-list-copy">
-                                <h2><button type="button" className="workspace-item-title" onClick={() => openRelease(item.skillId, item.releaseId)}>{item.name}</button></h2>
-                            </div>
-                            <div className="workspace-list-controls">
-                                <Tooltip title={isOfficial ? "BeefTV 官方内置技能" : `作者：${item.author || "未提供"}`}><span className="skill-origin-label">{isOfficial ? "官方" : "市场"}</span></Tooltip>
-                                <Button size="small" onClick={() => openRelease(item.skillId, item.releaseId)} disabled={busy}>查看详情</Button>
-                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.releaseId} disabled={!canInstallMarketRelease({ busy, installedLoading, installedError, installation, unsupportedReasons: itemUnsupported })} onClick={() => requestInstall(item, false)}>{installLabel}</Button>
-                            </div>
-                        </article>;
-                    })}
-                    {visiblePublicItems.map(item => {
-                        const isInstalled = isPublicMarketSkillInstalled(item, installed);
-                        const installLabel = isInstalled ? "已安装" : "安装";
-                        return <article className="workspace-list-row" key={`public:${item.id}`}>
-                            <div className="workspace-list-copy">
-                                <h2><button type="button" className="workspace-item-title" onClick={() => openPublicSkill(item)}>{item.name}</button></h2>
-                            </div>
-                            <div className="workspace-list-controls">
-                                <Tooltip title={`来源仓库：${item.source} · ${formatSkillCount(item.installs)} 次安装`}><span className="skill-origin-label">市场</span></Tooltip>
-                                <Button size="small" onClick={() => openPublicSkill(item)} disabled={busy}>查看详情</Button>
-                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.id} disabled={busy || installedLoading || isInstalled} onClick={() => requestPublicInstall(item, false)}>{installLabel}</Button>
-                            </div>
-                        </article>;
-                    })}
-                </> : local.map(skill => {
+                {publicDirectory ? publicGroups.map(sources => (
+                    <PublicSkillCard key={sources[0].name} sources={sources} installed={installed}
+                        disabled={busy || installedLoading || Boolean(installedError)} installing={installingRelease}
+                        open={openPublicSkill} install={item => requestInstall(item, false)} />
+                )) : tab === "market" ? items.map(item => {
+                    const installation = marketInstallationState(item, installed);
+                    const installLabel = installation === "installed" ? "已安装" : installation === "update" ? "更新" : "安装";
+                    const itemUnsupported = releaseUnsupportedReasons(item);
+                    const isOfficial = isOfficialBuiltinMarketSkill(item, installed);
+                    return <SkillCard key={`${item.skillId}/${item.releaseId}`} name={item.name} icon={Store}
+                        onOpen={() => openRelease(item.skillId, item.releaseId)}
+                        origin={<Tooltip title={isOfficial ? `${PRODUCT_NAME} 官方内置技能` : `作者：${item.author || "未提供"}`}><span className="skill-origin-label">{isOfficial ? "官方" : "市场"}</span></Tooltip>}>
+                        <Button type="primary" size="small" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.releaseId}
+                            disabled={!canInstallMarketRelease({ busy, installedLoading, installedError, installation, unsupportedReasons: itemUnsupported })}
+                            onClick={() => requestInstall(item, false)}>{installLabel}</Button>
+                    </SkillCard>;
+                }) : local.map(skill => {
                     const origin = skillOrigin(skill);
-                    return <article className="workspace-list-row" key={skill.skillId}>
-                    <div className="workspace-list-copy">
-                        <h2><button type="button" className="workspace-item-title" onClick={() => openLocal(skill)}>{skill.skillName}</button></h2>
-                    </div>
-                    <div className="workspace-list-controls">
-                        <Tooltip title={origin.hint}><span className="skill-origin-label">{origin.label}</span></Tooltip>
-                        <Button size="small" onClick={() => openLocal(skill)} disabled={busy}>查看详情</Button>
-                        <label className="skill-market-toggle"><span>{skill.isAdded ? "已启用" : "已停用"}</span><Switch size="sm" aria-label={`启用${skill.skillName}`} checked={skill.isAdded} disabled={busy} onChange={() => void action(() => skill.isAdded ? removeSkill(skill.skillId) : addSkill(skill.skillId), skill.isAdded ? "已停用，不再供助手选择" : "已启用")} /></label>
+                    return <SkillCard key={skill.skillId} name={skill.skillName} icon={BookOpen}
+                        onOpen={() => openLocal(skill)}
+                        origin={<Tooltip title={origin.hint}><span className="skill-origin-label">{origin.label}</span></Tooltip>}>
+                        <label className="skill-market-toggle"><span>{skill.isAdded ? "已启用" : "已停用"}</span><Switch size="sm" aria-label={`启用${skill.skillName}`} checked={skill.isAdded} disabled={busy} onChange={() => toggleSkill(skill)} /></label>
                         <Dropdown trigger={["click"]} menu={{ items: [
                             ...(skill.sourceType === "market" ? [
                                 { key: "updates", label: "检查更新", onClick: () => changeTab("market", { q: skill.skillName }) },
@@ -375,18 +289,18 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                             ] : skill.sourceType === "builtin" && !skill.isOwner ? [
                                 { key: "fork", label: "创建私人副本", onClick: () => void action(async () => openEditor((await forkSkill(skill.skillId)).skill), "已创建私人副本") },
                             ] : [
-                                { key: "edit", label: "编辑技能", onClick: () => void action(async () => openEditor((await getSkill(skill.skillId)).skill), undefined, "无法打开技能编辑", "请刷新“我的技能”后重新打开。") },
+                                { key: "edit", label: "编辑技能", onClick: () => void action(async () => openEditor((await getSkill(skill.skillId)).skill), undefined, "无法打开技能编辑", "请刷新“我的 Skill”后重新打开。") },
                                 { key: "publish", label: "分享投稿", onClick: () => changeTab("publish", { skillId: skill.skillId }) },
                             ]),
                             ...(skill.isOwner ? [{ type: "divider" as const }, { key: "delete", label: "删除技能", danger: true, onClick: () => deleteLocal(skill) }] : []),
                         ] }}><Button type="text" size="small" aria-label={`管理${skill.skillName}`} disabled={busy} icon={<MoreHorizontal className="size-4" />} /></Dropdown>
-                    </div>
-                </article>; })}
+                    </SkillCard>;
+                })}
                 </div>
-                {(tab === "mine" ? total === 0 : visibleMarketItems.length === 0 && visiblePublicItems.length === 0) ? <p className="skill-market-empty">{tab === "mine" && !query.trim() ? "还没有技能。可以从市场安装，或导入自己的 SKILL.md。" : "没有找到匹配的技能。"}</p> : null}
+                {empty ? <p className="skill-market-empty">{tab === "mine" && !query.trim() ? "还没有技能。可以从市场安装，或导入自己的 SKILL.md。" : "没有找到匹配的技能。"}</p> : null}
             </>}
             </div>
-            {!preview && !loading && !error && (tab === "mine" || marketSource !== "public") ? <PaginationBar current={page} pageSize={SKILL_PAGE_SIZE} total={total} pageSizeOptions={[SKILL_PAGE_SIZE]} itemLabel="项" onChange={(next) => {
+            {!publicDirectory && !loading && !error ? <PaginationBar current={page} pageSize={SKILL_PAGE_SIZE} total={total} pageSizeOptions={[SKILL_PAGE_SIZE]} itemLabel="项" onChange={(next) => {
                 setPagination({ context: pageContext, page: next });
                 listRef.current?.scrollIntoView({ block: "start" });
             }} /> : null}
@@ -412,7 +326,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                     </section>
                     <section className="skill-release-section">
                         <details className="skill-release-notes"><summary>安装与运行说明</summary>
-                            <p>模型与费用请按技能说明确认。安装只保存文件，使用时由你选择模型。</p><p>安装后不会自动运行，也不会替你切换模型。后续更新需要再次确认。</p>
+                            <p>新安装的技能默认启用，可在「我的 Skill」里停用。</p><p>安装后不会自动运行，也不会替你切换模型。后续更新需要再次确认。</p>
                         </details>
                     </section>
                     <MarketFilePreview key={release.releaseId} skillId={release.skillId} releaseId={release.releaseId} />
@@ -422,7 +336,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                 </div>
             </div> : null}
         </AppModal>
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(publicDetail)} title={publicDetail?.name || "技能详情"} onCancel={() => setPublicDetail(null)} footer={<Button type="primary" loading={busy || Boolean(publicDetail && installingRelease === publicDetail.id)} disabled={installedLoading || publicDetailInstalled} onClick={() => { if (publicDetail) requestPublicInstall(publicDetail, true); }}>{publicDetailInstalled ? "已安装" : "安装此技能"}</Button>} width="min(760px, calc(100vw - 32px))">
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(publicDetail)} title={publicDetail?.name || "技能详情"} onCancel={() => setPublicDetail(null)} footer={<Button type="primary" loading={busy || Boolean(publicDetail && installingRelease === publicDetail.id)} disabled={installedLoading || Boolean(installedError) || publicDetailInstalled} onClick={() => { if (publicDetail) requestInstall(publicDetail, true); }}>{publicDetailInstalled ? "已安装" : "安装此技能"}</Button>} width="min(760px, calc(100vw - 32px))">
             {publicDetail ? <div className="skill-market-preview" tabIndex={0} role="region" aria-label="公共技能详情内容">
                 <div className="skill-release-overview">
                     <dl className="skill-release-metadata">
@@ -436,7 +350,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
                     <section className="skill-release-section">
                         <details className="skill-release-notes" open><summary>安装与运行说明</summary>
                             <p>安装时从 GitHub 仓库 {publicDetail.source} 下载技能文件。</p>
-                            <p>安装后只保存技能文件，可在「我的技能」中查看完整文件、手动同步最新提交或启用给画布助手。</p>
+                            <p>安装后默认启用，定期从 GitHub 同步更新。可在「我的 Skill」里查看文件、手动同步或停用。</p>
                         </details>
                     </section>
                 </div>
@@ -452,10 +366,7 @@ export default function SkillMarketplace({ query = "", preview = false }: { quer
             categories={fallbackSkillCategories}
             onClose={closeLocal}
             onEdit={openEditor}
-            onAdd={(skill) => void action(async () => {
-                const res = skill.isAdded ? await removeSkill(skill.skillId) : await addSkill(skill.skillId);
-                setDetail(res.skill);
-            }, skill.isAdded ? "已停用，不再供助手选择" : "已启用")}
+            onAdd={toggleSkill}
             onLike={(skill) => void action(async () => {
                 const res = skill.isLike ? await unlikeSkill(skill.skillId) : await likeSkill(skill.skillId);
                 setDetail(res.skill);

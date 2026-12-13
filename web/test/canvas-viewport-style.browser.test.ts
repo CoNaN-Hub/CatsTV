@@ -1,10 +1,17 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { readAppGlobalsSource } from "./helpers/app-styles";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type Route } from "playwright";
 
 let browser: Browser;
 let page: Page;
+let serveFixture: (route: Route) => Promise<void>;
+
+async function viewportPage(deviceScaleFactor = 1) {
+    const fixture = await browser.newPage({ viewport: { width: 900, height: 650 }, deviceScaleFactor });
+    await fixture.route("https://beeftv-viewport.test/**", serveFixture);
+    return fixture;
+}
 
 beforeAll(async () => {
     const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/canvas-viewport-style-harness.tsx"], target: "browser", format: "esm",
@@ -18,8 +25,7 @@ beforeAll(async () => {
     const worldRules = source.match(/^    \.canvas-world-(?:layer|raster-layer)\s*\{[^}]*\}/gm)!.join("\n");
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
     browser = await chromium.launch({ headless: true, executablePath });
-    page = await browser.newPage({ viewport: { width: 900, height: 650 } });
-    await page.route("https://beeftv-viewport.test/**", route => {
+    serveFixture = route => {
         const url = new URL(route.request().url());
         return route.fulfill(url.pathname === "/app.js" ? { contentType: "text/javascript", body: script } : { contentType: "text/html", body: `<style>
             ${url.searchParams.has("unregistered") ? "" : registration} ${worldRules}
@@ -28,13 +34,14 @@ beforeAll(async () => {
             .test-node{position:absolute;width:160px;height:90px;background:#282828;border:1px solid #aaa;color:white}
             .test-title{font:12px sans-serif;transform-origin:0 0;transform:scale(var(--canvas-live-inverse-scale))}
             </style><div id="root"></div><script type="module">import {mountViewportStyleHarness} from '/app.js';mountViewportStyleHarness(document.getElementById('root'));</script>` });
-    });
+    };
+    page = await viewportPage();
 }, 30_000);
 afterAll(async () => { await browser?.close(); });
 
-async function mount(query = "") {
-    await page.goto("https://beeftv-viewport.test/?" + query);
-    await page.locator('[data-node-id="0"]').waitFor();
+async function mount(query = "", fixture = page) {
+    await fixture.goto("https://beeftv-viewport.test/?" + query);
+    await fixture.locator('[data-node-id="0"]').waitFor();
 }
 
 test("panning does not propagate camera coordinates into every node and SVG descendant", async () => {
@@ -89,13 +96,12 @@ test("first-render CSS, live pan/zoom and committed transforms share the same ge
 
 test("registration preserves pixels across themes, DPR, pan/zoom and commit", async () => {
     for (const dpr of [1, 2]) {
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 650, deviceScaleFactor: dpr, mobile: false });
+        const page = await viewportPage(dpr);
         try {
             for (const theme of ["dark", "light"]) {
                 const captures: Buffer[][] = [];
                 for (const unregistered of [false, true]) {
-                    await mount(`theme=${theme}&scale=0.5${unregistered ? "&unregistered" : ""}`);
+                    await mount(`theme=${theme}&scale=0.5${unregistered ? "&unregistered" : ""}`, page);
                     const stages: Buffer[] = [await page.screenshot()];
                     await page.evaluate(() => (window as any).viewportStyle.preview({ x: -72.25, y: 31.5, k: 0.75 }));
                     stages.push(await page.screenshot());
@@ -106,7 +112,7 @@ test("registration preserves pixels across themes, DPR, pan/zoom and commit", as
                 for (let stage = 0; stage < 3; stage++) expect(captures[0][stage].equals(captures[1][stage])).toBe(true);
                 expect(captures[0][1].equals(captures[0][2])).toBe(true);
             }
-        } finally { await cdp.detach(); }
+        } finally { await page.close(); }
     }
 });
 
@@ -125,6 +131,35 @@ test("graphics events stay synchronous and optional overlay/scroll notifications
         return { graphics, overlays, scrolls };
     });
     expect(result).toEqual({ graphics: ["translate3d(15px, 25px, 0px) scale(2)", "translate3d(35px, -45px, 0px) scale(2)"], overlays: 1, scrolls: 1 });
+});
+
+test("dots are still painted at 20% zoom on normal and Retina screens", async () => {
+    for (const dpr of [1, 2]) {
+        const page = await viewportPage(dpr);
+        try {
+            for (const theme of ["dark", "light"]) {
+                await mount(`theme=${theme}&scale=0.2&nodes=1`, page);
+                // Sample an empty area: CSS radius and opacity can be nonzero even
+                // when the rasterized tile misses every pixel in the gradient.
+                const png = await page.screenshot({ clip: { x: 300, y: 200, width: 160, height: 160 } });
+                const result = await page.evaluate(async data => {
+                    const picture = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
+                    const ctx = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+                    ctx.drawImage(picture, 0, 0);
+                    const pixels = ctx.getImageData(0, 0, picture.width, picture.height).data;
+                    const bins = new Uint32Array(256);
+                    for (let i = 0; i < pixels.length; i += 4) bins[pixels[i]]++;
+                    const base = bins.indexOf(Math.max(...bins));
+                    const count = bins.reduce((n, count, tone) => n + (Math.abs(tone - base) >= 7 ? count : 0), 0);
+                    return { base, count, width: picture.width };
+                }, png.toString("base64"));
+                expect(result.width).toBe(160 * dpr);
+                expect(result.base).toBe(theme === "dark" ? 14 : 240);
+                expect(result.count).toBeGreaterThan(200);
+                expect(result.count).toBeLessThan(1500);
+            }
+        } finally { await page.close(); }
+    }
 });
 
 test("default dots follow the camera and fade at low zoom", async () => {

@@ -2,6 +2,12 @@
     container: workbench-canvas / inline-size;
 }
 
+.canvas-workbench-breadcrumb, .canvas-workbench-top-actions {
+    background-color: var(--sidebar);
+    padding: 2px 6px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 7%);
+}
 .canvas-workbench-breadcrumb {
     color: var(--muted-foreground);
 }
@@ -24,10 +30,17 @@
 .canvas-workbench-create {
     grid-column: 2;
     display: flex;
-    align-items: center;
+    align-items: end;
     justify-content: center;
-    gap: var(--space-3);
+    gap: 10px;
     max-width: calc(100cqw - var(--canvas-inset-x) * 2);
+}
+
+.dark .canvas-workbench-create {
+    --launcher-shell: linear-gradient(#252525, #181818);
+    --launcher-edge: #343434;
+    --launcher-hint: #9c9c9c;
+    --launcher-key: #363636;
 }
 
 .canvas-workbench-utilities {
@@ -95,10 +108,11 @@
 .canvas-workbench-add {
     width: 46px;
     height: 46px;
-    border: 1px solid var(--border);
+    margin-block-end: 4px;
+    border: 1px solid var(--launcher-edge, var(--border));
     border-radius: 50%;
-    background: var(--surface);
-    color: var(--muted-foreground);
+    background: var(--launcher-shell, var(--surface));
+    color: var(--launcher-hint, var(--muted-foreground));
     pointer-events: auto;
 }
 
@@ -118,10 +132,13 @@
 
 .canvas-workbench-view-controls .canvas-zoom-menu { pointer-events: auto; }
 .canvas-workbench-toolbar .canvas-add-node-menu { max-width: 100%; }
+.canvas-workbench-toolbar:has(.canvas-assistant-launcher) .canvas-add-node-menu {
+    --canvas-dock-popover-offset: 64px;
+}
 
-@container workbench-canvas (max-width: 650px) {
-    .canvas-workbench-create { margin-block-end: 45px; }
+@container workbench-canvas (max-width: 984px) {
+    .canvas-workbench-toolbar .canvas-workbench-create { margin-block-end: 45px; }
     .canvas-workbench-toolbar:has(.canvas-assistant-launcher) .canvas-add-node-menu {
-        --canvas-dock-popover-offset: 104px;
+        --canvas-dock-popover-offset: 109px;
     }
 }

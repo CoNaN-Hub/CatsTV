@@ -845,7 +845,7 @@ export function renderMarkdownReport(report) {
       ? ` (缓存命中 \`${s.totalCachedTokens}\` tok / \`${((s.totalCachedTokenRatio || 0) * 100).toFixed(1)}%\`)`
       : '';
   const lines = [
-    '# BeefTV 内置创作助手评测报告 (Eval Harness)',
+    '# Cat‘s TV 内置创作助手评测报告 (Eval Harness)',
     '',
     `- **生成时间**: \`${report.generatedAt}\``,
     `- **整体状态**: **${report.status.toUpperCase()}**`,

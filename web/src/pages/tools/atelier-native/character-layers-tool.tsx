@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { createClientId } from "@/lib/client-id";
 import { uploadResourceFile } from "@/services/api/resources";
 import {
-    cancelAtelierGeneration, listAtelierModels, readAtelierGeneration, submitAtelierGeneration,
+    cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
 } from "../atelier-ai/bridge";
 import {
     characterPartPrompt, characterParts, exportCharacterLayers, extractCharacterMask,
@@ -14,7 +14,7 @@ import { createAtelierResultSaver } from "../atelier/transfer";
 import { toolCanvasResultPath } from "../tools-delivery";
 import type { ToolSource } from "../tools-ai-contract";
 import { exportGameToolFile } from "./game-tool-delivery";
-import { FileButton, LayeredPreview, useInitialLayeredImage, useLayeredToolOperation } from "./layered-tool-common";
+import { FileButton, LayeredPreview, useInitialLayeredImage, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
 import { canvasPng, renderLayerComposition } from "./psd-project";
 import { assertSketchSize } from "./sketch-project";
 
@@ -43,11 +43,9 @@ export function CharacterLayersTool({ projectId, initialSource }: { projectId?: 
     const [view, setView] = useState<"source" | "composition" | "part">("source");
     const [backdrop, setBackdrop] = useState<Backdrop>("green");
     const [detail, setDetail] = useState("");
-    const [model, setModel] = useState("");
     const runningTask = useRef<string | undefined>(undefined);
     const operation = useLayeredToolOperation();
-    const models = listAtelierModels("image").filter((item) => item.supportsImageReference);
-    const selectedModel = models.find((item) => item.id === model) ?? models.find((item) => item.preferred) ?? models[0];
+    const { model: selectedModel, picker: modelPicker } = useLayeredModel("image", true);
     const selectedLayer = layers.find((layer) => layer.id === selected);
     const missing = parts.filter((part) => !layers.some((layer) => layer.id === part));
     const rankedParts = [
@@ -209,10 +207,10 @@ export function CharacterLayersTool({ projectId, initialSource }: { projectId?: 
                 }}>
                     <LayeredPreview image={view === "composition" ? preview : view === "part" ? selectedLayer?.image : source?.file}
                         alt={view === "composition" ? "角色合成" : view === "part" ? (selectedLayer?.name ?? "角色部件") : "角色原图"}
-                        empty={view === "composition" ? "正在合成角色图层。" : "将角色图拖到这里，或上传一张图片。"} />
+                        empty={view === "composition" ? "正在合成角色图层。" : "将角色图拖到这里"} />
                 </div>
                 <div className="atelier-native-toolbar">
-                    <FileButton label="导入角色图" accept="image/*" disabled={operation.busy} onFile={accept} />
+                    <FileButton primary={!source} label="导入角色图" accept="image/*" disabled={operation.busy} onFile={accept} />
                     {source && <small>{source.width} × {source.height}</small>}
                     <span className="atelier-native-spacer" />
                     <Button disabled={!layers.length || operation.busy} onClick={() => exportAll("zip")}>导出 PNG 部件包</Button>
@@ -237,9 +235,8 @@ export function CharacterLayersTool({ projectId, initialSource }: { projectId?: 
                 <h2>提取设置</h2>
                 <strong>{labels[selected]}</strong>
                 <FileButton label="导入部件蒙版" accept="image/*" disabled={!source || operation.busy} onFile={applyMask} />
-                <small>使用同尺寸蒙版可直接保留原图像素。选择图像模型可补绘遮挡区域。</small>
-                <Select aria-label="图像模型" value={selectedModel?.id} placeholder="选择支持参考图的模型" disabled={operation.busy}
-                    options={models.map((item) => ({ value: item.id, label: item.label }))} onChange={setModel} />
+                <small>同尺寸蒙版保留原图像素，模型可补绘遮挡区域。</small>
+                <Select aria-label="图像模型" {...modelPicker} disabled={operation.busy || !selectedModel} />
                 <Select aria-label="生成底色" value={backdrop} onChange={setBackdrop} disabled={operation.busy}
                     options={[{ value: "green", label: "绿底自动抠图" }, { value: "magenta", label: "洋红底自动抠图" }, { value: "alpha", label: "读取模型输出透明度" }]} />
                 <Input.TextArea aria-label="提取要求" placeholder="补充部件范围或遮挡关系" value={detail}

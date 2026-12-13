@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
+import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
@@ -74,7 +75,7 @@ afterEach(async () => {
 
 async function openDelete(title: string) {
     await page.getByRole("button", { name: `画布操作：${title}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "删除画布", exact: true }).click();
+    await page.getByRole("menuitem", { name: "删除", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     expect(await dialog.textContent()).toContain(title);
@@ -85,7 +86,8 @@ test("the row menu can open by keyboard and cancelling sends no deletion", async
     await page.goto(new URL("/canvas/root", server.url).href);
     await page.getByRole("button", { name: "画布操作：同组画布", exact: true }).press("Enter");
     await page.waitForFunction(() => Boolean(document.activeElement?.closest('[role="menu"]')));
-    await page.keyboard.press("ArrowDown");
+    expect(await page.getByRole("menuitem").allTextContents()).toEqual(["重命名", "复制画布", "移动至…", "删除"]);
+    await page.keyboard.press("End");
     await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
@@ -98,6 +100,50 @@ test("the row menu can open by keyboard and cancelling sends no deletion", async
     await page.getByRole("link", { name: "同组画布", exact: true }).waitFor();
 });
 
+test("the row menu saves a renamed canvas, copies its latest edit and moves the copy only", async () => {
+    const writes: Partial<CanvasProject>[] = [];
+    await page.route("**/api/ops/canvas.document.*", async route => {
+        const { params } = route.request().postDataJSON();
+        writes.push({ id: params.canvasId, ...(params.document ?? params.fields) });
+        const revision = (params.baseRevision ?? params.expectedRevision) + 1;
+        await route.fulfill({ json: { code: 0, data: { revision, result: { canvasId: params.canvasId, revision } } } });
+    });
+    await page.route("**/api/canvas-projects/*", async route => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        const { project } = route.request().postDataJSON();
+        writes.push(project);
+        await route.fulfill({ json: { code: 0, data: { project: { ...project, revision: 1 } } } });
+    });
+    await page.goto(new URL("/canvas/root", server.url).href);
+    const action = async (title: string, name: string) => {
+        await page.getByRole("button", { name: `画布操作：${title}`, exact: true }).click();
+        await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const dialog = page.getByRole("dialog");
+    await action("根画布", "重命名");
+    await dialog.getByRole("textbox", { name: "画布名称" }).fill("开场");
+    await dialog.getByRole("button", { name: "确定" }).click();
+    await dialog.waitFor({ state: "detached" });
+    expect(writes[0]).toMatchObject({ id: "root", canvasTitle: "开场" });
+    await page.getByRole("button", { name: "编辑测试画布" }).click();
+    await action("开场", "复制画布");
+    await page.getByText("画布副本已创建", { exact: true }).waitFor();
+    expect(writes[1]).toMatchObject({ canvasTitle: "开场 副本", workspaceProjectId: "root", nodes: [{ title: "本地编辑" }] });
+    expect(writes[1].id).not.toBe("root");
+    await action("开场 副本", "移动至…");
+    await dialog.getByRole("combobox", { name: "目标项目" }).click();
+    await page.locator(".ant-select-item-option").getByText("独立项目", { exact: true }).click();
+    await dialog.getByRole("button", { name: "移动", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    expect(writes[2]).toMatchObject({ id: writes[1].id, workspaceProjectId: "solo" });
+    expect(new URL(page.url()).pathname).toBe("/canvas/root");
+    expect(await page.getByRole("link", { name: "开场", exact: true }).getAttribute("aria-current")).toBe("page");
+    await page.getByRole("button", { name: "测试项目", exact: true }).click();
+    await page.getByRole("link", { name: "开场 副本", exact: true }).click();
+    await page.waitForURL(`**/canvas/${writes[1].id}`);
+    await page.getByText("本地编辑", { exact: true }).waitFor();
+}, 12_000);
+
 test("deleting a non-current summary keeps dispatch open and records the complete deleted canvas", async () => {
     const currentUrl = new URL("/canvas/root?dispatch=main", server.url).href;
     await page.goto(currentUrl);
@@ -107,7 +153,7 @@ test("deleting a non-current summary keeps dispatch open and records the complet
     expect(deleted).toEqual(["summary"]);
     expect(page.url()).toBe(currentUrl);
     await page.getByRole("link", { name: "摘要画布", exact: true }).waitFor({ state: "detached" });
-    expect(await page.getByRole("link", { name: "根画布 · Super Agent" }).getAttribute("aria-current")).toBe("page");
+    expect(await page.getByRole("link", { name: "根画布", exact: true }).getAttribute("aria-current")).toBe("page");
     expect(await page.getByLabel("删除历史").textContent()).toBe("summary 完整画布内容");
 });
 

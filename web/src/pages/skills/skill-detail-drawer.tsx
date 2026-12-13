@@ -7,6 +7,7 @@ import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2,
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { formatCatalogCopy } from "@/lib/product-brand";
 import { skillMarkdownBody } from "./skill-document";
 import { skillFailureMessage } from "./skill-feedback";
 
@@ -167,7 +168,8 @@ function SkillFilePreview({ skill, file, content, mode, filePaths, onNavigate }:
         return <div className="skill-package-empty"><FileArchive className="mb-3 size-9" /><div>该文件不支持在线预览</div><a className="mt-3 inline-flex items-center gap-1 text-foreground underline" href={rawURL} target="_blank" rel="noreferrer">打开原始文件<ExternalLink className="size-3.5" /></a></div>;
     }
     if (file.kind === "markdown" && mode === "preview") {
-        return <SkillMarkdown source={content.content} currentPath={file.path} filePaths={filePaths} onNavigate={onNavigate} />;
+        const preview = skill.sourceType === "builtin" ? formatCatalogCopy(content.content) : content.content;
+        return <SkillMarkdown source={preview} currentPath={file.path} filePaths={filePaths} onNavigate={onNavigate} />;
     }
     return <pre className="skill-package-source"><code>{content.content}</code></pre>;
 }
@@ -267,10 +269,10 @@ export function SkillPackageAbout({ skill, categories }: { skill: Pick<Skill, "d
     return (
         <details className="skill-package-about">
             <summary>技能介绍</summary>
-            {skill.description ? <p>{skill.description}</p> : null}
+            {skill.description ? <p>{skill.sourceType === "builtin" ? formatCatalogCopy(skill.description) : skill.description}</p> : null}
             <dl>
                 <div><dt>版本</dt><dd>{skill.version || "1.0.0"}</dd></div>
-                {skill.effectiveUser?.name ? <div><dt>作者</dt><dd>{skill.effectiveUser.name}</dd></div> : null}
+                {skill.effectiveUser?.name ? <div><dt>作者</dt><dd>{skill.sourceType === "builtin" ? formatCatalogCopy(skill.effectiveUser.name, "author") : skill.effectiveUser.name}</dd></div> : null}
                 <div><dt>来源</dt><dd>{sourceLabel(skill.sourceType)}</dd></div>
                 <div><dt>分类</dt><dd>{skillCategoryLabel(skill.tag, categories)}</dd></div>
                 <div><dt>更新于</dt><dd>{formatSkillDate(skill.updatedAt)}</dd></div>
@@ -280,7 +282,7 @@ export function SkillPackageAbout({ skill, categories }: { skill: Pick<Skill, "d
 }
 
 export function sourceLabel(source: string) {
-    if (source === "market") return "技能市场";
+    if (source === "market") return "Skill 市场";
     if (source === "github") return "GitHub";
     if (source === "zip") return "ZIP 技能包";
     if (source === "builtin") return "内置技能";

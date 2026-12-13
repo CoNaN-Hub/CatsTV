@@ -1,6 +1,7 @@
 package modelcatalog
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -34,19 +35,20 @@ type AssistantModelProfile struct {
 }
 
 type AssistantChannel struct {
-	ID            string                  `json:"id"`
-	Name          string                  `json:"name"`
-	BaseURL       string                  `json:"baseUrl"`
-	APIKey        string                  `json:"apiKey"`
-	CredentialRef string                  `json:"credentialRef"`
-	Enabled       bool                    `json:"enabled"`
-	Pinned        bool                    `json:"pinned"`
-	Scope         string                  `json:"scope"`
-	APIFormat     string                  `json:"apiFormat"`
-	InterfaceType string                  `json:"interfaceType"`
-	Models        []string                `json:"models"`
-	ModelAliases  map[string]string       `json:"modelAliases"`
-	ModelProfiles []AssistantModelProfile `json:"modelProfiles"`
+	ID             string                  `json:"id"`
+	Name           string                  `json:"name"`
+	BaseURL        string                  `json:"baseUrl"`
+	APIKey         string                  `json:"apiKey"`
+	CredentialRef  string                  `json:"credentialRef"`
+	Enabled        bool                    `json:"enabled"`
+	Pinned         bool                    `json:"pinned"`
+	Scope          string                  `json:"scope"`
+	APIFormat      string                  `json:"apiFormat"`
+	InterfaceType  string                  `json:"interfaceType"`
+	Models         []string                `json:"models"`
+	DisabledModels []string                `json:"disabledModels"`
+	ModelAliases   map[string]string       `json:"modelAliases"`
+	ModelProfiles  []AssistantModelProfile `json:"modelProfiles"`
 	// LegacyIDs are IDs this channel was saved under in earlier releases;
 	// saved "<legacy>::model" references resolve to this channel.
 	LegacyIDs []string `json:"legacyIds"`
@@ -63,6 +65,26 @@ type AssistantConfigSnapshot struct {
 	AudioModel             string             `json:"audioModel"`
 	BaseURL                string             `json:"baseUrl"`
 	Channels               []AssistantChannel `json:"channels"`
+}
+
+// Decode defaults only the in-memory view. Refreshing the catalog must leave
+// legacy connections that had no switch unchanged on disk.
+func (s *AssistantConfigSnapshot) Decode(data []byte) error {
+	raw := struct {
+		*AssistantConfigSnapshot
+		Channels []json.RawMessage `json:"channels"`
+	}{AssistantConfigSnapshot: s}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	s.Channels = make([]AssistantChannel, len(raw.Channels))
+	for i, body := range raw.Channels {
+		s.Channels[i].Enabled = true
+		if err := json.Unmarshal(body, &s.Channels[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ManagedCredentialLookup fills hosted-channel secrets that are not stored in
@@ -300,6 +322,9 @@ func ResolveAssistantGenerationModel(snapshot AssistantConfigSnapshot, kind, sel
 		return AssistantGenerationChoice{}
 	}
 	display, modelKey := AssistantGenerationModelKey(snapshot, kind)
+	if len(snapshot.Channels) > 0 && normalizeAssistantGenerationModel(snapshot, modelKey) == "" {
+		return AssistantGenerationChoice{}
+	}
 	return AssistantGenerationChoice{Display: display, ModelKey: modelKey}
 }
 
@@ -394,8 +419,8 @@ func assistantModelAlias(channel AssistantChannel, modelID string) string {
 // lists the ID as legacy, the same order the web client uses.
 func findEnabledAssistantChannel(snapshot AssistantConfigSnapshot, channelID string) (AssistantChannel, bool) {
 	for _, channel := range snapshot.Channels {
-		if channel.Enabled && channel.ID == channelID {
-			return channel, true
+		if channel.ID == channelID {
+			return channel, channel.Enabled
 		}
 	}
 	for _, channel := range snapshot.Channels {
@@ -422,7 +447,7 @@ func findEnabledAssistantChannelForModel(snapshot AssistantConfigSnapshot, model
 // normalizeModelOptionValue 一致；列表缺省时回退 modelProfiles，兼容不完整快照。
 func assistantChannelHasModel(channel AssistantChannel, modelID string) bool {
 	modelID = strings.TrimSpace(modelID)
-	if modelID == "" {
+	if modelID == "" || slices.Contains(channel.DisabledModels, modelID) {
 		return false
 	}
 	listed := false

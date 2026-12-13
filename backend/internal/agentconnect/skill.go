@@ -16,7 +16,7 @@ const (
 	skillSource     = "beeftv-desktop"
 )
 
-var errSkillNotOwned = errors.New("skill directory is not managed by BeefTV")
+var errSkillNotOwned = errors.New("skill directory is not managed by Cat‘s TV")
 
 func markerContent() []byte {
 	version := strings.TrimSpace(buildinfo.Version)

@@ -36,7 +36,7 @@ afterAll(async () => { await browser?.close(); server?.stop(true); }, 30000);
 async function open(options: { reduced?: boolean; dark?: boolean; mobile?: boolean } = {}): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: options.mobile ? 390 : 1424, height: 921 }, reducedMotion: options.reduced ? "reduce" : "no-preference" });
     await page.goto(server.url.toString() + (options.dark ? "?theme=dark" : ""));
-    await page.getByRole("button", { name: "删除渠道 工作室渠道" }).waitFor();
+    await page.getByRole("button", { name: "工作室渠道 模型", exact: true }).waitFor();
     return page;
 }
 
@@ -221,6 +221,7 @@ for (const reduced of [false, true]) {
                 const page = await open({ reduced, dark, mobile });
                 const screenshotBase = process.env.BEEFTV_SETTINGS_SCREENSHOT_DIR && `${process.env.BEEFTV_SETTINGS_SCREENSHOT_DIR}/delete-${reduced ? "reduced" : "normal"}-${dark ? "dark" : "light"}-${mobile ? "mobile" : "desktop"}`;
                 try {
+                    await page.getByRole("button", { name: "工作室渠道 模型", exact: true }).click();
                     const trigger = page.getByRole("button", { name: "删除渠道 工作室渠道" });
                     if (screenshotBase) await page.screenshot({ path: `${screenshotBase}-before.png` });
                     await trigger.click();

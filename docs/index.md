@@ -1,6 +1,6 @@
-# BeefTV 文档
+# Cat‘s TV 文档
 
-BeefTV 是一个本地优先、轻量、AI Native 的视频工作台。本页只收录公开使用、开发和维护所需的文档。
+Cat‘s TV 是一个本地优先、轻量、AI Native 的视频工作台。本页只收录公开使用、开发和维护所需的文档。
 
 ## 开始使用
 
@@ -20,7 +20,7 @@ BeefTV 是一个本地优先、轻量、AI Native 的视频工作台。本页只
 - [本地工作区数据源](local-workspace-data-sources.md)
 - [模型配置持久化](local-model-config-persistence.md)
 - [存储与导出设置](storage-settings.md)
-- [桌面账号与钱包](content/docs/backend/desktop-account.mdx)
+- [本地用户与模型接入](content/docs/backend/desktop-account.mdx)
 - [提示词长度由服务端校验](content/docs/backend/video-prompt-limits.mdx)
 
 ## 开发参考

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,8 @@ var (
 )
 
 type Job struct {
+	LayerIDs            []string          `json:"layerIds,omitempty"`
+	AngleIDs            []string          `json:"angleIds,omitempty"`
 	ID                  string            `json:"id"`
 	Provider            string            `json:"provider"`
 	Kind                string            `json:"kind"`
@@ -127,10 +130,19 @@ func (s *Jobs) Submit(owner, canvas, id, provider string, request Request) (Job,
 		(provider == "libtv" && request.Kind == "audio") ||
 		(provider == "google-flow" && (request.Kind == "video" || request.Kind == "image" || request.Kind == "audio")) ||
 		(provider == "gemini-web" && (request.Kind == "text" || request.Kind == "image" || request.Kind == "video"))
+	template := request.Model == GeminiFlowShotExplorer
 	validRecovery := (provider == "google-flow" && (request.Kind == "image" || request.Kind == "audio")) ||
-		(provider == "gemini-web" && (request.Kind == "text" || request.Kind == "video"))
+		(provider == "gemini-web" && (request.Kind == "text" || request.Kind == "video" || (template && request.Kind == "image")))
+	editing := request.ImageEdit != ""
+	validEdit := request.Kind == "image" && request.ReferenceNodeID != "" && request.BrowserReference != nil &&
+		!request.ExistingMedia && request.Ratio == "" && request.Resolution == "" &&
+		((provider == "gemini-web" && request.Model == "Nano Banana 3" && (request.ImageEdit == "layers" || request.ImageEdit == "motion")) ||
+			(provider == "codex" && request.Model == "image_gen" && request.ImageEdit == "motion"))
+	validTemplate := provider == "gemini-web" && request.Kind == "image" && request.ReferenceNodeID != "" &&
+		(request.ExistingMedia || request.BrowserReference != nil) && request.Ratio == "" && request.Resolution == ""
 	if runner == nil || !validKind || (request.ExistingVideo && (provider != "google-flow" || request.Kind != "video")) ||
 		(request.ExistingMedia && !validRecovery) ||
+		(template && !validTemplate) || (editing && !validEdit) || (!editing && !template && (request.ReferenceNodeID != "" || request.BrowserReference != nil)) ||
 		(request.FirstFrame != nil && (provider != "lovart" || request.Kind != "video")) ||
 		(request.Voice != "" && (provider != "libtv" || request.Kind != "audio")) ||
 		request.Prompt == "" || len(request.Prompt) > 25_000 ||
@@ -272,6 +284,9 @@ func (s *Jobs) execute(owner, dir, workDir string, job Job, request Request, run
 		if job.Settings != nil && job.Settings.FirstFrame != nil {
 			result.Settings.FirstFrame = job.Settings.FirstFrame
 		}
+		if job.Settings != nil && job.Settings.ReferenceNodeID != "" {
+			result.Settings.ReferenceNodeID = job.Settings.ReferenceNodeID
+		}
 		job.Settings = result.Settings
 	}
 	if result.JobID != "" {
@@ -295,6 +310,26 @@ func (s *Jobs) execute(owner, dir, workDir string, job Job, request Request, run
 			job.State, job.Detail = "failed", "渠道已返回结果，但素材入库失败。"
 		} else {
 			job.ResourceID = resourceID
+			layers := request.ImageEdit == "layers"
+			if layers {
+				job.LayerIDs = []string{resourceID}
+			}
+			for index, path := range result.AnglePaths {
+				id, saveErr := s.saveMedia(owner, filepath.Base(filepath.Dir(dir))+":"+job.ID+":angle:"+strconv.Itoa(index+1), "image", workDir, path)
+				if saveErr != nil {
+					if layers {
+						job.State, job.Detail = "failed", "部分图层未能保存，已保留渠道结果。"
+					} else {
+						job.Detail = "部分角度未能保存，请从原对话补取。"
+					}
+					break
+				}
+				if layers {
+					job.LayerIDs = append(job.LayerIDs, id)
+				} else {
+					job.AngleIDs = append(job.AngleIDs, id)
+				}
+			}
 			if job.Provider == "lovart" {
 				job.Detail = result.Text
 			}

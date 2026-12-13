@@ -5,74 +5,12 @@
     gap: 8px;
 }
 
-.app-workspace-sidebar-contact-row {
-    display: grid;
-    min-width: 0;
-    min-height: 36px;
-    align-items: center;
-    margin-bottom: 4px;
-}
-
 .app-workspace-sidebar-utility-row:not(.is-collapsed) {
     padding-inline: 2px 4px;
 }
 
-.app-workspace-sidebar-contact-row > * {
-    grid-area: 1 / 1;
-    min-width: 0;
-}
-
-.app-workspace-sidebar-contact-row > [inert] {
-    pointer-events: none;
-}
-
-.app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-contact-row {
-    justify-items: center;
-}
-
-.app-workspace-sidebar-utility-row:not(.is-collapsed) {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0;
-}
-
-.app-workspace-sidebar-utility-row:not(.is-collapsed) > .app-workspace-update {
-    grid-column: 1 / span 4;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-}
-
-.app-workspace-sidebar-utility-row:not(.is-collapsed) .app-workspace-update-version,
-.app-workspace-sidebar-utility-row:not(.is-collapsed) .app-workspace-official-account {
-    grid-column: 1 / span 3;
-    padding-left: 10px;
-}
-
-.app-workspace-sidebar-utility-row:not(.is-collapsed) .app-workspace-update-progress {
-    grid-column: 4;
-    justify-self: center;
-    margin-left: 0;
-}
-
 .app-workspace-sidebar-utility-row.is-collapsed {
     flex-direction: column;
-}
-
-.app-workspace-social-links {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    justify-items: center;
-    align-items: center;
-}
-
-
-.app-workspace-sidebar-utility-row:not(.is-collapsed) > .app-workspace-theme-trigger {
-    grid-column: 5;
-    justify-self: center;
-    align-self: start;
-    margin-top: 2px;
 }
 
 .app-workspace-update {
@@ -119,11 +57,7 @@
 .app-workspace-update-version:hover,
 .app-workspace-update-version:focus-visible,
 .app-workspace-update-action:hover,
-.app-workspace-update-action:focus-visible,
-.app-workspace-social-action:hover,
-.app-workspace-social-action:focus-visible,
-.app-workspace-theme-action:hover,
-.app-workspace-theme-action:focus-visible {
+.app-workspace-update-action:focus-visible {
     background: var(--user-surface-hover, color-mix(in srgb, var(--foreground) 8%, transparent));
     color: var(--user-ink, var(--foreground));
 }
@@ -135,8 +69,7 @@
     margin-left: auto;
 }
 
-.app-workspace-update-trigger,
-.app-workspace-theme-trigger {
+.app-workspace-update-trigger {
     display: inline-flex;
 }
 
@@ -144,9 +77,7 @@
     pointer-events: none;
 }
 
-.app-workspace-update-action,
-.app-workspace-social-action,
-.app-workspace-theme-action {
+.app-workspace-update-action {
     display: inline-flex;
     width: 32px;
     height: 32px;
@@ -159,11 +90,6 @@
     background: transparent;
     color: var(--user-ink-muted, var(--foreground));
     cursor: pointer;
-}
-
-.app-workspace-social-action svg {
-    width: 16px;
-    height: 16px;
 }
 
 .app-workspace-sidebar-tooltip .app-workspace-sidebar-tooltip-content {
@@ -183,33 +109,6 @@
     background: var(--popover);
 }
 
-.app-workspace-github-hint {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.app-workspace-github-hint svg {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    fill: currentColor;
-}
-
-.app-workspace-wechat-popover .ant-popover-inner {
-    padding: 8px;
-    border-radius: 12px;
-    background: #fff;
-}
-
-
-.app-workspace-wechat-popover .ant-popover-inner-content img {
-    display: block;
-    width: 180px;
-    height: 180px;
-}
-
-
 .app-workspace-update-action.has-update:not(.is-busy) {
     color: var(--user-accent, var(--primary));
 }
@@ -219,9 +118,7 @@
 }
 
 .app-workspace-update-version:focus-visible,
-.app-workspace-update-action:focus-visible,
-.app-workspace-social-action:focus-visible,
-.app-workspace-theme-action:focus-visible {
+.app-workspace-update-action:focus-visible {
     outline: 2px solid var(--user-accent, var(--ring));
     outline-offset: 2px;
 }
@@ -250,7 +147,6 @@
 }
 
 .app-workspace-update-status {
-    grid-column: 1 / -1;
     position: relative;
     display: flex;
     min-width: 0;

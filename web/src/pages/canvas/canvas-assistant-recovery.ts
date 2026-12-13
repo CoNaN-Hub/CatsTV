@@ -17,6 +17,7 @@ import {
     type AssistantUndoFailure,
 } from "@/services/api/agent-assistant";
 import { scopedLocalStorage } from "@/lib/user-scope";
+import { recoverActivity, type AssistantActivity } from "./canvas-assistant-activity";
 
 export type PendingAssistantRecovery = {
     agentMode?: "super";
@@ -29,6 +30,7 @@ export type PendingAssistantRecovery = {
 };
 
 export type AssistantTurnStatus = {
+    activity?: AssistantActivity;
     undoing?: boolean;
     undone?: boolean;
     undoFailure?: AssistantUndoFailure;
@@ -36,6 +38,7 @@ export type AssistantTurnStatus = {
 };
 
 export type CanvasRun = {
+    activity?: AssistantActivity;
     sessionId: string | null;
     viewingArchivedSession?: boolean;
     /** 当前这次发送的标识：停止只指向它。 */
@@ -175,6 +178,7 @@ export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory
     run.pendingPermissionMode = assistantPermissionMode(active.permissionMode);
     if (!run.controller && typeof active.streamed === "string") run.streamed = active.streamed;
     if (!run.controller && Array.isArray(active.reasoning)) run.reasoning = active.reasoning;
+    if (!run.controller) recoverActivity(run, active, run.recovery?.turnId === active.turnId);
     run.supplements = active.supplementInputs?.length ? active.supplementInputs.map(input => ({ text: input.message, attachments: input.attachments, skills: input.skills, status: "accepted" })) : (active.supplements || []).map(text => ({ text, status: "accepted" }));
     run.recovery = { sessionId: nextSession, agentMode: active.agentMode, goalAdjustmentId: active.goalAdjustmentId,
         turnId: active.turnId, knownTurnIds: history.turns.map(turn => turn.turnId), text: active.userText, selectedNodeIds: active.selectedNodeIds || [] };
@@ -183,6 +187,7 @@ export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory
 }
 
 export function clearRunPendingDraft(run: CanvasRun) {
+    run.activity = undefined;
     run.pendingUserText = null;
     run.goalTeam = undefined;
     run.pendingAgentMode = undefined;
@@ -227,6 +232,8 @@ export function settledAssistantTurn(end: AgentTurnEnd, turnId: string, run: Can
     return {
         turnId,
         agentMode: end.agentMode ?? run.pendingAgentMode,
+        metrics: end.metrics ?? (run.activity ? { firstTokenMs: null, totalMs: Math.max(0, Date.now() - run.activity.startedAt) } : undefined),
+        nativeMedia: end.nativeMedia,
         nodeHandoff: end.nodeHandoff ?? run.lastSent?.nodeHandoff,
         goalProjectId: end.goalProjectId,
         goalAdjustmentId: end.goalAdjustmentId ?? run.lastSent?.goalAdjustmentId,

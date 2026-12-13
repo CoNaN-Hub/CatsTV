@@ -40,7 +40,7 @@ export function activate(host) {
   // 1. canvas.node — 自定义画布节点
   function SlotTestNodeCard(props) {
     const greeting =
-      host.config?.get?.("greeting", "你好 BeefTV") || "你好 BeefTV";
+      host.config?.get?.("greeting", "你好 Cat‘s TV") || "你好 Cat‘s TV";
     const note =
       props?.node?.metadata?.pluginData?.note ||
       props?.node?.metadata?.content ||
@@ -316,7 +316,7 @@ export function activate(host) {
         h("label", { style: { fontSize: 12, fontWeight: 500 } }, "测试问候语"),
         h("input", {
           type: "text",
-          value: String(config?.greeting ?? "你好 BeefTV"),
+          value: String(config?.greeting ?? "你好 Cat‘s TV"),
           onChange: (e) =>
             onChange?.({ ...(config || {}), greeting: e.target.value }),
           style: {

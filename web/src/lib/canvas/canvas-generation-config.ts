@@ -1,4 +1,4 @@
-import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionValue, type AiConfig } from "@/stores/use-config-store";
+import { configuredModelMatchesCapability, defaultConfig, isChannelModelEnabled, normalizeModelOptionValue, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { resolveAudioSpeechSettings } from "@/lib/audio-generation";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { modelCapabilityConfigFor, videoPrefersReferenceMode } from "@/lib/model-capabilities";
@@ -65,7 +65,10 @@ export function resolvedCanvasGenerationRequirements(config: AiConfig, node: Can
 export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | undefined, mode: CanvasGenerationMode, requirements?: ModelRequirements): AiConfig {
     const defaultModel = mode === "image" ? config.imageModel : mode === "video" ? config.videoModel : mode === "audio" ? config.audioModel : config.textModel;
     const fallbackModel = mode === "image" ? defaultConfig.imageModel : mode === "video" ? defaultConfig.videoModel : mode === "audio" ? defaultConfig.audioModel : defaultConfig.textModel;
-    const storedModel = resolveCanvasGenerationModel(config, node?.metadata?.model, mode);
+    // 显式选过的模型被停用后，保留原引用交给提交检查，不能悄悄改用另一家服务。
+    const selected = node?.metadata?.model;
+    const storedModel = selected && !isChannelModelEnabled(resolveModelChannel(config, selected), selected)
+        ? selected : resolveCanvasGenerationModel(config, selected, mode);
     const preferredModel = storedModel || resolveCanvasGenerationModel(config, defaultModel, mode) || fallbackModel;
     // 先合并节点上的实时选择，再做兼容性匹配。否则路由只看到全局默认值，节点改过的时长、分辨率或布尔能力无法参与分流。
     const requestedConfig: AiConfig = {

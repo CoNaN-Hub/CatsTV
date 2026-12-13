@@ -1,9 +1,17 @@
 ---
 title: 本地开发
-description: 在宿主机启动BeefTV前后端开发服务
+description: 在宿主机启动 Cat‘s TV 前后端开发服务
 ---
 
 # 本地开发
+
+## 本机画布预览（macOS）
+
+安装 Go、Node 24 和前端及 agent-host 依赖后，在仓库根目录运行 `scripts/beeftv-preview.sh`，打开 `http://localhost:18862`。默认使用仓库同级的 `.local/super-agent-design/flow-music-preview/data`，可通过 `CANVAS_BACKEND_DATA_DIR` 指定已有数据目录。代理按请求从该目录读取工作区凭据，无需复制令牌。
+
+本机预览使用桌面运行时和随附的命令行工具，普通服务端的权限保持不变。完整工具目录依赖仓库同级的 `.local/atelier-tools/renderer-reviewed`，也可将 `BEEFTV_ATELIER_CREATIVE_DIR` 指向包含该目录的本机工具包。预览脚本会按前端清单逐一检查工具配置、脚本和样式，核对通过后在回环端口 `38958` 启动工具服务并启用完整清单。启动后可在 `web/` 运行 `node scripts/tools-browser-e2e.mjs`，核对两个本机地址的工具清单并逐项打开工作台。
+
+也可分别运行 `scripts/beeftv-preview.sh web` 和 `scripts/beeftv-preview.sh backend`。后端退出时脚本会退避重启，停止预览请结束启动脚本。修改 Go 代码后重新运行后端脚本进行编译。
 
 ## 一键启动（Windows PowerShell）
 

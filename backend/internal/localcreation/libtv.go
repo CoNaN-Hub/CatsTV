@@ -112,13 +112,13 @@ func RunLibTV(ctx context.Context, req Request, workDir string) (Result, error) 
 	var project struct{ UUID string }
 	// Use an explicit root canvas created for this job. The CLI stays in the
 	// BeefTV job directory and never changes the user's local project binding.
-	projectName := "BeefTV · " + rand.Text()[:12]
+	projectName := "Cat‘s TV · " + rand.Text()[:12]
 	err = cli.read(prepareCtx, &project, "project", "create", projectName, "--workspace", "0")
 	if err != nil || !libTVIdentifier.MatchString(project.UUID) {
 		return Result{}, libTVError(err, "LibTV 未能创建本次生成的独立画布。")
 	}
 	var node struct{ NewNodeKey, NodeKey string }
-	args := []string{"node", "create", "BeefTV 生成", "--project", project.UUID, "--type", req.Kind, "--prompt=" + prompt}
+	args := []string{"node", "create", "Cat‘s TV 生成", "--project", project.UUID, "--type", req.Kind, "--prompt=" + prompt}
 	if err := cli.read(prepareCtx, &node, append(args, settings...)...); err != nil {
 		return Result{}, libTVError(err, "LibTV 无法创建生成节点，请检查所选模型和参数。")
 	}

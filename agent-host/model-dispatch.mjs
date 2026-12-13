@@ -141,6 +141,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     try {
       runtime = await ModelRuntime.create({ authPath: path.join(agentDir, 'auth.json'), modelsPath: null, refreshOnCreate: false });
       const registration = providerRegistration({ api, baseUrl, modelId, maxTokens, contextWindow });
+      if (localRuntime === 'codex') registration.models[0].input = ['text', 'image'];
       if (reviewerModelId && reviewerModelId !== modelId) {
         registration.models.push(...providerRegistration({ api, baseUrl, modelId: reviewerModelId, maxTokens, contextWindow }).models);
       }
@@ -161,6 +162,20 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const { budget } = entry;
     const goal = scope === 'goal' || turnBudgetContext.getStore() === budget.goal;
     const active = goal ? budget.goal : budget;
+    if (!goal && localRuntime === 'codex') {
+      const turnId = entry.turn.turnId;
+      active.onActivity = stage => {
+        if (!turnId || entry.turnProjectionTurnId !== turnId || budget !== entry.budget || entry.generation?.aborted) return;
+        budget.modelStages ??= [];
+        if (budget.modelStages.at(-1)?.stage !== stage) {
+          budget.modelStages.push({ stage, at: Date.now() });
+          if (budget.modelStages.length > 40) budget.modelStages.shift();
+        }
+        const event = { type: 'lifecycle', phase: 'model', stage };
+        entry.lifecycle = event;
+        for (const listener of entry.listeners || []) listener(event);
+      };
+    }
     Object.assign(active, { sessionId: entry.sessionId, nativeHistory: entry.nativeHistory, generation: entry.generation,
       goalLease: goal ? entry.goalLease : undefined, goalMediaReceipts: goal ? entry.goalMediaReceipts : undefined,
       turnId: entry.turn.turnId, canvasId: entry.canvasId, requestId: entry.input?.requestId,

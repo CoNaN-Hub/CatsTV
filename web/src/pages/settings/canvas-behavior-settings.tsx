@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { App, Button, Select, Slider, Switch } from "antd";
 import { Volume2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -88,7 +89,7 @@ export function CanvasBehaviorSettings({ section }: { section: CanvasBehaviorSec
             break;
         case "interaction":
             rows = <>
-                {select<CanvasInteractionMode | "custom">(["交互预设", "Interaction preset"], currentCanvasInteractionProfile(settings), [["native", ["BeefTV", "BeefTV"]], ["atelier", ["Atelier", "Atelier"]], ["jimeng", ["即梦", "Jimeng"]], ["custom", ["自定义", "Custom"]]], (value) => { if (value !== "custom") update(canvasInteractionProfile(value)); })}
+                {select<CanvasInteractionMode | "custom">(["交互预设", "Interaction preset"], currentCanvasInteractionProfile(settings), [["native", [PRODUCT_NAME, PRODUCT_NAME]], ["atelier", ["Atelier", "Atelier"]], ["jimeng", ["即梦", "Jimeng"]], ["custom", ["自定义", "Custom"]]], (value) => { if (value !== "custom") update(canvasInteractionProfile(value)); })}
                 {select<CanvasBehavior["blankDrag"]>(["左键拖动空白处", "Drag empty space with left button"], settings.blankDrag, [["tool", ["跟随画布工具", "Follow canvas tool"]], ["pan", ["平移画布", "Pan canvas"]], ["marquee", ["框选节点", "Marquee select"]]], (blankDrag) => update({ blankDrag }))}
                 {toggle("modifierMarquee", ["组合键拖动框选", "Drag with modifier keys to select"], ["平移模式下，按住 Ctrl、⌘、Shift 或 Alt 开始框选。", "In pan mode, hold Ctrl, ⌘, Shift or Alt to start a marquee."])}
                 {select<CanvasBehavior["wheelBehavior"]>(["滚轮行为", "Mouse wheel behavior"], settings.wheelBehavior, [["auto", ["自动识别", "Automatic"]], ["zoom", ["缩放", "Zoom"]], ["pan", ["平移", "Pan"]]], (wheelBehavior) => update({ wheelBehavior }))}

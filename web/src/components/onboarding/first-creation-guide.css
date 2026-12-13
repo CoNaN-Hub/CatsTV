@@ -19,8 +19,6 @@
 .first-creation-navigation button:hover { filter: brightness(1.12); }
 .first-creation-navigation button:disabled { opacity: 0.3; cursor: default; }
 .first-creation-guide button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-.first-creation-entry { width: calc(100% - 2px); margin-left: 2px; }
-.app-workspace-sidebar-nav.is-collapsed .first-creation-entry { margin-left: -2px; }
 .first-creation-dim { position: fixed; z-index: 900; background: rgb(0 0 0 / 52%); pointer-events: none; }
 .first-creation-highlight { position: fixed; z-index: 901; border: 2px solid var(--primary); border-radius: 12px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 20%, transparent); pointer-events: none; }
 body:has(.first-creation-guide[data-step="generate"]) .node-element[data-node-selected="true"] .canvas-node-shell { border-color: transparent !important; box-shadow: none !important; }

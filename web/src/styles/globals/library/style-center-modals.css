@@ -332,12 +332,6 @@
         opacity: var(--opa-muted);
     }
 
-:where(.ant-select-dropdown, .ant-dropdown-menu, .ant-popover-inner) {
-        border: 1px solid var(--workspace-border);
-        box-shadow: var(--elevation-overlay) !important;
-        backdrop-filter: blur(22px);
-    }
-
     /* 节点工具下拉菜单使用与其他画布浮层一致的不透明灰色底。AntD
        菜单会被 portal 到 body，不能依赖节点局部的背景继承。 */
     .canvas-node-toolbar-menu,
@@ -347,9 +341,8 @@
     }
 
     .canvas-node-toolbar-menu {
-        border: 1px solid var(--cn-spatial-toolbar-border);
         border-radius: var(--r-md);
-        box-shadow: var(--elevation-overlay);
+        box-shadow: var(--menu-shadow);
         overflow: hidden;
     }
 

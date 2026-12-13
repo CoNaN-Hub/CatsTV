@@ -1,7 +1,8 @@
 .workspace-project-tree {
     min-width: 0;
     padding-block-start: var(--space-3);
-    border-block-start: 1px solid var(--user-border, var(--border));
+    font-size: 14px;
+    line-height: 22px;
     color: var(--user-ink-muted, var(--foreground));
 }
 
@@ -54,7 +55,7 @@
 .workspace-project-tree-canvases a {
     display: flex;
     min-width: 0;
-    min-height: 34px;
+    min-height: 32px;
     flex: 1;
     align-items: center;
     gap: var(--space-2);
@@ -70,35 +71,103 @@
 .workspace-project-tree svg { flex: none; }
 
 .workspace-project-tree-row > button span,
-.workspace-project-tree-canvases a > span:not(.canvas-team-avatar) {
+.workspace-project-tree-canvases a > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.workspace-project-tree-chevron {
-    margin-inline-start: auto;
-    transition: transform var(--motion-state) var(--ease-aceternity);
-}
-
-.workspace-project-tree-row button[aria-expanded="true"] .workspace-project-tree-chevron { transform: rotate(90deg); }
 .workspace-project-tree-add { margin-inline-end: 2px; }
 
 .workspace-project-tree-canvases {
     margin-block-start: var(--space-1);
-    margin-inline-start: 18px;
-    padding-inline-start: var(--space-1);
-    border-inline-start: 1px solid var(--user-border, var(--border));
+    margin-inline-start: 21px;
 }
 
 .workspace-project-tree-row:hover,
-.workspace-project-tree a:hover,
-.workspace-project-tree button:hover,
-.workspace-project-tree-canvases a[aria-current="page"] {
+.workspace-project-tree-heading :is(a, button):hover,
+.workspace-project-tree-canvas-row:hover,
+.workspace-project-tree-canvas-row:has([aria-expanded="true"]) {
     background: var(--user-surface-hover, var(--surface-hover));
     color: var(--user-ink, var(--foreground));
 }
+
+.workspace-project-tree-canvas-row {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    position: relative;
+    border-radius: var(--r-md);
+}
+
+.workspace-project-tree-canvas-row:has(a[aria-current="page"]) {
+    background: var(--user-control-pressed, var(--surface-hover));
+    color: var(--user-ink, var(--foreground));
+}
+
+.workspace-project-tree-canvas-row a {
+    gap: 5px;
+    padding-inline: 6px 32px;
+}
+
+.workspace-project-tree-canvas-row a svg {
+    box-sizing: content-box;
+    padding: 3px;
+    color: var(--user-ink-soft, var(--muted-foreground));
+    border-radius: var(--r-sm);
+}
+
+.workspace-project-tree-canvas-row a[aria-current="page"] svg,
+.workspace-project-tree-more:is(:hover, [aria-expanded="true"]),
+.workspace-project-tree-add:hover {
+    background: var(--user-accent-soft, var(--accent));
+}
+
+.workspace-project-tree-more {
+    position: absolute;
+    inset-inline-end: 4px;
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    border-radius: var(--r-sm);
+    background: transparent;
+}
+
+@media (hover: hover) {
+    .workspace-project-tree-canvas-row:not(:hover, :focus-within) .workspace-project-tree-more[aria-expanded="false"],
+    .workspace-project-tree-row:not(:hover, :focus-within) .workspace-project-tree-add {
+        opacity: 0;
+    }
+}
+
+.workspace-canvas-menu .ant-dropdown-menu {
+    min-width: 162px;
+    padding: 7px;
+    background: var(--user-surface-raised, var(--popover));
+    border-radius: var(--user-radius-control, var(--r-md));
+}
+
+.workspace-canvas-menu .ant-dropdown-menu .ant-dropdown-menu-item {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding-inline: 10px;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.workspace-canvas-menu .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-danger) svg {
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.workspace-canvas-edit { display: grid; gap: var(--space-3); min-width: 0; }
+.workspace-canvas-edit .ant-select { width: 100%; min-width: 0; }
+.workspace-canvas-edit [role="alert"] { overflow-wrap: anywhere; color: var(--destructive); }
 
 .workspace-project-tree :is(button, a):focus-visible {
     outline: 2px solid var(--ring);
@@ -140,67 +209,3 @@
         box-shadow: var(--shadow-md);
     }
 }
-
-@media (prefers-reduced-motion: reduce) {
-    .workspace-project-tree-chevron { transition: none; }
-}
-
-.workspace-project-tree-canvas-row {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    position: relative;
-}
-
-.workspace-project-tree-canvas-row a { padding-inline-end: 34px; }
-.workspace-project-tree-canvas-row:has(.workspace-canvas-conversations-toggle) a { padding-inline-end: 62px; }
-
-.workspace-project-tree-canvas-actions {
-    position: absolute;
-    inset-inline-end: 3px;
-    display: flex;
-    align-items: center;
-}
-
-.workspace-project-tree-canvas-actions button {
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    color: inherit;
-    border-radius: var(--r-sm);
-}
-.workspace-canvas-conversations-toggle[aria-expanded="true"] .workspace-project-tree-chevron { transform: rotate(90deg); }
-.workspace-canvas-conversations-toggle .workspace-project-tree-chevron { margin-inline-start: 0; }
-
-.workspace-project-tree-conversations {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-    position: relative;
-    list-style: none;
-    margin: 3px 0 4px 17px;
-    padding: 0 0 0 9px;
-}
-.workspace-project-tree-conversations::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 15px 0;
-    border-inline-start: 1px solid var(--user-border, var(--border));
-    pointer-events: none;
-}
-.workspace-project-tree-conversations li { position: relative; min-width: 0; }
-.workspace-project-tree-conversations li::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: -9px;
-    inset-block-start: 15px;
-    width: 9px;
-    border-block-start: 1px solid var(--user-border, var(--border));
-    pointer-events: none;
-}
-.workspace-project-tree-conversations a { min-height: 30px; font-size: 12px; }
-.workspace-project-tree-dispatch { font-weight: 600; }
-.workspace-project-tree-conversations .canvas-team-avatar { --sprite-size: 17px; }
-.workspace-conversations-note { font-size: 12px; line-height: 30px; padding-inline-start: 10px; }
-.workspace-conversations-note button { display: inline-flex; gap: 5px; align-items: center; border-radius: var(--r-sm); }

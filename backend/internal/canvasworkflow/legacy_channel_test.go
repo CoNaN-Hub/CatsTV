@@ -3,7 +3,39 @@ package canvasworkflow
 import (
 	"encoding/json"
 	"testing"
+
+	"infinite-canvas/backend/internal/workspace"
 )
+
+func TestLocalWorkflowChecksSwitchesBeforeReusingCredentials(t *testing.T) {
+	dir := t.TempDir()
+	store, err := workspace.NewProviderConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLocalModelConfig([]byte(`{"channels":[
+		{"id":"first","baseUrl":"https://example.invalid/v1","apiKey":"test-1","models":["one","two"],"disabledModels":["one"]},
+		{"id":"second","baseUrl":"https://example.invalid/v1","apiKey":"test-2","models":["one","two"]}
+	]}`)); err != nil {
+		t.Fatal(err)
+	}
+	host := NewCompileHost(CompileHostConfig{LocalMode: true, DataDir: dir})
+	config := map[string]any{"localChannelId": "first", "baseUrl": "https://example.invalid/v1", "model": "two"}
+	input := map[string]any{"config": config}
+	if id, err := ChannelID(host, input, ""); err != nil || id != "first" {
+		t.Fatalf("expected first account, got %q, %v", id, err)
+	}
+	config["model"] = "one"
+	if _, err := ChannelID(host, input, ""); err == nil {
+		t.Error("disabled selection silently switched accounts")
+	}
+	if err := RefreshCredentials(host, input, "first"); err == nil || config["apiKey"] != nil {
+		t.Fatal("disabled model received credentials")
+	}
+	if err := RefreshCredentials(host, input, "second"); err != nil || config["localChannelId"] != "second" || config["apiKey"] != "test-2" {
+		t.Fatalf("could not switch accounts: %v", err)
+	}
+}
 
 // Workflows saved before v2.2.0 recorded the official channel as "@beefapi".
 // They must keep running on the official channel and show its models.

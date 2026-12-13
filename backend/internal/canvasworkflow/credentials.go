@@ -106,6 +106,9 @@ func ChannelID(host CompileHost, input map[string]any, logical string) (string, 
 	modelName := stringValue(config["model"])
 	base := strings.TrimRight(stringValue(config["baseUrl"]), "/")
 	selected := stringValue(config["channelId"])
+	if selected == "" {
+		selected = stringValue(config["localChannelId"])
+	}
 	ids := map[string]bool{}
 	for _, candidate := range modelcatalog.ParseLocalChannelModels(body) {
 		if candidate.Model == modelName && strings.TrimRight(candidate.BaseURL, "/") == base && candidate.Enabled && (selected == "" || candidate.ChannelID == selected) {
@@ -135,7 +138,7 @@ func RefreshCredentials(host CompileHost, input map[string]any, channelID string
 			return e
 		}
 		if key == "" {
-			return BadRequest("BeefTV 连接已断开，请先在设置中重新连接")
+			return BadRequest("Cat‘s TV 连接已断开，请先在设置中重新连接")
 		}
 		config["apiKey"] = key
 		config["baseUrl"] = base
@@ -143,6 +146,7 @@ func RefreshCredentials(host CompileHost, input map[string]any, channelID string
 		config["secretKey"] = ""
 		config["headers"] = []any{}
 		delete(config, "channelId")
+		delete(config, "localChannelId")
 		return nil
 	}
 	snapshot, e := host.ProviderConfig()
@@ -168,7 +172,10 @@ func RefreshCredentials(host CompileHost, input map[string]any, channelID string
 	modelName := stringValue(config["model"])
 	found := false
 	for _, candidate := range modelcatalog.ParseLocalChannelModels(body) {
-		if candidate.ChannelID == channelID && candidate.Model == modelName && candidate.Enabled {
+		if candidate.ChannelID == channelID && candidate.Model == modelName {
+			if !candidate.Enabled {
+				return BadRequest("工作流使用的模型已停用，请先在 API 设置中启用")
+			}
 			found = true
 			if candidate.Protocol != "" && candidate.Protocol != stringValue(config["interfaceType"]) {
 				return BadRequest("工作流模型的协议已改变，请手动运行节点后重新保存工作流")
@@ -177,6 +184,10 @@ func RefreshCredentials(host CompileHost, input map[string]any, channelID string
 	}
 	if !found {
 		return BadRequest("工作流使用的模型已从渠道移除，请恢复模型或重新保存工作流")
+	}
+	// Refreshing an existing task must preserve its original request identity.
+	if _, bound := config["localChannelId"]; bound {
+		config["localChannelId"] = channelID
 	}
 	for _, key := range []string{"apiKey", "secretKey", "headers", "baseUrl", "referenceAssetOrigin"} {
 		if value, ok := current[key]; ok {

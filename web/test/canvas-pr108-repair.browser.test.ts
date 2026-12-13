@@ -156,7 +156,7 @@ test("the task diagnostic URL opens scoped account diagnostics and returns to th
     await dialog.getByRole("button", { name: "导出诊断包" }).waitFor();
     await waitFor(() => diagnosticInputs.length > 0);
     expect(diagnosticInputs[0]).toMatchObject({ taskId: "task-1", projectId: "canvas-1" });
-    await dialog.getByRole("button", { name: "关闭账户设置" }).click();
+    await dialog.getByRole("button", { name: "关闭全局设置" }).click();
     await dialog.waitFor({ state: "hidden" });
     await page.getByRole("heading", { name: "任务列表" }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

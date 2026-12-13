@@ -115,13 +115,13 @@ export const ConnectionPath = React.memo(function ConnectionPath({
             {showVisual ? <path
                 d={pathD}
                 stroke={restingColor}
-                strokeWidth={denseReadonlyWire ? 0.75 : (emphasized ? 5 : 2.5) * widthScale}
+                strokeWidth={denseReadonlyWire ? 0.75 : (emphasized ? 2 : 1.65) * widthScale}
                 vectorEffect="non-scaling-stroke"
-                strokeOpacity={denseReadonlyWire ? 0.12 : Math.min(1, (emphasized ? 0.18 : 0.1) * opacityScale)}
+                strokeOpacity={denseReadonlyWire ? 0.12 : Math.min(1, (emphasized ? 0.07 : 0.03) * opacityScale)}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeDasharray={denseReadonlyWire ? "2 12" : undefined}
+                strokeDasharray={denseReadonlyWire ? "2 12" : from.type === "text" ? "2 6" : undefined}
                 style={{ pointerEvents: "none" }}
             /> : null}
             {/* 主线。平移、缩放期间连线组里只保留这一条（见 globals.css），其余几层手势结束后再画。 */}
@@ -129,13 +129,13 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 className="canvas-connection-line"
                 d={pathD}
                 stroke={spotlight || emphasized ? accent : restingColor}
-                strokeWidth={denseReadonlyWire ? 0.75 : (spotlight ? 1.8 : emphasized ? 2.8 : 1.5) * widthScale}
+                strokeWidth={denseReadonlyWire ? 0.75 : (spotlight ? 1.8 : emphasized ? 2 : 1.65) * widthScale}
                 vectorEffect="non-scaling-stroke"
-                strokeOpacity={denseReadonlyWire ? 0.16 : Math.min(1, (spotlight ? 0.52 : emphasized ? 0.95 : 0.62) * opacityScale)}
+                strokeOpacity={denseReadonlyWire ? 0.16 : Math.min(1, (spotlight ? 0.52 : emphasized ? 0.87 : 0.4) * opacityScale)}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeDasharray={denseReadonlyWire ? "2 12" : undefined}
+                strokeDasharray={denseReadonlyWire ? "2 12" : from.type === "text" ? "2 6" : undefined}
                 style={{ pointerEvents: "none" }}
             /> : null}
             {showVisual ? <>
@@ -193,7 +193,7 @@ export function activeConnectionPath(node: CanvasNodeData | undefined, handle: C
     const snappedStartY = handle.handleType === "target" && target ? connectionHandleY(target) : startY;
     const snappedEndX = handle.handleType === "source" && target ? target.position.x : endX;
     const snappedEndY = handle.handleType === "source" && target ? connectionHandleY(target) : endY;
-    const distance = Math.abs(snappedEndX - snappedStartX);
+    const distance = Math.max(100, Math.abs(snappedEndX - snappedStartX));
     return `M ${snappedStartX} ${snappedStartY} C ${snappedStartX + distance * 0.5} ${snappedStartY}, ${snappedEndX - distance * 0.5} ${snappedEndY}, ${snappedEndX} ${snappedEndY}`;
 }
 

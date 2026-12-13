@@ -37,7 +37,7 @@ export const BEEFTV_EVENTS = Object.freeze([
 ]);
 
 /**
- * 定义 BeefTV 客户端插件入口函数。
+ * 定义 Cat‘s TV 客户端插件入口函数。
  * @param {(host: import("./index.d.ts").BeefTVPluginHost) => void | (() => void) | Promise<void | (() => void)>} activate
  */
 export function definePlugin(activate) {

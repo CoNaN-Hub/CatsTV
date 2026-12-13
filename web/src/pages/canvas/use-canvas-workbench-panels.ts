@@ -27,7 +27,6 @@ export function useCanvasWorkbenchPanels({
     const navigateDispatch = useCallback((route?: CanvasConversationRoute) => {
         setSearchParams(current => setCanvasDispatchRoute(current, route), { preventScrollReset: true });
     }, [setSearchParams]);
-    const openDispatchHub = useCallback(() => navigateDispatch({ kind: "hub" }), [navigateDispatch]);
     const openDispatchTask = useCallback(({ sessionId, turnId, taskId }: GoalTaskLocation) => {
         navigateDispatch(turnId ? { kind: "task", sessionId, turnId, taskId } : { kind: "hub" });
     }, [navigateDispatch]);
@@ -62,6 +61,6 @@ export function useCanvasWorkbenchPanels({
         if (!mainOpen) openAssistant();
         else navigateDispatch();
     }, [mainOpen, navigateDispatch, openAssistant]);
-    return { assistantVisible, dispatchVisible, navigateDispatch, openDispatchHub, openDispatchTask,
+    return { assistantVisible, dispatchVisible, navigateDispatch, openDispatchTask,
         openVersions, toggleVersions, openAssistant, toggleAssistant };
 }

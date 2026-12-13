@@ -1,6 +1,6 @@
 # `@beeftv/plugin-sdk`
 
-BeefTV 插件开发 SDK，提供：
+Cat‘s TV 插件开发 SDK，提供：
 
 - `package.json` 里 `beeftv` 一段的类型（`PluginManifest`）
 - 浏览器端 `activate(host)` 的宿主接口类型（`BeefTVPluginHost`）
@@ -10,7 +10,7 @@ BeefTV 插件开发 SDK，提供：
 
 ## 清单
 
-插件 ID、版本、说明和作者直接取 `package.json` 的 `name`、`version`、`description`、`author`，`beeftv` 里只写 BeefTV 自己的东西：
+插件 ID、版本、说明和作者直接取 `package.json` 的 `name`、`version`、`description`、`author`，`beeftv` 里只写 Cat‘s TV 自己的东西：
 
 ```json
 {
@@ -30,11 +30,11 @@ BeefTV 插件开发 SDK，提供：
 }
 ```
 
-写了别的键（比如 `beeftv.id`、顶层 `canvasNodes`、节点的 `type`）时，BeefTV 不会安装，并逐项说明该怎么改。
+写了别的键（比如 `beeftv.id`、顶层 `canvasNodes`、节点的 `type`）时，Cat‘s TV 不会安装，并逐项说明该怎么改。
 
 ## 怎么用
 
-BeefTV 直接加载插件里的 JS 文件，不经过打包，所以文件里不能 `import "@beeftv/plugin-sdk"`。把仓库内的 `packages/plugin-sdk` 装成开发依赖（例如 `npm i -D <BeefTV仓库路径>/packages/plugin-sdk`），用 JSDoc 拿到编辑器提示；用 TypeScript 或打包工具的插件也可以直接用 `definePlugin`、`defineProvider`，打包后发布。
+Cat‘s TV 直接加载插件里的 JS 文件，不经过打包，所以文件里不能 `import "@beeftv/plugin-sdk"`。把仓库内的 `packages/plugin-sdk` 装成开发依赖（例如 `npm i -D <Cat‘s TV仓库路径>/packages/plugin-sdk`），用 JSDoc 拿到编辑器提示；用 TypeScript 或打包工具的插件也可以直接用 `definePlugin`、`defineProvider`，打包后发布。
 
 ## 界面插件
 
@@ -43,8 +43,8 @@ BeefTV 直接加载插件里的 JS 文件，不经过打包，所以文件里不
 export function activate(host) {
   host.contribute("app.command", {
     id: "hello-beeftv",
-    label: "向 BeefTV 问好",
-    onSelect: () => host.ui.notify("你好，BeefTV！", "success"),
+    label: "向 Cat‘s TV 问好",
+    onSelect: () => host.ui.notify("你好，Cat‘s TV！", "success"),
   });
 }
 ```
@@ -74,6 +74,6 @@ export async function query(taskId, request, ctx) {
 }
 ```
 
-还可以导出 `models(ctx)`，返回 `[{ id, displayName, capability }]`。装好插件后，这个服务会出现在「模型服务 → 选择服务商」里，用户填好地址后点「读取模型」，BeefTV 就调用它列出模型；不写的话，用户要手动填模型 ID。
+还可以导出 `models(ctx)`，返回 `[{ id, displayName, capability }]`。装好插件后，这个服务会出现在「模型服务 → 选择服务商」里，用户填好地址后点「读取模型」，Cat‘s TV 就调用它列出模型；不写的话，用户要手动填模型 ID。
 
-这个文件跑在 BeefTV 后端旁边的 Node 进程里。BeefTV 负责记任务、重启后继续查询、把结果下载进工作区；插件只管跟服务商说话。
+这个文件跑在 Cat‘s TV 后端旁边的 Node 进程里。Cat‘s TV 负责记任务、重启后继续查询、把结果下载进工作区；插件只管跟服务商说话。

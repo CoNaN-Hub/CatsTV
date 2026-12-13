@@ -105,7 +105,7 @@ func desktopAppOptions(app *DesktopApp) *options.App {
 		}
 	}
 	opts := &options.App{
-		Title:            "BeefTV",
+		Title:            "Cat‘s TV",
 		Width:            1440,
 		Height:           960,
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 18, A: 255},

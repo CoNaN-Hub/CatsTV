@@ -150,7 +150,7 @@ for (const [type, ratio] of [["image", 1], ["video", 16 / 9]] as const) {
         } finally { await page.close(); }
     }, 10_000);
 
-    test(`${type} 拖宽后仍按素材原比例显示`, async () => {
+    test(`${type} 调整结果节点后仍按素材原比例显示`, async () => {
         const page = await browser.newPage({ viewport: { width: 1150, height: 720 } });
         page.on("pageerror", error => console.error(error.message));
         try {
@@ -158,7 +158,21 @@ for (const [type, ratio] of [["image", 1], ["video", 16 / 9]] as const) {
             const node = page.locator(`[data-canvas-node-type="${type}"]`);
             const media = node.locator("img");
             await media.waitFor({ timeout: 4500 });
-            await drag(page, node.getByRole("button", { name: "从右侧调整宽度" }), 120, -30);
+            if (type === "image") {
+                expect(await node.locator("[data-node-width-handle]").count()).toBe(0);
+                for (const corner of ["bottom-right", "top-left", "bottom-left", "top-right"]) {
+                    const before = (await node.boundingBox())!;
+                    const left = corner.endsWith("left"), top = corner.startsWith("top");
+                    await drag(page, node.locator(`[data-resize-corner="${corner}"]`), left ? -15 : 15, top ? -8 : 8);
+                    const after = (await node.boundingBox())!;
+                    expect(after.width).toBeGreaterThan(before.width);
+                    expect(after.width / after.height).toBeCloseTo(2, 2);
+                    expect(after.x + (left ? after.width : 0)).toBeCloseTo(before.x + (left ? before.width : 0), 1);
+                    expect(after.y + (top ? after.height : 0)).toBeCloseTo(before.y + (top ? before.height : 0), 1);
+                }
+            } else {
+                await drag(page, node.getByRole("button", { name: "从右侧调整宽度" }), 120, -30);
+            }
             const source = await media.evaluate((element: HTMLImageElement) => ({
                 fit: getComputedStyle(element).objectFit,
                 ratio: element.naturalWidth / element.naturalHeight,

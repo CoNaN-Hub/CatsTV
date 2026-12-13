@@ -19,6 +19,24 @@ import {
 const CTX = BACKGROUND_CONTEXT;
 const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
 
+// Go validates the selected channels. Only these display fields belong to the
+// durable receipt. Never interpolate preference values into a model request.
+function nativeMediaReceipt(input) {
+  if (input.agentMode !== 'super' || !input.nativeMedia) return;
+  const receipt = {};
+  for (const kind of ['image', 'video', 'audio']) {
+    const item = input.nativeMedia[kind];
+    if (typeof item?.model !== 'string' || !item.model.trim()) continue;
+    const preference = { model: item.model };
+    for (const key of ['size', 'resolution', 'thinking', 'voice']) {
+      if (typeof item[key] === 'string' && item[key]) preference[key] = item[key];
+    }
+    if (Number.isSafeInteger(item.durationSeconds) && item.durationSeconds > 0) preference.durationSeconds = item.durationSeconds;
+    receipt[kind] = preference;
+  }
+  if (Object.keys(receipt).length) return receipt;
+}
+
 export function createDurableTurnAdmission({
   sessions,
   lock,
@@ -153,6 +171,14 @@ export function createDurableTurnAdmission({
         }
       }
       const finished = existing.turns.find((turn) => turn.requestId === requestId);
+      const nativeMedia = nativeMediaReceipt(input);
+      const prior = finished || (existing.active?.requestId === requestId && existing.active);
+      if (prior && JSON.stringify(nativeMediaReceipt(prior)) !== JSON.stringify(nativeMedia)) throw fail('submission_request_conflict');
+      if (Object.hasOwn(input, 'nativeMedia')) {
+        input = { ...input };
+        if (nativeMedia) input.nativeMedia = nativeMedia;
+        else delete input.nativeMedia;
+      }
       if (finished) {
         if (finished.goalSummaryId !== input.goalSummaryId) throw fail('submission_request_conflict');
         if (finished.goalAdjustmentId !== input.goalAdjustment?.id) throw fail('submission_request_conflict');

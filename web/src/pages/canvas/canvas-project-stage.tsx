@@ -9,7 +9,7 @@ import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-
 import { CanvasNodeGraphContext, type CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
-import { canOpenCanvasNodePromptPanel, canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
+import { canOpenCanvasNodePromptPanel, usesInlineMediaEditor } from "@/lib/canvas/canvas-node-semantics";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
@@ -265,7 +265,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     } = actions;
     const pickTargetId = useCanvasPickConnectStore((state) => state.pickConnectTargetNodeId);
     const inlinePrompt = !readOnly && !versions.preview && !maskEditNodeId && !selectionBox
-        && dialogNode && canShowCanvasMediaStarter(dialogNode)
+        && dialogNode && usesInlineMediaEditor(dialogNode)
         && shouldMountCanvasPromptPanel(dialogNode.id, isCanvasNodeMoving, pickTargetId)
         ? { nodeId: dialogNode.id, editor: renderCanvasNodePanel(dialogNode, true) }
         : undefined;
@@ -497,6 +497,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 </div>
             </div>
 
+            <CanvasNodeActionContext.Provider value={canvasNodeActions}>
+            <CanvasNodeGraphContext.Provider value={nodeGraphContext}>
             <CanvasProjectStageOverlays
                 projectId={projectId}
                 currentProject={currentProject}
@@ -519,6 +521,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 compactAssetTray={compactControls ? { open: assetTrayOpen, onOpenChange: setAssetTrayOpen } : undefined}
             />
 
+            </CanvasNodeGraphContext.Provider>
+            </CanvasNodeActionContext.Provider>
             <CanvasProjectContextMenu
                 menu={contextMenu}
                 node={contextMenuNode}

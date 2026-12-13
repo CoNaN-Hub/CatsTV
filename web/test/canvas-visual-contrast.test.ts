@@ -23,9 +23,9 @@ describe("canvas visual contrast", () => {
         expect(canvasThemes.light.toolbar.panel).toBe("rgba(255,255,255,.94)");
         expect(canvasThemes.light.spatial.elevated).toBe("rgba(255,255,255,.94)");
 
-        expect(canvasThemes.dark.canvas.background).toBe("#141414");
-        expect(canvasThemes.dark.node.fill).toBe("#262626");
-        expect(canvasThemes.dark.node.edge).toBe("rgba(255,255,255,.18)");
+        expect(canvasThemes.dark.canvas.background).toBe("#0e0e0e");
+        expect(canvasThemes.dark.node.fill).toBe("#171717");
+        expect(canvasThemes.dark.node.edge).toBe("#505050");
         expect(canvasThemes.dark.node.shadow).toBe("0 8px 24px rgba(0,0,0,.34)");
         expect(canvasThemes.dark.node.hoverShadow).toBe("0 12px 30px rgba(0,0,0,.46)");
         expect(canvasThemes.dark.toolbar.panel).toBe("rgba(20,20,20,.97)");

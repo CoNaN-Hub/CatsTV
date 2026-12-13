@@ -1,23 +1,20 @@
-import { ChevronLeft, ChevronRight, Images, Plug, Plus, Search, Sun, Moon, Wrench } from "lucide-react";
+import { ChevronLeft, ChevronRight, Images, MessageSquare, Plug, Plus, Search, LayoutGrid } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useMatch } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
-import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 import { WorkspaceSidebarUpdate } from "@/components/layout/workspace-sidebar-update";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
 import { Kbd } from "@/components/ui/base/kbd";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import "@/lib/plugins/builtin";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
+import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { useThemeStore } from "@/stores/use-theme-store";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
-import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { WorkspaceProjectTree } from "./workspace-project-tree";
 
 export type WorkspaceNavItem = {
@@ -28,7 +25,7 @@ export type WorkspaceNavItem = {
     shortcut?: string;
     badge?: string | number;
     disabled?: boolean;
-    action?: "search" | "assets";
+    action?: "search" | "assets" | "agents";
     children?: WorkspaceNavItem[];
 };
 
@@ -37,24 +34,28 @@ type WorkspaceNavGroup = {
     items: WorkspaceNavItem[];
 };
 
-const workspaceNavGroups: WorkspaceNavGroup[] = [{
+const workspaceNavGroups = (english: boolean): WorkspaceNavGroup[] => [{
     items: [
-        { id: "new", title: "新建", icon: Plus, to: "/" },
-        { id: "search", title: "搜索", icon: Search, action: "search", shortcut: "⌘K" },
-        { id: "assets", title: "资产", icon: Images, action: "assets" },
-        { id: "agents", title: "BeefTV MCP", icon: Plug, to: "/agents" },
-        { id: "tools", title: "工具", icon: Wrench, to: "/tools" },
+        { id: "new", title: english ? "New" : "新建", icon: Plus, to: "/" },
+        { id: "chat", title: "Chat", icon: MessageSquare, to: "/chat" },
+        { id: "search", title: english ? "Search" : "搜索", icon: Search, action: "search", shortcut: "⌘K" },
+        { id: "assets", title: english ? "Assets" : "资产", icon: Images, action: "assets" },
+        { id: "agents", title: "MCP", icon: Plug, action: "agents" },
+        { id: "tools", title: english ? "Apps" : "应用", icon: LayoutGrid, to: "/tools" },
     ],
 }];
 
 function WorkspaceSwitcher({ collapsed, onNavigate, onCollapse }: { collapsed: boolean; onNavigate: () => void; onCollapse: () => void }) {
     const appearance = useAppearanceStore((state) => state.appearance);
+    const english = useInterfaceLanguage(state => state.language === "en-US");
+    const homeLabel = appearance.brandName + (english ? " home" : "首页");
+    const collapseLabel = english ? "Collapse sidebar" : "收起侧栏";
 
     if (collapsed) {
         return (
             <div className="app-workspace-sidebar-rail-header shrink-0">
-                <Link className="app-workspace-sidebar-rail-button" to="/" onClick={onNavigate} aria-label={`${appearance.brandName}首页`}>
-                    <BrandLogoFrame className="app-workspace-brand-mark" logoClassName="object-contain" fallback={<span aria-hidden>B</span>} />
+                <Link className="app-workspace-sidebar-rail-button" to="/" onClick={onNavigate} aria-label={homeLabel}>
+                    <BrandLogoFrame className="app-workspace-brand-mark" logoClassName="object-contain" fallback={<span aria-hidden>C</span>} />
                 </Link>
             </div>
         );
@@ -62,15 +63,15 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onCollapse }: { collapsed: b
 
     return (
         <div className="app-workspace-sidebar-brand-row relative shrink-0 px-3 pt-3">
-            <Link to="/" onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={`${appearance.brandName}首页`}>
+            <Link to="/" onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={homeLabel}>
                 <span className="flex min-w-0 items-center gap-2">
-                    <BrandLogoFrame className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm" logoClassName="size-5 object-contain" alt="" fallback={<span className="app-workspace-brand-placeholder" aria-hidden>B</span>} />
+                    <BrandLogoFrame className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm" logoClassName="size-5 object-contain" alt="" fallback={<span className="app-workspace-brand-placeholder" aria-hidden>C</span>} />
                     <span className="flex min-w-0">
                         <span className="app-workspace-brand-wordmark truncate text-[var(--fs-body)] leading-none font-semibold">{appearance.brandName}</span>
                     </span>
                 </span>
             </Link>
-            <button type="button" className="app-workspace-sidebar-collapse-button" aria-label="收起侧栏" title="收起侧栏" onClick={onCollapse}>
+            <button type="button" className="app-workspace-sidebar-collapse-button" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
                 <ChevronLeft className="size-4" strokeWidth={1.7} />
             </button>
         </div>
@@ -182,7 +183,7 @@ function NavItem({
                     {rowContent}
                 </span>
             ) : (
-                <button type="button" className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} title={collapsed ? item.title : undefined} onClick={handleClick} aria-expanded={item.action === "assets" ? isActive : hasChildren ? isOpen : undefined}>
+                <button type="button" className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} title={collapsed ? item.title : undefined} onClick={handleClick} aria-haspopup={item.action === "agents" ? "dialog" : undefined} aria-expanded={item.action === "assets" ? isActive : hasChildren ? isOpen : undefined}>
                     {activePill}
                     {rowContent}
                 </button>
@@ -237,17 +238,34 @@ function NavGroup({ group, activeId, onNavigate, onAction, collapsed, primary }:
     );
 }
 
-export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenSearch, onOpenAssets, onExpand, onCollapse }: { collapsed: boolean; assetsOpen: boolean; onNavigate: () => void; onOpenSearch: () => void; onOpenAssets: () => void; onExpand: () => void; onCollapse: () => void }) {
-    const theme = useThemeStore((state) => state.theme);
-    const setTheme = useThemeStore((state) => state.setTheme);
-    const themeActionLabel = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
-    const { pathname } = useLocation();
+export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenSearch, onOpenAssets, onOpenAgents, onExpand, onCollapse }: {
+    collapsed: boolean;
+    assetsOpen: boolean;
+    onNavigate: () => void;
+    onOpenSearch: () => void;
+    onOpenAssets: () => void;
+    onOpenAgents: () => void;
+    onExpand: () => void;
+    onCollapse: () => void;
+}) {
+    const { pathname, search } = useLocation();
     useEffect(() => {
         syncActiveClientPlugins();
     }, []);
     const pluginSidebarEntries = usePluginSlot("app.sidebar");
+    const canvasId = useMatch("/canvas/:id")?.params.id;
+    const chatId = useMatch("/chat/:id")?.params.id;
+    const query = new URLSearchParams(search);
+    const readOnly = query.get("readonly") === "1" || query.get("mode") === "readonly";
+    const english = useInterfaceLanguage(state => state.language === "en-US");
+    const expandLabel = english ? "Expand sidebar" : "展开侧栏菜单";
     const groups = useMemo(() => {
-        const base = workspaceNavGroups;
+        const id = canvasId || chatId;
+        const base = workspaceNavGroups(english).map(group => ({
+            ...group,
+            items: group.items.filter(item => !canvasId || item.id !== "search").map(item =>
+                item.id === "chat" && id ? { ...item, to: "/chat/" + encodeURIComponent(id) + (readOnly ? "?readonly=1" : "") } : item),
+        }));
         if (!pluginSidebarEntries.length) return base;
         return [
             ...base,
@@ -261,13 +279,14 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
                 })),
             },
         ];
-    }, [pluginSidebarEntries]);
+    }, [pluginSidebarEntries, canvasId, chatId, readOnly, english]);
 
     const rawSlug = pathname.split("/").filter(Boolean)[0] || "home";
     const matchedPluginNav = pluginSidebarEntries.find((entry) => pathname === entry.payload.path || pathname.startsWith(`${entry.payload.path}/`));
     const activeId = assetsOpen ? "assets" : matchedPluginNav?.payload.id ?? (pathname === "/" ? "new" : rawSlug);
     const onAction = (action: NonNullable<WorkspaceNavItem["action"]>) => {
         if (action === "search") onOpenSearch();
+        else if (action === "agents") onOpenAgents();
         else onOpenAssets();
     };
 
@@ -300,7 +319,7 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
                     <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onAction={onAction} collapsed={collapsed} primary={index === 0} />
                 ))}
                 {!collapsed ? <WorkspaceProjectTree onNavigate={onNavigate} /> : null}
-                {collapsed ? <button type="button" className="app-workspace-sidebar-rail-button app-workspace-sidebar-expand" aria-label="展开侧栏菜单" title="展开侧栏菜单" onClick={onExpand}>
+                {collapsed ? <button type="button" className="app-workspace-sidebar-rail-button app-workspace-sidebar-expand" aria-label={expandLabel} title={expandLabel} onClick={onExpand}>
                     <ChevronRight size={15} strokeWidth={1.7} />
                 </button> : null}
             </div>
@@ -309,13 +328,6 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
             <div className="app-workspace-sidebar-footer shrink-0 px-3 py-3">
                 <div className={cn("app-workspace-sidebar-utility-row", collapsed && "is-collapsed")}>
                     <WorkspaceSidebarUpdate collapsed={collapsed} leading={<WorkspaceSidebarAccount collapsed={collapsed} />} />
-                    <WorkspaceSidebarTooltip title={themeActionLabel}>
-                        <span className="app-workspace-theme-trigger">
-                            <AnimatedThemeToggler theme={theme} onThemeChange={setTheme} aria-label={themeActionLabel} className="app-workspace-theme-action">
-                                {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                            </AnimatedThemeToggler>
-                        </span>
-                    </WorkspaceSidebarTooltip>
                 </div>
             </div>
         </div>

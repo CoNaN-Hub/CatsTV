@@ -1,4 +1,4 @@
-"""Wire fixed renderer imports to the existing BeefTV browser media implementations."""
+"""Wire fixed renderer imports to the existing Cat‘s TV browser media implementations."""
 from pathlib import Path
 
 

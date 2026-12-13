@@ -105,7 +105,7 @@ function startTurnProxy(simGo) {
 
 function skillPinNote(pin) {
   if (!pin) return '';
-  return `（我在 BeefTV 里选了技能 ${pin.skillId}，版本 versionId=${pin.versionId}，contentHash=${pin.contentHash}。需要时用 skill.get 读取它并照着做。）\n`;
+  return `（我在 Cat‘s TV 里选了技能 ${pin.skillId}，版本 versionId=${pin.versionId}，contentHash=${pin.contentHash}。需要时用 skill.get 读取它并照着做。）\n`;
 }
 
 // 外部 CLI 的隔离配置目录：只放画布技能和 MCP 配置，不碰真实的 ~/.claude 或 ~/.codex。
@@ -128,7 +128,7 @@ export function prepareAgentHome(kind, workDir, mcpEnv) {
     const gateway = process.env.BEEFTV_EVAL_CODEX_BASE_URL
       ? `model_provider = "eval"\n[model_providers.eval]\nname = "eval"\nbase_url = ${JSON.stringify(process.env.BEEFTV_EVAL_CODEX_BASE_URL)}\nenv_key = "BEEFTV_EVAL_CODEX_API_KEY"\nwire_api = "responses"\n`
       : '';
-    // 只读沙箱下，没标只读的 MCP 工具默认被拒；BeefTV 工具单独放行（只连着模拟器），其余照旧锁住。
+    // 只读沙箱下，没标只读的 MCP 工具默认被拒；Cat‘s TV 工具单独放行（只连着模拟器），其余照旧锁住。
     fs.writeFileSync(path.join(home, 'config.toml'), `${gateway}[mcp_servers.beeftv]\ncommand = ${JSON.stringify(cli)}\nargs = ["mcp", "serve"]\ndefault_tools_approval_mode = "approve"\n[mcp_servers.beeftv.env]\n${envLines}\n`);
     return { home, cleanup };
   } catch (error) {
@@ -180,7 +180,7 @@ function runProcess(cmd, args, { env, cwd, timeoutMs, input, isDone = () => fals
 
 // 一个用户回合 = 一次 CLI 调用。返回内置评测同样形状的回合记录，外加用量。
 async function runClaudeTurn({ agent, message, sessionId, resume, timeoutMs }) {
-  // 只留技能加载和 BeefTV 工具：不让它读写本机文件或跑命令，和一键接入后的实际用法一致。
+  // 只留技能加载和 Cat‘s TV 工具：不让它读写本机文件或跑命令，和一键接入后的实际用法一致。
   const args = ['-p', '--output-format', 'json', '--mcp-config', agent.mcpPath, '--strict-mcp-config',
     '--tools', 'Skill', '--allowedTools', 'Skill,mcp__beeftv', '--permission-mode', 'bypassPermissions'];
   if (process.env.BEEFTV_EVAL_AGENT_MODEL) args.push('--model', process.env.BEEFTV_EVAL_AGENT_MODEL);
@@ -200,7 +200,7 @@ async function runClaudeTurn({ agent, message, sessionId, resume, timeoutMs }) {
 }
 
 async function runCodexTurn({ agent, message, sessionId, resume, timeoutMs }) {
-  // 关掉命令行、浏览器、电脑操作和应用连接，只留 BeefTV 的 MCP 工具；沙箱只读，审批一律不弹。
+  // 关掉命令行、浏览器、电脑操作和应用连接，只留 Cat‘s TV 的 MCP 工具；沙箱只读，审批一律不弹。
   // 用 -c 设沙箱：exec resume 不认 --sandbox，两种调用要用同一组参数。
   const base = ['--skip-git-repo-check', '--json', '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"',
     '--disable', 'shell_tool', '--disable', 'browser_use', '--disable', 'computer_use', '--disable', 'in_app_browser', '--disable', 'apps'];

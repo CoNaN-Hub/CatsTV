@@ -11,6 +11,7 @@ import { CanvasImageInfoSidebar } from "@/components/canvas/image-viewer/canvas-
 import { canvasThemes } from "@/lib/canvas-theme";
 import { buildGenerationTaskNodeResult } from "@/lib/canvas/canvas-generation-task-sync";
 import {
+    currentImageBatch,
     activeImageHistoryIndex,
     applyPrimaryImageHistoryItem,
     executePrimaryImageHistorySwitch,
@@ -766,4 +767,35 @@ describe("canvas image node history stack & viewer workbench", () => {
             "resource:res-new",
         ]);
     });
+});
+
+test("Shot Explorer keeps one primary and persists the other views with their original prompt", async () => {
+    const { withShotHistory } = await import("@/pages/canvas/shot-history");
+    const { geminiFlowShotExplorer } = await import("@/lib/creation-channels");
+    const ids = ["a", "b", "c"].map(c => c.repeat(32));
+    const metadata = withShotHistory({
+        storageKey: "resource:" + ids[0], prompt: "tea", composerContent: "tea",
+        externalCreation: { provider: "gemini-web", runId: "shot-1", settings: { model: geminiFlowShotExplorer } },
+    }, [ids[1]!, ids[2]!, ids[1]!]);
+    const node = JSON.parse(JSON.stringify({ type: "image", position: { x: 0, y: 0 }, width: 100, height: 100, metadata }));
+    const history = resolveCanvasNodeImageHistory(node);
+    expect(currentImageBatch(history, 1)).toHaveLength(3);
+    const older = { ...history[0]!, id: "other", storageKey: "resource:" + "d".repeat(32), batchRunId: undefined, model: undefined };
+    expect(currentImageBatch([older, ...history], 0)).toHaveLength(0);
+    expect(currentImageBatch([older, ...history], 1)).toHaveLength(3);
+    expect(history.map(item => item.storageKey)).toEqual(ids.map(id => "resource:" + id));
+    expect(history.every(item => item.prompt === "tea" && item.model === geminiFlowShotExplorer)).toBe(true);
+    expect(node.metadata.storageKey).toBe("resource:" + ids[0]);
+    const switched = applyPrimaryImageHistoryItem(node, history[1]!);
+    expect(switched.metadata?.storageKey).toBe("resource:" + ids[1]);
+    expect(switched.metadata?.composerContent).toBe("tea");
+    expect(switched.metadata?.externalCreation).toEqual(metadata.externalCreation);
+    expect(currentImageBatch(resolveCanvasNodeImageHistory(JSON.parse(JSON.stringify(switched))), 1)).toHaveLength(3);
+    const legacy = { ...node, metadata: { ...metadata, imageHistory: [
+        { ...older, prompt: "previous" },
+        ...history.map((item, i) => ({ ...item, model: i ? item.model : undefined, batchRunId: undefined })),
+    ] } };
+    const archived = snapshotNodeImageHistoryBeforeRegenerate(legacy)!;
+    expect(currentImageBatch(archived, 1)).toHaveLength(3);
+    expect(currentImageBatch(archived, 0)).toEqual([]);
 });

@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 
 import { scopedLocalStorage } from "@/lib/user-scope";
+import { channelHasManagedBeefTVCredential, isBuiltinBeefTVChannel, isEmptyBeefTVPlaceholder, MANAGED_BEEFTV_CREDENTIAL_REF } from "@/lib/beeftv-channel";
 import { beefTVVideoContract, isBeefTVEndpoint } from "@/lib/beeftv-video-contracts";
 import { beefTVImageContract } from "@/lib/beeftv-image-contracts";
 import { defaultProtocolForCapability, defaultProtocolForModel, inferProtocolCapabilityFromModel, modelProtocolCapability, normalizeModelProtocol, usesOpenAICompatibleProtocolDefault, type ModelProtocol } from "@/lib/model-protocols";
@@ -14,6 +15,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import type { VideoPriceQuote } from "@/lib/video-pricing";
 import { upgradeBuiltinModelProfile } from "@/lib/builtin-service-presets";
 export { buildApiUrl, isSystemProxyBaseUrl, resolveBackendApiUrl, systemProxyChannelId } from "@/lib/channel-url";
+export { channelHasManagedBeefTVCredential, isBuiltinBeefTVChannel, MANAGED_BEEFTV_CREDENTIAL_REF };
 
 export type ApiCallFormat = "openai" | "gemini" | "claude";
 export type ChannelInterfaceType = ModelProtocol;
@@ -36,6 +38,8 @@ export type ModelChannel = {
     apiFormat: ApiCallFormat;
     interfaceType?: ChannelInterfaceType;
     models: string[];
+    /** 已保存但暂停使用的模型 ID。关闭整个服务时保留这些单项选择。 */
+    disabledModels?: string[];
     // 仅平台目录使用：将已保存的旧 SKU 选择重定向到当前模型家族。
     modelAliases?: Record<string, string>;
     scope?: "system" | "user";
@@ -83,7 +87,7 @@ export type AiConfig = {
     audioModel: string;
     /** 画布助手模型；为空表示跟随 `textModel`。取值与其他默认模型一致，形如 `channelId::modelId`。 */
     assistantModel: string;
-    assistantThinkingLevel?: "low" | "medium" | "high";
+    assistantThinkingLevel?: string;
     /** 默认影音理解模型；为空表示不使用独立多模态模型。 */
     mediaReviewModel: string;
     audioVoice: string;
@@ -262,6 +266,20 @@ type ChannelLookup = { byId: Map<string, ModelChannel>; byModel: Map<string, Mod
 // lookups are indexed once per (immutable) channels array / channel object.
 const channelLookups = new WeakMap<ModelChannel[], ChannelLookup>();
 const profileLookups = new WeakMap<ModelChannel, Map<string, ChannelModelProfile>>();
+const disabledModelLookups = new WeakMap<string[], Set<string>>();
+
+export function isChannelModelEnabled(channel: ModelChannel, value: string) {
+    if (channel.enabled === false) return false;
+    const ids = channel.disabledModels;
+    if (!ids?.length) return true;
+    let disabled = disabledModelLookups.get(ids);
+    if (!disabled) {
+        disabled = new Set(ids);
+        disabledModelLookups.set(ids, disabled);
+    }
+    const model = modelOptionName(value);
+    return !disabled.has(channel.modelAliases?.[model] || model);
+}
 
 function channelLookup(channels: ModelChannel[]): ChannelLookup {
     let lookup = channelLookups.get(channels);
@@ -295,8 +313,9 @@ export function filterModelsByCapability(models: string[], capability?: ModelCap
     const lookup = channels ? channelLookup(channels) : undefined;
     return models.filter((model) => {
         const decoded = decodeChannelModel(model);
-        const channel = decoded ? lookup?.byId.get(decoded.channelId) : undefined;
+        const channel = decoded ? lookup?.byId.get(decoded.channelId) : lookup?.byModel.get(model);
         const modelName = decoded?.model || modelOptionName(model);
+        if (channel && !isChannelModelEnabled(channel, modelName)) return false;
         const costEntry = channelModelProfile(channel, modelName);
         // 协议层优先级最高：协议决定 API 端点，明确属于其他能力时直接排除，
         // 防止用户将 video/image/audio 协议的模型误标为 text 后混入文本下拉。
@@ -327,25 +346,18 @@ export function configuredModelMatchesCapability(config: AiConfig, model: string
     return selectableModelsByCapability(config, capability).includes(normalized);
 }
 
-export const MANAGED_BEEFTV_CREDENTIAL_REF = "beeftv";
-
-export function isBuiltinBeefTVChannel(channel: Pick<ModelChannel, "id" | "pinned">) {
-    return channel.id === "beeftv" && channel.pinned === true;
-}
-
-export function channelHasManagedBeefTVCredential(channel: Pick<ModelChannel, "id" | "pinned" | "credentialRef" | "hasApiKey">) {
-    if (!isBuiltinBeefTVChannel(channel)) return false;
-    return channel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF || channel.hasApiKey === true;
-}
-
 export function channelHasGenerationCredential(channel: Pick<ModelChannel, "id" | "pinned" | "credentialRef" | "hasApiKey" | "apiKey" | "modelProfiles">, model = "") {
     if (model && channel.modelProfiles?.some((item) => item.model === modelOptionName(model) && item.authType === "none")) return true;
     return channelHasManagedBeefTVCredential(channel) || Boolean(channel.apiKey?.trim());
 }
 
+export function isActiveBeefTVChannel(channel: ModelChannel) {
+    return channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel);
+}
+
 function isAiConfigReady(config: AiConfig, model: string) {
     const channel = resolveModelChannel(config, model);
-    return Boolean(model.trim() && channel.baseUrl.trim() && channelHasGenerationCredential(channel, model));
+    return Boolean(model.trim() && isChannelModelEnabled(channel, model) && channel.baseUrl.trim() && channelHasGenerationCredential(channel, model));
 }
 
 export const useConfigStore = create<ConfigStore>()(
@@ -443,8 +455,7 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
             // 助手模型允许为空（跟随默认文本模型），因此这里只保证类型，
             // 协议与渠道有效性由 `lib/assistant-model` 在读取时裁决。
             assistantModel: typeof config.assistantModel === "string" ? config.assistantModel.trim() : "",
-            assistantThinkingLevel: config.assistantThinkingLevel === "low" || config.assistantThinkingLevel === "medium" ||
-                config.assistantThinkingLevel === "high" ? config.assistantThinkingLevel : undefined,
+            assistantThinkingLevel: typeof config.assistantThinkingLevel === "string" ? config.assistantThinkingLevel.trim() || undefined : undefined,
             mediaReviewModel: typeof config.mediaReviewModel === "string" ? config.mediaReviewModel.trim() : "",
             audioVoice: config.audioVoice || defaultConfig.audioVoice,
             audioFormat: config.audioFormat || defaultConfig.audioFormat,
@@ -650,6 +661,7 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         apiFormat,
         interfaceType,
         models: uniqueRawModels(channel?.models || []),
+        disabledModels: Array.isArray(channel?.disabledModels) ? uniqueRawModels(channel.disabledModels) : undefined,
         modelAliases: channel?.modelAliases,
         scope: channel?.scope === "system" ? "system" : "user",
         enabled: channel?.enabled !== false,
@@ -718,7 +730,7 @@ export function modelOptionsFromChannels(channels: ModelChannel[]) {
         channels.flatMap((channel) =>
             channel.models
                 .map(normalizeRawModelName)
-                .filter(Boolean)
+                .filter((model) => model && isChannelModelEnabled(channel, model))
                 .filter((model) => !model.replace(/^\/+/, "").startsWith("topaz/upscale/"))
                 .filter((model) => !["topaz-standard-v2", "topaz-wonder-3.5", "topaz-proteus", "topaz-starlight-fast-2"].includes(model))
                 .filter((model) => !isDedicatedMediaToolCapability(channelModelProfile(channel, model)?.mediaCapabilities))
@@ -737,14 +749,11 @@ export function normalizeModelOptionValue(value: unknown, channels: ModelChannel
     const model = typeof value === "string" ? value.trim() : "";
     if (!normalizeRawModelName(model)) return "";
     const decoded = decodeChannelModel(model);
-    if (decoded) {
-        const channel = channelLookup(channels).byId.get(decoded.channelId);
-        const resolved = channel?.modelAliases?.[decoded.model] || decoded.model;
-        return channel && channel.models.includes(resolved) ? encodeChannelModel(channel.id, resolved) : "";
-    }
-    const channel = channels.find((item) => item.models.includes(model) || Boolean(item.modelAliases?.[model])) || channels[0];
-    const resolved = channel?.modelAliases?.[model] || model;
-    return channel && channel.models.includes(resolved) ? encodeChannelModel(channel.id, resolved) : "";
+    const channel = decoded ? channelLookup(channels).byId.get(decoded.channelId)
+        : channels.find((item) => item.models.includes(model) || Boolean(item.modelAliases?.[model]));
+    const name = decoded?.model || model;
+    const resolved = channel?.modelAliases?.[name] || name;
+    return channel && isChannelModelEnabled(channel, name) && channel.models.includes(resolved) ? encodeChannelModel(channel.id, resolved) : "";
 }
 
 export function resolveModelChannel(config: AiConfig, value: string) {
@@ -752,7 +761,9 @@ export function resolveModelChannel(config: AiConfig, value: string) {
     const decoded = decodeChannelModel(value);
     const model = decoded?.model || value;
     const lookup = channelLookup(channels);
-    const matched = decoded ? lookup.byId.get(decoded.channelId) : lookup.byModel.get(model);
+    const matched = decoded ? lookup.byId.get(decoded.channelId) : lookup.byModel.get(model) || channels.find(item => item.modelAliases?.[model]);
+    // 有明确渠道的历史引用不能借用第一条渠道的密钥。
+    if (decoded && !matched) return createModelChannel({ id: decoded.channelId, enabled: false });
     return matched || channels[0] || createModelChannel({ id: "default", name: "默认渠道", baseUrl: config.baseUrl, apiKey: config.apiKey, apiFormat: config.apiFormat, models: (config.models || []).map(modelOptionName) });
 }
 
@@ -760,9 +771,14 @@ export function channelConnectionSignature(channel: ModelChannel) {
     return [channel.baseUrl.trim(), channel.referenceAssetOrigin?.trim() || "", channel.apiKey.trim(), channel.secretKey?.trim() || "", channel.apiFormat, channel.interfaceType || "auto", JSON.stringify(channel.headers || [])].join("\n");
 }
 
-export function resolveModelRequestConfig(config: AiConfig, value: string) {
-    const channel = resolveModelChannel(config, value);
-    const model = modelOptionName(value || config.model);
+export function resolveModelRequestConfig(config: AiConfig, value: string, options?: { requireEnabled: boolean }) {
+    const selection = value || config.model;
+    const channel = resolveModelChannel(config, selection);
+    const raw = modelOptionName(selection);
+    const model = channel.modelAliases?.[raw] || raw;
+    const enabled = isChannelModelEnabled(channel, raw);
+    // 设置页还需要读取已停用模型的协议，只有真正的请求才抛错。
+    if (options?.requireEnabled && !enabled) throw new Error("当前 API 或模型已停用或已移除，请在设置中启用或更换模型");
     const modelProfile = channel.modelProfiles?.find((item) => item.model === model);
     const modelProtocol = normalizeModelProtocol(modelProfile?.protocol);
     const capability = modelProfile?.capability || inferProtocolCapabilityFromModel(model);
@@ -777,13 +793,13 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         baseUrl: channel.baseUrl,
         referenceAssetOrigin: channel.referenceAssetOrigin,
         referenceMediaTransport: channel.scope === "system" ? undefined : modelProfile?.referenceMediaTransport,
-        apiKey: channel.credentialRef ? "" : channel.apiKey,
-        secretKey: channel.credentialRef ? "" : channel.secretKey,
-        headers: channel.headers,
+        apiKey: !enabled || channel.credentialRef ? "" : channel.apiKey,
+        secretKey: !enabled || channel.credentialRef ? "" : channel.secretKey,
+        headers: enabled ? channel.headers : undefined,
         apiFormat: interfaceType ? (interfaceType === "gemini-veo" || interfaceType === "gemini-image" || interfaceType === "gemini-generate-content" ? ("gemini" as const) : interfaceType === "claude-api" ? ("claude" as const) : ("openai" as const)) : channel.apiFormat,
         interfaceType,
-        channelId: channel.scope === "system" ? channel.id : "",
-        credentialRef: channel.credentialRef || (isBuiltinBeefTVChannel(channel) ? MANAGED_BEEFTV_CREDENTIAL_REF : undefined),
+        channelId: enabled && channel.scope === "system" ? channel.id : "",
+        credentialRef: enabled ? channel.credentialRef || (isBuiltinBeefTVChannel(channel) ? MANAGED_BEEFTV_CREDENTIAL_REF : undefined) : undefined,
     };
 }
 
@@ -816,6 +832,7 @@ function normalizeChannels(config: AiConfig, ensureDefault = true) {
 
 function isEmptyDefaultChannel(channel: ModelChannel) {
     if (channel.scope === "system") return false;
+    if (isEmptyBeefTVPlaceholder(channel)) return true;
     if (channel.id !== "default" || channel.name.trim() !== "默认渠道" || channel.apiKey.trim()) return false;
     const baseUrl = channel.baseUrl.trim().replace(/\/+$/, "");
     const defaultBaseUrl = defaultConfig.baseUrl.trim().replace(/\/+$/, "");

@@ -15,6 +15,8 @@ const observeLive = new URLSearchParams(location.search).has("observe-live");
 function Harness() {
     const [visible, setVisible] = useState(true);
     const assistant = useCanvasAssistant({ canvasId: "production-test" });
+    const currentPlan = useRef(assistant.plan);
+    currentPlan.current = assistant.plan;
     const shell = useRef<HTMLDivElement>(null);
     const dockable = useCanvasAssistantDockable(shell);
     const [nodes, setNodes] = useState<CanvasNodeData[]>([
@@ -28,6 +30,7 @@ function Harness() {
             finish: () => setNodes(current => current.map(node => node.id === "result"
                 ? { ...node, metadata: { ...node.metadata, taskStatus: "succeeded", status: "success", storageKey: "resource:fixture" } } : node)),
             refresh: () => assistant.reloadHistory(),
+            plan: () => currentPlan.current,
             draft: () => readAssistantInputDraft("production-test"),
             show: (next: boolean) => setVisible(next),
         } });

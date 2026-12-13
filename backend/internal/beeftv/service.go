@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	errRevoked      = errors.New("BeefTV 连接已失效，请重新连接")
-	errNotConnected = errors.New("尚未连接 BeefTV")
+	errRevoked      = errors.New("Cat‘s TV 连接已失效，请重新连接")
+	errNotConnected = errors.New("尚未连接 Cat‘s TV")
 	errStore        = errors.New("保存连接失败，请重试")
 )
 
@@ -82,7 +82,7 @@ func New(opts Options) (*Service, error) {
 		hostname, _ = os.Hostname()
 	}
 	if hostname == "" {
-		hostname = "BeefTV"
+		hostname = "Cat‘s TV"
 	}
 	clientVersion := strings.TrimSpace(opts.ClientVersion)
 	if clientVersion == "" {
@@ -338,7 +338,7 @@ func (s *Service) Start(ctx context.Context) (Summary, error) {
 	s.state.AuthorizationOrigin = s.origin
 	s.state.ProviderBaseURL = ""
 	s.state.Status = StateConnecting
-	s.state.LastError = "正在连接 BeefTV"
+	s.state.LastError = "正在连接 Cat‘s TV"
 	s.mu.Unlock()
 
 	device, err := s.requestDeviceCode()

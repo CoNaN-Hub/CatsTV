@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as workspaceBootstrap from "../src/components/workspace/workspace-bootstrap-hydrator";
 import { localWorkspaceConfig } from "../src/lib/user-session";
-import { mergeManagedBeefTVCatalog } from "../src/pages/settings/channel-settings-pane";
+import { mergeManagedBeefTVCatalog, withChannels } from "../src/lib/managed-beeftv-catalog";
 import { createModelChannel, defaultConfig, type AiConfig } from "../src/stores/use-config-store";
 import { createModelConfigRepository } from "../src/services/model-config-repository";
 
@@ -31,7 +31,7 @@ test("an acknowledged no-op save can keep its revision", async () => {
 });
 
 test("a deleted custom channel stays absent after a new repository hydrates", async () => {
-    let stored = { ...defaultConfig, channels: [createModelChannel({ id: "custom", apiKey: "dummy", models: ["chat"] })] };
+    let stored = withChannels(defaultConfig, [createModelChannel({ id: "custom", apiKey: "dummy", models: ["chat"] })]);
     let revision = 3;
     const dependencies = {
         read: async () => ({ config: structuredClone(stored), revision, health: "ready" as const, source: "builtin+local" as const }),
@@ -43,9 +43,9 @@ test("a deleted custom channel stays absent after a new repository hydrates", as
     };
     const repository = createModelConfigRepository(dependencies);
     await repository.hydrate();
-    await repository.commit({ ...stored, channels: [] });
+    await repository.commit(withChannels(stored, []));
     const restarted = createModelConfigRepository(dependencies);
-    expect((await restarted.hydrate()).config.channels).toEqual([]);
+    expect((await restarted.hydrate()).config).toMatchObject({ channels: [], apiKey: "", models: [] });
     expect(restarted.getState().revision).toBe(4);
 });
 
@@ -114,12 +114,22 @@ test("local config strips hosted system channels but keeps direct user channels"
         ...defaultConfig,
         channels: [
             createModelChannel({ id: "system", scope: "system", baseUrl: "/api/ai/system/platform", apiKey: "system", models: ["managed"] }),
+            createModelChannel({ id: "beeftv", pinned: true, baseUrl: "https://beeftv.app", models: [] }),
             createModelChannel({ id: "direct", scope: "user", baseUrl: "https://example.test/v1", apiKey: "local-key", models: ["local-model"] }),
         ],
         model: "direct::local-model",
     });
     expect(config.channels.map((channel) => channel.id)).toEqual(["direct"]);
     expect(config.channels[0]?.apiKey).toBe("local-key");
+});
+
+test("local mode keeps configured services even before the first catalog fetch", () => {
+    for (const credential of [{ credentialRef: "beeftv" }, { hasApiKey: true }, { apiKey: "saved" }]) {
+        const official = createModelChannel({ id: "beeftv", pinned: true, ...credential });
+        const custom = createModelChannel({ id: "manual", name: "BeefTV", baseUrl: "http://localhost:8000" });
+        const config = localWorkspaceConfig({ ...defaultConfig, channels: [official, custom] });
+        expect(config.channels.map((channel) => channel.id)).toEqual(["beeftv", "manual"]);
+    }
 });
 
 test("model config repository serializes rapid edits and persists the latest snapshot", async () => {

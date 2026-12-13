@@ -1,4 +1,8 @@
-export const capabilityOptions = [{ value: "beeftv.canvas", label: "BeefTV 画布工具" }, { value: "model.image", label: "图片理解模型" }, { value: "model.video", label: "视频理解模型" }, { value: "model.audio", label: "音频理解模型" }];
+import { PRODUCT_NAME } from "@/lib/product-brand";
+import type { MarketItem, PublicMarketSkill, PublishPlan } from "@/services/api/skill-market";
+import type { Skill } from "@/services/api/skills";
+
+export const capabilityOptions = [{ value: "beeftv.canvas", label: `${PRODUCT_NAME} 画布工具` }, { value: "model.image", label: "图片理解模型" }, { value: "model.video", label: "视频理解模型" }, { value: "model.audio", label: "音频理解模型" }];
 export function requirementLabel(value: string) {
     return capabilityOptions.find(item => item.value === value)?.label || `未确认的能力：${value}`;
 }
@@ -47,9 +51,6 @@ export function publicationStatus(status: string) {
 export function canSubmitPublication(plan: { status: string; preview?: unknown }, confirmed: boolean) {
     return confirmed && plan.status === "awaiting_submit_confirmation" && Boolean(plan.preview);
 }
-import type { MarketItem, PublicMarketSkill, PublishPlan } from "@/services/api/skill-market";
-import type { Skill } from "@/services/api/skills";
-
 export function marketInstallationState(release: Pick<MarketItem, "skillId" | "releaseId" | "versionLabel">, skills: Array<Pick<Skill, "skillId" | "sourceType" | "sourceRef" | "sourceCommit" | "version" | "isAdded">>): "install" | "update" | "installed" {
     const installed = skills.find(skill => (skill.sourceType === "market" && skill.sourceRef === release.skillId)
         || (skill.sourceType === "builtin" && skill.skillId === release.skillId && skill.isAdded));
@@ -59,24 +60,24 @@ export function marketInstallationState(release: Pick<MarketItem, "skillId" | "r
 }
 
 export function isPublicMarketSkillInstalled(
-    item: Pick<PublicMarketSkill, "source" | "skillId" | "name">,
-    skills: Array<Pick<Skill, "skillName" | "sourceType" | "sourceUrl" | "sourceSubdir" | "isAdded">>,
+    item: Pick<PublicMarketSkill, "source" | "skillId">,
+    skills: Array<Pick<Skill, "sourceType" | "sourceUrl" | "sourceSubdir">>,
 ): boolean {
     const repoUrl = `https://github.com/${item.source}`.toLowerCase();
-    return skills.some((skill) => {
-        if (skill.sourceType === "builtin" && !skill.isAdded) return false;
-        if (
-            skill.sourceType === "github" &&
-            skill.sourceUrl?.toLowerCase() === repoUrl &&
-            (skill.sourceSubdir === item.skillId ||
-                Boolean(skill.sourceSubdir?.endsWith(`/${item.skillId}`)) ||
-                skill.skillName === item.name ||
-                skill.skillName === item.skillId)
-        ) {
-            return true;
-        }
-        return skill.skillName === item.name || skill.skillName === item.skillId;
-    });
+    return skills.some(skill => skill.sourceType === "github" &&
+        skill.sourceUrl?.toLowerCase() === repoUrl &&
+        (skill.sourceSubdir === item.skillId || skill.sourceSubdir?.endsWith(`/${item.skillId}`)));
+}
+
+export function groupPublicSkills(items: PublicMarketSkill[]) {
+    const groups = new Map<string, PublicMarketSkill[]>();
+    for (const item of items) {
+        const key = item.name.trim().toLowerCase();
+        const group = groups.get(key);
+        if (!group) groups.set(key, [item]);
+        else if (!group.some(source => source.id === item.id)) group.push(item);
+    }
+    return [...groups.values()];
 }
 
 export function needsPublicationTargetCorrection(plan: Pick<PublishPlan, "submissionId" | "publicationTarget" | "marketSkillId" | "skillId" | "metadata">) {

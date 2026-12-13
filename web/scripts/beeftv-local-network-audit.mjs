@@ -41,6 +41,10 @@ try {
         const listener = (request) => requests.push(request.url());
         page.on("request", listener);
         await page.goto(`${baseURL}${route}`, { waitUntil: "domcontentloaded" });
+        if (route === "/create") {
+            await page.waitForURL(`${baseURL}/`);
+            await page.getByRole("link", { name: "新建", exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+        }
         await page.waitForSelector(".app-user-workspace", { timeout: 10_000 });
         await page.waitForTimeout(500);
         if (route.startsWith("/settings")) {

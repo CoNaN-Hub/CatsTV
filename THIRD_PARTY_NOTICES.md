@@ -111,9 +111,9 @@ Interface thumbnails and documentation screenshots inherited from
 `docs/public/images/canvas-version-history.png`—remain under the upstream MIT
 terms preserved in Part B of LICENSE.
 
-BeefTV brand marks, QR codes, and desktop workbench screenshots
-(`web/public/beef-logo.png`, `web/public/beef-mark.png`, `web/public/logo.svg`,
-`web/public/beeftv-*.png`, `web/public/welcome/workbench-*.webp`, and
+Cat‘s TV uses new artwork for the application icon, sidebar mark and avatar.
+Upstream QR codes and workbench screenshots
+(`web/public/beeftv-*.png`, `web/public/welcome/workbench-*.webp`, and
 `assets/readme/*`) are maintained by the BeefTV project. Interface previews are
 not representations of output quality from any model provider.
 

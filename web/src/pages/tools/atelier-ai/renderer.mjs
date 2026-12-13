@@ -1,6 +1,10 @@
 // Runs in the isolated tool frame. The request function is the authenticated host port.
 const modelTypes = { image: "Image", video: "Video", text: "Chat" };
 const modes = Object.keys(modelTypes);
+const needsImageInput = new Set([
+    "edit", "cutout-repair", "local-edit", "layers", "image-extract", "character-parts", "character-actions",
+    "eight-directions", "map-stitch", "map-border-expand", "collage-studio", "form-fill",
+]);
 const terminalStatuses = new Set(["succeeded", "failed", "cancelled", "text_replay"]);
 const isNetworkMedia = /^(https?:|data:)/i;
 
@@ -105,21 +109,44 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
             const models = await request("models", { mode });
             const preferred = (model) => Number(Boolean(model.preferred))
                 + (toolId === "motion" && model.supportsMotionControl ? 2 : 0);
-            return [...models].sort((left, right) => preferred(right) - preferred(left))
+            return models.filter(model => {
+                if (mode === "image" && needsImageInput.has(toolId)) return model.supportsImageReference !== false;
+                if (mode === "text" && toolId !== "svg-editor" && toolId !== "script") return model.supportsImageReference !== false;
+                if (mode === "video" && toolId === "motion") return model.supportsMotionControl || model.supportsMotionReference;
+                return true;
+            }).sort((left, right) => preferred(right) - preferred(left))
                 .map((model) => makeModelConfig(mode, model));
         }));
         modelConfigs = groups.flat();
         return modelConfigs;
     }
 
-    function installModelCatalog(apiManager) {
+    function installModelCatalog(apiManager, models = modelConfigs) {
+        modelConfigs = models;
         apiManager.getConfigs = () => [...modelConfigs];
         apiManager.getConfigsByType = (type) => modelConfigs.filter((item) => item.type === type);
         apiManager.getConfigById = (id) => modelConfigs.find((item) => item.id === id);
         apiManager.getGlobalApiKey = () => "";
+        apiManager.getEffectiveApiKey = () => "";
         apiManager.getGlobalBaseUrl = () => "";
         apiManager.getResolvedModelBaseUrl = () => "";
         apiManager.notifyListeners();
+    }
+
+    // Some renderer pickers merge their own provider presets into apiConfigs.
+    // Keep each workspace's capability filter, but resolve labels and ids only through the host.
+    function pickerModels(candidates) {
+        const ids = new Set(candidates.map(item => item.id));
+        return modelConfigs.filter(config => ids.has(config.id));
+    }
+
+    function layerPicker(models, selection) {
+        const options = pickerModels(models)
+            .filter(config => config.type === "Image" && config.supportsImageLayers && config.supportsImageReference !== false)
+            .map(config => ({ value: config.id, label: config.modelName }));
+        const current = options.find(option => option.value === selection) || options[0];
+        if (!current) options.push({ value: "", label: "暂无可用的拆层模型", disabled: true });
+        return { options, value: current?.value || "", label: current?.label };
     }
 
     function cancelTask(taskId) {
@@ -192,15 +219,15 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
         return result.images.map(outputUrl);
     }
 
-    async function runImageLayers({ imageUrl, layerCount, imageConfig, naturalWidth, naturalHeight, onStatus, shouldCancel }) {
+    async function runImageLayers({ imageUrl, layerCount, imageConfig, naturalWidth, naturalHeight, onStatus, shouldCancel, signal, prompt }) {
         const result = await execute({
             mode: "image",
-            prompt: `将参考图分离成 ${layerCount} 个独立的前景和背景图层。每个图层保留原图中的画面位置、可见纹理和透明边缘。`,
+            prompt: [`将参考图分离成 ${layerCount} 个独立的前景和背景图层。每个图层保留原图中的画面位置、可见纹理和透明边缘。`, prompt].filter(Boolean).join("\n"),
             model: imageConfig.id,
-            images: await referenceList([imageUrl]),
+            images: await referenceList([imageUrl], signal),
             options: { imageLayers: true },
         }, {
-            shouldCancel,
+            shouldCancel, signal,
             onRemoteTaskId: () => onStatus?.("正在拆分透明图层…", 4),
             onProgress: (progress) => onStatus?.("正在拆分透明图层…", progress),
         });
@@ -233,7 +260,27 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
                 image.close();
             }
         }));
-        return { blobs, names: layers.map((layer, index) => layer.name || `图层 ${index + 1}`) };
+        const background = layers.findIndex(layer => [layer.type, layer.name].some(value => /background|背景|^bg$/i.test(value || "")));
+        return { blobs, names: layers.map((layer, index) => layer.name || `图层 ${index + 1}`), background };
+    }
+
+    async function splitArtwork({ channel, imageUrl, layerCount = 4, prompt, signal, onStatus, width, height }) {
+        const imageConfig = modelConfigs.find(config => config.id === channel && config.type === "Image" && config.supportsImageLayers);
+        if (!imageConfig || imageConfig.supportsImageReference === false) throw new Error("请在 Cat‘s TV 中配置支持图层拆分的模型。");
+        if (imageUrl instanceof Blob && !width) {
+            const image = await createImageBitmap(imageUrl);
+            width = image.width;
+            height = image.height;
+            image.close();
+        }
+        const { blobs, background } = await runImageLayers({
+            imageUrl, imageConfig, layerCount, prompt, signal, onStatus, naturalWidth: width, naturalHeight: height,
+        });
+        // The 3D editor treats the first layer as the background. Character
+        // slicing needs only foregrounds, in their original relative order.
+        if (background === -1) return blobs;
+        const foregrounds = blobs.filter((_, index) => index !== background);
+        return toolId === "character-parts" ? foregrounds : [blobs[background], ...foregrounds];
     }
 
     async function runVision(config, prompt, images, signal, onText) {
@@ -263,7 +310,7 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
             const candidates = modelConfigs.filter((config) => config.supportsMotionControl || config.supportsMotionReference);
             const config = candidates.find((item) => item.id === model)
                 || candidates.find((item) => item.supportsMotionControl) || candidates[0];
-            if (!config) throw new Error("请先启用同时支持参考图与参考视频的 BeefTV 视频模型。");
+            if (!config) throw new Error("请先启用同时支持参考图与参考视频的 Cat‘s TV 视频模型。");
             const motion = motionOptions(config, settings, prompt);
             model = motion.model;
             prompt = motion.prompt;
@@ -332,5 +379,5 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
         };
     }
 
-    return { listModels, installModelCatalog, runEditImage, runImageLayers, runVision, generate, run: runEditImage, bindRunner };
+    return { listModels, installModelCatalog, pickerModels, layerPicker, splitArtwork, runEditImage, runImageLayers, runVision, generate, run: runEditImage, bindRunner };
 }

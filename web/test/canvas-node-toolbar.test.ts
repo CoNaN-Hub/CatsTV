@@ -91,7 +91,7 @@ describe("canvas node toolbar model", () => {
         expect(received).toEqual([]);
         tools.find((tool) => tool.id === "crop")!.onClick();
         expect(received).toEqual([node]);
-        expect(tools.find((tool) => tool.id === "resize")?.active).toBe(false);
+        expect(tools.find((tool) => tool.id === "resize")).toBeUndefined();
     });
 
     test("keeps video primary actions compact and moves secondary processing into a menu", () => {
@@ -575,7 +575,7 @@ describe("canvas node toolbar model", () => {
         expect(tools.find((tool) => tool.id === "emotion")?.group).toBe("portrait");
         expect(tools.find((tool) => tool.id === "upscale")?.description).toContain("不是 AI 超分");
         expect(tools.find((tool) => tool.id === "crop")?.section).toBe("构图与尺寸");
-        expect(tools.find((tool) => tool.id === "resize")?.active).toBe(true);
+        expect(tools.find((tool) => tool.id === "resize")).toBeUndefined();
         expect(tools.find((tool) => tool.id === "copyPrompt")?.group).toBe("more");
     });
 
@@ -616,10 +616,10 @@ describe("canvas node toolbar model", () => {
             return resolveMediaNodeSettingsTools([...registryTools, ...buildImageToolbarTools(target, {} as never)], "image");
         };
 
-        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
+        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["替换图片", "锁定尺寸和位置", "节点信息"]);
         const locked = settingsFor({ ...node, metadata: { ...node.metadata, locked: true, freeResize: true } });
-        expect(locked[1]).toMatchObject({ label: "锁定宽高比", disabled: true });
-        expect(locked[2].label).toBe("解锁尺寸和位置");
+        expect(locked.some(tool => tool.label.includes("宽高比"))).toBe(false);
+        expect(locked[1].label).toBe("解锁尺寸和位置");
     });
 
     test("video toolbar keeps processing and post-production actions in their menus at every width", async () => {

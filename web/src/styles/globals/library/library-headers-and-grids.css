@@ -328,7 +328,7 @@
     .project-library-page .project-library-subtitle,
     .project-library-page .project-library-progress,
     .project-library-page .project-library-stats { display: none; }
-    .project-library-menu .ant-dropdown-menu { width: 150px; min-width: 150px; min-height: 230.8px; padding: 6.5px; border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, .34); }
+    .project-library-menu .ant-dropdown-menu { width: 150px; min-width: 150px; min-height: 230.8px; padding: 6.5px; border-radius: 10px; }
     .project-library-menu .ant-dropdown-menu-item,
     .project-library-menu .ant-dropdown-menu-submenu-title { height: 34.8px !important; min-height: 34.8px !important; padding: 7.4px 10px; border-radius: 6px; font-size: 14px; line-height: 20px; }
     .project-library-menu .ant-dropdown-menu-item { height: 34.8px !important; min-height: 34.8px !important; }

@@ -101,6 +101,7 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 			FlowAudio           bool                                         `json:"flowAudio"`
 			MediaRecovery       bool                                         `json:"mediaRecovery"`
 			AudioRecovery       bool                                         `json:"audioRecovery"`
+			GeminiImageEdit     bool                                         `json:"geminiImageEdit"`
 			GeminiVideoRecovery bool                                         `json:"geminiVideoRecovery"`
 			Launch              map[string]bool                              `json:"launch"`
 			FlowSettings        bool                                         `json:"flowSettings"`
@@ -115,6 +116,7 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 		for _, channel := range []string{"google-flow", "gemini-web", "flow-music"} {
 			ready[channel+"-launch"] = input.Launch[channel]
 		}
+		ready["gemini-image-edit"] = input.GeminiImageEdit
 		ready["gemini-video-recovery"] = input.GeminiVideoRecovery
 		ready["flow-settings"] = input.FlowSettings
 		task, err := bridge.PollCatalog(browserCreationSecret(c), ready, input.FlowRecovery, input.MediaRecovery, input.ModelCatalog)

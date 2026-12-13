@@ -7,7 +7,7 @@ import { localCreationProviderIcon } from "@/lib/creation-channels";
 import { modelChannelGroup, modelChannelGroups, modelChannelVisible, modelPlatformIcon, nativeModelChannelGroups, nativeModelProviderById } from "@/lib/model-channel-display";
 import { MODEL_SERVICE_PRESETS, servicePresetFor } from "@/lib/model-service-presets";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
-import { modelDisplayName, resolveModelChannel, useConfigStore, type AiConfig, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
+import { isChannelModelEnabled, modelDisplayName, resolveModelChannel, useConfigStore, type AiConfig, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { ModelIcon } from "@/components/model-picker";
 import "./channel-model-menu.css";
 
@@ -30,7 +30,7 @@ export function useChannelModelOptions(config: AiConfig, models: string[], curre
     const visibility = useCreationPreferencesStore(state => state.preferences.modelChannels);
     return models.flatMap(value => {
         const channel = resolveModelChannel(config, value);
-        if (value !== current && !modelChannelVisible(channel, visibility, value)) return [];
+        if (value === current ? !isChannelModelEnabled(channel, value) : !modelChannelVisible(channel, visibility, value)) return [];
         return [{ value, label: modelDisplayName(config, value), channelId: channel.id, channelLabel: channel.publicAlias || channel.name || "未命名渠道",
             icon: <ModelIcon config={config} model={value} /> }];
     });

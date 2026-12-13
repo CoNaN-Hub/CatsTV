@@ -1,4 +1,5 @@
 import { r as React, c as reactDOM } from "./runtime/assets/react-vendor-Zy2M2TkC.js";
+import { WorkbenchHeader, updateHeader } from "./workbench-header.js";
 import { tools } from "./tools.js";
 import { attachAtelierGeneration } from "./generation.js";
 import { installScriptGeneration, loadScriptModels, scriptFiles } from "./script-generation.js";
@@ -7,6 +8,21 @@ const query = new URLSearchParams(location.search);
 const host = document.querySelector("#host");
 const id = query.get("tool");
 const manifest = Object.hasOwn(tools, id) ? tools[id] : undefined;
+function setTheme(value) {
+  const theme = value === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  document.body.classList.toggle("dark", theme === "dark");
+  host.dataset.studioContent = theme;
+  window.dispatchEvent(new Event("beeftv-theme"));
+}
+function listenTheme(notify) {
+  window.addEventListener("beeftv-theme", notify);
+  return () => window.removeEventListener("beeftv-theme", notify);
+}
+if (manifest) document.documentElement.dataset.tool = id;
+host.classList.add("studio-main");
+setTheme(query.get("theme"));
+
 const standalone = window.parent === window;
 const referrerOrigin = document.referrer ? new URL(document.referrer).origin : null;
 const waiting = new Map();
@@ -19,7 +35,7 @@ let savingLatest = false;
 
 function setLatestOutputs(outputs) {
   latestOutputs = outputs;
-  notify("exportable", { available: outputs.length > 0 });
+  updateHeader({ exportable: outputs.length > 0 });
 }
 
 window.addEventListener("beeftv-atelier-exportable", ({ detail }) => {
@@ -31,6 +47,7 @@ window.addEventListener("beeftv-atelier-exportable", ({ detail }) => {
 async function saveLatest() {
   if (savingLatest || !latestOutputs.length) return;
   savingLatest = true;
+  updateHeader({ saving: true });
   try {
     await request("save", { files: await filesFromOutputs(latestOutputs) });
     notify("save-result", { ok: true });
@@ -38,6 +55,7 @@ async function saveLatest() {
     notify("save-result", { ok: false, error: error instanceof Error ? error.message : "无法保存结果。" });
   } finally {
     savingLatest = false;
+    updateHeader({ saving: false });
   }
 }
 const generation = attachAtelierGeneration({
@@ -74,13 +92,13 @@ async function reportLocalModelStatus(models) {
 
 function request(action, payload = {}) {
   if (!connection) {
-    return Promise.reject(new Error("请从 BeefTV 打开工具。"));
+    return Promise.reject(new Error("请从 Cat‘s TV 打开工具。"));
   }
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       waiting.delete(requestId);
-      reject(new Error("BeefTV 操作超时。"));
+      reject(new Error("Cat‘s TV 操作超时。"));
     }, 180_000);
     waiting.set(requestId, { resolve, reject, timer });
     try {
@@ -101,12 +119,11 @@ window.addEventListener("message", (event) => {
     return;
   }
   connection = event.ports[0];
+  if (event.data.theme) setTheme(event.data.theme);
   initialSource = event.data.initialSource instanceof File ? event.data.initialSource : undefined;
   connection.addEventListener("message", ({ data }) => {
-    if (data?.type === "save-latest") {
-      void saveLatest();
-      return;
-    }
+    if (data?.type === "theme") { setTheme(data.theme); return; }
+    if (data?.type === "models-changed") { window.dispatchEvent(new Event("beeftv-models-changed")); return; }
     if (data?.type === "source") {
       if (!(data.file instanceof File)) {
         notify("source-unavailable");
@@ -124,7 +141,7 @@ window.addEventListener("message", (event) => {
     if (data.ok === true) {
       pending.resolve(data.value);
     } else {
-      pending.reject(new Error(String(data.error || "BeefTV 操作失败。")));
+      pending.reject(new Error(String(data.error || "Cat‘s TV 操作失败。")));
     }
   });
   connection.start();
@@ -133,7 +150,10 @@ window.addEventListener("message", (event) => {
     void reportLocalModelStatus(event.data.localModels).catch(() => {});
   }
   if (startupError) notify("load-error");
-  if (latestOutputs.length) notify("exportable", { available: true });
+  updateHeader({
+    canPick: event.data.canPick, hasCanvas: event.data.hasCanvas,
+    models: Boolean(event.data.localModels?.length),
+  });
   window.dispatchEvent(new Event("beeftv-atelier-connected"));
   if (ready) {
     notify("ready");
@@ -208,7 +228,7 @@ async function filesFromOutputs(outputs) {
 
 async function send(outputs) {
   const files = await filesFromOutputs(Array.isArray(outputs) ? outputs : [outputs]);
-  // An optimized GLB is a Director model asset in BeefTV.
+  // An optimized GLB is a Director model asset in Cat‘s TV.
   return request(id === "hd2d-optimize" ? "save" : "send", { files });
 }
 
@@ -252,7 +272,7 @@ async function start() {
     host.textContent = "未找到工具。";
     return;
   }
-  document.title = manifest.label + " · BeefTV";
+  document.title = manifest.label + " · Cat‘s TV";
   for (const file of manifest.styles) {
     const url = "./runtime/assets/" + file;
     if (document.querySelector(`link[href="${url}"]`)) continue;
@@ -261,7 +281,14 @@ async function start() {
     style.href = url;
     document.head.append(style);
   }
+  for (const style of document.querySelectorAll('link[href$="/frame.css"],link[href$="/workbench-header.css"]')) {
+    document.head.append(style);
+  }
   if (id === "script") installScriptGeneration(request);
+  // Some workspaces cache the available models during their first render.
+  // Start with an empty host catalogue, even if the port is late or unavailable.
+  const { m: apiManager } = await import("./runtime/assets/api.manager-DmRLoYT9.js");
+  generation.installModelCatalog(apiManager, []);
   const entry = await import("./runtime/assets/" + manifest.module);
   const Workspace = id === "script" ? entry.ScriptWriterHost : entry.default;
   if (id === "edit") {
@@ -280,6 +307,7 @@ async function start() {
   }
 
   function Workbench() {
+    const isDark = React.useSyncExternalStore(listenTheme, () => host.dataset.studioContent === "dark");
     const [history, setHistory] = React.useState([]);
     const [apiConfigs, setApiConfigs] = React.useState([]);
     const [materialNodes, setMaterialNodes] = React.useState([]);
@@ -291,7 +319,7 @@ async function start() {
           const assets = await request("assets");
           if (mounted && Array.isArray(assets)) setMaterialNodes(assets.map(originalMaterialNode).filter(Boolean));
         } catch (error) {
-          if (mounted) console.warn("无法读取 BeefTV 素材目录。", error);
+          if (mounted) console.warn("无法读取 Cat‘s TV 素材目录。", error);
         }
       };
       if (connection) void syncMaterials();
@@ -308,23 +336,36 @@ async function start() {
     }, [history]);
     React.useEffect(() => {
       let active = true;
+      let syncing = false;
+      let pending = false;
       const syncModels = async () => {
+        pending = true;
+        if (syncing) return;
+        syncing = true;
         try {
-          const models = id === "script" ? await loadScriptModels(request) : await generation.listModels();
-          if (!active) return;
-          const { m: apiManager } = await import("./runtime/assets/api.manager-DmRLoYT9.js");
-          if (!active) return;
-          if (id !== "script") generation.installModelCatalog(apiManager);
-          setApiConfigs(models);
-        } catch (error) {
-          if (active) console.warn("无法读取 BeefTV 模型。", error);
+          while (active && pending) {
+            pending = false;
+            let models = [];
+            try {
+              models = id === "script" ? await loadScriptModels(request) : await generation.listModels();
+            } catch (error) {
+              if (active) console.warn("无法读取 Cat‘s TV 模型。", error);
+            }
+            if (!active || pending) continue;
+            generation.installModelCatalog(apiManager, models);
+            setApiConfigs(models);
+          }
+        } finally {
+          syncing = false;
         }
       };
       if (connection) void syncModels();
       window.addEventListener("beeftv-atelier-connected", syncModels);
+      window.addEventListener("beeftv-models-changed", syncModels);
       return () => {
         active = false;
         window.removeEventListener("beeftv-atelier-connected", syncModels);
+        window.removeEventListener("beeftv-models-changed", syncModels);
       };
     }, []);
     const [nodes, setNodes] = React.useState([]);
@@ -353,12 +394,12 @@ async function start() {
       setOpenedPsd({ Component, path });
     };
     const onBack = openedPsd ? () => setOpenedPsd(null) : back;
-    return React.createElement(Component, {
+    const workspace = React.createElement(Component, {
       active: true,
       apiConfigs,
       scriptApiConfigs: apiConfigs,
       globalApiKey: "",
-      isDark: true,
+      isDark,
       projectId: "beeftv-tool-" + id,
       host,
       history,
@@ -379,6 +420,9 @@ async function start() {
       runEditImage: generation.runEditImage,
       run: generation.run,
     });
+    const title = openedPsd ? tools["psd-ui"].label : manifest.label;
+    return React.createElement(React.Fragment, null, workspace,
+      React.createElement(WorkbenchHeader, { key: title, title, onBack, notify, saveLatest }));
   }
 
   reactDOM.createRoot(document.querySelector("#mount")).render(React.createElement(Workbench));

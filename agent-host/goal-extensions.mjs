@@ -10,11 +10,25 @@ import { textTaskReviewPaused } from './goal-text-review.mjs';
 import { GOAL_WORKER_ROLES } from './goal-workers.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 
-const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 BeefTV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
+const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat‘s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
+
+function nativeMediaInstruction(kinds) {
+  return `本轮本机媒体类型为 ${kinds.join('、')}。以下规则优先于常规媒体和立项流程。
+结合这轮要求、引用和前文判断实际交付。偏好只决定渠道，不能根据关键词直接触发生成。日常交流、只写文案或提示词时，直接在对话中答复。
+用户确实要生成上述类型时，只用 canvas_nodes_create 在当前画布为每件作品创建新草稿。每个 nodes 项填写 type、title、prompt，提示词可直接执行，配音保留原台词。无需查询本机模型或写入渠道参数。不要对这些类型调用 goal_project_start、goal_team_run、canvas_generation_propose 或提交 API 订单。核对回执后提示在 Chat 卡片确认，由客户端执行。草稿不代表已生成。
+一次可交付多种内容。先保存独立的本机草稿，再为其他媒体类型按常规 API 流程处理。依赖前序实际成品时等素材就绪。`;
+}
+
+function requireApiMedia(nativeMedia, kind) {
+  if (nativeMedia && Object.hasOwn(nativeMedia, kind)) {
+    throw new Error(`本轮 ${kind} 由本机渠道生成。请将它从 API 任务中移除，用 canvas_nodes_create 创建包含 type、title 和 prompt 的新草稿，交由用户在 Chat 卡片确认。`);
+  }
+}
 
 export function createGoalExtensions({ entry, state, update, canvasId, sessionId, buildTools, authorization,
   readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels, runWithBudget }) {
   async function beforeCanvasWrite(operation, args, signal, specialist) {
+    if (operation === 'canvas.generation.propose') requireApiMedia(entry.input?.nativeMedia, args?.kind);
     const nodeScope = entry.input?.goalNodeScope;
     verifyGoalNodeWrite(nodeScope, canvasId, operation, args);
     if (isTextGoalNode(nodeScope) && operation === 'canvas.node.update') {
@@ -108,6 +122,18 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   async function beforeTool(tool, args) {
+    const nativeMedia = entry.input?.nativeMedia;
+    if (nativeMedia) {
+      if (tool.name === GOAL_PROJECT_START || tool.name === GOAL_PROJECT_MUTATE) {
+        const tasks = tool.name === GOAL_PROJECT_START ? args.tasks : [...(args.addTasks || []), ...(args.amendTasks || [])];
+        for (const task of tasks) requireApiMedia(nativeMedia, task.kind);
+      }
+      if (tool.name === GOAL_TEAM_TOOL) {
+        // A final timeline export joins existing assets without generating video.
+        for (const task of args.tasks || []) if (!task.media?.final) requireApiMedia(nativeMedia, task.media?.kind);
+      }
+      if (tool.name === GOAL_PROJECT_REVISE_IMAGE) requireApiMedia(nativeMedia, 'image');
+    }
     if (entry.input?.goalAdjustment && tool.name !== GOAL_PROJECT_MUTATE) throw new Error('本轮只调整用户选中的现有工程');
     const editedNodeId = entry.input?.goalRevision?.editedNode?.nodeId;
     const targetCanvasId = typeof args?.canvasId === 'string' ? args.canvasId.trim() : '';
@@ -157,7 +183,18 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     return textDelivered;
   }
 
-  function projectTextTools(messages, scope) {
+  function coordinatorInstructions(nativeMedia) {
+    const persistent = Boolean(goalProjects && entry.generation.permissionMode !== 'read-only');
+    return [
+      persistent ? goalProjectInstruction(Boolean(goalProjects.reviseImage && !nativeMedia?.image)) : '',
+      goalCoordinatorPrompt(persistent, Boolean(nativeMedia)),
+      SYSTEM_PROMPT,
+      nativeMedia && nativeMediaInstruction(Object.keys(nativeMedia)),
+    ].filter(Boolean).join('\n\n');
+  }
+
+  function projectTurnTools(messages, active) {
+    const scope = active?.goalNodeScope;
     if (isTextGoalNode(scope)) {
       messages = messages.map((message, index) => message.role !== 'system' ? message : {
         ...message,
@@ -165,6 +202,12 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
         ...(message.toolsAdded ? { toolsAdded: message.toolsAdded.map(tool => tool.name === GOAL_TEAM_TOOL
           ? scopedTextTeamTool(tool, scope.kind) : tool) } : {}),
       });
+    } else if (active?.nativeMedia && !active.goalSummaryId && !active.goalAdjustment) {
+      // Durable pins the first system header across turns. Project only on this
+      // request, never into the permanent header, user text or subsequent turns.
+      const instructions = coordinatorInstructions(active.nativeMedia);
+      messages = messages.map((message, index) => index === 0 && message.role === 'system'
+        ? { ...message, sections: { ...message.sections, instructions } } : message);
     }
     return messages;
   }
@@ -223,7 +266,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     if (adjustment) {
       const tools = entry.generation.permissionMode === 'read-only' ? [] : selectedHostTools.filter(tool => tool.name === GOAL_PROJECT_MUTATE);
       entry.toolNames = tools.map(tool => tool.name);
-      return { tools, instructions: '你是 BeefTV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
+      return { tools, instructions: '你是 Cat‘s TV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
     }
     const textOnly = isTextGoalNode(scope);
     const textTools = ['canvas_get', 'canvas_node_update', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL];
@@ -234,12 +277,9 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
       return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;
     }), ...(textOnly ? [] : entry.pluginTools)];
     entry.toolNames = allowedTools.map(tool => tool.name);
-    const persistent = Boolean(goalProjects && entry.generation.permissionMode !== 'read-only');
-    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : entry.superAgent
-      ? [persistent ? goalProjectInstruction(Boolean(goalProjects.reviseImage)) : '', goalCoordinatorPrompt(persistent), SYSTEM_PROMPT].filter(Boolean).join('\n\n')
-      : SYSTEM_PROMPT;
+    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : entry.superAgent ? coordinatorInstructions() : SYSTEM_PROMPT;
     return { tools: allowedTools, instructions };
   }
 
-  return { configuration, beforeCanvasWrite, tools, beforeTool, afterTool, projectTextTools, onYield };
+  return { configuration, beforeCanvasWrite, tools, beforeTool, afterTool, projectTurnTools, onYield };
 }

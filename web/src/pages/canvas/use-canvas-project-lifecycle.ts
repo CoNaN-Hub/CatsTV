@@ -19,6 +19,7 @@ import { migrateDirectorCanvas } from "@/lib/canvas/director/director-node-migra
 import { canvasWorkspaceProjectId, listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
 import { carryGenerationRecoveryRestore, hydrateAssistantImages, resetInterruptedGeneration } from "@/lib/canvas/canvas-project-generation";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
+import { renameCanvasWorkspace } from "@/services/workspace-canvas-operations";
 import { forceOverwriteRemoteCanvasSync, loadCanvasProjectForEditing, subscribeCanvasRefresh } from "@/services/local-workspace-sync";
 import { createWorkspaceCanvasProject, deleteWorkspaceCanvasProjects } from "@/services/workspace-project-repository";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
@@ -236,7 +237,6 @@ export function useCanvasProjectLifecycle({
     const localMode = isLocalWorkspaceMode();
     const openProject = useCanvasStore((state) => state.openProject);
     const updateProject = useCanvasStore((state) => state.updateProject);
-    const renameProject = useCanvasStore((state) => state.renameProject);
     const currentProject = useCanvasStore((state) => state.projects.find((project) => project.id === projectId));
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const [loadError, setLoadError] = useState("");
@@ -697,19 +697,9 @@ export function useCanvasProjectLifecycle({
 
     const renameCurrentProject = useCallback((title: string) => {
         if (!currentProject) return;
-        const rootId = canvasWorkspaceProjectId(currentProject);
-        if (rootId !== projectId && useCanvasStore.getState().openProject(rootId)?.summaryOnly) {
-            void loadCanvasProjectForEditing(rootId)
-                .then((loaded) => {
-                    if (loaded) renameProject(rootId, title);
-                })
-                .catch((error) => {
-                    message.error(error instanceof Error ? error.message : "重命名项目失败");
-                });
-            return;
-        }
-        renameProject(canvasWorkspaceProjectId(currentProject), title);
-    }, [currentProject, message, projectId, renameProject]);
+        void renameCanvasWorkspace(currentProject.id, title)
+            .catch((error) => message.error(error instanceof Error ? error.message : "重命名项目失败"));
+    }, [currentProject, message]);
 
     const persistLocalEdits = useCallback(async () => {
         if (!projectLoaded || editorProjectIdRef.current !== projectId) return;

@@ -1,5 +1,5 @@
 import { Button, InputNumber, Slider } from "antd";
-import { Download, Grid3X3, ImagePlus, RotateCcw } from "lucide-react";
+import { Download, Grid3X3, RotateCcw } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 import { sanitizeDownloadFileName } from "@/lib/canvas/canvas-media-download";
@@ -197,11 +197,10 @@ function TilingEditor({ texture, fileName, busy, run, sourceControls, textures, 
     </>;
 }
 
-export function ToolImageTile({ source, previewUrl, previewError, busy, sourceControls, onBrowseSource, onChooseFile, resultActions, run }:
+export function ToolImageTile({ source, previewUrl, previewError, busy, sourceControls, onChooseFile, resultActions, run }:
     AiToolControlsProps & {
         previewError?: string;
         sourceControls: ReactNode;
-        onBrowseSource?: () => void;
         onChooseFile: (file: File) => void;
         resultActions?: ReactNode;
     }) {
@@ -251,16 +250,13 @@ export function ToolImageTile({ source, previewUrl, previewError, busy, sourceCo
             if (file && !busy) onChooseFile(file);
         }}>
         {texture ? <TilingEditor key={texture.key} texture={texture.image} fileName={texture.name} busy={busy} run={run}
-            sourceControls={sourceControls} textures={textureChooser} resultActions={resultActions} /> : <>
+            sourceControls={sourceControls} textures={textureChooser} resultActions={resultActions} /> :
             <div className="tools-tile-stage tools-tile-empty">
                 <span className="tools-tile-symbol"><Grid3X3 size={28} aria-hidden="true" /></span>
-                <h2>从一块纹理，到无限延伸</h2>
                 {loadError ? <p className="tools-error" role="alert">{loadError}</p> :
-                    source ? <p role="status">正在读取贴图…</p> : <p>放入图片，检查重复效果与拼接边缘。<br />拖动画面、调整大小，再把当前构图带回画布。</p>}
-                {onBrowseSource ? <Button icon={<ImagePlus size={16} />} disabled={busy} onClick={onBrowseSource}>选择贴图</Button> : null}
-            </div>
-            <TileDock sourceControls={sourceControls} textures={textureChooser} resultActions={resultActions}
-                actions={<Button icon={<Download size={16} />} disabled>生成平铺 PNG</Button>} />
-        </>}
+                    source ? <p role="status">正在读取贴图…</p> : <h2>拖入图片，预览平铺效果</h2>}
+                {sourceControls}
+                {textureChooser}
+            </div>}
     </section>;
 }

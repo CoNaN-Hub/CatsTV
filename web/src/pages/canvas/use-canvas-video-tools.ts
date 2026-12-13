@@ -1,3 +1,6 @@
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { sequenceSource } from "@/lib/canvas/canvas-sequence";
+import { renderSequence, type SequenceOutput } from "@/lib/canvas/canvas-sequence-export";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { useAppProps } from "antd/es/app/context";
 import { confirmDepthComponents } from "@/components/depth-components-panel";
@@ -315,7 +318,7 @@ export function useCanvasVideoTools({
         setFrameDialogNodeId(null);
     }, []);
 
-    const extractVideoFrames = useCallback(async (node: CanvasNodeData, params: CanvasVideoFrameParams) => {
+    const extractVideoFrames = useCallback(async (node: CanvasNodeData, params: CanvasVideoFrameParams, onExtracted?: (frame: CanvasNodeData) => void) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
         const content = node.metadata?.content;
@@ -395,7 +398,8 @@ export function useCanvasVideoTools({
             pageUi.getState().setSelectedConnectionId(null);
             await operation.wait(persistMediaNodes(frameNodes, links, {}));
             operation.run(() => progress.done(failedCount ? `已截取 ${frameNodes.length} 个关键帧，${failedCount} 个失败` : `已截取 ${frameNodes.length} 个关键帧并创建独立图片节点`));
-            if (failedCount) message.warning(`${failedCount} 个时间点提取失败，其余画面已创建`);
+            if (onExtracted) operation.run(() => onExtracted(frameNodes[0]));
+            else if (failedCount) message.warning(`${failedCount} 个时间点提取失败，其余画面已创建`);
             else message.success(`已截取 ${frameNodes.length} 个关键帧，新图片节点已生成在视频右侧`);
         } catch (error) {
             if (!operation.isCurrent()) return;
@@ -672,41 +676,49 @@ export function useCanvasVideoTools({
         });
     }, [beginMediaOperation, pageUi, message, runExtractVideoAudio, setSegmentRunningMode]);
 
-    const mergeVideosByIds = useCallback(async (videoNodeIds: string[]) => {
+    const mergeVideosByIds = useCallback(async (videoNodeIds: string[], sequence?: SequenceOutput) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
         if (mergeVideoRunningRef.current) return;
         const requestedIds = new Set(videoNodeIds);
         const videos = nodesRef.current
-            .filter((node) => requestedIds.has(node.id) && node.type === CanvasNodeType.Video && Boolean(node.metadata?.content))
+            .filter((node) => requestedIds.has(node.id) && (sequence ? sequenceSource(node) : node.type === CanvasNodeType.Video && Boolean(node.metadata?.content)))
             .sort((left, right) => {
+                if (sequence) return videoNodeIds.indexOf(left.id) - videoNodeIds.indexOf(right.id);
                 const leftShot = left.metadata?.shotIndex ?? Number.MAX_SAFE_INTEGER;
                 const rightShot = right.metadata?.shotIndex ?? Number.MAX_SAFE_INTEGER;
                 return leftShot - rightShot || left.position.y - right.position.y || left.position.x - right.position.x;
             });
-        if (videos.length < 2) {
+        if (!sequence && videos.length < 2) {
             message.warning("请至少选择两个已有视频");
             return;
         }
         mergeVideoRunningRef.current = true;
         setMergeVideoProgress({ phase: "reading", progress: 0 });
         try {
-            const blob = await operation.wait(mergeVideos(videos.map((node) => ({ id: node.id, url: node.metadata?.content, storageKey: node.metadata?.storageKey })), (value) => operation.run(() => setMergeVideoProgress(value))));
+            const blob = sequence ? await operation.wait(renderSequence(sequence, videos, progress =>
+                operation.run(() => setMergeVideoProgress({ phase: "encoding", progress })))) : await operation.wait(mergeVideos(videos.map((node) => ({ id: node.id, url: node.metadata?.content, storageKey: node.metadata?.storageKey })), (value) => operation.run(() => setMergeVideoProgress(value))));
+            if (sequence?.download) {
+                const { saveOwnedOrBrowserVideoBlob } = await import("@/services/desktop-media-save");
+                await operation.wait(saveOwnedOrBrowserVideoBlob((sequence.node.title || "序列") + ".mp4", blob));
+                return;
+            }
+            const parents = sequence && sequence.node.type !== CanvasNodeType.Video ? [sequence.node] : videos;
             setMergeVideoProgress({ phase: "saving", progress: 98 });
             const uploaded = await operation.wait(storeGeneratedVideo({ blob }));
             const size = fitNodeSize(uploaded.width || 1280, uploaded.height || 720, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
-            const left = Math.max(...videos.map((node) => node.position.x + node.width)) + 120;
-            const top = Math.min(...videos.map((node) => node.position.y));
+            const left = Math.max(...parents.map((node) => node.position.x + node.width)) + 120;
+            const top = Math.min(...parents.map((node) => node.position.y));
             const mergedNode = createCanvasNode(CanvasNodeType.Video, { x: left + size.width / 2, y: top + size.height / 2 }, mediaResultMetadata("derived", {
-                ...videoMetadata(uploaded), prompt: `按选中顺序合并 ${videos.length} 段视频`,
+                ...videoMetadata(uploaded), prompt: sequence ? sequence.timeline.clips.map(c => c.title).join(' · ') : `按选中顺序合并 ${videos.length} 段视频`,
                 workflowKind: "final", workflowTitle: "合并成片", videoEditOperation: "concat",
                 videoMergeSourceNodeIds: videos.map((node) => node.id), status: NODE_STATUS_SUCCESS,
             }));
-            mergedNode.title = `合并成片 · ${videos.length} 段`;
+            mergedNode.title = sequence ? sequence.node.title + " · 成片" : `合并成片 · ${videos.length} 段`;
             mergedNode.width = size.width;
             mergedNode.height = size.height;
-            mergedNode.position = { x: left, y: top };
-            const links = videos.map((node) => ({ id: nanoid(), fromNodeId: node.id, toNodeId: mergedNode.id }));
+            mergedNode.position = findAvailableGenerationGroupPosition(nodesRef.current, { x: left, y: top }, size);
+            const links = parents.map((node) => ({ id: nanoid(), fromNodeId: node.id, toNodeId: mergedNode.id }));
             const nextNodes = [...nodesRef.current, mergedNode];
             const nextConnections = [...connectionsRef.current, ...links];
             nodesRef.current = nextNodes;
@@ -719,9 +731,9 @@ export function useCanvasVideoTools({
             pageUi.getState().setSelectedConnectionId(null);
             pageUi.getState().setDialogNodeId(null);
             setMergeVideoProgress({ phase: "binding", progress: 98 });
-            await operation.wait(persistMediaNodes([mergedNode], [], {}));
+            await operation.wait(persistMediaNodes([mergedNode], links, {}));
             setMergeVideoProgress({ phase: "done", progress: 100 });
-            message.success(`已合并 ${videos.length} 段视频，成片节点已添加`);
+            message.success(sequence ? "序列已导出为视频节点" : `已合并 ${videos.length} 段视频，成片节点已添加`);
         } catch (error) {
             if (!operation.isCurrent()) return;
             message.error(error instanceof Error ? error.message : "视频合并失败");

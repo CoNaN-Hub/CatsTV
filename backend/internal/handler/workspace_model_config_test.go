@@ -20,7 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestWorkspaceModelConfigReturnsBuiltinBeefTVAndPersistenceMetadata(t *testing.T) {
+func TestWorkspaceModelConfigReturnsEmptyChannelsAndPersistenceMetadata(t *testing.T) {
 	router, _ := newModelConfigTestRouter(t)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/workspace/model-config", nil))
@@ -32,12 +32,8 @@ func TestWorkspaceModelConfigReturnsBuiltinBeefTVAndPersistenceMetadata(t *testi
 		t.Fatalf("missing persistence metadata: %#v", data)
 	}
 	config, _ := data["config"].(map[string]any)
-	channels, _ := config["channels"].([]any)
-	if len(channels) != 1 || channels[0].(map[string]any)["id"] != "beeftv" {
-		t.Fatalf("builtin BeefTV missing: %#v", channels)
-	}
-	if models, _ := channels[0].(map[string]any)["models"].([]any); len(models) != 0 {
-		t.Fatalf("model catalog must remain dynamic: %#v", models)
+	if channels, ok := config["channels"].([]any); !ok || len(channels) != 0 {
+		t.Fatal("a new local workspace must return an empty channel list")
 	}
 }
 

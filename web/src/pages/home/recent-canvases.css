@@ -1,0 +1,168 @@
+.beeftv-home-gallery {
+    --unit: clamp(.68px, .091cqw, 1px);
+    position: relative;
+    width: 100%;
+    height: calc(58 * var(--unit));
+    margin-top: var(--connector);
+    user-select: none;
+}
+
+.beeftv-home-gallery::before,
+.beeftv-home-gallery::after {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    content: "";
+    pointer-events: none;
+}
+
+.beeftv-home-gallery::before {
+    bottom: 100%;
+    width: 2px;
+    height: var(--connector);
+    background: linear-gradient(transparent, var(--home-ink) 30%, transparent 90%);
+    background-color: color-mix(in srgb, var(--home-ink) 32%, transparent);
+    box-shadow: 0 0 5px #fff3;
+}
+.beeftv-home-gallery::after {
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--home-ink);
+    box-shadow: 0 calc(-1 * var(--connector)) var(--home-ink);
+}
+
+.beeftv-home-gallery-label {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 2.5%;
+    color: var(--home-muted);
+    font-size: 11px;
+    transition: color .18s;
+}
+.beeftv-home-gallery-label:hover { color: var(--home-ink); }
+.beeftv-home-thumbnails {
+    position: absolute;
+    inset: 0;
+    touch-action: pan-y;
+}
+.beeftv-home-thumbnail {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: calc(104 * var(--unit));
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #eee;
+    opacity: var(--fade);
+    transform: translate3d(calc(-50% + var(--unit) * var(--x)), 0, 0) scale(var(--scale));
+    transform-origin: center 94%;
+    transition: transform .44s var(--home-ease), opacity .28s;
+    -webkit-tap-highlight-color: transparent;
+}
+.beeftv-home-thumbnail:is(:hover, :focus-visible) { opacity: 1; z-index: 2; }
+.beeftv-home-thumbnail::before,
+.beeftv-home-thumbnail::after {
+    position: absolute;
+    left: 50%;
+    opacity: 0;
+    transform: translate(-50%, 3px) scale(calc(1 / var(--scale)));
+    transform-origin: center bottom;
+    pointer-events: none;
+    transition: opacity .15s, transform .22s var(--home-ease);
+}
+.beeftv-home-thumbnail::before {
+    content: "";
+    bottom: calc(100% + 4px);
+    border: 6px solid transparent;
+    border-top-color: #202020;
+}
+.beeftv-home-thumbnail::after {
+    content: attr(data-label);
+    bottom: calc(100% + 15px);
+    overflow: hidden;
+    max-width: 180px;
+    padding: 4px 9px;
+    border-radius: 14px;
+    background: #202020;
+    box-shadow: 0 2px 8px #0002;
+    color: #eee;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.beeftv-home-thumbnail:is(:hover, :focus-visible)::before,
+.beeftv-home-thumbnail:is(:hover, :focus-visible)::after {
+    opacity: 1;
+    transform: translateX(-50%) scale(calc(1 / var(--scale)));
+    transition-delay: .24s;
+}
+.beeftv-home-folder,
+.beeftv-home-blank-tile > span {
+    position: absolute;
+    inset: 9% 0 0;
+    border-radius: 6px;
+    box-shadow: inset 0 1px 1px #ffffff24, 0 5px 10px #0004;
+    transition: transform .24s var(--home-ease);
+}
+.beeftv-home-thumbnail:not([aria-pressed=true]):hover > span { transform: translateY(-5px); }
+.beeftv-home-folder {
+    background: linear-gradient(#242322, #121212);
+    isolation: isolate;
+}
+.beeftv-home-folder::before {
+    position: absolute;
+    z-index: -1;
+    top: -10%;
+    left: 4%;
+    width: 36%;
+    height: 18%;
+    border-radius: 5px 5px 0 0;
+    background: linear-gradient(#343332, #222 65%);
+    content: "";
+}
+.beeftv-home-folder-art {
+    position: absolute;
+    inset: 7% 4%;
+    display: grid;
+    overflow: hidden;
+    place-items: center;
+    border-radius: 4px;
+    background: #101010;
+}
+.beeftv-home-folder-art .beeftv-home-nodes { width: 42%; }
+.beeftv-home-folder::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 31%;
+    border-radius: 5px 5px 6px 6px;
+    background: linear-gradient(#ffffff08, #08080899), #1515154a;
+    box-shadow: inset 0 1px #ffffff0e, 0 -1px 3px #0002;
+    backdrop-filter: blur(8px);
+    content: "";
+}
+.beeftv-home-blank-tile > span {
+    display: grid;
+    inset: 7% 0 0;
+    place-items: center;
+    background: #151515aa;
+    box-shadow: inset 0 0 0 1px #ffffff21, 0 3px 10px #0001;
+}
+.beeftv-home-blank-tile svg {
+    width: 24px;
+    height: 24px;
+    padding: 5px;
+    border-radius: 50%;
+    background: #f1f1f1;
+    color: #191919;
+}
+
+@container (max-width: 820px) {
+    .beeftv-home-gallery-label { left: 16px; top: calc(100% + 12px); }
+}

@@ -1,0 +1,171 @@
+.canvas-audio {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-rows: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
+    font:
+        500 14px/22px -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+}
+.canvas-audio.audio-large {
+    height: auto;
+    padding: 40px;
+    overflow: auto;
+    max-width: 100%;
+    row-gap: 18px;
+    grid-template-rows: auto auto;
+}
+.audio-scrub {
+    height: clamp(40px, 18cqw, 100px);
+    position: relative;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+.audio-large .audio-scrub {
+    height: clamp(90px, 24vh, 320px);
+    grid-row: 1;
+}
+.audio-scrub .audio-wave {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.audio-line {
+    height: 2px;
+    width: 100%;
+    background: currentColor;
+    opacity: 0.28;
+}
+.audio-scrub > span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: currentColor;
+    pointer-events: none;
+}
+.audio-scrub input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    height: 100%;
+    cursor: pointer;
+    opacity: 0;
+    touch-action: none;
+}
+.audio-scrub:has(input:focus-visible) {
+    outline: 2px solid #888;
+    outline-offset: -2px;
+}
+.audio-controls {
+    align-self: end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+    position: sticky;
+    left: 0;
+    padding: 10px 16px;
+}
+.audio-controls time {
+    white-space: nowrap;
+}
+.audio-controls time span {
+    opacity: 0.58;
+}
+.audio-controls > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.audio-controls > div:last-child {
+    justify-self: end;
+}
+.audio-controls button {
+    display: grid;
+    place-items: center;
+    height: 32px;
+    width: 32px;
+    background: none;
+    color: inherit;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    opacity: 0.75;
+}
+.audio-controls button.audio-play {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    width: 36px;
+    height: 36px;
+    opacity: 1;
+}
+.audio-controls button:hover:enabled {
+    background: color-mix(in srgb, currentColor 17%, transparent);
+    opacity: 1;
+}
+.audio-controls button:disabled {
+    opacity: 0.32;
+    cursor: default;
+}
+.audio-controls button:focus-visible {
+    outline: 2px solid #aaa;
+}
+.audio-controls .lucide {
+    display: block;
+    width: 17px;
+    height: 17px;
+}
+.audio-transport .lucide {
+    width: 14px;
+    height: 14px;
+}
+.audio-controls input {
+    width: 80px;
+}
+.canvas-audio small[role="alert"] {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    color: #efb5b5;
+}
+@container (max-width: 530px) {
+    .audio-controls {
+        padding: 8px 12px;
+        font-size: 12px;
+        line-height: 18px;
+    }
+    .audio-controls input {
+        display: none;
+    }
+}
+@container (max-width: 360px) {
+    .audio-controls {
+        padding: 6px;
+    }
+    .audio-controls time span {
+        display: block;
+    }
+    .audio-controls > div {
+        gap: 0;
+    }
+    .audio-controls button {
+        width: 26px;
+        height: 26px;
+    }
+    .audio-large .audio-controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+}

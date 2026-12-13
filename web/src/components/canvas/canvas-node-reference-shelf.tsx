@@ -612,6 +612,7 @@ function ReferenceThumbnail({ reference }: { reference: CanvasResourceReference 
     if (reference.kind === "video" && previewUrl) return <img src={previewUrl} alt="" className="size-full bg-black object-cover" loading="lazy" decoding="async" onError={() => setFailedUrl(previewUrl)} />;
     if (reference.kind === "character" && previewUrl) return <img src={previewUrl} alt="" className="size-full bg-black/5 object-contain" onError={() => setFailedUrl(previewUrl)} />;
 
+    if (reference.kind === "text" && reference.text) return <span aria-hidden className="block size-full overflow-hidden whitespace-pre-wrap break-all p-1 text-left text-[7px] leading-[9px]">{reference.text.slice(0, 60)}</span>;
     const Icon = reference.sourceType === CanvasNodeType.Drawing ? Pencil : reference.kind === "character" ? UserRound : reference.kind === "audio" ? Music2 : reference.kind === "video" ? Video : reference.kind === "image" ? ImageIcon : FileText;
     return (
         <span className="grid size-full place-items-center bg-black/10 text-current dark:bg-white/10">

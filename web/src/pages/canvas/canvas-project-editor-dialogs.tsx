@@ -1,3 +1,4 @@
+import {textCheckpoint} from "@/lib/canvas/text-revisions";
 import { lazy, Suspense, useEffect, type MutableRefObject } from "react";
 import { App } from "antd";
 import { remapHighlightsAfterResegment } from "@/lib/timeline/subtitle-highlights";
@@ -14,7 +15,7 @@ import type { useCanvasStyleWorkflow } from "./use-canvas-style-workflow";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import type { uploadImage } from "@/services/image-storage";
-import { CanvasNodeInfoModal } from "@/components/canvas/canvas-node-toolbar";
+import { CanvasNodeInfoModal } from "@/components/canvas/canvas-node-info-modal";
 import { CanvasScriptEditor } from "@/components/canvas/canvas-script-editor";
 import type { CanvasImageUpscaleParams } from "@/components/canvas/canvas-node-upscale-dialog";
 import type { CanvasVideoFrameParams } from "@/components/canvas/canvas-video-frame-dialog";
@@ -133,7 +134,9 @@ export function CanvasProjectEditorDialogs({
     const drawingNode = findNode(dialogs.drawingNodeId);
     const saveText = (nodeId: string, title: string, content: string, richText: Record<string, unknown>) => {
         const original = findNode(nodeId);
-        setNodes(current => current.map(node => node.id === nodeId ? { ...node, title, metadata: { ...node.metadata, content, richText } } : node));
+        if (readOnly || !original || original.metadata?.locked) return;
+        const now=Date.now();
+        setNodes(current => current.map(node => node.id === nodeId ? { ...node, title, metadata: { ...node.metadata, ...textCheckpoint(node,now), content, richText } } : node));
         if (!readOnly && original?.type === CanvasNodeType.Text && original.metadata?.content !== content) {
             onTextSaved?.(nodeId, original.metadata?.content ?? "", content);
         }
@@ -260,7 +263,7 @@ export function CanvasProjectEditorDialogs({
             ) : null}
             {textNode ? (
                 <Suspense fallback={null}>
-                    <CanvasTextEditorModal node={textNode} open onClose={() => dialogs.setTextEditorNodeId(null)} onSave={saveText} />
+                    <CanvasTextEditorModal key={textNode.id} node={textNode} open onClose={() => dialogs.setTextEditorNodeId(null)} onSave={saveText} />
                 </Suspense>
             ) : null}
             {drawingNode ? (

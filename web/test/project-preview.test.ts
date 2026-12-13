@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { projectPreviewMedia, projectPreviewMediaCandidates } from "@/components/canvas/canvas-project-card";
 import * as workspaceProject from "@/lib/canvas/canvas-workspace-project";
 import { HomeDashboard } from "@/pages/home/home-dashboard";
+import { previewPair } from "@/pages/home/home-preview";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { readStyleSheet } from "./helpers/app-styles";
 
@@ -49,6 +50,21 @@ describe("project library covers", () => {
         });
         const candidates = projectPreviewMediaCandidates([video]);
         expect(candidates[0]).toMatchObject({ kind: "image", storageKey: "image:poster-only" });
+    });
+
+    test("home keeps the video with a recoverable URL ahead of local-only references and groups its alternate paths", () => {
+        const clip = node("clip", CanvasNodeType.Video, {
+            storageKey: "resource:example", content: "https://example.com/main.mp4",
+            videoPreview: { content: "https://example.com/poster.png" },
+        });
+        const stale = node("stale", CanvasNodeType.Video, { storageKey: "video:browser" });
+        const image = node("photo", CanvasNodeType.Image, { content: "https://example.com/photo.jpg" });
+        const project = {
+            id: "demo", title: "海面", revision: 1, createdAt: "", updatedAt: "", nodeCount: 3,
+            previewNodes: [clip, image, stale],
+        };
+        expect(previewPair(project)).toEqual([[clip, stale], [image]]);
+        expect(previewPair({ ...project, previewNodes: [clip] })).toEqual([[clip]]);
     });
 
     test("empty cover contains only the centered icon", () => {

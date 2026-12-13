@@ -300,6 +300,7 @@
     --card-radius: 12px;
     --overlay-radius: 12px;
     --menu-radius: 8px;
+    --menu-item-gap: 3px;
     --checkbox-radius: 4px;
     --control-border-width: 1px;
     --focus-ring-width: 2px;

@@ -10,7 +10,8 @@ import { EditorTranscription } from "./editor-transcription";
 import { EditorExport } from "./editor-export";
 import { EditorAiAssistant } from "./editor-ai-assistant";
 
-export const EDITOR_SHELL_PLUGIN_ID = "editor-shell";
+import { EDITOR_SHELL_PLUGIN_ID } from "../../official-applications";
+export { EDITOR_SHELL_PLUGIN_ID };
 
 const manifest: PluginManifestV2 = {
     apiVersion: "beeftv.plugin/v2",

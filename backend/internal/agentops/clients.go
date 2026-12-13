@@ -24,6 +24,18 @@ const (
 	ClientReadOnly  ClientMode = "read-only"
 )
 
+// NormalizeClientMode 保留旧版省略 mode 的读写授权，拒绝未知模式。
+func NormalizeClientMode(raw string) (ClientMode, error) {
+	switch ClientMode(strings.TrimSpace(raw)) {
+	case "", ClientReadWrite:
+		return ClientReadWrite, nil
+	case ClientReadOnly:
+		return ClientReadOnly, nil
+	default:
+		return "", InvalidArg("invalid_mode", "mode 必须是 read-only 或 read-write")
+	}
+}
+
 // ClientApprovalMode 是外部客户端凭据在执行付费生成时的审批档位。
 // - ask：每次问我（开单后进入待批准，需在 BeefTV 界面或用 beeftv approve 批准）
 // - caller：调用方自己批（外部 Agent 凭据默认；先 propose 拿到生成单再凭单 submit）
@@ -50,10 +62,12 @@ func NormalizeClientApprovalMode(raw string) (ClientApprovalMode, error) {
 	}
 }
 
-// ClientKind 只是登记来源的展示分类（codex/claude/cursor/other），不参与任何鉴权判断。
+// ClientKind 只是登记来源的展示分类，不参与任何鉴权判断。
 type ClientKind string
 
 const (
+	ClientKindWorkBuddy     ClientKind = "workbuddy"
+	ClientKindAntigravity   ClientKind = "antigravity"
 	ClientKindCodex         ClientKind = "codex"
 	ClientKindClaude        ClientKind = "claude"
 	ClientKindClaudeDesktop ClientKind = "claude-desktop"
@@ -63,15 +77,10 @@ const (
 
 // NormalizeClientKind 把未知或历史空值统一收敛成 other：老的登记文件没有 kind 字段。
 func NormalizeClientKind(kind string) ClientKind {
-	switch ClientKind(strings.TrimSpace(strings.ToLower(kind))) {
-	case ClientKindCodex:
-		return ClientKindCodex
-	case ClientKindClaude:
-		return ClientKindClaude
-	case ClientKindClaudeDesktop:
-		return ClientKindClaudeDesktop
-	case ClientKindCursor:
-		return ClientKindCursor
+	normalized := ClientKind(strings.TrimSpace(strings.ToLower(kind)))
+	switch normalized {
+	case ClientKindWorkBuddy, ClientKindAntigravity, ClientKindCodex, ClientKindClaude, ClientKindClaudeDesktop, ClientKindCursor:
+		return normalized
 	default:
 		return ClientKindOther
 	}
@@ -98,6 +107,11 @@ type ClientRegistration struct {
 
 // Revoked 判断该登记是否已被本机用户吊销：吊销后凭据立即失效，且不再出现在列表里。
 func (c ClientRegistration) Revoked() bool { return c.RevokedAt != nil }
+
+// MatchesToken 只核对凭据，不更新最近使用时间。
+func (c ClientRegistration) MatchesToken(token string) bool {
+	return token != "" && subtle.ConstantTimeCompare([]byte(c.TokenHash), []byte(hashToken(token))) == 1
+}
 
 // lastUsedThrottle 控制 lastUsedAt 的落盘频率：每次读操作都写文件会让登记表成为热点。
 const lastUsedThrottle = time.Minute
@@ -164,11 +178,9 @@ func (r *ClientRegistry) RegisterClient(kind, label string, mode ClientMode, app
 // RegisterClientOrigin 额外记录凭据来源；空 origin 表示手动连接。
 // 一键接入只凭这个字段识别自己签发的凭据，显示名称不参与判断。
 func (r *ClientRegistry) RegisterClientOrigin(kind, label, origin string, mode ClientMode, approvalMode ClientApprovalMode) (ClientRegistration, string, error) {
-	if mode == "" {
-		mode = ClientReadWrite
-	}
-	if mode != ClientReadOnly && mode != ClientReadWrite {
-		return ClientRegistration{}, "", InvalidArg("invalid_mode", "mode 必须是 read-only 或 read-write")
+	mode, err := NormalizeClientMode(string(mode))
+	if err != nil {
+		return ClientRegistration{}, "", err
 	}
 	normalizedApproval, err := NormalizeClientApprovalMode(string(approvalMode))
 	if err != nil {
@@ -232,13 +244,12 @@ func (r *ClientRegistry) Lookup(clientID, token string) (ClientRegistration, boo
 	if err != nil {
 		return ClientRegistration{}, false
 	}
-	want := hashToken(token)
 	for index, item := range items {
 		if item.ID != clientID || item.Revoked() {
 			continue
 		}
 		// 哈希比较用常量时间，避免按前缀逐字节试探已登记客户端的 token。
-		if subtle.ConstantTimeCompare([]byte(item.TokenHash), []byte(want)) != 1 {
+		if !item.MatchesToken(token) {
 			continue
 		}
 		now := time.Now().UTC()

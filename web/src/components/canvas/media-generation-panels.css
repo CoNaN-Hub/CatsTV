@@ -1,0 +1,95 @@
+.mw-generation > label {
+    display: block;
+    margin: 14px 0;
+    line-height: 22px;
+}
+.mw-generation select,
+.mw-generation textarea {
+    display: block;
+    width: 100%;
+    padding: 9px 10px;
+    background: #303030;
+    border-radius: 10px;
+    border: 1px solid var(--mw-line);
+    margin-top: 6px;
+    resize: vertical;
+}
+.mw-generation output {
+    float: right;
+    color: var(--mw-dim);
+}
+.mw-generation input[type="range"] {
+    min-height: 20px;
+    accent-color: #eee;
+}
+.mw-generation .mw-check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.mw-generation .mw-check input {
+    width: 32px;
+    min-height: 18px;
+    height: 18px;
+    accent-color: white;
+    cursor: pointer;
+}
+.mw-generation canvas {
+    display: block;
+    margin: auto;
+    max-width: 100%;
+}
+.mw-scene {
+    position: relative;
+    height: 198px;
+    --fg: var(--mw-text);
+    --bg: var(--mw-gray);
+    margin-block: 12px;
+}
+.mw-scene .canvas-angle-scene {
+    min-height: 0;
+}
+.mw-scene > button {
+    position: absolute;
+    right: 0;
+    top: 0;
+    padding: 6px;
+}
+.mw-light-tabs,
+.mw-colors {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    margin: 10px auto 16px;
+}
+.mw-light-tabs button {
+    padding: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.mw-light-tabs button[aria-pressed="true"] {
+    background: var(--mw-line);
+}
+.mw-light-tabs button[aria-pressed] + button:not([aria-pressed]) {
+    margin-left: auto;
+}
+.mw-generation .mw-ratios {
+    grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
+    margin: 4px 0 10px;
+}
+.mw-generation .mw-ratios button {
+    font-size: 12px;
+    padding: 7px 0;
+}
+.mw-colors {
+    justify-content: space-around;
+}
+.mw-colors button {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+}
+.mw-colors button[aria-pressed="true"] {
+    outline: 1px solid #fff;
+    outline-offset: 3px;
+}

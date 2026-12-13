@@ -331,10 +331,8 @@
         width: 14px;
         height: 14px;
         appearance: none;
-        border: 2px solid currentColor;
         border-radius: 999px;
-        background: var(--background);
-        box-shadow: 0 5px 16px rgba(15, 23, 42, 0.22);
+        background: currentColor;
     }
 
     .aceternity-zoom-range:focus-visible {
@@ -440,11 +438,6 @@
         font-weight: 600;
     }
 
-    .thin-scrollbar {
-        scrollbar-color: rgba(120, 113, 108, 0.45) transparent;
-        scrollbar-width: thin;
-    }
-
     .script-column-picker {
         display: flex;
         flex-wrap: wrap;
@@ -452,80 +445,65 @@
         font-size: 12px;
     }
 
-    .thin-scrollbar::-webkit-scrollbar {
-        height: 4px;
-        width: 4px;
+    /* Blink/WebKit 的非 auto 标准属性会让系统轨道盖过圆角滑块。 */
+    @supports selector(::-webkit-scrollbar) {
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar,
+        ::-webkit-scrollbar-track,
+        ::-webkit-scrollbar-corner {
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb) padding-box;
+            border: 1px solid transparent;
+            border-radius: 999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover,
+        ::-webkit-scrollbar-thumb:active {
+            background-color: var(--scrollbar-thumb-hover);
+        }
+
+        .thin-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .hover-scrollbar:not(:hover)::-webkit-scrollbar-thumb,
+        .storyboard-header-gutter::-webkit-scrollbar-thumb {
+            background: transparent;
+        }
     }
 
-    .thin-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.45);
-        border-radius: 999px;
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
+
+        .hover-scrollbar:not(:hover),
+        .storyboard-header-gutter {
+            scrollbar-color: transparent transparent;
+        }
     }
 
     .storyboard-scrollbar {
         overscroll-behavior: contain;
-        scrollbar-color: rgba(148, 163, 184, 0.72) rgba(120, 113, 108, 0.14);
         scrollbar-gutter: stable;
-        scrollbar-width: auto;
     }
 
-    /* 表头与滚动行区共享同宽 scrollbar gutter，保证列线对齐；滚动条本身透明隐藏 */
+    /* 表头保留与滚动行区同宽的空位。 */
     .storyboard-header-gutter {
         overflow-x: hidden;
         overflow-y: scroll;
-        scrollbar-color: transparent transparent;
         scrollbar-gutter: stable;
-        scrollbar-width: auto;
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar {
-        width: 12px;
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar-track {
-        background: rgba(120, 113, 108, 0.14);
-        border-left: 1px solid rgba(120, 113, 108, 0.18);
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar-thumb {
-        min-height: 40px;
-        border: 2px solid transparent;
-        border-radius: 999px;
-        background: rgba(148, 163, 184, 0.72);
-        background-clip: content-box;
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: rgba(186, 196, 210, 0.9);
-        background-clip: content-box;
-    }
-
-    .hover-scrollbar {
-        scrollbar-color: transparent transparent;
-        scrollbar-width: thin;
-    }
-
-    .hover-scrollbar:hover {
-        scrollbar-color: rgba(120, 113, 108, 0.5) transparent;
-    }
-
-    .hover-scrollbar::-webkit-scrollbar {
-        height: 6px;
-        width: 6px;
-    }
-
-    .hover-scrollbar::-webkit-scrollbar-thumb {
-        background: transparent;
-        border-radius: 999px;
-    }
-
-    .hover-scrollbar:hover::-webkit-scrollbar-track {
-        background: rgba(120, 113, 108, 0.12);
-        border-radius: 999px;
-    }
-
-    .hover-scrollbar:hover::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.5);
     }
 
     .hover-scrollbar-hint {

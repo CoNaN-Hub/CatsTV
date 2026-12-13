@@ -43,7 +43,7 @@ beforeAll(async () => {
 }, 180000);
 afterAll(async () => { server?.stop(true); await browser?.close(); }, 60000);
 
-const savedOf = (page: Page) => page.evaluate(() => (globalThis as unknown as { __saved: Array<{ apiKey: string; secretKey?: string; models: string[]; profiles: Array<{ model: string; capability: string }> }> }).__saved);
+const savedOf = (page: Page) => page.evaluate(() => (globalThis as unknown as { __saved: Array<{ id: string; name: string; apiKey: string; secretKey?: string; models: string[]; profiles: Array<{ model: string; capability: string }> }> }).__saved);
 
 /** bun 的 expect 没有 poll：自己等保存结果落下来，避免用固定 sleep 猜。 */
 async function waitForSaved(page: Page, count: number, label: string) {
@@ -83,10 +83,9 @@ async function shot(page: Page, name: string) {
     await page.screenshot({ path: `${shotDirectory}/${name}.png` });
 }
 
-test("vendor shortcuts are discoverable and async address details do not shift the connection dialog", async () => {
+test("popular providers only require a key, isolate drafts and keep advanced URLs available", async () => {
     const page = await browser.newPage({ viewport: { width: 1120, height: 900 }, reducedMotion: "reduce" });
     try {
-        // 两个内置合作伙伴都在展示期，用完整列表验证窄窗口布局。
         await page.clock.setFixedTime(new Date("2026-12-01T00:00:00+08:00"));
         const { contributes } = await Bun.file(import.meta.dir + "/../../plugin-packages/openai-chat-completions/manifest.json").json();
         const protocol = contributes.providers[0];
@@ -98,48 +97,137 @@ test("vendor shortcuts are discoverable and async address details do not shift t
             return route.fulfill({ json: { code: 0, data: { catalog: baseUrl + "/models", text: {} } } });
         });
         await page.goto(server.url.toString() + "?scenario=new-service");
-        const sidebar = page.getByRole("complementary", { name: "选择服务商" });
-        const shortcuts = sidebar.getByRole("group", { name: "其他服务商" });
-        const more = shortcuts.getByRole("button", { name: "更多服务商" });
-        await more.waitFor();
-        await page.waitForFunction(() => {
-            const dialog = document.querySelector('.model-service-modal [role="dialog"]');
-            if (!dialog || /(?:appear|enter|leave)(?:-|$)/.test(dialog.className)) return false;
-            const { opacity, transform } = getComputedStyle(dialog);
-            return opacity === "1" && transform === "none"
-                && !dialog.getAnimations().some(animation => animation.pending || animation.playState === "running");
+        const picker = page.locator(".service-picker");
+        const providers = {
+            OpenAI: "https://api.openai.com/v1",
+            "Google Gemini": "https://generativelanguage.googleapis.com",
+            火山方舟: "https://ark.cn-beijing.volces.com/api/v3",
+            DeepSeek: "https://api.deepseek.com",
+            "智谱 GLM": "https://open.bigmodel.cn/api/paas/v4",
+            OpenRouter: "https://openrouter.ai/api",
+            xAI: "https://api.x.ai",
+            MiniMax: "https://api.minimax.cn/v1",
+        };
+        const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
+        await picker.getByRole("button", { name: "MiniMax" }).waitFor();
+        const common = picker.locator(".service-picker-grid").first();
+        expect(await common.locator("strong").allTextContents()).toEqual(Object.keys(providers));
+        for (const width of [390, 1120]) {
+            await page.setViewportSize({ width, height: 660 });
+            expect(await common.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            expect(await common.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(width === 390 ? 1 : 2);
+        }
+        const frame = page.locator(".model-service-modal");
+        const key = frame.locator("input[type=password]").first();
+        const address = frame.getByLabel("服务地址", { exact: true });
+        for (const [name, base] of Object.entries(providers)) {
+            await choose(name);
+            await key.waitFor();
+            expect(await key.inputValue()).toBe("");
+            expect(await frame.locator("input:visible").count()).toBe(1);
+            expect(await address.count()).toBe(0);
+            await key.fill("test-input");
+            await frame.getByRole("button", { name: "高级设置", exact: true }).click();
+            expect(await address.inputValue()).toBe(base);
+            await frame.locator(".model-service-url code").filter({ hasText: base + "/models" }).waitFor();
+            await frame.locator(".ant-modal-close").click();
+            await frame.waitFor({ state: "hidden" });
+        }
+        await picker.locator("summary").filter({ hasText: "本机服务" }).click();
+        await choose("Ollama");
+        expect(await key.inputValue()).toBe("");
+        expect(await address.inputValue()).toBe("http://127.0.0.1:11434/v1");
+    } finally { await page.close(); }
+}, 60000);
+
+test("two accounts on the same custom endpoint are added independently", async () => {
+    const page = await browser.newPage({ viewport: { width: 900, height: 670 } });
+    try {
+        await page.route("**/api/ai/models", route => route.fulfill({ json: { code: 0, data: { models: ["demo"] } } }));
+        await page.goto(server.url.toString() + "?scenario=new-service&theme=dark");
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        for (let i = 1; i <= 2; i++) {
+            await button("添加第三方模型服务").click();
+            const key = page.locator('input[aria-label="API Key"]');
+            expect(await key.inputValue()).toBe("");
+            await page.getByLabel("连接名称", { exact: true }).fill("relay-" + i);
+            await page.getByLabel("服务地址", { exact: true }).fill("https://relay.example.test/v1");
+            await key.fill("test-" + i);
+            await button("连接并读取模型").click();
+            await page.locator(".model-service-model").filter({ hasText: "demo" }).getByRole("checkbox").check();
+            await button("保存并使用").click();
+            await waitForSaved(page, i, "添加独立连接");
+        }
+        const [first, second] = await savedOf(page);
+        expect(first.id).not.toBe(second.id);
+        expect(first).toMatchObject({ name: "relay-1", apiKey: "test-1", models: ["demo"] });
+        expect(second).toMatchObject({ name: "relay-2", apiKey: "test-2", models: ["demo"] });
+    } finally { await page.close(); }
+}, 60000);
+
+test("assisted setup works before a chat model is available and waits for review", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 800 } });
+    try {
+        await page.goto(server.url.toString() + "?scenario=new-service");
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        const dialog = page.locator(".model-service-modal");
+        const source = page.getByLabel("接口说明或请求示例");
+        for (const provider of ["OpenAI", "Google Gemini", "火山方舟"]) {
+            await button(provider).click();
+            await dialog.getByRole("button", { name: "让 Agent 帮我填写" }).click();
+            await source.waitFor();
+            if (provider !== "火山方舟") await dialog.locator(".ant-modal-close").click();
+        }
+        await source.fill("https://wrong.example.test/v1");
+        await button("识别并填写").click();
+        await page.getByText("示例与所选服务商的地址不同", { exact: false }).waitFor();
+        await dialog.locator(".ant-modal-close").click();
+        await button("让 Agent 帮我填写").click();
+        await source.fill('POST https://relay.example.test/v1/chat/completions\n{"model":"studio-test"}');
+        await button("识别并填写").click();
+        expect(await page.getByLabel("服务地址", { exact: true }).inputValue()).toBe("https://relay.example.test/v1");
+        const credential = page.locator('input[aria-label="API Key"]');
+        expect(await credential.inputValue()).toBe("");
+        await credential.fill("example-credential");
+        await button("核对模型").click();
+        await button("保存并使用").waitFor();
+        expect(await savedOf(page)).toEqual([]);
+        await button("保存并使用").click();
+        await waitForSaved(page, 1, "确认接入");
+        expect((await savedOf(page))[0]).toMatchObject({ models: ["studio-test"], profiles: [{ model: "studio-test", capability: "text" }] });
+    } finally { await page.close(); }
+}, 60000);
+
+test("the opt-in assistant uses an existing model and never submits the draft key in its prompt", async () => {
+    const page = await browser.newPage({ viewport: { width: 1120, height: 800 } });
+    try {
+        const prompts: string[] = [];
+        await page.route(/\/api\/tasks(\/parse)?$/, async route => {
+            if (route.request().method() === "POST") prompts.push(route.request().postDataJSON().prompt);
+            const text = JSON.stringify({ url: "https://relay.example.test/v1", model: "example", capability: "text" });
+            await route.fulfill({ json: { code: 0, data: { id: "parse", status: "succeeded", resultJson: JSON.stringify({ text }) } } });
         });
-        expect(await more.getAttribute("aria-expanded")).toBe("false");
-        for (const viewport of [{ width: 1000, height: 560 }, { width: 390, height: 650 }, { width: 1120, height: 900 }]) {
-            await page.setViewportSize(viewport);
-            const primary = sidebar.locator(".model-service-provider");
-            expect(await primary.count()).toBe(6);
-            const clippedRows = await primary.evaluateAll((rows) => {
-                const body = rows[0].closest(".model-service-body")!.getBoundingClientRect();
-                return rows.filter((row) => {
-                    const { top, bottom } = row.getBoundingClientRect();
-                    return (row as HTMLElement).offsetHeight < 44 || top < body.top || bottom > body.bottom + 1;
-                }).map((row) => row.textContent);
-            });
-            expect(clippedRows).toEqual([]);
-        }
-        const deepSeek = shortcuts.getByRole("button", { name: "DeepSeek", exact: true });
-        expect(await deepSeek.count()).toBe(0);
-        await more.click();
-        expect(await shortcuts.locator(".model-service-vendor").count()).toBe(protocol.presets.length);
-        await deepSeek.click();
-        expect(await page.getByRole("textbox", { name: "服务地址" }).inputValue()).toBe("https://api.deepseek.com");
-        await more.click();
-        expect(await deepSeek.count()).toBe(0);
-        const frame = page.locator(".model-service-modal .ant-modal-container");
-        const before = await frame.boundingBox();
-        for (const name of ["Google Gemini", "火山方舟"]) {
-            await sidebar.getByRole("button", { name, exact: true }).click();
-            const base = await page.getByRole("textbox", { name: "服务地址" }).inputValue();
-            await page.locator(".model-service-url code").filter({ hasText: base + "/models" }).waitFor();
-            expect(await frame.boundingBox()).toEqual(before);
-            expect(await sidebar.getByRole("button", { name, exact: true }).getAttribute("aria-pressed")).toBe("true");
-        }
+        await page.goto(server.url.toString() + "?scenario=new-service&with-model");
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        const credential = page.locator('input[aria-label="API Key"]');
+        await button("添加第三方模型服务").click();
+        await credential.fill("draft-test-credential");
+        await page.locator(".model-service-modal").getByRole("button", { name: "让 Agent 帮我填写" }).click();
+        await page.locator(".service-assistant-source .ant-select").click();
+        await page.locator(".ant-select-item-option").filter({ hasText: "reader" }).first().click();
+        const source = page.getByLabel("接口说明或请求示例");
+        await source.fill("Authorization: Bearer example");
+        await button("识别并填写").click();
+        await page.getByText("请先移除请求头", { exact: false }).waitFor();
+        expect(prompts).toEqual([]);
+        await source.fill("Use https://relay.example.test/v1 and the example text model.");
+        await button("识别并填写").click();
+        await button("核对模型").waitFor();
+        expect(prompts).toHaveLength(1);
+        expect(prompts[0]).not.toContain("draft-test-credential");
+        expect(prompts[0]).not.toContain("fake-reader-key");
+        expect(await credential.inputValue()).toBe("");
+        expect(await savedOf(page)).toEqual([]);
     } finally { await page.close(); }
 }, 60000);
 

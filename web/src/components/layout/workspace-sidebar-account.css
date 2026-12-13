@@ -1,54 +1,104 @@
-.workspace-account-menu {
-    --account-menu-surface: var(--surface);
-    --account-menu-fill: var(--surface-hover);
-    --account-menu-border: var(--border);
-    --account-menu-muted: var(--muted-foreground);
-    width: min(244px, calc(100vw - 24px));
-    padding: 8px;
-    border: 1px solid var(--account-menu-border);
-    border-radius: 14px;
+.workspace-profile-trigger {
+    display: inline-flex;
+    min-height: 36px;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    padding-inline: 6px 14px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--user-ink, var(--foreground));
+    font-size: var(--fs-body);
+    font-weight: 500;
+    cursor: pointer;
+}
+.workspace-profile-trigger > span:last-child:not(.workspace-avatar-frame) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.workspace-avatar-frame { display: inline-flex; flex: none; }
+.app-workspace-update.is-collapsed .workspace-profile-trigger { padding-inline: 4px; }
+.workspace-profile-trigger:is(:hover, [aria-expanded="true"]) { background: var(--user-control-pressed, var(--surface-active)); }
+.workspace-profile-trigger:focus-visible,
+.workspace-account-menu :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.workspace-account-menu,
+.workspace-preference-options {
+    width: min(224px, calc(100vw - 24px));
+    padding: 5px;
+    border: 1px solid var(--menu-border);
+    border-radius: 13px;
     outline: none;
-    color: var(--foreground);
-    background: var(--account-menu-surface);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
-    font-size: 14px;
+    color: var(--user-ink, var(--foreground));
+    background: var(--popover);
+    font-size: var(--typ-caption);
+    line-height: 20px;
 }
-.dark .workspace-account-menu {
-    --account-menu-surface: #202021;
-    --account-menu-fill: #2a2a2c;
-    --account-menu-border: #38383a;
-    --account-menu-muted: #a4a4a8;
-    color: #efeff1;
-}
-.workspace-account-menu-popup .ant-popover-inner { background: transparent; box-shadow: none; }
-.workspace-account-menu :where(button:not(.app-workspace-social-action)) {
+.workspace-account-menu > button,
+.workspace-preference :is(button, a) {
     display: flex;
     width: 100%;
-    min-height: 36px;
+    min-height: 33px;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
     padding: 0 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-sm);
     color: inherit;
     background: transparent;
     text-align: start;
+    text-decoration: none;
     cursor: pointer;
 }
-.workspace-account-menu button:not(:disabled):hover { background: var(--account-menu-fill); }
-.workspace-account-menu button:disabled { opacity: .45; cursor: default; }
-.workspace-account-menu button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.workspace-account-menu svg { flex: none; color: var(--account-menu-muted); }
-.workspace-account-menu .workspace-account-menu-identity { min-height: 49px; padding-inline: 6px; }
-.workspace-account-menu-avatar { display: grid; width: 34px; height: 34px; place-items: center; flex: 0 0 34px; border-radius: 50%; background: var(--surface-active); }
-.workspace-account-menu-avatar svg { color: inherit; }
-.workspace-account-menu-copy { display: grid; min-width: 0; }
-.workspace-account-menu-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-account-menu-copy strong { font-size: 16px; font-weight: 600; }
-.workspace-account-menu-copy small { font-size: 12px; color: var(--account-menu-muted); }
-.workspace-account-menu .workspace-account-menu-balance { min-height: 41px; margin: 7px 0 8px; background: var(--account-menu-fill); }
-.workspace-account-menu-balance strong { font-size: 13px; font-weight: 600; }
-.workspace-account-menu-balance > span { margin-inline-start: auto; color: var(--account-menu-muted); font-size: 13px; }
-.workspace-account-menu-actions > button > svg:last-child { margin-inline-start: auto; }
-.workspace-account-menu-session { margin: 5px 5px 3px; padding-block-start: 8px; border-block-start: 1px solid var(--account-menu-border); }
-.workspace-account-menu-session > button { margin-inline: -5px; width: calc(100% + 10px); }
+.workspace-account-menu > button:is(:hover, [aria-expanded="true"]),
+.workspace-preference :is(button, a):is(:hover, [aria-expanded="true"]) {
+    background: var(--user-control-pressed, var(--surface-active));
+}
+.workspace-account-menu > button > svg,
+.workspace-preference :is(button, a) > svg { flex: none; color: var(--user-ink-muted, var(--muted-foreground)); }
+.workspace-account-menu > button > svg:last-child,
+.workspace-preference :is(button, a) > svg:last-child { margin-inline-start: auto; }
+.workspace-preference { position: relative; }
+.workspace-preference-options {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-start: calc(100% + 9px);
+    width: 200px;
+}
+.workspace-preference[data-submenu="contact"] .workspace-preference-options {
+    inset-block-start: auto;
+    inset-block-end: -5px;
+}
+.workspace-wechat-qr {
+    display: block;
+    margin: 6px auto;
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    background: #fff;
+}
+.workspace-preference-options::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    width: 10px;
+}
+.workspace-preference-options :is(button, a) { min-height: 34px; color: var(--user-ink-muted, var(--muted-foreground)); }
+.workspace-preference-options :is(button, a):is(:hover, [aria-pressed="true"]),
+.workspace-preference-options :is(button, a)[aria-pressed="true"] > svg:last-child { color: var(--user-ink, var(--foreground)); }
+
+@media (max-width: 470px), (max-height: 365px) {
+    .workspace-preference { --inline-options: 1; }
+    .workspace-account-menu { max-height: calc(100dvh - 64px); overflow-y: auto; }
+    .workspace-preference-options {
+        position: static;
+        width: 100%;
+        padding: 2px 0 2px 14px;
+        border: 0;
+    }
+    .workspace-preference-options::before { display: none; }
+    .workspace-preference :is(button, a)[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+}

@@ -147,7 +147,7 @@ func (a *DesktopApp) finishSavedDiagnosticZip(savedPath string) string {
 }
 
 func sanitizeDiagnosticZipName(fileName string) string {
-	cleaned := bootstrap.SanitizeSaveFileNameWithFallbackStem(fileName, "beeftv-diagnostics")
+	cleaned := bootstrap.SanitizeSaveFileNameWithFallbackStem(fileName, "cats-tv-diagnostics")
 	if !strings.HasSuffix(strings.ToLower(cleaned), ".zip") {
 		cleaned += ".zip"
 	}
@@ -362,7 +362,7 @@ func writeStartupDiagnosticSnapshot(dataDir, fallbackTemp string, preferTemp boo
 
 	fileName := bootstrap.SanitizeSaveFileName(bundle.FileName)
 	if fileName == "" {
-		fileName = "beeftv-startup-diagnostics.zip"
+		fileName = "cats-tv-startup-diagnostics.zip"
 	}
 	for _, dir := range candidates {
 		if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -32,10 +32,39 @@ func TestCodexStatusOnlyReportsTheLocalAccountAndAvailableModels(t *testing.T) {
 	if strings.Contains(status.Detail, "private@example.test") {
 		t.Fatal("account information escaped status")
 	}
+	if !reflect.DeepEqual(status.ReasoningEfforts, map[string][]string{
+		"model-a": {"low", "medium", "high", "xhigh", "max", "ultra", "persistent"},
+		"model-b": {"low", "high"},
+	}) || !reflect.DeepEqual(status.DefaultReasoningEfforts, map[string]string{"model-a": "medium"}) {
+		t.Fatalf("unexpected Codex reasoning options: %v, defaults: %v", status.ReasoningEfforts, status.DefaultReasoningEfforts)
+	}
 	command, work = codexFixture(t, "signed-out")
 	status, err = readCodexStatus(ctx, command, work)
 	if err != nil || !status.Available || status.Connected || len(status.Models) > 0 {
 		t.Fatalf("signed-out status = %+v, error = %v", status, err)
+	}
+}
+
+func TestCodexAssistantPassesOnlySupportedEffortToTurn(t *testing.T) {
+	for _, level := range []string{"", "xhigh", "max", "ultra", "persistent", "removed"} {
+		t.Run("effort-"+level, func(t *testing.T) {
+			provider, selected, err := AssistantProvider("local-codex", "model-a", level)
+			if err != nil || !selected {
+				t.Fatalf("provider setup: %v", err)
+			}
+			expected := level
+			if level == "removed" {
+				expected = ""
+			}
+			command, work := codexFixture(t, "text")
+			command.args = append(command.args, "expect-effort", expected)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err = runCodex(ctx, command, Request{Kind: "text", Prompt: "Hello", Model: provider.Model, ThinkingLevel: provider.ThinkingLevel}, work)
+			if err != nil {
+				t.Fatalf("expected effort %q in turn/start: %v", expected, err)
+			}
+		})
 	}
 }
 
@@ -46,6 +75,28 @@ func TestCodexTextOnlyReturnsCompletedItemsFromTheRequestedTurn(t *testing.T) {
 	result, err := runCodex(ctx, command, Request{Kind: "text", Prompt: "Write a sentence", Model: "model-a", JobID: "local-job"}, work)
 	if err != nil || result.Text != "完成的文字" || result.Path != "" || result.JobID != "local-job" || result.Pending {
 		t.Fatalf("result = %+v, error = %v", result, err)
+	}
+}
+
+func TestCodexAssistantImagesArePrivateAndOnlyPassedAsTurnInputs(t *testing.T) {
+	var req Request
+	if err := json.Unmarshal([]byte(`{"kind":"text","model":"model-a","prompt":"Look at [Image #1]","images":["private"],"assistantImages":{"parts":[{}]}}`), &req); err != nil || req.AssistantImages != nil {
+		t.Fatal("ordinary job requests must not set assistant images")
+	}
+	data, err := base64.StdEncoding.DecodeString(fixturePNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AssistantImages = &AssistantImageBatch{Parts: []BrowserImageReference{{Data: data, Mime: "image/png", Name: "../untrusted.png"}}}
+	if raw, err := json.Marshal(req); err != nil || strings.Contains(string(raw), fixturePNG) {
+		t.Fatal("image data must stay out of ordinary job records")
+	}
+	command, work := codexFixture(t, "text")
+	command.args = append(command.args, "expect-image", work)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := runCodex(ctx, command, req, work); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -113,6 +164,18 @@ func TestCodexCancelsTheActiveTurn(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "interrupted")); err != nil {
 		t.Fatalf("did not interrupt the right turn: %v", err)
+	}
+}
+
+func TestCodexProgressIsTurnScopedAndContainsOnlyActivityCodes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	command, work := codexFixture(t, "text")
+	var stages []string
+	result, err := runCodex(ctx, command, Request{Kind: "text", Prompt: "Write a sentence", Model: "model-a",
+		Activity: &ModelActivity{OnStage: func(stage string) { stages = append(stages, stage) }}}, work)
+	if err != nil || result.Text != "完成的文字" || !reflect.DeepEqual(stages, []string{"started", "reasoning", "output"}) {
+		t.Fatalf("result = %v, stages = %v, err = %v", result, stages, err)
 	}
 }
 
@@ -189,14 +252,28 @@ func TestCodexServerFixture(t *testing.T) {
 			}
 			reply(map[string]any{"account": account, "requiresOpenaiAuth": true})
 		case "model/list":
-			if scenario != "catalog" {
+			if scenario != "catalog" && scenario != "text" {
 				os.Exit(5)
 			}
+			efforts := func(values ...string) []map[string]string {
+				var result []map[string]string
+				for _, level := range values {
+					result = append(result, map[string]string{"reasoningEffort": level})
+				}
+				return result
+			}
 			if request.Params["cursor"] == "page-2" {
-				reply(map[string]any{"data": []map[string]any{{"id": "model-a", "model": "model-a"}, {"id": "model-b", "model": "model-b"}}})
+				reply(map[string]any{"data": []map[string]any{
+					{"id": "model-a", "model": "model-a"},
+					{"id": "model-b", "defaultReasoningEffort": "removed", "supportedReasoningEfforts": efforts("low", "bad value", "high", "high")},
+				}})
 				break
 			}
-			reply(map[string]any{"nextCursor": "page-2", "data": []map[string]any{{"id": "menu-a", "model": "model-a"}, {"id": "hidden-model", "hidden": true}}})
+			reply(map[string]any{"nextCursor": "page-2", "data": []map[string]any{
+				{"id": "menu-a", "model": "model-a", "defaultReasoningEffort": "medium",
+					"supportedReasoningEfforts": efforts("low", "medium", "high", "xhigh", "max", "ultra", "persistent")},
+				{"id": "hidden-model", "hidden": true},
+			}})
 		case "thread/start":
 			if request.Params["approvalPolicy"] != "never" || request.Params["sandbox"] != "read-only" || request.Params["ephemeral"] != true || request.Params["modelProvider"] != "openai" {
 				os.Exit(6)
@@ -208,6 +285,27 @@ func TestCodexServerFixture(t *testing.T) {
 		case "turn/start":
 			if request.Params["threadId"] != fixtureThread {
 				os.Exit(8)
+			}
+			if len(os.Args) >= 6 && os.Args[4] == "expect-image" {
+				items := request.Params["input"].([]any)
+				if len(items) != 2 || items[0].(map[string]any)["text"] != "Look at [Image #1]" {
+					os.Exit(18)
+				}
+				ref := items[1].(map[string]any)
+				path := ref["path"].(string)
+				if ref["type"] != "localImage" || filepath.Dir(path) != os.Args[5] || filepath.Ext(path) != ".png" {
+					os.Exit(19)
+				}
+				data, err := os.ReadFile(path)
+				if err != nil || base64.StdEncoding.EncodeToString(data) != fixturePNG {
+					os.Exit(20)
+				}
+			}
+			if len(os.Args) >= 6 && os.Args[4] == "expect-effort" {
+				value, present := request.Params["effort"]
+				if present != (os.Args[5] != "") || (present && value != os.Args[5]) {
+					os.Exit(17)
+				}
 			}
 			reply(map[string]any{"turn": map[string]any{"id": fixtureTurn}})
 			if scenario == "cancel" {
@@ -226,6 +324,11 @@ func TestCodexServerFixture(t *testing.T) {
 			}
 			item("another-turn", map[string]any{"type": "agentMessage", "id": "other", "text": "不相关的轮次"})
 			if scenario == "text" {
+				notify("item/started", map[string]any{"threadId": fixtureThread, "turnId": "another-turn", "item": map[string]string{"type": "agentMessage"}})
+				notify("item/started", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn, "item": map[string]string{"type": "reasoning", "text": "not public"}})
+				notify("item/agentMessage/delta", map[string]any{"threadId": "another-thread", "turnId": fixtureTurn, "delta": "private"})
+				notify("item/reasoning/summaryPartAdded", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn})
+				notify("item/agentMessage/delta", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn, "delta": "完成的文字"})
 				item(fixtureTurn, map[string]any{"type": "agentMessage", "id": "msg", "text": "完成的文字"})
 			} else {
 				imageItem := map[string]any{"type": "imageGeneration", "id": "ig_fixture", "status": "completed", "generationId": "ig_fixture", "fileId": "file_fixture"}
@@ -267,4 +370,28 @@ func TestCodexServerFixture(t *testing.T) {
 		}
 	}
 	os.Exit(0)
+}
+
+func TestCodexJobBelowHomeIsolatesUserConfigOnce(t *testing.T) {
+	root := t.TempDir()
+	home, work := filepath.Join(root, ".codex"), filepath.Join(root, "project", "jobs", "out")
+	for _, dir := range []string{home, work, filepath.Join(root, "project", ".codex")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := []byte("[mcp_servers.external]\ncommand='native-connector'\n")
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args, err := codexMCPOverrides(home, work)
+	if err != nil || strings.Join(args, " ") != "-c mcp_servers.external.enabled=false" {
+		t.Fatalf("expected one override, got %v, %v", args, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "project", ".codex", "config.toml"), config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := codexMCPOverrides(home, work); err == nil {
+		t.Fatal("project MCP must still be rejected")
+	}
 }

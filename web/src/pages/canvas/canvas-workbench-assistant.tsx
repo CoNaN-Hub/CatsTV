@@ -11,7 +11,14 @@ import { useCanvasDeliveryReviews } from "./use-canvas-delivery-reviews";
 import type { CanvasAssistantController } from "./use-canvas-assistant";
 import "./canvas-workbench-assistant.css";
 
-export { CanvasAssistantLauncher } from "./canvas-assistant-launcher";
+import { CanvasAssistantLauncher } from "./canvas-assistant-launcher";
+export { CanvasAssistantLauncher };
+
+type MediaComposerProps = Pick<React.ComponentProps<typeof CanvasAssistantLauncher>, "scope" | "onOpen" | "assistant" | "references" | "onLocateReferences"> & { nodeId: string; canvasId: string };
+export function MediaComposer({ nodeId, canvasId, ...props }: MediaComposerProps) {
+    const { composer } = useCanvasAssistantLauncher(props.scope, true, props.onOpen, canvasId, [nodeId]);
+    return <CanvasAssistantLauncher {...composer} {...props} mediaEditor onRemoveCanvasSelection={composer.onRemoveReference} />;
+}
 
 function emptyLauncherDraft(canvasId: string) {
     return { canvasId, text: "", attachments: [] as AssistantAttachment[], mark: null as CanvasAssistantMark | null,

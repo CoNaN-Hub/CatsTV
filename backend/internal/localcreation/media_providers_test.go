@@ -95,7 +95,7 @@ func TestLibTVAuthorizationIssuesBeefTVClientAndChecksCallbackState(t *testing.T
 				Name      string   `json:"client_name"`
 				Redirects []string `json:"redirect_uris"`
 			}
-			if json.NewDecoder(r.Body).Decode(&registration) != nil || registration.Name != "BeefTV" || len(registration.Redirects) != 1 {
+			if json.NewDecoder(r.Body).Decode(&registration) != nil || registration.Name != "Cat‘s TV" || len(registration.Redirects) != 1 {
 				t.Fatal("invalid DCR request")
 			}
 			redirect = registration.Redirects[0]

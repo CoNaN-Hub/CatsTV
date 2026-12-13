@@ -1,6 +1,6 @@
 import { exportGameToolArchive, type GameToolFile } from "./game-tool-delivery";
 import type { UiLayer, UiPsdProject } from "./psd-project";
-import unityImporter from "./BeefTVPsdUiImporter.cs.txt?raw";
+import unityImporter from "./CatsTVPsdUiImporter.cs.txt?raw";
 
 export type UnityLayerOverride = { name?: string; included?: boolean };
 
@@ -28,7 +28,7 @@ export function buildUnityPackage(project: UiPsdProject, overrides: Readonly<Rec
     };
     files.push(
         { name: "manifest.json", blob: new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" }) },
-        { name: "Editor/BeefTVPsdUiImporter.cs", blob: new Blob([unityImporter], { type: "text/plain" }) },
+        { name: "Editor/CatsTVPsdUiImporter.cs", blob: new Blob([unityImporter], { type: "text/plain" }) },
     );
     if (project.preview && !board) files.push({ name: "preview.png", blob: project.preview });
     return { manifest, files };

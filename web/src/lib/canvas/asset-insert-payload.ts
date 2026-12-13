@@ -22,7 +22,7 @@ export type InsertAssetPayload = (
           voiceName?: string;
           voiceProfile?: { name: string; provider: string; language: string; timbre: string };
           voiceInstructions?: string;
-      }) & { externalCreation?: CanvasNodeMetadata["externalCreation"]; generationPrompt?: string };
+      }) & { angleIds?: string[]; externalCreation?: CanvasNodeMetadata["externalCreation"]; generationPrompt?: string };
 
 export function localAssetToInsertPayload(asset: InsertableAsset): InsertAssetPayload {
     if (asset.kind === "text") return { kind: "text", content: asset.data.content, title: asset.title, assetId: asset.id };

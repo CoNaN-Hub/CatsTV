@@ -535,7 +535,7 @@ export async function installDurableExtensions({
             planText: summary ? '' : renderPlanSection(nativeDoc?.plan) || '',
             restoredSkillsText,
           });
-          messages = goal.projectTextTools(messages, active?.goalNodeScope);
+          messages = goal.projectTurnTools(messages, active);
           entry.generation.modelEpoch = active?.intentEpoch || 0;
           await persistEffects(entry);
           if (entry.generation.pendingInput?.state === 'pending') continue;

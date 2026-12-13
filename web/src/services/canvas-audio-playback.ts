@@ -135,6 +135,12 @@ class CanvasAudioPlaybackController {
         this.update(nodeId, wasEnded ? { currentTimeMs: nextTimeMs, phase: "paused" } : { currentTimeMs: nextTimeMs });
     }
 
+    setControls(nodeId: string, volume: number, rate: number) {
+        if (this.activeSource?.nodeId !== nodeId || !this.audio) return;
+        this.audio.volume = Math.min(1, Math.max(0, volume));
+        this.audio.playbackRate = Math.min(2, Math.max(0.5, rate));
+    }
+
     private async begin(source: CanvasAudioSource, autoplay = true, seekTimeMs?: number) {
         const token = ++this.generation;
         this.activeSource = source;
@@ -156,6 +162,8 @@ class CanvasAudioPlaybackController {
 
         const audio = this.ensureAudio();
         audio.preload = "metadata";
+        audio.volume = 1;
+        audio.playbackRate = 1;
         audio.src = url;
         audio.load();
         if (!autoplay && this.autoplayToken !== token) return;
@@ -254,7 +262,7 @@ function sameSource(left: CanvasAudioSource, right: CanvasAudioSource) {
     return left.content === right.content && left.storageKey === right.storageKey && left.mimeType === right.mimeType;
 }
 
-async function resolveAudioSource(source: CanvasAudioSource) {
+export async function resolveAudioSource(source: CanvasAudioSource) {
     if (source.storageKey && resourceIdFromStorageKey(source.storageKey)) {
         const cached = await cacheResourceObjectUrl(source.storageKey).catch(() => "");
         return cached || source.content;

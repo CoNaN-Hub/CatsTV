@@ -486,8 +486,7 @@
 }
 
 .canvas-angle-slider.ant-slider .ant-slider-handle::after {
-    box-shadow: 0 0 0 2px var(--fg) !important;
-    background: var(--bg) !important;
+    background: var(--fg);
 }
 
 .canvas-angle-stage {

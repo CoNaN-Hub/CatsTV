@@ -1,61 +1,67 @@
 import { Tooltip } from "antd";
-import { Clapperboard, FileImage, FileText, Music2, Sparkles } from "lucide-react";
+import { ChevronDown, Clapperboard, Clock3, FileImage, FileText, Music2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { AssistantReasoning } from "@/components/ai/message-reasoning";
-import { AgentAvatar } from "@/components/canvas/canvas-agent-avatar";
-import type { AssistantDeliveredNode, AssistantReasoningSegment } from "@/services/api/agent-assistant";
-import type { GoalTaskRole } from "@/services/api/assistant-goal-team";
+import { activityDuration, readableAssistantReasoning, recordedModelSteps, type AssistantActivity } from "./canvas-assistant-activity";
+import type { AssistantDeliveredNode, AssistantReasoningSegment, AssistantTurn } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import "./canvas-assistant-dialogue.css";
 
-const THINKING_PHRASES = ["整理思路…", "梳理想法…", "推敲细节…", "深入拆解…", "规划中…"];
-const PHRASE_DURATION = 1800;
+export { readableAssistantReasoning };
 
-export function readableAssistantReasoning(segments: AssistantReasoningSegment[]) {
-    return segments.filter(segment => segment && (segment.status === "done" || segment.status === "streaming") &&
-        typeof segment.text === "string" && segment.text.trim());
+function ActivityTimer({ startedAt }: { startedAt: number }) {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 500);
+        return () => window.clearInterval(timer);
+    }, []);
+    return <span className="canvas-assistant-thinking-time" aria-hidden="true">{activityDuration(now - startedAt)}</span>;
 }
 
-export function ThinkingStatusTicker({ segments, open, onOpenChange }: {
+/** Current and settled turns share one disclosure, including the user's open/closed choice. */
+export function ThinkingStatusTicker({ activity, turn, segments, open, onOpenChange }: {
+    activity?: AssistantActivity;
+    turn?: AssistantTurn;
     segments: AssistantReasoningSegment[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
-    const [elapsed, setElapsed] = useState(0);
-    useEffect(() => {
-        const startedAt = performance.now();
-        const timer = window.setInterval(() => setElapsed(performance.now() - startedAt), 100);
-        return () => window.clearInterval(timer);
-    }, []);
-    const active = Math.floor(elapsed / PHRASE_DURATION) % THINKING_PHRASES.length;
     const readable = readableAssistantReasoning(segments);
+    const steps = activity?.steps || recordedModelSteps(turn?.metrics);
+    const elapsed = turn?.metrics?.totalMs;
+    const timed = elapsed !== undefined && Number.isFinite(elapsed) && elapsed >= 0;
+    const expandable = Boolean(readable.length || steps.length > (turn ? 0 : 1));
+    if (turn && !timed && !expandable) return null;
+    const settled = turn?.cancelled ? "已停止" : turn?.error ? "本轮未完成" :
+        turn?.clarification ? "等待确认" : "本轮处理结束";
+    const label = turn ? (timed ? settled : "处理过程") : steps.at(-1)?.label || "正在等待模型响应";
+    const caption = <>
+        {turn ? <Clock3 size={14} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
+        <span className="canvas-assistant-thinking-label" key={label}>{label}</span>
+        {turn ? timed && <span className="canvas-assistant-thinking-time">用时 {elapsed < 1000 ? "不到 1 秒" : activityDuration(elapsed)}</span> :
+            activity && <ActivityTimer startedAt={activity.startedAt} />}
+        {expandable && <ChevronDown size={14} aria-hidden="true" />}
+    </>;
 
-    const caption = <span className="canvas-assistant-thinking-caption">
-        <span className="canvas-assistant-thinking-phrases" aria-hidden="true">
-            {THINKING_PHRASES.map((phrase, index) => <span key={phrase} data-thinking-phrase data-current={index === active}>{phrase}</span>)}
-        </span>
-        <span className="canvas-assistant-thinking-time" aria-hidden="true">({Math.floor(elapsed / 1000)}s)</span>
-    </span>;
-
-    return <div className="canvas-assistant-thinking">
-        <div className="canvas-assistant-thinking-status" role="status" aria-label="助手正在思考">
-            <Sparkles size={15} aria-hidden="true" />
-            {caption}
+    return <div className="canvas-assistant-thinking" data-live={!turn} data-testid={readable.length ? "assistant-reasoning" : "assistant-activity"}>
+        <div role={turn ? undefined : "status"} aria-label={turn ? undefined : "助手正在思考"}>
+            {expandable ? <button type="button" className="canvas-assistant-thinking-status" aria-expanded={open}
+                onClick={() => onOpenChange(!open)}>{caption}</button> :
+                <div className="canvas-assistant-thinking-status">{caption}</div>}
         </div>
-        <AssistantReasoning segments={readable} open={open} onOpenChange={onOpenChange} />
-    </div>;
-}
-
-export type DispatchTaskLabel = { title: string; role: GoalTaskRole };
-
-export function GoalDispatchOpening({ task, children }: { task?: DispatchTaskLabel; children: React.ReactNode }) {
-    return <div className="canvas-assistant-dispatch-opening">
-        {task ? <div className="canvas-assistant-dispatch-task">
-            <AgentAvatar role={task.role} state="idle" />
-            <span>{task.title}</span>
+        {open && expandable ? <div className="canvas-assistant-thinking-details">
+            {steps.length ? <ol aria-label="处理记录">
+                {steps.map(({ label, elapsedMs }, index) => {
+                    const end = steps[index + 1]?.elapsedMs ?? (timed ? elapsed : undefined);
+                    const duration = end === undefined ? 0 : end - elapsedMs;
+                    return <li key={index}>
+                        <span>{label}</span>
+                        {duration >= 1000 && <span className="canvas-assistant-thinking-time">{activityDuration(duration)}</span>}
+                    </li>;
+                })}
+            </ol> : null}
+            {readable.map(segment => <p key={segment.id}>{segment.text}</p>)}
         </div> : null}
-        {children}
     </div>;
 }
 

@@ -27,7 +27,7 @@ func LockFile(path string) (*os.File, error) {
 	}
 	if err := lockFile(file); err != nil {
 		file.Close()
-		return nil, errors.New("此数据目录正在被另一实例使用，请先关闭其他 BeefTV 窗口")
+		return nil, errors.New("此数据目录正在被另一实例使用，请先关闭其他 Cat‘s TV 窗口")
 	}
 	return file, nil
 }

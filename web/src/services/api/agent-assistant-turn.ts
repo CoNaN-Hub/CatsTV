@@ -17,6 +17,7 @@ export type AgentTurnEnd = {
     /** 宿主本回合实际使用的会话；旧 JSONL 会话首次发消息会交接给新的 Durable 会话，界面据此更新。 */
     sessionId?: string;
     agentMode?: "super";
+    nativeMedia?: AgentChatRequest["generationPreferences"];
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
     goalProjectId?: string;
     goalAdjustmentId?: string;
@@ -46,14 +47,21 @@ export type AgentTurnEnd = {
     skills?: AssistantSkillSelection[];
     supplementInputs?: AssistantSupplementInput[];
     persistence?: string;
-    metrics?: { firstTokenMs: number | null; totalMs: number };
+    metrics?: {
+        firstTokenMs: number | null;
+        totalMs: number;
+        modelStages?: Array<{ stage: "started" | "reasoning" | "output"; elapsedMs: number }>;
+    };
 };
 
 export type AssistantTurn = {
+    /** Duration of the host turn (including tools). Older records can omit it. */
+    metrics?: AgentTurnEnd["metrics"];
     proposalsInvalidated?: boolean;
     turnId: string;
     continuationId?: string;
     agentMode?: "super";
+    nativeMedia?: AgentChatRequest["generationPreferences"];
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
     goalProjectId?: string;
     goalAdjustmentId?: string;
@@ -118,8 +126,8 @@ export type AssistantHistory = {
 
 export type AgentLifecycleEvent = {
     type: "lifecycle";
-    phase: "compaction" | "compaction_end" | "retry" | "retry_end" | "tool" | "tool_end" | "business";
-    stage?: "processing" | "downloading" | "saving" | "saved" | "binding" | "rendering" | "exporting" | "checking" | "observation_unavailable" | "delegating";
+    phase: "compaction" | "compaction_end" | "retry" | "retry_end" | "tool" | "tool_end" | "business" | "model";
+    stage?: "processing" | "downloading" | "saving" | "saved" | "binding" | "rendering" | "exporting" | "checking" | "observation_unavailable" | "delegating" | "started" | "reasoning" | "output";
     goalTeam?: GoalTeam;
     saved?: number;
     total?: number;

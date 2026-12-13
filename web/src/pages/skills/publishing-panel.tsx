@@ -103,7 +103,7 @@ export function SkillPublishingPanel({ planId, query, renderHeader }: Publishing
         const skill = skills.find(item => item.skillId === values.localSkillId);
         if (!skill) return;
         if (preparingFrom && skill.skillId === preparingFrom.skillId && skill.versionId !== preparingFrom.versionId) {
-            setError("本机技能已更新，原稿仍保留。请从“我的技能”检查当前文件后重新准备投稿。");
+            setError("本机技能已更新，原稿仍保留。请从“我的 Skill”检查当前文件后重新准备投稿。");
             return;
         }
         await run(async () => {
@@ -123,7 +123,7 @@ export function SkillPublishingPanel({ planId, query, renderHeader }: Publishing
     };
     const reprepare = (plan: PublishPlan) => run(async () => {
         const { skill } = await getSkill(plan.skillId);
-        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，原稿仍保留。请从“我的技能”检查当前文件后重新准备投稿。");
+        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，原稿仍保留。请从“我的 Skill”检查当前文件后重新准备投稿。");
         setSkills(items => [skill, ...items.filter(item => item.skillId !== skill.skillId)]);
         form.resetFields();
         form.setFieldsValue({ ...plan.metadata, requirements: [...plan.metadata.requirements], localSkillId: plan.skillId, publicationTarget: undefined, marketSkillId: plan.marketSkillId || plan.metadata.skillId });
@@ -193,7 +193,7 @@ export function SkillPublishingPanel({ planId, query, renderHeader }: Publishing
                     {current.status === "awaiting_upload_confirmation" || current.status === "uploading" ? <Button type="primary" disabled={!confirmed || !auth.connected || needsPublicationTargetCorrection(current) || unsupportedRequirements(current.metadata.requirements).length > 0} loading={busy} onClick={() => void run(async () => { replace(await uploadPublication(current)); message.success("私有草稿已上传，请核对预览后确认发布"); })}>确认上传私有草稿</Button> : null}
                     {current.status === "awaiting_submit_confirmation" ? <Button type="primary" disabled={!canSubmitPublication(current, confirmed)} loading={busy} onClick={() => {
                         if (!auth.connected) { setAuthorizationRequired(true); return; }
-                        void run(async () => { replace(await submitPublication(current)); message.success("已发布到技能市场"); });
+                        void run(async () => { replace(await submitPublication(current)); message.success("已发布到Skill 市场"); });
                     }}>确认发布</Button> : null}
                 </div>
             </div> : null}>

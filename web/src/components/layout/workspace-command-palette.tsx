@@ -1,4 +1,4 @@
-import { Activity, Command, Folder, Home, Images, Plug, Search, Wrench, X } from "lucide-react";
+import { Activity, Command, Folder, Home, Images, Plug, Search, LayoutGrid, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
@@ -17,7 +17,7 @@ type PaletteEntry = {
 };
 
 /** 顶栏搜索 / ⌘K 命令面板：按功能开关过滤当前可用页面入口。 */
-export function WorkspaceCommandPalette({ open, onClose, onOpenAssets }: { open: boolean; onClose: () => void; onOpenAssets?: () => void }) {
+export function WorkspaceCommandPalette({ open, onClose, onOpenAssets, onOpenAgents }: { open: boolean; onClose: () => void; onOpenAssets?: () => void; onOpenAgents: () => void }) {
     const navigate = useNavigate();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
@@ -39,8 +39,8 @@ export function WorkspaceCommandPalette({ open, onClose, onOpenAssets }: { open:
             { id: "home", title: "首页", icon: Home, to: "/" },
             { id: "projects", title: "项目", icon: Folder, keywords: ["画布", "Canvas"], to: "/project" },
             { id: "assets", title: "资产", icon: Images, keywords: ["模板", "素材库", "生成历史"], run: onOpenAssets, to: "/assets" },
-            { id: "tools", title: "工具", icon: Wrench, keywords: ["技能", "插件", "连接器", "灵感", "市场"], to: "/tools" },
-            { id: "agents", title: "BeefTV MCP", icon: Plug, to: "/agents" },
+            { id: "tools", title: "应用", icon: LayoutGrid, keywords: ["工具", "技能", "插件", "灵感", "市场"], to: "/tools" },
+            { id: "agents", title: "MCP", icon: Plug, keywords: ["连接 Agent"], run: onOpenAgents },
             {
                 id: "diagnostics",
                 title: "问题诊断与导出诊断包",
@@ -50,7 +50,7 @@ export function WorkspaceCommandPalette({ open, onClose, onOpenAssets }: { open:
             },
             ...pluginEntries,
         ];
-    }, [onOpenAssets, pluginCommandEntries]);
+    }, [onOpenAgents, onOpenAssets, pluginCommandEntries]);
 
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();

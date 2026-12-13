@@ -97,7 +97,7 @@
     }
 
     .canvas-node-composer-type {
-        --canvas-composer-ui-fs: var(--fs-caption);
+        --canvas-composer-ui-fs: 15px;
         --canvas-composer-ui-lh: 1.5;
         font-size: var(--canvas-composer-ui-fs);
         line-height: var(--canvas-composer-ui-lh);

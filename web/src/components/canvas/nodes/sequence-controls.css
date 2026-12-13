@@ -1,0 +1,68 @@
+:is(.seq-ui, .canvas-audio) input.playback-range {
+    appearance: none;
+    min-width: 0;
+    height: 22px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: linear-gradient(to right, #eee var(--progress), #474747 var(--progress)) center / 100% 3px no-repeat;
+    cursor: pointer;
+    touch-action: none;
+}
+.playback-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    background: #fafafa;
+    border-radius: 50%;
+    border: none;
+    box-shadow: none;
+}
+.playback-range::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    background: #fafafa;
+    border-radius: 50%;
+    border: none;
+    box-shadow: none;
+}
+.playback-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 34px;
+    min-width: 66px;
+    padding: 0 12px;
+    border-radius: 18px;
+    font-size: 13px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    background: #272727;
+}
+.playback-select:hover {
+    background: #333;
+}
+.playback-select select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    color-scheme: dark;
+}
+:is(.seq-ui, .canvas-audio) .playback-select .lucide {
+    width: 14px;
+    height: 14px;
+    display: block;
+    opacity: 0.75;
+}
+.playback-select:has(select:focus-visible),
+.playback-range:focus-visible {
+    outline: 2px solid #aaa;
+    outline-offset: 2px;
+}

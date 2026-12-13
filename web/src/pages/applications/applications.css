@@ -1,12 +1,12 @@
-.toolbox-page .applications-discovery { display: grid; gap: 28px; }
 .toolbox-page .applications-feature {
     display: grid;
+    margin-bottom: 24px;
     min-height: 210px;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     overflow: hidden;
     border: 1px solid var(--user-border);
     border-radius: var(--r-2xl);
-    background: color-mix(in srgb, var(--status-warning) 6%, var(--user-surface-muted));
+    background: var(--user-surface);
 }
 
 .toolbox-page .applications-feature-copy {
@@ -19,7 +19,6 @@
 }
 
 .toolbox-page .applications-feature-copy > p { margin: 8px 0 0; color: var(--user-ink-muted); font-size: var(--fs-body); line-height: 22px; }
-.toolbox-page .applications-feature-copy > .applications-feature-label { margin: 0 0 16px; font-size: var(--fs-caption); line-height: 20px; }
 .toolbox-page .applications-feature h2 { margin: 0; font-size: var(--fs-title); font-weight: 500; line-height: 1.35; }
 .toolbox-page .applications-feature-action {
     display: inline-flex;
@@ -48,33 +47,27 @@
     object-position: 50% 42%;
 }
 
-.toolbox-page .applications-feature-skeleton { height: 210px; border-radius: var(--r-2xl); }
-.toolbox-page .applications-discovery-section { min-width: 0; }
-.toolbox-page .applications-discovery-section > .ant-alert { margin-block-end: 12px; }
-.toolbox-page .applications-section-heading { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
-.toolbox-page .applications-section-heading h2 { margin: 0; font-size: var(--fs-heading); font-weight: 500; line-height: 24px; }
-.toolbox-page .applications-section-heading a { display: inline-flex; width: fit-content; align-items: center; gap: 8px; color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 20px; }
-.toolbox-page .applications-section-heading a:hover { color: var(--user-ink); }
-.toolbox-page .applications-section-heading a svg { width: 14px; height: 14px; }
-.toolbox-page .applications-discovery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.toolbox-page .applications-skill-card {
+.toolbox-page .applications-toolbar h2,
+.toolbox-page #applications-templates { margin: 0; font-size: var(--fs-heading); font-weight: 550; line-height: 24px; }
+.toolbox-page .applications-discovery-grid { display: grid; margin-top: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.toolbox-page .applications-template {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     min-width: 0;
+    overflow: hidden;
     border: 1px solid var(--user-border);
     border-radius: var(--user-radius-card);
     color: var(--user-ink);
     background: var(--user-surface);
 }
-
-.toolbox-page .applications-skill-card:hover { border-color: var(--user-border-strong); background: var(--user-surface-hover); }
-.toolbox-page .applications-skill-card { display: block; overflow: hidden; }
-.toolbox-page .applications-skill-cover { display: block; width: 100%; height: 84px; object-fit: cover; object-position: 50% 28%; }
-.toolbox-page .applications-skill-cover[data-cover="seedance-clip-writer"] { object-position: 50% 47%; }
-.toolbox-page .applications-skill-copy { padding: 12px 14px 14px; }
-.toolbox-page .applications-skill-copy h3 { margin: 4px 0; color: var(--user-ink); font-size: var(--fs-body); font-weight: 500; line-height: 22px; overflow-wrap: anywhere; }
-.toolbox-page .applications-skill-copy p { margin: 0; color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 18px; }
+.toolbox-page .applications-template img { width: 100%; height: clamp(130px, 13vw, 210px); object-fit: cover; object-position: 50% 3%; }
+.toolbox-page .applications-template img[data-cover="video"] { object-position: 50% 47%; }
+.toolbox-page .applications-template h3 { margin: 14px 16px 6px; font-size: var(--fs-body-lg); font-weight: 550; }
+.toolbox-page .applications-template p { margin: 0 16px 16px; color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 20px; }
+.toolbox-page .applications-template button { margin: auto 16px 16px; }
 
 .toolbox-page .applications-toolbar { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
-.toolbox-page .applications-plugin-market-actions { justify-content: flex-end; }
 .toolbox-page :is(.applications-toolbar-choices, .applications-toolbar-actions) { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
 .toolbox-page .applications-toolbar-choices button { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding-inline: 10px; border-radius: var(--user-radius-control); color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 20px; cursor: pointer; }
 .toolbox-page .applications-toolbar-choices button:hover,
@@ -86,9 +79,7 @@
 }
 
 @media (max-width: 560px) {
-    .toolbox-page .applications-discovery { gap: 22px; }
     .toolbox-page .applications-feature { grid-template-columns: 1fr; }
     .toolbox-page .applications-feature-copy { padding: 16px; }
     .toolbox-page .applications-feature-image { height: 128px; }
-    .toolbox-page .applications-skill-cover { height: 100px; }
 }

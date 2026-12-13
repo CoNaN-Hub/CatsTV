@@ -1,0 +1,116 @@
+/* Leave each workbench's own action buttons mounted and replace only its title. */
+#tool-heading:empty { display: none; }
+#tool-heading:not(:empty) + #host { height: calc(100% - 64px); }
+
+:is(#host, #mount, #tool-heading) [data-workbench] > :is(
+  button:first-child, .cp-tool-icon, .sg-heading, .pt-title, .tb-stage-title,
+  .cr-subtitle, .le-subtitle, .ie-header-left, strong, svg
+),
+#host [data-workbench] > div:not(.workbench-name):has(> h1),
+#host .hd-workspace [data-workbench] > div:has(> strong + p),
+#mount .sw-header[data-workbench] > div > span { display: none; }
+
+body :is(#host [data-workbench], #mount [data-workbench], #tool-heading[data-workbench]) {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 64px;
+  height: auto;
+  padding: 10px 40px;
+  background: var(--studio-content-bg);
+  color: var(--studio-content-text-1);
+}
+
+body :is(#host, #mount, #tool-heading) :is(.workbench-name, .workbench-actions) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+}
+body :is(#host, #mount, #tool-heading) .workbench-name {
+  order: -1;
+  flex-direction: row;
+  gap: 10px;
+  margin-inline: -8px auto;
+}
+body :is(#host, #mount, #tool-heading) .workbench-name > h1 {
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: normal;
+  color: var(--studio-content-text-1);
+  white-space: nowrap;
+}
+body :is(#host, #mount, #tool-heading) .workbench-actions:empty { display: none; }
+body :is(#host, #mount, #tool-heading) button.workbench-action {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--studio-content-text-2);
+  box-shadow: none;
+  cursor: pointer;
+}
+body :is(#host, #mount, #tool-heading) button.workbench-action:is(:hover, :focus-visible) {
+  background: var(--studio-content-hover);
+  color: var(--studio-content-text-1);
+}
+body :is(#host, #mount, #tool-heading) button.workbench-action:disabled { opacity: .5; }
+
+/* Keep "return to stage" when reopening an editor's import panel. The SVG
+   and parallax panels set display:flex inline, even without that button. */
+#host :is(.ie-start-card, .se-start-card, .px-start-card) > div > div:has(> h2 + p) { display: none; }
+#host :is(.ie-start-card, .se-start-card, .px-start-card) > div:has(> div > h2 + p):not(:has(> button)) {
+  display: none !important;
+}
+
+/* Special cases with absolute or centered controls. */
+body #host .ie-header:has([data-workbench]) { padding: 0; min-height: 64px; }
+body #host .tb-stage-head[data-workbench] {
+  inset: 0 0 auto;
+  max-width: none;
+  background: transparent;
+  pointer-events: none;
+}
+#host .tb-stage-head[data-workbench] > * { pointer-events: auto; }
+body #host .cr-header[data-workbench] .cr-view-tabs {
+  position: static;
+  transform: none;
+  flex: none;
+}
+body #mount .sw-header[data-workbench] .workbench-name { margin-inline-end: 6px; }
+#mount .sw-header[data-workbench] > div > input {
+  padding-inline: 10px;
+  border-radius: 6px;
+  color: var(--studio-content-text-2);
+  font-size: 14px;
+  font-weight: 400;
+}
+#mount .sw-header[data-workbench] > div > input:is(:hover, :focus) {
+  background: var(--studio-content-hover);
+  color: var(--studio-content-text-1);
+}
+@media (max-width: 1000px) {
+  body :is(#host [data-workbench], #mount [data-workbench], #tool-heading[data-workbench]) {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-inline: 20px;
+  }
+  body #host .cr-header[data-workbench] .cr-view-tabs { order: 1; }
+  body #mount .sw-header[data-workbench] > div:has(> input) { flex: 1 1 130px; min-width: 0; }
+}

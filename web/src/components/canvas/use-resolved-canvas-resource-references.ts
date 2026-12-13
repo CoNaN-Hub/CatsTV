@@ -54,18 +54,27 @@ function directReferencePreviewUrl(reference: CanvasResourceReference): string {
     return resourcePreviewAssetUrl(resourceId, 256);
 }
 
-export function useResolvedCanvasResourceReferences(references: CanvasResourceReference[], options?: { projectId?: string; videoPreviewEnabled?: boolean }) {
+function shouldDecodeVideo(reference: CanvasResourceReference, enabled?: boolean, inlineTokens?: string) {
+    if (enabled !== undefined) return enabled;
+    if (reference.kind === "video" && reference.mentionToken && inlineTokens !== undefined) {
+        return reference.active && inlineTokens.includes(reference.mentionToken);
+    }
+    return reference.active;
+}
+
+export function useResolvedCanvasResourceReferences(references: CanvasResourceReference[], options?: { projectId?: string; videoPreviewEnabled?: boolean; inlineTokens?: string }) {
     const projectId = options?.projectId;
     const videoPreviewEnabled = options?.videoPreviewEnabled;
+    const inlineTokens = options?.inlineTokens;
     const requests = useMemo(
         () => references.flatMap((reference) => {
             if (isActivelyLeasedReference(reference)) return [];
             if (directReferencePreviewUrl(reference)) return [];
-            const decodeVideo = videoPreviewEnabled ?? reference.active;
+            const decodeVideo = shouldDecodeVideo(reference, videoPreviewEnabled, inlineTokens);
             const identity = previewIdentity(reference, projectId, decodeVideo);
             return identity ? [{ reference, decodeVideo, identity: JSON.stringify([reference.id, identity, reference.kind === "video" && decodeVideo]) }] : [];
         }),
-        [projectId, references, videoPreviewEnabled],
+        [projectId, references, videoPreviewEnabled, inlineTokens],
     );
     const [resolvedById, setResolvedById] = useState<Record<string, ResolvedPreview>>({});
     const inFlight = useRef(new Map<string, PreviewRequest>());
@@ -115,7 +124,7 @@ export function useResolvedCanvasResourceReferences(references: CanvasResourceRe
             if (isActivelyLeasedReference(reference)) return reference;
             const directUrl = directReferencePreviewUrl(reference);
             if (directUrl) return { ...reference, previewUrl: directUrl };
-            const decodeVideo = videoPreviewEnabled ?? reference.active;
+            const decodeVideo = shouldDecodeVideo(reference, videoPreviewEnabled, inlineTokens);
             const key = previewIdentity(reference, projectId, decodeVideo);
             const identity = key ? JSON.stringify([reference.id, key, reference.kind === "video" && decodeVideo]) : "";
             const resolved = identity ? resolvedById[reference.id] : undefined;
@@ -134,7 +143,7 @@ export function useResolvedCanvasResourceReferences(references: CanvasResourceRe
             }
             return reference;
         }),
-        [projectId, references, resolvedById, videoPreviewEnabled],
+        [projectId, references, resolvedById, videoPreviewEnabled, inlineTokens],
     );
 }
 

@@ -1,13 +1,13 @@
 import { Button, Checkbox, Input, InputNumber, Segmented, Select, Tag } from "antd";
 import { useRef, useState } from "react";
 import {
-    cancelAtelierGeneration, listAtelierModels, readAtelierGeneration, submitAtelierGeneration,
+    cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
 } from "../atelier-ai/bridge";
 import { PsdUnityTool } from "./psd-unity-tool";
 import { inspectUiPsd, type UiPsdProject } from "./psd-project";
 import type { ToolSource } from "../tools-ai-contract";
 import { exportGameToolFile } from "./game-tool-delivery";
-import { FileButton, LayeredPreview, useInitialLayeredImage, useLayeredToolOperation } from "./layered-tool-common";
+import { FileButton, LayeredPreview, useInitialLayeredImage, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
 import {
     assertSketchSize, createSketchLayer, createSketchPsdFile, exportSketchProject, exportSketchPsd, importSketchProject,
     readSketchPlan, renderSketchPreview, setSketchLayerImage, sketchAcceptedLayers, type SketchLayer, type SketchProject,
@@ -24,8 +24,6 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
     const [preview, setPreview] = useState<Blob>();
     const [view, setView] = useState<"source" | "composition" | "layer">("source");
     const [unity, setUnity] = useState<UiPsdProject>();
-    const [model, setModel] = useState("");
-    const [planner, setPlanner] = useState("");
     const currentTask = useRef<string | undefined>(undefined);
     const operation = useLayeredToolOperation();
     const overrideInitialSource = useInitialLayeredImage(initialSource, (file, signal, incoming) => {
@@ -38,10 +36,8 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
     const layer = project.layers.find((item) => item.id === selected);
     const accepted = sketchAcceptedLayers(project);
     const pending = project.layers.filter((item) => item.prompt.trim() && (!item.image || item.review === "changes"));
-    const imageModels = listAtelierModels("image").filter((item) => !project.source || item.supportsImageReference);
-    const planModels = listAtelierModels("text");
-    const chosenModel = imageModels.find((item) => item.id === model) ?? imageModels.find((item) => item.preferred) ?? imageModels[0];
-    const chosenPlanner = planModels.find((item) => item.id === planner) ?? planModels.find((item) => item.preferred) ?? planModels[0];
+    const { model: chosenModel, picker: imagePicker } = useLayeredModel("image", Boolean(sketchReference));
+    const { model: chosenPlanner, picker: plannerPicker } = useLayeredModel("text", Boolean(sketchReference));
 
     function update(change: Partial<SketchProject>) {
         setProject((previous) => ({ ...previous, ...change }));
@@ -85,7 +81,7 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
             const task = await submitAtelierGeneration({
                 toolId: "sketch-ui-psd", mode: "text", model: chosenPlanner.id,
                 prompt: `为 ${project.width}×${project.height} 像素的游戏界面规划独立图层。按从底层到顶层排序，仅输出 JSON 数组，每项为 {"name":"图层名称","prompt":"用于绘制这一层的具体说明","x":0,"y":0}，x/y 是整数像素位置。界面要求：${project.brief}。风格：${project.style || ""}`,
-                images: chosenPlanner.supportsImageReference && sketchReference ? [sketchReference] : undefined,
+                images: sketchReference ? [sketchReference] : undefined,
             }, { projectId, signal });
             currentTask.current = task.id;
             try {
@@ -179,18 +175,16 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
                     const file = event.dataTransfer.files[0];
                     if (file && !operation.busy && file.type.startsWith("image/")) uploadSketch(file);
                 }}>
-                    <FileButton label="导入草图" accept="image/*" disabled={operation.busy} onFile={uploadSketch} />
+                    <FileButton primary={!project.source} label="导入草图" accept="image/*" disabled={operation.busy} onFile={uploadSketch} />
                 </div>
                 <label>风格说明<Input value={project.style ?? ""} disabled={operation.busy} onChange={(event) => update({ style: event.target.value })} /></label>
                 <div className="atelier-native-fields">
                     <label>宽度<InputNumber min={1} max={8192} disabled={operation.busy} value={project.width} onChange={(width) => update({ width: width ?? 0 })} /></label>
                     <label>高度<InputNumber min={1} max={8192} disabled={operation.busy} value={project.height} onChange={(height) => update({ height: height ?? 0 })} /></label>
                 </div>
-                <Select aria-label="规划模型" placeholder="选择规划模型" disabled={operation.busy}
-                    value={chosenPlanner?.id} onChange={setPlanner} options={planModels.map((item) => ({ value: item.id, label: item.label }))} />
+                <Select aria-label="规划模型" {...plannerPicker} disabled={operation.busy || !chosenPlanner} />
                 <Button disabled={operation.busy || !chosenPlanner || !project.brief.trim()} onClick={plan}>规划图层</Button>
-                <Select aria-label="绘制模型" placeholder="选择绘制模型" disabled={operation.busy}
-                    value={chosenModel?.id} onChange={setModel} options={imageModels.map((item) => ({ value: item.id, label: item.label }))} />
+                <Select aria-label="绘制模型" {...imagePicker} disabled={operation.busy || !chosenModel} />
             </section>
             <section aria-label="合成预览" className="atelier-native-panel atelier-sketch-stage">
                 <div className="atelier-native-toolbar">
@@ -210,7 +204,7 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
                 </div>
                 <LayeredPreview image={view === "composition" ? preview : view === "layer" ? layer?.image : project.source}
                     alt={view === "composition" ? "图层合成" : "当前素材"}
-                    empty={view === "layer" ? "导入图层图片或绘制这个图层。" : view === "source" ? "上传界面线框图，或在左侧填写策划说明。" : "等待生成试拼图。"} />
+                    empty={view === "layer" ? "导入或绘制当前图层" : view === "source" ? "导入草图或填写策划说明" : "等待生成试拼图"} />
                 <div className="atelier-native-toolbar atelier-sketch-stage-actions">
                     <Button disabled={operation.busy || !chosenModel || !pending.length} onClick={() => paint(pending)}>开始逐层精绘</Button>
                     <Button type="primary" disabled={operation.busy || !accepted.length}

@@ -16,7 +16,7 @@ const publishedSkill = (skillId: string, skillName: string, description: string)
     skillId, skillName, description, instruction: "# 实例说明", versionId: `${skillId}-v1`, version: "1.0.0", contentHash: "example", fileCount: 1, totalBytes: 17,
     sourceType: "builtin", sourceUrl: "", sourceRef: "", sourceSubdir: "", sourceCommit: "", syncStatus: "synced", autoUpdate: false, status: 1, markdownUrl: "",
     createdAt: "2026-11-19", updatedAt: "2026-11-19", source: 3, tag: "drama", sortWeight: 100, isPrivate: false, likeCount: 0, isLike: false,
-    ownerUid: "beeftv-official", effectiveUser: { name: "BeefTV 官方", avatarUrl: "", uid: "beeftv-official" }, originalSkillId: null, showcaseMedia: [],
+    ownerUid: "beeftv-official", effectiveUser: { name: "Cat‘s TV 官方", avatarUrl: "", uid: "beeftv-official" }, originalSkillId: null, showcaseMedia: [],
     addedCount: 0, isTest: false, extraInfo: "", isAdded: true, isOwner: false,
 });
 const builtins = [
@@ -36,7 +36,7 @@ const plan: PublishPlan = {
     createdAt: "2026-11-19", metadata: { name: "短剧投稿草稿", description: "仅在投稿详情显示的简介。", versionLabel: "1.0.0", license: "MIT", sourceUrl: "", requirements: [], showcase: [] },
 };
 const nativeMarket: BackendPlugin = {
-    manifest: { id: "beeftv-plugin-market", name: "插件市场", version: "0.1.4", description: "BeefTV 插件市场", client: "client/index.js", permissions: ["external.open"], contributes: {} },
+    manifest: { id: "beeftv-plugin-market", name: "插件市场", version: "0.1.4", description: "Cat‘s TV 插件市场", client: "client/index.js", permissions: ["external.open"], contributes: {} },
     source: "official", packageSpec: "beeftv-plugin-market", fileName: "", package: "", sha256: "", installedAt: "", updatedAt: "", status: "enabled",
     management: { origin: "official", kind: "application", activationScope: "system", configurationScope: "none" },
 };
@@ -68,10 +68,10 @@ function api(url: URL) {
     if (pathname === "/api/plugins") return envelope({ plugins: [nativeMarket], states: {} });
     if (pathname === "/api/plugins/updates") return envelope({ updates: [], upToDate: [] });
     if (pathname.includes("/beeftv-plugin-market/files/client/index.js")) return new Response(packageSource, { headers: { "Content-Type": "text/javascript" } });
-    if (pathname === "/api/plugins/market/curated") return envelope({ items: [] });
-    if (pathname === "/api/plugins/market/search") return envelope({ items: matchesQuery(searchParams.get("q"), "ComfyUI") ? [
+    if (pathname === "/api/plugins/market/readme") return envelope({ readme: "# ComfyUI" });
+    if (pathname === "/api/plugins/market/curated") return envelope({ items: [
         { id: "beeftv-plugin-comfyui", name: "ComfyUI", description: "按工作流连接到 ComfyUI。", version: "1.0.0", packageName: "beeftv-plugin-comfyui" },
-    ] : [] });
+    ] });
     return new Response("unhandled fixture endpoint", { status: 404 });
 }
 
@@ -104,6 +104,7 @@ afterAll(async () => {
 });
 
 async function open(page: Page, search = "") {
+    page.setDefaultTimeout(8000);
     await page.goto(new URL(`/tools${search}`, server.url).href);
     await page.getByRole("navigation", { name: "工作台导航" }).waitFor({ timeout: 8_000 });
 }
@@ -113,7 +114,7 @@ test("toolbox navigation keeps the inspiration cover and opens the real skill de
     try {
         await open(page);
         const navigation = page.getByRole("navigation", { name: "工作台导航" });
-        expect(await navigation.getByRole("link").allTextContents()).toEqual(["工具", "插件", "连接器", "灵感"]);
+        expect(await navigation.getByRole("link").allTextContents()).toEqual(["工具", "插件", "Skill", "灵感"]);
         await navigation.getByRole("link", { name: "灵感" }).click();
         const hero = page.getByRole("region", { name: "剧本资产视频一条龙创作" });
         await hero.waitFor();
@@ -131,40 +132,87 @@ test("toolbox navigation keeps the inspiration cover and opens the real skill de
     } finally { await page.close(); }
 }, 20_000);
 
-test("skills keep both sources, submissions and installed switches inside the plugin tab", async () => {
+test("each inspiration template saves a separate connected canvas without starting a generation", async () => {
+    const page = await browser.newPage();
+    try {
+        const writes: string[] = [];
+        const saved: string[] = [];
+        page.on("request", req => { if (req.method() !== "GET") writes.push(req.url()); });
+        await page.route("**/api/canvas-projects/*", async route => {
+            const { project } = route.request().postDataJSON();
+            const ids = new Set(project.nodes.map((node: { id: string }) => node.id));
+            expect(ids.size).toBe(3);
+            expect(project.connections).toHaveLength(2);
+            for (const edge of project.connections) {
+                expect(ids.has(edge.fromNodeId) && ids.has(edge.toNodeId)).toBe(true);
+            }
+            saved.push(project.id);
+            await route.fulfill({ json: { code: 0, msg: "", data: { project: { id: project.id, revision: 1 } } } });
+        });
+        for (const title of ["水塔下的重逢", "角色三视图", "光影特写"]) {
+            await open(page, "?tab=inspiration");
+            const card = page.getByRole("article").filter({ hasText: title });
+            await card.getByRole("button", { name: "用模板新建画布" }).click();
+            await page.waitForURL("**/canvas/*");
+            expect(new URL(page.url()).pathname).toBe(`/canvas/${saved.at(-1)}`);
+        }
+        expect(new Set(saved).size).toBe(3);
+        expect(writes).toHaveLength(3);
+    } finally { await page.close(); }
+}, 30_000);
+
+test("skills open on the installed list, fetch public sources only on demand and isolate plugin search", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
     try {
+        let publicRequests = 0;
+        let updateRequests = 0;
+        page.on("request", request => {
+            const { pathname } = new URL(request.url());
+            if (pathname === "/api/skills/market/public") publicRequests++;
+            if (pathname === "/api/plugins/updates") updateRequests++;
+        });
         await open(page, "?tab=builtin&theme=light");
-        const tabs = page.getByRole("navigation", { name: "插件管理" });
-        await tabs.getByRole("link", { name: "技能", exact: true }).click();
-        const search = page.getByRole("searchbox", { name: "搜索技能" });
+        await page.getByRole("heading", { name: "还没有安装插件" }).waitFor();
+        expect(await page.getByText("画布 Agent").count()).toBe(0);
+        const tabs = page.getByRole("navigation", { name: "工作台导航" });
+        await tabs.getByRole("link", { name: "Skill", exact: true }).click();
+        await page.getByRole("switch", { name: "启用小说改编漫剧 Agent" }).waitFor();
+        await page.getByRole("button", { name: "Skill 市场" }).click();
+        const search = page.getByRole("searchbox", { name: "搜索 Skill" });
         await search.fill("短剧");
         await page.getByRole("button", { name: "市场短剧技能", exact: true }).waitFor();
-        await page.getByRole("button", { name: "公共短剧技能", exact: true }).waitFor();
+        expect(publicRequests).toBe(0);
         const marketEntryRow = page.getByRole("article").filter({ has: page.getByRole("button", { name: "市场短剧技能", exact: true }) });
         expect(await marketEntryRow.innerText()).not.toContain(marketEntry.description);
         await page.getByRole("button", { name: "下一页" }).click();
         await page.getByRole("button", { name: "第二页短剧技能", exact: true }).waitFor();
-        await page.getByRole("button", { name: "我的投稿" }).click();
+        await page.getByRole("button", { name: "更多来源" }).click();
+        await page.getByRole("menuitem", { name: "公共技能目录" }).click();
+        await page.getByRole("button", { name: "公共短剧技能", exact: true }).waitFor();
+        expect(publicRequests).toBe(1);
+        await page.getByRole("button", { name: "更多技能操作" }).click();
+        await page.getByRole("menuitem", { name: "我的投稿" }).click();
         await page.getByRole("button", { name: "短剧投稿草稿", exact: true }).waitFor();
-        await page.getByRole("button", { name: "我的技能" }).click();
+        await page.getByRole("button", { name: "我的 Skill" }).click();
         await page.getByRole("switch", { name: "启用AI短剧参考图提示词编写" }).waitFor();
-        await tabs.getByRole("link", { name: "插件市场" }).click();
+        await tabs.getByRole("link", { name: "插件", exact: true }).click();
+        await page.getByRole("link", { name: "插件市场", exact: true }).click();
         const pluginSearch = page.getByRole("searchbox", { name: "搜索插件" });
-        expect(await pluginSearch.inputValue()).toBe("短剧");
+        expect(await pluginSearch.inputValue()).toBe("");
         await pluginSearch.fill("ComfyUI");
         await page.getByRole("button", { name: "查看ComfyUI详情" }).waitFor();
+        expect(new URL(page.url()).searchParams.get("tab")).toBe("plugins");
         expect(await page.getByRole("searchbox").count()).toBe(1);
+        expect(updateRequests).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } finally { await page.close(); }
 }, 25_000);
 
-test("connector cards open the matching existing plugin market listing", async () => {
+test("old connector links lead straight to plugin details through the market", async () => {
     const page = await browser.newPage();
     try {
         await open(page, "?tab=connectors");
-        const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "ComfyUI", exact: true }) });
-        await card.getByRole("link", { name: "查看插件" }).click();
+        expect(await page.getByRole("link", { name: "插件市场", exact: true }).getAttribute("aria-current")).toBe("page");
         await page.getByRole("button", { name: "查看ComfyUI详情" }).click();
         await page.getByRole("dialog").getByText(/ComfyUI/).first().waitFor();
     } finally { await page.close(); }
@@ -175,9 +223,9 @@ test("a disabled plugin center blocks its deep links while skills remain availab
     try {
         await open(page, "?tab=plugins&noPlugins=1");
         await page.getByRole("heading", { name: "插件暂不可用" }).waitFor();
-        const navigation = page.getByRole("navigation", { name: "插件管理" });
-        expect(await navigation.getByRole("link", { name: "插件市场" }).count()).toBe(0);
-        await navigation.getByRole("link", { name: "技能", exact: true }).click();
-        await page.getByRole("button", { name: "我的技能" }).waitFor();
+        const navigation = page.getByRole("navigation", { name: "工作台导航" });
+        expect(await page.getByRole("link", { name: "插件市场" }).count()).toBe(0);
+        await navigation.getByRole("link", { name: "Skill", exact: true }).click();
+        await page.getByRole("button", { name: "我的 Skill" }).waitFor();
     } finally { await page.close(); }
 }, 20_000);

@@ -7,6 +7,7 @@ import (
 )
 
 var nativeModelID = regexp.MustCompile(`^[a-zA-Z0-9._:/-]{1,100}$`)
+var thinkingLevelID = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 func AssistantProvider(channel, model, thinking string) (assistant.Provider, bool, error) {
 	var runtime, title string
@@ -35,6 +36,5 @@ func AssistantProvider(channel, model, thinking string) (assistant.Provider, boo
 
 func ValidNativeModelID(model string) bool { return nativeModelID.MatchString(model) }
 
-func ValidThinkingLevel(level string) bool {
-	return level == "low" || level == "medium" || level == "high"
-}
+// Only validate the identifier here. The installed Codex model catalog determines support.
+func ValidThinkingLevel(level string) bool { return thinkingLevelID.MatchString(level) }

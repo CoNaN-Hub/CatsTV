@@ -1,29 +1,74 @@
-:root {
-  color-scheme: dark;
-  /* Portaled controls use these tokens on the original application's document root. */
-  --studio-content-bg: #09090b;
-  --studio-content-surface: #1d1d1d;
-  --studio-content-raised: #232329;
-  --studio-chat-bg: #161616;
-  --studio-content-text-1: #fafafa;
-  --studio-content-text-2: #d5d5d5;
-  --studio-content-text-3: #adadad;
-  --studio-content-text-4: #9b9b9b;
-  --studio-content-error: #f08a85;
-  --studio-content-success: #74c6a1;
-  --studio-content-warning: #e4be75;
-  --studio-content-border: #ffffff14;
-  --studio-content-border-strong: #ffffff24;
-  --studio-content-hover: #ffffff0f;
+/* The legacy workspaces read --studio-* directly, while popups and newer
+   editors read --studio-content-* on the document, outside the React host. */
+html:root {
   --studio-content-scheme: dark;
+  --studio-content-bg: #0f0f0f;
+  --studio-content-surface: #181818;
+  --studio-content-raised: #2a2a2a;
+  --studio-content-text-1: #f5f5f5;
+  --studio-content-text-2: #d0d0d0;
+  --studio-content-text-3: #ababab;
+  --studio-content-text-4: #a1a1a1;
+  --studio-content-error: #ff918b;
+  --studio-content-success: #7ad3aa;
+  --studio-content-warning: #edc77c;
+  --studio-content-border: #ffffff1c;
+  --studio-content-border-strong: #ffffff38;
+  --studio-content-hover: #ffffff12;
+  --frame-mark: #ffffff0c;
+  --frame-disabled-bg: #2a2a2a;
+  --frame-disabled-ink: #a9a9a9;
+  --frame-thumb: #ffffff3d;
+}
+
+html[data-theme="light"] {
+  --studio-content-scheme: light;
+  --studio-content-bg: #f6f6f6;
+  --studio-content-surface: #fff;
+  --studio-content-raised: #e8e8e8;
+  --studio-content-text-1: #181818;
+  --studio-content-text-2: #444;
+  --studio-content-text-3: #606060;
+  --studio-content-text-4: #646464;
+  --studio-content-error: #ac332c;
+  --studio-content-success: #186747;
+  --studio-content-warning: #85500b;
+  --studio-content-border: #00000020;
+  --studio-content-border-strong: #00000040;
+  --studio-content-hover: #0000000e;
+  --frame-mark: #0000000e;
+  --frame-disabled-bg: #e8e8e8;
+  --frame-disabled-ink: #626262;
+  --frame-thumb: #00000040;
+}
+
+html:root {
+  color-scheme: var(--studio-content-scheme);
+  --studio-bg: var(--studio-content-bg);
+  --studio-canvas-bg: var(--studio-bg);
+  --studio-chat-bg: var(--studio-content-surface);
+  --studio-input: var(--studio-content-surface);
+  --studio-surface: var(--studio-content-surface);
+  --studio-surface-2: var(--studio-content-raised);
+  --studio-text: var(--studio-content-text-1);
+  --studio-text-1: var(--studio-content-text-1);
+  --studio-text-2: var(--studio-content-text-2);
+  --studio-text-3: var(--studio-content-text-3);
+  --studio-text-4: var(--studio-content-text-4);
+  --studio-border: var(--studio-content-border);
+  --studio-border-strong: var(--studio-content-border-strong);
+  --studio-design-accent: var(--studio-text-1);
+  --studio-design-on-accent: var(--studio-bg);
+  accent-color: var(--studio-text-1);
+  scrollbar-color: var(--frame-thumb) transparent;
 }
 
 html, body, #host {
   width: 100%;
   height: 100%;
   margin: 0;
-  background: var(--studio-content-bg);
-  color: var(--studio-content-text-1);
+  background: var(--studio-bg);
+  color: var(--studio-text-1);
 }
 
 #host {
@@ -31,6 +76,437 @@ html, body, #host {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  clip-path: none;
+  border-radius: 0;
 }
 
 #mount { display: contents; }
+
+/* ScriptWriter renders into #mount instead of portaling into #host. */
+html[data-tool="script"] #host:empty { display: none; }
+
+/* These editor roots inject the standalone app's *dark* palette inline
+   regardless of isDark. Inherit the frame palette at those boundaries only. */
+#host :is(.ie-workspace, .se-workspace, .px-workspace, .st-workspace,
+  .ib-root, .ff-root, .cl-root, .sm-root, [class$="-nav-bar"])[style*="--studio-content-bg"] {
+  --studio-content-scheme: inherit !important;
+  --studio-content-bg: inherit !important;
+  --studio-content-surface: inherit !important;
+  --studio-content-raised: inherit !important;
+  --studio-content-text-1: inherit !important;
+  --studio-content-text-2: inherit !important;
+  --studio-content-text-3: inherit !important;
+  --studio-content-text-4: inherit !important;
+  --studio-content-border: inherit !important;
+  --studio-content-border-strong: inherit !important;
+  --studio-content-hover: inherit !important;
+  --studio-content-error: inherit !important;
+  --studio-content-success: inherit !important;
+  --studio-content-warning: inherit !important;
+}
+
+body, #host {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+#host :where([class$="-scroll"], [class$="-panel"], [class$="-settings"], [class$="-main"]) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--frame-thumb) transparent;
+}
+
+#host :where(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--studio-text-2);
+  outline-offset: 2px;
+}
+
+#host :is(input, textarea)::placeholder {
+  color: var(--studio-text-3);
+  opacity: 1;
+}
+
+#host :is([class$="-header"], .cp-head) h1 {
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: normal;
+}
+
+#host :is(small, summary, label, output, [class$="-hint"], [class$="-subtitle"],
+  [class$="-stage-note"], [class$="-dimensions"], [class$="-filename"],
+  [class$="-input-name"], [class$="-header"] p, [class$="-prompt"] pre,
+  [class$="-label"] > span, [class$="-section-heading"] strong, [class$="-empty"] > p,
+  .ed-input .ed-row strong, .ed-upload span, .ed-cell-label, .ca-action-title strong,
+  .iu-stage-bar, .iu-result-bar, .iu-controls label, .iu-dimensions strong, .iu-empty > span,
+  .cr-section-toggle span, .cr-model, .cr-status, .cr-footnote, .cr-rules,
+  .da-file-name, .da-options p, .st-cache, .st-notice, .st-setup, .st-preview-bar,
+  .mbe-muted-line, .sc-stage-heading, .lc-stage-bottom, .lc-output,
+  .gf-output-size, .gf-sortbar, .gf-playbar, .ta-output-size, .ssa-output-size,
+  .ssa-playbar, .vf-summary, .hd-slider, .im-slider, .gip-output,
+  .fc-local, .fc-drop span, .fc-lifecycle, .fc-empty span, .motion-steps, .st-local,
+  .tb-range, .tb-count, .tb-footer, .tb-status, .sg-b64-toggle, .sg-model-name) {
+  font-size: 12px;
+  letter-spacing: normal;
+}
+
+#host :is(button, select, input, textarea):not([class*="icon"]) {
+  font-size: 13px;
+}
+
+#host :is(.ed-generate-panel, .ed-settings, .sc-settings, .iu-panel, .mbe-sidebar,
+  .ib-pane, .cl-left-pane, .ff-pane, .sm-sidebar, .cr-sidebar, .le-sidebar)
+  :is(button, input, textarea, select) {
+  min-width: 0;
+}
+
+#host :is(.ed-upload, .iu-source, .iw-add, .fc-drop, .cr-upload, .da-upload) {
+  border-color: var(--studio-border-strong);
+  color: var(--studio-text-2);
+}
+
+#host :is(.ed-upload, .iw-add, .fc-drop, .cr-upload, .da-upload):hover:not(:disabled) {
+  color: var(--studio-text-1);
+  background-color: var(--studio-content-hover);
+  border-color: var(--studio-text-3);
+}
+
+#host :is(.ed-primary, .sg-parameter-summary, .iu-primary, .iw-primary, .fc-primary, .le-primary,
+  .da-primary, .cr-primary, .md-primary, .sc-primary, .st-primary, .ie-start-submit, .se-btn.is-primary, .px-btn.is-primary,
+  .motion-submit, .tb-send):disabled {
+  background: var(--frame-disabled-bg);
+  color: var(--frame-disabled-ink);
+  border-color: var(--studio-border);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* Image wash. Keep the preview clean when the user has loaded a source. */
+#host .iw-header {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1404px;
+  margin-inline: auto;
+  padding-block: 18px 16px;
+}
+
+#host .iw-stage:has(.iw-empty) {
+  background-color: var(--studio-surface);
+  background-image: radial-gradient(circle, var(--frame-mark) .9px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: center;
+}
+
+/* Bound the transparency checker to displayed pixels, including PNG thumbnails. */
+#host .iw-image {
+  inset: 0;
+  margin: auto;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 132px);
+}
+#host :is(.iw-image, .iw-input img) {
+  box-shadow: 0 0 0 1px var(--studio-border);
+  background: conic-gradient(#8a8a8a 25%, #999 0 50%, #8a8a8a 0 75%, #999 0) 0 0 / 16px 16px;
+}
+
+#host .iw-stage.is-dragging { border-color: var(--studio-text-1); }
+
+#host .iw-empty {
+  gap: 10px;
+  padding-inline: 12px;
+}
+
+#host .iw-empty-mark {
+  background: var(--studio-bg);
+  color: var(--studio-text-1);
+  border: 1px solid var(--studio-border);
+  width: 58px;
+  height: 58px;
+  border-radius: 15px;
+}
+
+#host :is(.iw-empty, .iu-empty) small { color: var(--studio-text-3); opacity: 1; }
+
+#host .iw-main { gap: 10px; }
+#host .iw-body { padding-bottom: 16px; }
+#host .iw-inputs { padding: 2px 0; }
+/* The empty stage already has a local upload button. Keep the batch strip after selection. */
+#host .iw-main:has(.iw-empty) .iw-inputs:has(> .iw-add:only-child) { display: none; }
+#host .iw-controls {
+  padding: 16px 20px;
+  border-radius: 14px;
+  flex-wrap: wrap;
+}
+#host .iw-segment { border: 1px solid var(--studio-border); }
+#host .iw-segment button[aria-pressed="true"] {
+  color: var(--studio-text-1);
+  font-weight: 500;
+  background: var(--studio-surface-2);
+}
+#host .iw-segment button[aria-pressed="false"]:hover { color: var(--studio-text-1); }
+#host .iw-strength input { height: 16px; accent-color: var(--studio-text-1); }
+#host .iw-strength output { color: var(--studio-text-1); }
+#host :is(.iw-environment, .iw-model-location, .iw-input span) { font-size: 12px; }
+#host .iw-environment { flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+#host .iw-model-location { flex-basis: 200px; }
+
+@media (max-width: 560px) {
+  #host .iw-controls { padding: 12px; gap: 12px; }
+  #host .iw-option { gap: 6px; flex-wrap: wrap; }
+  #host .iw-segment button { padding-inline: 10px; }
+  #host .iw-strength { flex-basis: 100%; }
+  #host .iw-run { width: 100%; }
+  #host .iw-header > button { padding-inline: 8px; }
+}
+
+/* Shared layout vocabulary for the older workspaces with fixed colors. */
+html[data-tool="script"] .sw-workspace {
+  --sw-bg: var(--studio-bg);
+  --sw-panel: var(--studio-surface);
+  --sw-border: var(--studio-border);
+  --sw-muted: var(--studio-text-3);
+  color: var(--studio-text-1);
+}
+#host .ssa-workspace {
+  --ssa-panel: var(--studio-surface);
+  --ssa-border: var(--studio-border);
+  --ssa-muted: var(--studio-text-3);
+}
+#host :is(.cp-error, .cr-error, .da-error, .fc-error, .iu-error, .iw-error, .le-error, .md-error) {
+  color: var(--studio-content-error);
+  font-size: 12px;
+}
+#host .fc-warning { color: var(--studio-content-warning); }
+#host .fx-grid .fx-card {
+  padding: 0;
+  align-items: stretch;
+}
+#host .fx-grid :is(.fx-visual, .fx-meta) { width: 100%; min-width: 0; }
+#host .fx-elements b { background: var(--studio-surface-2); color: var(--studio-text-1); }
+#host .st-notice { flex-shrink: 0; }
+#host .st-preview-bar span, #host .st-header :is(span, a), #host .st-empty span,
+#host .tb-selection-ratio > span, #host .ie-control-label, #host .ie-channel-hint,
+#host .iu-header :is(span, p), #host .iu-source small {
+  font-size: 12px;
+}
+
+#host .cp-workspace { --cp-accent: var(--studio-content-success); }
+
+#host :is(.studio-tile .motion-header small, .studio-tile .st-stage-wrap .motion-empty small,
+  .studio-tile .st-dock > span, .studio-tile .st-dock label, .studio-tile .st-dock button,
+  .studio-tile .st-local, .studio-tile .st-compose-copy, .studio-tile .st-notice,
+  .studio-tile .st-stage-heading span, .motion-steps, .tb-upload small) {
+  color: var(--studio-text-3);
+  font-size: 12px;
+}
+#host .studio-tile .st-compose-copy strong { color: var(--studio-text-1); }
+#host .studio-tile .st-dock input { accent-color: var(--studio-text-1); }
+
+#host :is(.ib-root, .cl-root, .sm-root, .ff-root, .ib-stage, .cl-stage, .ff-stage, .sm-stage) {
+  color: var(--studio-text-1);
+  background-color: var(--studio-bg);
+}
+
+#host :is(.ib-pane, .ib-tool-rail, .ib-stage-footer, .cl-left-pane, .cl-floating-top,
+  .cl-floating-bottom, .cl-anim-pane, .sm-stage-hint, .sm-strip-bar, .sm-sidebar,
+  .ff-pane, .ff-view-island, .ib-modal, .cl-modal, .ff-modal, .sm-modal) {
+  background: var(--studio-surface);
+  border-color: var(--studio-border);
+  color: var(--studio-text-1);
+}
+
+#host :is(.ib-seg-btn, .cl-seg-btn, .sm-seg-btn, .ff-seg-btn, .ib-action-chip,
+  .cl-chip-btn, .ib-dd-box, .ff-dd-box, .ib-preset-card, .ff-shape-card, .sm-mat-card,
+  .ib-btn, .cl-btn, .ff-btn, .sm-btn):not(.is-active) {
+  border-color: var(--studio-border);
+  background-color: var(--studio-content-hover);
+  color: var(--studio-text-1);
+}
+
+#host :is(.ib-input, .cl-input, .sm-textarea, .ff-input) {
+  color: var(--studio-text-1);
+  background: var(--studio-bg);
+  border-color: var(--studio-border-strong);
+}
+
+#host :is(.ib-seg-btn.is-active, .cl-seg-btn.is-active, .sm-seg-btn.is-active,
+  .ff-seg-btn.is-active, .ff-island-btn.is-active, .ib-btn-primary, .cl-btn-primary, .ff-btn-primary, .sm-btn-primary) {
+  background: var(--studio-text-1);
+  color: var(--studio-bg);
+  border-color: transparent;
+}
+
+#host :is(.ib-pane-sub, .ib-section-title, .ib-slider-head, .ib-preset-desc,
+  .ib-stage-footer, .sm-slider-head, .sm-stage-hint, .ff-slider-head, .ff-box-title,
+  .ib-field-label, .sm-mat-card span, .ff-shape-card span) {
+  font-size: 12px;
+  opacity: 1;
+  color: var(--studio-text-2);
+}
+
+#host .ib-stamp-order {
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--studio-text-1);
+  color: var(--studio-bg);
+}
+
+#host :is(.ib-slider-head, .ff-slider-head, .sm-slider-head) span {
+  color: var(--studio-text-1);
+  opacity: 1;
+  font-size: 12px;
+}
+
+#host :is(.ib-slider, .ff-slider, .sm-slider, .cl-slider) {
+  background: var(--studio-border-strong);
+  height: 3px;
+}
+
+#host :is(.ib-slider, .ff-slider, .sm-slider, .cl-slider)::-webkit-slider-thumb {
+  background: var(--studio-text-1);
+  border-color: var(--studio-bg);
+  width: 12px;
+  height: 12px;
+}
+
+#host .ib-toggle-row input[type="checkbox"] { accent-color: var(--studio-text-1); }
+#host .ib-stage-footer {
+  width: max-content;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+#host :is(.ib-action-chip.is-active, .ib-rail-btn.is-active, .ib-mini-icon-btn:hover) {
+  background: var(--studio-text-1);
+  color: var(--studio-bg);
+}
+
+#host :is(.ib-preset-card.is-active, .ff-shape-card.is-active, .sm-mat-card.is-active,
+  .ib-stamp-card.is-selected) {
+  background-color: var(--studio-content-hover);
+  border-color: var(--studio-text-2);
+  box-shadow: 0 0 0 1px var(--studio-text-2);
+}
+
+#host :is(.ib-swatch, .sm-color-dot) { border-color: var(--studio-border-strong); }
+#host :is(.ib-swatch, .sm-color-dot).is-active {
+  border-color: var(--studio-surface);
+  box-shadow: 0 0 0 2px var(--studio-text-2);
+}
+
+/* Controls with Tailwind text-white classes and no inherited foreground. */
+#host .node-dropdown-button {
+  color: var(--studio-text-1);
+  border-color: var(--studio-border);
+}
+
+#host :is(.motion-dock-chip, .motion-dock .sg-mode) {
+  color: var(--studio-text-2);
+  background: var(--studio-surface);
+  border-color: var(--studio-border);
+}
+
+#host :is(.motion-dock .sg-mode button, .motion-hosting, .motion-asset-sources button,
+  .motion-asset-search input, .motion-history .sg-asset-search input,
+  .tb-range, .tb-toolbar button, .tb-icon, .tb-leave, .tb-edit-tab-add,
+  .tb-layers-head button, .tb-layer-row button, .tb-history-head button,
+  .tb-layer-upload, .tb-add-image, .tb-upload-mark, .tb-delete-current,
+  .studio-toolbox .sg-parameter-summary, .tb-footer > button) {
+  color: var(--studio-text-2);
+  border-color: var(--studio-border);
+}
+
+#host :is(.motion-dock .sg-mode button[aria-pressed="true"], .motion-asset-sources button[aria-selected="true"],
+  .tb-toolbar button.is-on, .tb-toolbar button:hover:not(:disabled), .tb-icon:hover, .tb-leave:hover,
+  .tb-edit-tab-add:hover, .tb-upload:hover .tb-upload-action, .tb-rail-button:hover, .tb-add-image:hover) {
+  color: var(--studio-text-1);
+  background: var(--studio-surface-2);
+}
+
+#host .tb-range em { color: var(--studio-text-1); }
+#host .tb-split { background: var(--studio-border); }
+#host .tb-range input { accent-color: var(--studio-text-1); }
+#host .tb-toolbar { max-width: calc(100% - 32px); overflow-x: auto; scrollbar-width: thin; }
+#host .tb-composer { box-shadow: 0 4px 16px #0000000d; }
+#host .tb-composer:focus-within { border-color: var(--studio-border-strong); }
+#host .github-source-link { background: #191919; color: #fff; }
+
+/* The script writer mounts outside #host. */
+#mount .sw-workspace :is(.sw-header > div > span, small, .sw-step-number,
+  .sw-parameters, .sketch-chat-agent-skill-btn-label) {
+  color: var(--studio-text-3);
+  font-size: 12px;
+  letter-spacing: normal;
+}
+
+#mount .sw-workspace :is(.sw-empty, .sw-empty > svg, .sw-stage-empty p, .sw-stage-empty > svg) {
+  color: var(--studio-text-3);
+}
+#mount .sw-workspace .sw-stage-empty h2 {
+  color: var(--studio-text-1);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+#mount .sw-workspace :is(.sw-composer, .sw-parameters, .sw-select-trigger, .sw-mode) {
+  background: var(--studio-surface);
+  border-color: var(--studio-border);
+  color: var(--studio-text-2);
+}
+#mount .sw-workspace :is(.sw-parameters select, .sw-parameters input, .sw-mode button[aria-pressed="true"]) {
+  background: var(--studio-surface-2);
+  color: var(--studio-text-1);
+}
+#mount .sw-workspace :is(.sw-parameters, .sw-tabs) button { font-size: 13px; }
+#mount .sw-workspace .sw-composer textarea::placeholder { color: var(--studio-text-3); }
+#mount .sw-workspace .sw-tabs { overflow-x: auto; scrollbar-width: thin; }
+
+/* Let the action explain how to start. Keep file formats, model availability,
+   warnings and the editor's changing status text in place. */
+#host :is(.iw-empty, .iu-empty, .motion-empty, .md-empty) > h2,
+#host .iu-empty > span,
+#host .motion-empty > .motion-steps,
+#host .st-stage-wrap .motion-empty > small,
+#host :is(.le-empty, .cr-empty, .sl-empty, .ms-empty, .pc-template) > strong,
+#host .da-empty > p,
+#host .cr-empty > small,
+#host .sc-empty > :is(strong, p),
+#host .sc-settings .sc-section-heading > small,
+#host .iw-model-location button[title="Cat‘s TV · 浏览器"] .iw-model-location-value,
+#host .fc-results:has(> .fc-output-list:empty) .fc-empty > strong,
+#mount .sw-empty > h2,
+#mount .sw-empty > div:has(> span:nth-child(3):last-child) {
+  display: none;
+}
+
+/* .im-empty is shared with search errors and other actionable messages. */
+html:is([data-tool="starter-character"], [data-tool="hd2d-character"], [data-tool="free-sequence"],
+  [data-tool="image-process"], [data-tool="pixel-optimize"]) #host .im-empty > strong,
+html:is([data-tool="image-matte"], [data-tool="pixel-optimize"], [data-tool="asset-flow"],
+  [data-tool="frame-tween"]) #host .im-empty > p {
+  display: none;
+}
+
+#host :is(.iw-empty, .iu-empty, .motion-empty, .le-empty, .cr-empty, .md-empty, .sl-empty) > p:only-of-type,
+#host .ms-empty > small:only-of-type,
+html:is([data-tool="starter-character"], [data-tool="hd2d-character"], [data-tool="free-sequence"],
+  [data-tool="image-process"]) #host .im-empty > p,
+html[data-tool="pixel-optimize"] #host .im-empty > small,
+#mount .sw-workspace .sw-empty > p {
+  color: var(--studio-text-1);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.65;
+  text-wrap: balance;
+}
+
+#mount .sw-empty > p { margin: 0; }
+#host .iu-empty-visual { margin-bottom: 16px; }
+
+@media (hover: hover) {
+  #host .ib-stamp-card:not(.is-selected, :hover, :focus-within) .ib-stamp-finish-tag {
+    opacity: 0;
+  }
+}

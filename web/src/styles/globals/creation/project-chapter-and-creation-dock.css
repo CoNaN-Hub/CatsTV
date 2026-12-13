@@ -96,17 +96,6 @@
     }
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
-}
-
-html[data-theme-switching="true"] :where(.canvas-node-shell, .aceternity-comet-card, .aceternity-floating-panel, .canvas-connection-flow, .canvas-connection-draft) {
-    animation: none !important;
-    transition: none !important;
-}
-
 /* 创作页是工作舞台，不使用管理台的边框、卡片和分段控件语言。 */
 .creation-home {
     --creation-accent: var(--workspace-accent);
@@ -120,27 +109,6 @@ html[data-theme-switching="true"] :where(.canvas-node-shell, .aceternity-comet-c
     background: var(--creation-bg);
     color: var(--creation-text);
 }
-
-.creation-scrollbar {
-    scrollbar-color: color-mix(in srgb, var(--user-ink, #fff) 22%, transparent) transparent;
-    scrollbar-gutter: auto;
-    scrollbar-width: thin;
-}
-
-.creation-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.creation-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.creation-scrollbar::-webkit-scrollbar-thumb {
-    border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--user-ink, #fff) 18%, transparent);
-}
-.creation-scrollbar::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--user-ink, #fff) 32%, transparent); }
-
-html:not(.dark) .creation-scrollbar {
-    scrollbar-color: color-mix(in srgb, var(--user-ink, #1b1b1f) 22%, transparent) transparent;
-}
-html:not(.dark) .creation-scrollbar::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--user-ink, #1b1b1f) 16%, transparent); }
-html:not(.dark) .creation-scrollbar::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--user-ink, #1b1b1f) 28%, transparent); }
 
 html:not(.dark) .creation-home {
     --creation-bg: var(--workspace-page);
@@ -363,20 +331,6 @@ html:not(.dark) .creation-chat-control[aria-pressed="true"],
 html:not(.dark) .creation-chat-control[aria-pressed="true"]:hover { background: var(--control-selected-bg); color: var(--control-selected-fg); }
 html:not(.dark) .creation-chat-control[aria-pressed="true"] > svg { color: var(--control-selected-fg); }
 
-.creation-control-popover-surface,
-.creation-model-picker-surface {
-    overflow: hidden;
-    border: 0 !important;
-    border-radius: 10px !important;
-    background: rgba(30, 32, 37, .92) !important;
-    box-shadow: 0 18px 44px rgba(0, 0, 0, .3) !important;
-    backdrop-filter: blur(18px) saturate(120%);
-    -webkit-backdrop-filter: blur(18px) saturate(120%);
-}
-
-.creation-control-popover-content,
-.creation-model-picker-surface .ant-popover-inner-content { padding: 0 !important; }
-
 .creation-parameter-menu { width: 274px; padding: 10px 12px 12px; }
 .creation-parameter-section { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 8px; }
 .creation-parameter-section + .creation-parameter-section { margin-top: 12px; }
@@ -441,8 +395,6 @@ html:not(.dark) .creation-chat-control[aria-pressed="true"] > svg { color: var(-
 .creation-new-button { border: 0; border-radius: 8px; background: rgba(255, 255, 255, .06); box-shadow: none; }
 .creation-new-button:hover { border: 0; background: rgba(255, 255, 255, .12); }
 
-html:not(.dark) .creation-control-popover-surface,
-html:not(.dark) .creation-model-picker-surface { background: rgba(255, 255, 255, .94) !important; box-shadow: 0 16px 38px rgba(28, 32, 37, .12) !important; }
 html:not(.dark) .creation-parameter-section h3,
 html:not(.dark) .creation-duration-menu > div:first-child,
 html:not(.dark) .creation-model-picker-menu { color: #727980 !important; }

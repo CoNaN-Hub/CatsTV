@@ -8,6 +8,7 @@ import { ApiError } from "@/services/api/request";
 import { getResource } from "@/services/api/resources";
 import { persistCanvasDocument } from "@/services/local-workspace-repository";
 import { CanvasNodeType, type CanvasCreationSettings, type CanvasNativeCreationRun, type CanvasNodeData } from "@/types/canvas";
+import { recoverShots, withShotHistory } from "./shot-history";
 import { bindNativeNodeMedia, bindNativeNodeText, matchesNativeJob } from "./canvas-native-node-media";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 
@@ -42,8 +43,8 @@ export function useCanvasNativeNodeGeneration({ canvasId, enabled, nodesRef, set
         };
         const send = () => {
             if (!run.request) throw new Error("没有可以重试的请求。");
-            const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, kind } = run;
-            return submitLocalCreation(canvasId, run.provider, run.id, { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, ...run.request, kind });
+            const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, kind } = run;
+            return submitLocalCreation(canvasId, run.provider, run.id, { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, ...run.request, kind });
         };
         try {
             let job: LocalCreationJob;
@@ -85,7 +86,11 @@ export function useCanvasNativeNodeGeneration({ canvasId, enabled, nodesRef, set
             const media = await getResource(job.resourceId, { signal });
             if (!current()) return;
             if (media.kind !== run.kind || media.status !== "ready") throw new Error("渠道结果还未准备好，或媒体类型与节点不一致。");
-            updateRun(nodeId, run.id, node => bindNativeNodeMedia(node, next, media, prompt));
+            updateRun(nodeId, run.id, node => {
+                const result = bindNativeNodeMedia(node, next, media, prompt);
+                return result.metadata?.externalCreation?.runId === run.id
+                    ? { ...result, metadata: withShotHistory(result.metadata, job.angleIds) } : result;
+            });
         } catch (error) {
             if (error instanceof ApiError && action === "submit" && error.status === 400) {
                 record({ ...run, state: "failed", request: undefined, detail: error.message });
@@ -144,6 +149,20 @@ export function useCanvasNativeNodeGeneration({ canvasId, enabled, nodesRef, set
     return {
         enabled,
         submit,
+        async recoverAngles(nodeId: string, runId: string) {
+            const owner = lifetime.capture(canvasId);
+            if (!enabled || operations.current.has(runId)) return;
+            operations.current.add(runId);
+            try {
+                const ids = await recoverShots(canvasId, runId);
+                if (!live.current.enabled || !lifetime.matches(owner, live.current.canvasId)) return;
+                setNodes(nodes => nodes.map(node => node.id === nodeId && node.metadata?.externalCreation?.runId === runId
+                    ? { ...node, metadata: withShotHistory(node.metadata, ids) } : node));
+                void message.success("已将其他角度保存到生成历史");
+            } catch (error) {
+                void message.error(error instanceof Error ? error.message : "补取失败");
+            } finally { operations.current.delete(runId); }
+        },
         resume: (nodeId: string, run: CanvasNativeCreationRun) => observe(nodeId, run, "resume"),
         confirm: (nodeId: string, run: CanvasNativeCreationRun) => observe(nodeId, run, "confirm"),
     };

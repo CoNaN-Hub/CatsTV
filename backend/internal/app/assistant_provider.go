@@ -41,7 +41,7 @@ func (s *Service) assistantConfig() (assistantConfigSnapshot, error) {
 	if len(body) == 0 {
 		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置为空")
 	}
-	if err := json.Unmarshal(body, &snapshot); err != nil {
+	if err := snapshot.Decode(body); err != nil {
 		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置无法解析")
 	}
 	snapshot.Revision = effective.Revision
@@ -61,7 +61,7 @@ func (s *Service) ResolveAssistantProvider() (AssistantProvider, error) {
 	}
 	for index, channel := range snapshot.Channels {
 		if strings.TrimSpace(channel.Name) == "" && channel.ID == beeftv.ChannelID {
-			snapshot.Channels[index].Name = "BeefTV"
+			snapshot.Channels[index].Name = "Cat‘s TV"
 		}
 	}
 	return modelcatalog.ResolveAssistantProvider(snapshot, s.assistantManagedCredentialLookup())

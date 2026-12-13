@@ -26,8 +26,11 @@ function isDamagedMediaSize(width: number, height: number) {
 export function getLegacyCanvasStarterSize(node: CanvasNodeData) {
     const size = getCanvasStarterSize(node.type);
     if (!size || node.parentId || node.metadata?.manualSize || node.metadata?.freeResize) return undefined;
+    if (node.metadata?.locked || node.metadata?.workflowSlot) return undefined;
+    if (node.type === CanvasNodeType.Audio && node.width === 320 && node.height === 320) return size;
     if (!canShowCanvasTextStarter(node) && !canShowCanvasMediaStarter(node)) return undefined;
     const legacy = getNodeSpec(node.type as CanvasNodeType);
+    if (size.width === node.width && size.height === node.height) return undefined;
     return node.width === legacy.width && node.height === legacy.height ? size : undefined;
 }
 
@@ -36,8 +39,9 @@ export function fitCanvasStarterNodes(nodes: CanvasNodeData[]) {
     const starters: CanvasNodeData[] = [];
     const occupied: CanvasNodeData[] = [];
     for (const node of nodes) {
-        const size = getLegacyCanvasStarterSize(node);
-        if (size) starters.push({ ...node, ...size });
+        const oldSequence = node.type === CanvasNodeType.Sequence && node.width === 520 && node.height === 360 && !node.parentId && !node.metadata?.manualSize && !node.metadata?.freeResize && !node.metadata?.locked;
+        const size = oldSequence ? NODE_DEFAULT_SIZE[CanvasNodeType.Sequence] : getLegacyCanvasStarterSize(node);
+        if (size) starters.push({ ...node, width: size.width, height: size.height });
         else occupied.push(node);
     }
     if (!starters.length) return nodes;

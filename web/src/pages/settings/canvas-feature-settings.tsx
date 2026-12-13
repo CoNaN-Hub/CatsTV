@@ -1,8 +1,8 @@
-import { Button, Switch } from "antd";
-import { Bell, Boxes, Cable, Eraser, Grid2X2, KeyRound, Layers, MousePointer2, ScanLine } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/product-brand";
+import { Button } from "antd";
+import { Bell, Boxes, Cable, Eraser, Grid2X2, Layers, MousePointer2, ScanLine } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
-import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { ModelLogo } from "@/components/model-logo";
 import { http } from "@/services/api/request";
 import { clearVideoPreviewCache } from "@/services/api/resources";
@@ -20,7 +20,6 @@ const featureSections = [
     { id: "node", label: "节点", en: "Nodes", icon: Boxes },
     { id: "channels", label: "模型渠道", en: "Model channels", icon: Layers },
     { id: "sound", label: "提示音", en: "Sounds", icon: Bell },
-    { id: "tokens", label: "平台连接", en: "Platform connections", icon: KeyRound },
     { id: "dreamina", label: "即梦 CLI", en: "Jimeng CLI" },
     { id: "lovart", label: "Lovart", en: "Lovart" },
     { id: "libtv", label: "LibTV", en: "LibTV" },
@@ -61,7 +60,6 @@ export function CanvasFeatureSettings({ config, manageChannels, onClose, initial
         <section className="canvas-feature-content" aria-labelledby={titleId} tabIndex={0} key={active}>
             <h3 className="canvas-feature-title" id={titleId}>{english ? current.en : current.label}</h3>
             {active === "channels" && <ModelChannelDisplaySettings config={config} />}
-            {active === "tokens" && <OfficialModelStatus manageChannels={manageChannels} />}
             {provider && <CanvasProviderSettings provider={provider} manageChannels={manageChannels} />}
             {active === "upscale" && <div className="account-setting-row">
                 <div><h3>AI 超分</h3><p>可从图片和视频节点的菜单发起，也可从工具箱处理本地素材。</p></div>
@@ -71,16 +69,6 @@ export function CanvasFeatureSettings({ config, manageChannels, onClose, initial
             {(active === "connection" || active === "canvas" || active === "interaction" || active === "node" || active === "sound") &&
                 <CanvasBehaviorSettings section={active} />}
         </section>
-    </div>;
-}
-
-export function OfficialModelStatus({ manageChannels }: { manageChannels: () => void }) {
-    const { connection, syncing, catalogSyncFailed, retryCatalog, busy } = useBeefTVConnection();
-    const status = syncing ? "正在同步模型…" : catalogSyncFailed ? "模型同步失败"
-        : connection?.state === "connected" ? "已连接，模型已同步到本地" : "登录后自动连接官方模型";
-    return <div className="account-setting-row account-model-connection"><div><h3>BeefTV 官方渠道</h3><p role="status">{status}</p></div>
-        {catalogSyncFailed ? <Button loading={busy} onClick={() => void retryCatalog()}>重试同步</Button>
-            : <Button onClick={manageChannels}>管理渠道</Button>}
     </div>;
 }
 
@@ -111,27 +99,15 @@ export function NetworkSettings() {
         setChecking(true);
         try {
             await http.get("/workspace/bootstrap", { timeout: 8000 });
-            setResult("当前 BeefTV 服务连接正常");
+            setResult(`当前 ${PRODUCT_NAME} 服务连接正常`);
         } catch {
-            setResult("无法连通当前 BeefTV 服务");
+            setResult(`无法连通当前 ${PRODUCT_NAME} 服务`);
         } finally {
             setChecking(false);
         }
     };
     return <div className="account-setting-row">
-        <div><h3>BeefTV 服务连接</h3><p role="status">{result || "检查当前窗口与 BeefTV 服务之间的连接。"}</p></div>
+        <div><h3>{PRODUCT_NAME} 服务连接</h3><p role="status">{result || `检查当前窗口与 ${PRODUCT_NAME} 服务之间的连接。`}</p></div>
         <Button loading={checking} onClick={() => void check()}>检测连接</Button>
-    </div>;
-}
-
-export function LanguageSettings() {
-    const language = useInterfaceLanguage(state => state.language);
-    const setLanguage = useInterfaceLanguage(state => state.setLanguage);
-    return <div className="account-setting-row">
-        <div><h3>{language === "en-US" ? "Interface language" : "界面语言"}</h3>
-            <p>{language === "en-US" ? "Applies to settings navigation and standard controls." : "适用于设置导航和通用组件。"}</p>
-        </div>
-        <Switch checked={language === "en-US"} checkedChildren="EN" unCheckedChildren="中文"
-            aria-label="English / 简体中文" onChange={english => setLanguage(english ? "en-US" : "zh-CN")} />
     </div>;
 }

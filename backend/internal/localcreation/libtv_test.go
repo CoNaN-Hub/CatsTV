@@ -134,7 +134,7 @@ case "$1:$2" in
     model:'Test Image'|model:image-model) printf '{"modelName":"image-model","modelKey":"image-model","modality":"image","schema":{"properties":{"count":[1,2,4],"ratio":{"enum":["1:1"]},"quality":{"enum":["2K"]}}}}\n';;
     model:'Test Video'|model:video-model) printf '{"modelName":"video-model","modelKey":"video-model","modality":"video","schema":{"properties":{"count":[1],"ratio":{"enum":["16:9"]},"resolution":{"enum":[{"value":"720p","displayName":"720P"}]},"duration":{"min":4,"max":15}}}}\n';;
     project:create)
-        case "$3:$4:$5" in 'BeefTV · '*:--workspace:0) ;; *) exit 1;; esac
+        case "$3:$4:$5" in 'Cat‘s TV · '*:--workspace:0) ;; *) exit 1;; esac
         printf '{"uuid":"1587f11e-d968-4801-889a-6ff606b36ac4"}\n';;
     node:create)
         case "$*" in

@@ -1,8 +1,28 @@
 import { Button } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useEffectiveToolConfig } from "../atelier-ai/model-policy";
+import { atelierModelOptions } from "../atelier-ai/bridge";
 import { getAtelierInputFile } from "../atelier/transfer";
 import type { ToolSource } from "../tools-ai-contract";
+
+export function useLayeredModel(mode: "text" | "image", withReference: boolean) {
+    const config = useEffectiveToolConfig();
+    const [selected, setSelected] = useState("");
+    const models = useMemo(() => atelierModelOptions(config, mode).filter((item) =>
+        !withReference || item.supportsImageReference !== false), [config, mode, withReference]);
+    const model = models.find((item) => item.id === selected) ?? models.find((item) => item.preferred) ?? models[0];
+    const label = mode === "text" ? (withReference ? "识图规划" : "规划") : (withReference ? "改图" : "绘制");
+    return {
+        model,
+        picker: {
+            value: model?.id,
+            options: models.map((item) => ({ value: item.id, label: item.label })),
+            onChange: setSelected,
+            placeholder: `暂无可用的${label}模型`,
+        },
+    };
+}
 
 export function useBlobPreview(blob?: Blob) {
     const [url, setUrl] = useState("");
@@ -15,10 +35,11 @@ export function useBlobPreview(blob?: Blob) {
     return url;
 }
 
-export function FileButton({ label, accept, disabled, onFile }: {
+export function FileButton({ label, accept, disabled, primary, onFile }: {
     label: string;
     accept: string;
     disabled?: boolean;
+    primary?: boolean;
     onFile: (file: File) => void;
 }) {
     const input = useRef<HTMLInputElement>(null);
@@ -28,7 +49,7 @@ export function FileButton({ label, accept, disabled, onFile }: {
             event.target.value = "";
             if (file) onFile(file);
         }} />
-        <Button disabled={disabled} onClick={() => input.current?.click()}>{label}</Button>
+        <Button type={primary ? "primary" : "default"} disabled={disabled} onClick={() => input.current?.click()}>{label}</Button>
     </>;
 }
 

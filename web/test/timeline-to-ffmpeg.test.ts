@@ -199,3 +199,23 @@ describe("formatSrtTimestamp", () => {
         expect(formatSrtTimestamp(0)).toBe("00:00:00,000");
     });
 });
+
+test("同一来源的两个片段只变换选中的片段，非法变换不进入编码器", () => {
+    const canonical: CanonicalTimelinePlan = {
+        version: 1,
+        output: { width: 640, height: 360, fps: 30, sampleRate: 44100, burnSubtitles: false },
+        durationMs: 2000,
+        segments: ["first", "second"].map((clipId, i) => ({ kind: "video", clipId, sourceId: "node-a", startMs: i * 1000, durationMs: 1000, volume: 1, hasAudio: true })),
+        audio: [],
+        subtitles: [],
+    };
+    const frame = { x: 32, y: -18, sx: 125, sy: 100, angle: 30, fill: true };
+    const frames = new Map([["second", frame]]);
+    const { steps } = lowerCanonicalPlan(canonical, [source("node-a")], { frames });
+    const filters = steps.filter(s => s.kind === "trim").map(s => s.args[s.args.indexOf("-vf") + 1]);
+    expect(filters[0]).not.toContain("rotate=");
+    expect(filters[1]).toContain("scale=800:360,rotate=30*PI/180");
+    expect(filters[1]).toContain("crop=640:360:(iw-ow)/2-(32):(ih-oh)/2-(-18)");
+    frames.set("second", { ...frame, x: NaN });
+    expect(() => lowerCanonicalPlan(canonical, [source("node-a")], { frames })).toThrow("画面变换");
+});

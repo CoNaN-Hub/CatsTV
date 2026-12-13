@@ -1,6 +1,8 @@
 import { Modal } from "antd";
+import { ResultSettings } from "./canvas-result-prompt";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, Maximize2, SlidersHorizontal, X } from "lucide-react";
+import { CachedResourceImage } from "@/components/cached-resource-image";
+import { Copy, ChevronDown, Maximize2, SlidersHorizontal, X } from "lucide-react";
 
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelOptionName, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
@@ -111,6 +113,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const hasImageContent = node.type === CanvasNodeType.Image && Boolean(node.metadata?.content);
     const savedPrompt = node.metadata?.composerContent ?? node.metadata?.prompt ?? "";
     const [prompt, setPrompt] = useState(savedPrompt);
+    const [showSettings, setShowSettings] = useState(false);
     const [presetOpen, setPresetOpen] = useState(false);
     const [expandedPresetOpen, setExpandedPresetOpen] = useState(false);
     const [expandedPromptOpen, setExpandedPromptOpen] = useState(false);
@@ -318,18 +321,22 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         setCaretRequest({ offset: inserted.cursor, key: Date.now() });
     };
 
-    const referenceImage = mode === "video" && activeReferences.length === 1 && activeReferences[0].kind === "image"
-        ? referenceNodes.find(item => item.id === activeReferences[0].nodeId) : undefined;
+    const mediaReferences = activeReferences.filter(item => item.kind !== "text");
+    const texts = activeReferences.filter(item => item.kind === "text").map(item => item.text?.trim());
+    const nativePrompt = [...texts.filter(text => text && !prompt.includes(text)), prompt].filter(Boolean).join("\n\n");
+    const referenceImage = (mode === "image" || mode === "video") && mediaReferences.length === 1 && mediaReferences[0].kind === "image"
+        ? referenceNodes.find(item => item.id === mediaReferences[0].nodeId) : undefined;
     const firstFrameSource = referenceImage?.metadata?.externalCreation;
     const firstFrameResource = resourceIdFromStorageKey(referenceImage?.metadata?.storageKey);
-    const validReferences = !referenceCheck.issues.length && !skillReferences.some(item => item.active);
+    const validReferences = texts.every(Boolean) && !referenceCheck.issues.length && !skillReferences.some(item => item.active);
     const [first, ...otherFrames] = selectedVideoFrames;
     const firstFrame = validReferences && firstFrameSource?.provider === "lovart" && firstFrameSource.runId && firstFrameResource &&
         (!first || first === referenceImage?.id) && !otherFrames.some(Boolean)
         ? { jobId: firstFrameSource.runId, resourceId: firstFrameResource } : undefined;
     const native = useCanvasNativeNodeControls({
-        node, kind: mode, prompt, busy: isRunning, generation: nativeGeneration, canvasId: projectId,
-        blocked: Boolean(activeReferences.length || !validReferences || selectedVideoFrames.some(Boolean)),
+        node, kind: mode, prompt: nativePrompt, busy: isRunning, generation: nativeGeneration, canvasId: projectId,
+        linkedImageId: validReferences && firstFrameResource && mode === "image" ? referenceImage?.id : undefined,
+        blocked: Boolean(mediaReferences.length || !validReferences || selectedVideoFrames.some(Boolean)),
         firstFrame, onConfigChange, onOpenProviderSettings,
     });
     const useNativeGeneration = Boolean(native.action);
@@ -514,6 +521,17 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                 } : undefined}
             >
                 {!inline && !useNativeGeneration && videoReferenceSwitch}
+                {inline && showSettings && <ResultSettings node={node} close={()=>setShowSettings(false)}
+                    recall={patch=>{onConfigChange(node.id,patch);setPrompt(patch.composerContent ?? "");}} />}
+                {inline && (node.metadata?.storageKey || node.metadata?.content) && <div className="flex items-center gap-2 px-2">
+                    <button type="button" onClick={onClose} title="回到生成结果" aria-label="回到生成结果">
+                        {mode === "image" ? <CachedResourceImage storageKey={node.metadata.storageKey} src={node.metadata.content}
+                            className="h-12 w-16 rounded-lg object-cover" alt="当前主图" /> : mode === "video" ? "回到视频" : "回到音频"}
+                    </button>
+                    <button type="button" className="ml-auto rounded-full bg-white/5 px-3 py-1 hover:bg-white/10" onClick={()=>setShowSettings(true)}>生成设置</button>
+                    <button type="button" className="p-2" aria-label="复制提示词" title="复制提示词"
+                        onClick={() => navigator.clipboard.writeText(prompt).catch(() => Modal.error({ title: "复制失败" }))}><Copy size={15}/></button>
+                </div>}
                 {renderPromptEditor(false, inline)}
                 {inline && !useNativeGeneration && videoReferenceSwitch}
 

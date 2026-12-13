@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
@@ -56,13 +56,24 @@ beforeAll(async () => {
     browser = await chromium.launch({ executablePath, headless: true });
 }, 60000);
 
-test("活跃观察流实时显示完整文字与制作计划，刷新从历史恢复而不再发消息", async () => {
+async function expectBackgroundPlan(page: Page, goal: string | null) {
+    await page.waitForFunction(expected => {
+        const fixture = (window as any).productionFixture;
+        if (!fixture) return false;
+        const current = fixture.plan();
+        return expected === null ? current === null : current?.goal === expected;
+    }, goal, { timeout: 5000 });
+    expect(await page.getByLabel("当前制作计划").count()).toBe(0);
+    if (goal) expect(await page.getByText(goal, { exact: true }).count()).toBe(0);
+}
+
+test("活跃观察流实时显示完整文字，制作计划在后台更新，刷新从历史恢复而不再发消息", async () => {
     currentSession = "s1"; clearPlan = false; clearNextPlan = false;
     const page = await browser.newPage({ viewport: { width: 700, height: 900 } });
     page.setDefaultTimeout(5000);
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1") + "?observe-live");
-        await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+        await expectBackgroundPlan(page, plan.goal);
         await page.getByRole("button", { name: "开始实时制作", exact: true }).click();
         await page.getByRole("button", { name: "停止", exact: true }).waitFor();
         await chatStarted;
@@ -73,7 +84,7 @@ test("活跃观察流实时显示完整文字与制作计划，刷新从历史�
         liveStream!.enqueue(line({ type: "text_snapshot", text: "开头、中段" }));
         liveStream!.enqueue(line({ type: "plan", plan: livePlan }));
         liveStream!.enqueue(line({ type: "text_snapshot", text: liveText }));
-        await page.getByText("现在正在执行的计划", { exact: true }).waitFor();
+        await expectBackgroundPlan(page, livePlan.goal);
         await page.getByText(liveText, { exact: true }).waitFor();
         liveStream!.enqueue(line({ type: "lifecycle", phase: "tool", toolName: "canvas_node_configure" }));
         await page.getByText("正在配置生成参数。", { exact: true }).waitFor();
@@ -88,7 +99,7 @@ test("活跃观察流实时显示完整文字与制作计划，刷新从历史�
         await page.getByText("视频已可用，正在导出可编辑工程。", { exact: true }).waitFor();
         expect(chats.length).toBe(before);
         await page.reload();
-        await page.getByText("现在正在执行的计划", { exact: true }).waitFor();
+        await expectBackgroundPlan(page, livePlan.goal);
         await page.getByText(liveText, { exact: true }).waitFor();
         await page.getByText("视频已可用，正在导出可编辑工程。", { exact: true }).waitFor();
         expect(chats.length).toBe(before);
@@ -118,7 +129,8 @@ test("媒体检查事实经真实历史 hook 显示并在刷新后保留，不�
             expect(await facts.textContent()).toContain("视频片段读取：5–12 秒 · 全长 18 秒");
             expect(await facts.textContent()).toContain("该检测区间全段静音");
             expect(await facts.textContent()).not.toContain("合格");
-            expect(await page.getByLabel("当前制作计划").textContent()).toContain("步骤进度 · 1/2");
+            await expectBackgroundPlan(page, plan.goal);
+            expect(await page.evaluate(() => (window as any).productionFixture.plan())).toMatchObject({ done: 1, total: 2 });
             await page.locator(".canvas-assistant-sidebar").evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             expect(chats).toHaveLength(0);
@@ -134,9 +146,10 @@ test("媒体检查事实经真实历史 hook 显示并在刷新后保留，不�
 
 test("真实侧栏保留草稿与产物引用，由用户发送检查，并更新/清空当前会话计划", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+    page.setDefaultTimeout(5000);
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-    await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+    await expectBackgroundPlan(page, plan.goal);
     const onlyOriginal = page.getByRole("button", { name: "仅改原卡", exact: true });
     await onlyOriginal.waitFor();
     const check = page.getByRole("button", { name: "检查结果", exact: true });
@@ -161,43 +174,49 @@ test("真实侧栏保留草稿与产物引用，由用户发送检查，并更�
     await page.reload();
     await page.waitForFunction(() => document.querySelector('.canvas-assistant-composer [contenteditable="true"]')?.textContent?.includes("检查这次生成"));
     expect(await onlyOriginal.count()).toBe(0);
-    await page.getByRole("button", { name: "历史对话", exact: true }).click();
-    await page.getByText("另一条对话", { exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
+    const sessionMenu = page.getByRole("button", { name: "历史对话", exact: true });
+    const switchConversation = async (title: string) => {
+        await sessionMenu.click();
+        await page.locator(".canvas-assistant-session-menu").getByText("历史对话", { exact: true }).hover();
+        await page.getByText(title, { exact: true }).click();
+        await sessionMenu.and(page.getByTitle(title, { exact: true })).waitFor();
+    };
+    await switchConversation("另一条对话");
+    await expectBackgroundPlan(page, null);
     await onlyOriginal.waitFor();
-    await page.getByRole("button", { name: "历史对话", exact: true }).click();
-    await page.getByText("雨夜创作", { exact: true }).click();
-    await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+    await switchConversation("雨夜创作");
+    await expectBackgroundPlan(page, plan.goal);
     await onlyOriginal.waitFor({ state: "hidden" });
     expect(chats).toHaveLength(0);
     await page.getByRole("button", { name: "发送", exact: true }).click();
-    await page.getByText("首帧已检查", { exact: true }).waitFor();
+    await page.getByText("首帧检查完成", { exact: true }).waitFor();
+    await expectBackgroundPlan(page, "首帧已检查");
     expect(chats).toHaveLength(1);
     expect(chats[0].selectedNodeIds).toEqual(["original", "result"]);
     expect(chats[0].message).toContain("保留我写好的结尾");
     await page.evaluate(() => (window as any).productionFixture.refresh());
-    expect(await page.getByText("首帧已检查", { exact: true }).count()).toBe(1);
+    await expectBackgroundPlan(page, "首帧已检查");
     expect(await page.locator("body").evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
     clearNextPlan = true;
     await input.fill("开始一个独立任务");
     await page.getByRole("button", { name: "发送", exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
+    await expectBackgroundPlan(page, null);
     await page.evaluate(() => (window as any).productionFixture.refresh());
-    expect(await page.locator('[aria-label="当前制作计划"]').count()).toBe(0);
-    await page.getByRole("button", { name: "历史对话", exact: true }).click();
-    await page.getByText("另一条对话", { exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
-    await page.getByRole("button", { name: "历史对话", exact: true }).click();
-    await page.getByText("雨夜创作", { exact: true }).click();
-    await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
+    await expectBackgroundPlan(page, null);
+    await switchConversation("另一条对话");
+    await expectBackgroundPlan(page, null);
+    await switchConversation("雨夜创作");
+    await expectBackgroundPlan(page, plan.goal);
     clearPlan = true;
     await page.evaluate(() => (window as any).productionFixture.refresh());
-    await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
+    await expectBackgroundPlan(page, null);
     clearPlan = false;
     await page.evaluate(() => (window as any).productionFixture.refresh());
-    await page.getByText("完成雨夜相遇的两个镜头", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "新对话", exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('[aria-label="当前制作计划"]'));
+    await expectBackgroundPlan(page, plan.goal);
+    await sessionMenu.click();
+    await page.getByRole("menuitem", { name: "新对话", exact: true }).click();
+    await expectBackgroundPlan(page, null);
+    expect(currentSession).toBe("new");
     expect(errors).toEqual([]);
     await page.close();
 }, 60000);

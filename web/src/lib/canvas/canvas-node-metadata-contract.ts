@@ -85,6 +85,11 @@ export const NODE_MODEL_GENERATION_PARAMS = [
     "audioInstructions",
 ] as const satisfies ReadonlyArray<keyof CanvasNodeMetadata>;
 
+export function captureGenerationParameters(meta: CanvasNodeMetadata) {
+    const keys = ["model", ...NODE_MODEL_GENERATION_PARAMS] as const;
+    return Object.fromEntries(keys.filter(key => meta[key] !== undefined).map(key => [key, meta[key]])) as Pick<CanvasNodeMetadata, typeof keys[number]>;
+}
+
 export const UPLOAD_SETTLEMENT_METADATA_KEYS = [
     "fileUpload",
     "fileUploadProgress",
@@ -107,6 +112,12 @@ export const UPLOAD_SETTLEMENT_METADATA_KEYS = [
 ] as const satisfies ReadonlyArray<keyof CanvasNodeMetadata>;
 
 export const UPLOAD_REPLACEMENT_RESET_KEYS = [
+    "imageOperation",
+    "imageEditJobId",
+    "externalCreation",
+    "nativeCreation",
+    "creationModelSelection",
+    "generationParameters",
     "taskId",
     "taskOutputIndex",
     "generationOutputNodeIds",
@@ -182,6 +193,7 @@ export const UPLOAD_REPLACEMENT_RESET_KEYS = [
 ] as const satisfies ReadonlyArray<keyof CanvasNodeMetadata | (typeof GENERATION_ERROR_METADATA_KEYS)[number]>;
 
 export const GENERATION_BIND_METADATA_KEYS = [
+    "generationParameters",
     ...GENERATION_MEDIA_RESULT_KEYS,
     "imageHistory",
     "mimeType",

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { createClientId } from "@/lib/client-id";
 import { generationTaskShowsProgress, generationTaskStatusLabel } from "@/lib/generation-task-display";
 import {
@@ -32,13 +33,12 @@ import {
 import {
     effectiveConfigForCustomChannels,
     modelOptionName,
-    normalizeModelOptionValue,
     resolveModelChannel,
-    selectableModelsByCapability,
     useConfigStore,
     type AiConfig,
 } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { availableToolModels } from "./model-policy";
 
 export type AtelierMode = "image" | "video" | "text";
 
@@ -140,6 +140,7 @@ export type AtelierGenerationResult = {
 };
 
 const TOOL_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const layerTools = new Set(["layers", "image-extract", "svg-editor", "parallax-poster", "character-parts"]);
 const TASK_OPERATION = /^atelier:([a-z0-9][a-z0-9-]{0,63}):[A-Za-z0-9_:-]+$/;
 const defaultModelKey = { image: "imageModel", video: "videoModel", text: "textModel" } as const;
 
@@ -159,7 +160,7 @@ function supportsImageLayers(model: string) {
 export function atelierModelOptions(config: AiConfig, mode: AtelierMode): AtelierModel[] {
     if (!validMode(mode)) throw new Error("不支持的 Atelier 生成类型");
     const preferred = config[defaultModelKey[mode]];
-    return selectableModelsByCapability(config, mode).map((id) => {
+    return availableToolModels(config, mode).map((id) => {
         const capability = modelCapabilityConfigFor(config, id);
         const declaredText = mode === "text"
             ? resolveModelChannel(config, id).modelProfiles?.find((profile) => profile.model === modelOptionName(id))?.capabilityConfig?.text
@@ -198,13 +199,17 @@ export function listAtelierModels(mode: AtelierMode) {
 
 function chooseConfig(config: AiConfig, request: AtelierGenerationRequest): AiConfig {
     const { mode, options } = request;
-    const models = selectableModelsByCapability(config, mode);
-    const requested = request.model?.trim();
-    const requestedModel = requested ? normalizeModelOptionValue(requested, config.channels) : "";
-    if (requested && !models.includes(requestedModel)) throw new Error("所选模型当前不可用，请重新选择模型。");
+    const models = atelierModelOptions(config, mode).filter(option => {
+        if (mode !== "video" && request.images?.length && option.supportsImageReference === false) return false;
+        if (options?.videoOperation === "motion_control") return option.supportsMotionControl;
+        if (options?.videoOperation === "reference_to_video") return option.supportsMotionReference;
+        return true;
+    }).map(option => option.id);
+    const requestedModel = request.model?.trim();
+    if (request.model != null && !models.includes(requestedModel || "")) throw new Error("所选模型当前不可用，请重新选择模型。");
     const preferred = config[defaultModelKey[mode]];
     const model = requestedModel || (models.includes(preferred) ? preferred : models[0]);
-    if (!model) throw new Error("当前没有可用模型，请在 BeefTV 的模型设置中配置。");
+    if (!model) throw new Error(`当前没有可用模型，请在 ${PRODUCT_NAME} 的模型设置中配置。`);
 
     const defaults = resolveModelGenerationDefaults(config, model, mode === "text" ? undefined : mode, {}, config);
     if (mode === "text") return { ...config, model };
@@ -226,7 +231,7 @@ function chooseConfig(config: AiConfig, request: AtelierGenerationRequest): AiCo
     }
 
     if (options?.imageLayers) {
-        if (request.toolId !== "layers" || !supportsImageLayers(model)) throw new Error("所选模型当前不支持原生图层拆分");
+        if (!layerTools.has(request.toolId) || !supportsImageLayers(model)) throw new Error("所选模型当前不支持原生图层拆分");
         return {
             ...config,
             ...defaults,

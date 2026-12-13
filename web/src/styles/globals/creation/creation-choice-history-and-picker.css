@@ -19,13 +19,6 @@
 .creation-custom-value.is-duration { grid-column: auto !important; width: 100%; margin-top: 7px; }
 
 /* 创作参数是即时选择，不使用后台式表单控件。 */
-.creation-control-popover-surface {
-    border: 0 !important;
-    border-radius: 12px !important;
-    background: rgba(25, 27, 31, .96) !important;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, .34) !important;
-}
-
 .creation-parameter-menu {
     width: 288px !important;
     padding: 12px !important;
@@ -222,7 +215,6 @@
 .creation-duration-choices button:hover { background: rgba(255, 255, 255, .055) !important; color: var(--creation-text) !important; }
 .creation-duration-choices button.is-selected { background: var(--control-selected-bg) !important; color: var(--control-selected-fg) !important; }
 
-html:not(.dark) .creation-control-popover-surface { background: rgba(255, 255, 255, .98) !important; box-shadow: 0 20px 48px rgba(25, 29, 35, .14) !important; }
 html:not(.dark) .creation-choice-grid button:hover,
 html:not(.dark) .creation-duration-choices button:hover,
 html:not(.dark) .creation-custom-trigger:hover { background: rgba(28, 32, 37, .055) !important; }
@@ -388,13 +380,25 @@ html:not(.dark) .creation-history-drawer-root {
     border-color: color-mix(in srgb, var(--foreground) 42%, var(--border)) !important;
 }
 
+/* 菜单的外框只画在一层，子菜单也沿用相同的边界与分组线。 */
 :where(.ant-select-dropdown, .ant-dropdown-menu, .ant-popover-inner, .ant-picker-dropdown .ant-picker-panel-container) {
-    border: 1px solid var(--border) !important;
-    border-radius: var(--r-md) !important;
-    background: var(--popover) !important;
-    background-image: none !important;
-    box-shadow: var(--shadow-lg) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--menu-border);
+}
+
+.ant-dropdown-menu > :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu)
+    + :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu) {
+    margin-block-start: var(--menu-item-gap);
+}
+
+.ant-dropdown-menu .ant-dropdown-menu-item-divider {
+    margin: 5px 8px;
+    background-color: var(--menu-border);
+}
+
+/* 选项会被虚拟列表测量，使用内间距以保持行高和键盘滚动一致。 */
+.ant-select-dropdown .ant-select-item-option {
+    border-block: 1px solid transparent;
+    background-clip: padding-box;
 }
 
 /* Tooltip 必须使用同一套浮层背景/前景语义色。Ant Design 会让它继承
@@ -411,18 +415,17 @@ html:not(.dark) .creation-history-drawer-root {
 
 :where(.ant-select-item-option, .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title, .ant-cascader-menu-item, .ant-mentions-dropdown-menu-item) {
     min-height: 36px;
-    margin-block: 2px;
     padding-block: 7px !important;
     border-radius: var(--r-sm) !important;
     color: var(--popover-foreground) !important;
 }
 
 :where(.ant-select-item-option-active:not(.ant-select-item-option-disabled), .ant-dropdown-menu-item:hover, .ant-cascader-menu-item-active) {
-    background: color-mix(in srgb, var(--popover-foreground) 6%, var(--popover)) !important;
+    background-color: color-mix(in srgb, var(--popover-foreground) 6%, var(--popover)) !important;
 }
 
 :where(.ant-select-item-option-selected:not(.ant-select-item-option-disabled), .ant-dropdown-menu-item-selected) {
-    background: color-mix(in srgb, var(--popover-foreground) 12%, var(--popover)) !important;
+    background-color: color-mix(in srgb, var(--popover-foreground) 12%, var(--popover)) !important;
     color: var(--popover-foreground) !important;
     font-weight: 600;
 }

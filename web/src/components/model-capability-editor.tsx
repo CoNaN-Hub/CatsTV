@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { ImageSizePresetsEditor } from "./image-size-presets-editor";
 import { imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
 import { Button, Input, InputNumber, Select } from "antd";
@@ -736,7 +737,7 @@ function ResponseFormatField({ label, value, disabled, selectable, onChange }: {
             <div className="min-w-0">
                 <div className="break-all text-xs font-medium">{label}</div>
                 <div className="mt-0.5 text-[var(--fs-tiny)] leading-5 text-foreground/45">
-                    {showSelect ? "b64_json 由渠道内联返回；url 由渠道返回图片链接，BeefTV 下载后存回画布" : "发送 b64_json 响应格式"}
+                    {showSelect ? `b64_json 由渠道内联返回；url 由渠道返回图片链接，${PRODUCT_NAME} 下载后存回画布` : "发送 b64_json 响应格式"}
                 </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">

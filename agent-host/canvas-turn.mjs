@@ -265,7 +265,7 @@ export function providerRegistration({ api, baseUrl, modelId, maxTokens, context
       : { promptCacheKeyMode: 'enabled' }) }
     : catalogCompat ? { ...catalogCompat } : undefined;
   return {
-    name: 'BeefTV', baseUrl, apiKey: '$BEEFTV_AGENT_API_KEY', api,
+    name: 'Cat‘s TV', baseUrl, apiKey: '$BEEFTV_AGENT_API_KEY', api,
     models: [{
       id: modelId,
       name: modelId,

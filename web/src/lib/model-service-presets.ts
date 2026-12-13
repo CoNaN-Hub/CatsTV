@@ -126,6 +126,12 @@ export function presetPluginId(id: ModelServicePresetId): string | undefined {
     return builtinPreset(id)?.pluginId;
 }
 
+// 旧渠道保留已保存的连接和协议，不再作为新增服务推荐。
+const legacyServicePlugins = new Set(["beeftv-plugin-ll2", "beeftv-plugin-ysdui", "beeftv-plugin-infistar"]);
+export function isOfferedService(id: ModelServicePresetId) {
+    return !legacyServicePlugins.has(presetPluginId(id) ?? id);
+}
+
 export function presetPromoText(id: ModelServicePresetId): string | undefined {
     return builtinPreset(id)?.promoText;
 }
@@ -188,11 +194,34 @@ export function vendorPresets(protocols: ModelProtocolDefinition[]): VendorPrese
     return protocols.flatMap((protocol) => protocol.enabled === false ? [] : (protocol.presets || []).map((preset) => ({ ...preset, protocol: protocol.value })))
         .filter((preset) => !seen.has(preset.id) && Boolean(seen.add(preset.id)));
 }
+
+// 只精简新增连接的快捷入口。协议目录和用户已保存的连接仍可正常使用。
+const featuredVendors = new Set(["deepseek", "zhipu", "minimax", "xai", "openrouter"]);
+const compatibleShortcuts: VendorPreset[] = [
+    { id: "minimax", label: "MiniMax", baseUrl: "https://api.minimax.cn/v1", protocol: "chat-completion" },
+    { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", protocol: "chat-completion" },
+];
+
+export function isLocalVendor(preset: VendorPreset) {
+    return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?=[:/]|$)/i.test(preset.baseUrl);
+}
+
+export function serviceVendorShortcuts(protocols: ModelProtocolDefinition[]) {
+    const presets = vendorPresets(protocols).filter(preset => featuredVendors.has(preset.id) || isLocalVendor(preset));
+    for (const preset of compatibleShortcuts) {
+        if (protocols.some(item => item.value === preset.protocol && item.enabled !== false && item.capability === "text")
+            && !presets.some(item => item.id === preset.id || item.baseUrl === preset.baseUrl)) {
+            presets.push(preset);
+        }
+    }
+    return presets;
+}
+
 export function vendorPresetFor(channel: Pick<ModelChannel, "baseUrl">, presets: VendorPreset[]): VendorPreset | undefined {
     const address = channel.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
     return address ? presets.find((preset) => preset.baseUrl.replace(/\/+$/, "").toLowerCase() === address) : undefined;
 }
-export function createVendorPresetChannel(preset: VendorPreset, channelId: string): ModelChannel {
+export function createVendorPresetChannel(preset: VendorPreset, channelId?: string): ModelChannel {
     return {
         ...createModelChannel({ id: channelId, apiFormat: "openai" }),
         name: preset.label,
@@ -207,7 +236,7 @@ export function pluginServices(protocols: ModelProtocolDefinition[]): ModelProto
     return protocols.filter((item) => item.module && item.enabled !== false && !seen.has(item.value) && seen.add(item.value));
 }
 
-export function createPluginServiceChannel(service: ModelProtocolDefinition, channelId: string): ModelChannel {
+export function createPluginServiceChannel(service: ModelProtocolDefinition, channelId?: string): ModelChannel {
     return {
         ...createModelChannel({ id: channelId, apiFormat: "openai" }),
         name: service.label,
@@ -224,7 +253,7 @@ export function ysduiProtocolsAvailable(protocols: ModelProtocolDefinition[]): b
     return builtinProtocolsAvailable(YSDUI_CHANNEL_ID, protocols);
 }
 
-export function createServicePresetChannel(id: ModelServicePresetId, channelId: string, protocols?: ModelProtocolDefinition[]): ModelChannel {
+export function createServicePresetChannel(id: ModelServicePresetId, channelId?: string, protocols?: ModelProtocolDefinition[]): ModelChannel {
     const preset = MODEL_SERVICE_PRESETS.find((item) => item.id === id) ?? COMPATIBLE_PRESET;
     const plugin = builtinPreset(id);
     if (plugin) {
@@ -383,12 +412,17 @@ export function serviceConnectionError(channel: ModelChannel, options?: { protoc
 export function mergeSavedServiceChannel<T extends Pick<AiConfig, "channels" | "model" | "imageModel" | "videoModel" | "textModel" | "audioModel" | "assistantModel" | "mediaReviewModel">>(
     latest: T,
     channel: ModelChannel,
+    preset = servicePresetFor(channel),
 ): { channels: ModelChannel[]; baseConfig: T; mergedChannel: ModelChannel } {
-    const preset = servicePresetFor(channel);
     const isSinglePreset = isBuiltinPresetService(preset);
     const exact = latest.channels.find((item) => item.id === channel.id);
     const existing = exact ?? (isSinglePreset ? latest.channels.find((item) => servicePresetFor(item) === preset) : undefined);
-    const mergedChannel = existing ? { ...channel, id: existing.id } : channel;
+    const mergedChannel = existing ? {
+        ...channel,
+        id: existing.id,
+        enabled: existing.enabled,
+        disabledModels: channel.disabledModels ?? existing.disabledModels,
+    } : channel;
     const removedIds = new Set<string>();
     if (existing && isSinglePreset) {
         for (const item of latest.channels) {

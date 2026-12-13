@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { createOperationBridge } from './operation-bridge.mjs';
+import { dispatchLocalModel } from './local-model.mjs';
 
 const AGENT_HOST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_MJS = path.join(AGENT_HOST_DIR, 'server.mjs');
@@ -43,6 +44,43 @@ function requestPipe(socketPath, reqPath, { method = 'GET', headers = {}, body }
 }
 
 describe('local IPC pipe transport (agent-host & operation-bridge)', () => {
+  for (const pipe of [false, true]) test(`Codex activity arrives before the result over ${pipe ? 'IPC' : 'TCP'}`, async () => {
+    const opsPipe = pipe ? makeEndpoint('activity') : '';
+    const observed = [];
+    const received = Promise.withResolvers();
+    let accept;
+    const server = http.createServer(async (req, res) => {
+      accept = req.headers.accept;
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.write('{"stage":"started"}\n{"stage":"unknown","text":"opaque"}\n{"stage":"rea');
+      res.write('soning","private":"opaque"}\n');
+      await received.promise;
+      res.end('{"stage":"output"}\n{"code":0,"data":{"text":"最终答复"}}\n');
+    });
+    await new Promise(resolve => server.listen(opsPipe || { port: 0, host: '127.0.0.1' }, resolve));
+    try {
+      const opsUrl = `http://127.0.0.1:${pipe ? 1 : server.address().port}/api`;
+      const ops = createOperationBridge({ opsPipe, opsUrl, hostToken: 'test' });
+      const response = await dispatchLocalModel({
+        body: JSON.stringify({ stream: true, model: 'fixture', messages: [] }),
+        ops, model: 'fixture', runtime: 'codex', signal: AbortSignal.timeout(3000),
+        budget: { turnId: 'fixture-turn', onActivity(stage) {
+          observed.push(stage);
+          if (stage === 'reasoning') received.resolve();
+        } },
+      });
+      expect(accept).toBe('application/x-ndjson');
+      expect(observed).toEqual(['started', 'reasoning', 'output']);
+      const result = await response.text();
+      expect(result).toContain('最终答复');
+      expect(result).not.toContain('opaque');
+    } finally {
+      received.resolve();
+      server.close();
+    }
+  });
+
   test('operation-bridge talks over opsPipe when TCP opsUrl port is unreachable', async () => {
     const opsPipe = makeEndpoint('ops-bridge');
     const seen = [];

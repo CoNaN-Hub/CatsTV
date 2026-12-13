@@ -1,14 +1,14 @@
-export type ApplicationTab = "tools" | "builtin" | "plugins" | "skills" | "connectors" | "inspiration";
+export type ApplicationTab = "tools" | "builtin" | "plugins" | "skills" | "inspiration";
 export type SkillTab = "market" | "mine" | "publish";
 
-const skillLocationKeys = ["skillTab", "skillId", "releaseId", "localSkillId", "planId", "create"];
+const skillLocationKeys = ["skillTab", "skillSource", "skillId", "releaseId", "localSkillId", "planId", "create"];
 
 export function toolboxTab(params: URLSearchParams): ApplicationTab {
     switch (params.get("tab")) {
         case "builtin": return "builtin";
+        case "connectors":
         case "plugins": return "plugins";
         case "skills": return "skills";
-        case "connectors": return "connectors";
         case "inspiration": return "inspiration";
         default: return "tools";
     }
@@ -16,6 +16,7 @@ export function toolboxTab(params: URLSearchParams): ApplicationTab {
 
 export function applicationSearch(current: URLSearchParams, tab: ApplicationTab, details: Record<string, string> = {}) {
     const next = new URLSearchParams(current);
+    next.delete("tool");
     for (const key of skillLocationKeys) next.delete(key);
     if (tab === "tools") next.delete("tab");
     else next.set("tab", tab);
@@ -27,5 +28,5 @@ export function applicationSearch(current: URLSearchParams, tab: ApplicationTab,
 }
 
 export function skillsSearch(current: URLSearchParams, tab: SkillTab, details: Record<string, string> = {}) {
-    return applicationSearch(current, "skills", { ...(tab !== "market" ? { skillTab: tab } : {}), ...details });
+    return applicationSearch(current, "skills", { skillTab: tab, ...details });
 }

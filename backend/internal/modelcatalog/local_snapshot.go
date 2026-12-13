@@ -64,12 +64,13 @@ func ParseLocalChannelModels(body []byte) []LocalChannelModel {
 	}
 	var snapshot struct {
 		Channels []struct {
-			ID            string   `json:"id"`
-			Scope         string   `json:"scope"`
-			BaseURL       string   `json:"baseUrl"`
-			Enabled       *bool    `json:"enabled"`
-			Models        []string `json:"models"`
-			ModelProfiles []struct {
+			ID             string   `json:"id"`
+			Scope          string   `json:"scope"`
+			BaseURL        string   `json:"baseUrl"`
+			Enabled        *bool    `json:"enabled"`
+			Models         []string `json:"models"`
+			DisabledModels []string `json:"disabledModels"`
+			ModelProfiles  []struct {
 				Model                    string          `json:"model"`
 				DisplayName              string          `json:"displayName"`
 				Capability               string          `json:"capability"`
@@ -93,11 +94,14 @@ func ParseLocalChannelModels(body []byte) []LocalChannelModel {
 			continue
 		}
 		enabled := channel.Enabled == nil || *channel.Enabled
+		disabled := make(map[string]bool, len(channel.DisabledModels))
+		for _, name := range channel.DisabledModels {
+			disabled[strings.TrimSpace(name)] = true
+		}
 		scope := strings.TrimSpace(channel.Scope)
 		profiles := map[string]LocalChannelModel{}
 		for _, profile := range channel.ModelProfiles {
 			item := LocalChannelModel{
-				ChannelID: channel.ID, ChannelScope: scope, BaseURL: channel.BaseURL, Enabled: enabled,
 				Model: profile.Model, DisplayName: strings.TrimSpace(profile.DisplayName),
 				Capability: profile.Capability, Protocol: profile.Protocol,
 				CapabilitySource:         strings.TrimSpace(profile.CapabilitySource),
@@ -120,7 +124,7 @@ func ParseLocalChannelModels(body []byte) []LocalChannelModel {
 			item.ChannelID = channel.ID
 			item.ChannelScope = scope
 			item.BaseURL = channel.BaseURL
-			item.Enabled = enabled
+			item.Enabled = enabled && !disabled[strings.TrimSpace(name)]
 			item.Model = name
 			if item.DisplayName == "" {
 				item.DisplayName = name

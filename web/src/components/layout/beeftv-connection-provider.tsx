@@ -1,6 +1,8 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { App } from "antd";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { isBuiltinBeefTVChannel, isEmptyBeefTVPlaceholder } from "@/lib/beeftv-channel";
 import { mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog } from "@/lib/managed-beeftv-catalog";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { cancelBeefTVConnection, disconnectBeefTVConnection, getBeefTVConnection, getBeefTVConnectionEpoch, openBeefTVWallet, startBeefTVConnection, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
@@ -23,8 +25,11 @@ export function useBeefTVConnection() {
 function useConnectionState() {
     const { message } = App.useApp();
     const [connection, setConnection] = useState<BeefTVConnectionSummary | null>(null);
+    const hasOfficialService = useConfigStore((state) => state.config.channels.some((channel) =>
+        isBuiltinBeefTVChannel(channel) && !isEmptyBeefTVPlaceholder(channel)));
+    const shouldPoll = hasOfficialService || connection?.state === "pending" || connection?.state === "connecting" || Boolean(connection?.hasCredential);
     const [busy, setBusy] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(shouldPoll);
     const [syncing, setSyncing] = useState(false);
     const [catalogSyncFailed, setCatalogSyncFailed] = useState(false);
     const [balanceRefreshFailed, setBalanceRefreshFailed] = useState(false);
@@ -73,6 +78,7 @@ function useConnectionState() {
     const refresh = async (options?: { allowRetry?: boolean }) => applyConnection(await getBeefTVConnection(), options);
 
     useEffect(() => {
+        if (!shouldPoll) return;
         let stopped = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const arm = (state = currentConnection.current?.state) => {
@@ -103,7 +109,7 @@ function useConnectionState() {
             scheduleNextPoll.current = null;
             clearTimeout(timer);
         };
-    }, []);
+    }, [shouldPoll]);
 
     const runAction = async (action: () => Promise<BeefTVConnectionSummary>, options?: { allowRetry?: boolean }) => {
         if (actionPending.current) return;
@@ -115,7 +121,7 @@ function useConnectionState() {
             await applyConnection(await action(), options);
         } catch (error) {
             try { await refresh(); } catch { setConnection(previous); }
-            message.error(error instanceof Error ? error.message : "无法更新 BeefTV 连接，请重试");
+            message.error(error instanceof Error ? error.message : `无法更新 ${PRODUCT_NAME} 连接，请重试`);
         } finally {
             actionPending.current = false;
             setLoading(false);
@@ -190,6 +196,6 @@ function useConnectionState() {
         applySummary,
         applyBalanceCnyIfCurrent,
         retryCatalog,
-        openAccount: () => openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : "无法打开 BeefTV 账户")),
+        openAccount: () => openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : `无法打开 ${PRODUCT_NAME} 账户`)),
     };
 }

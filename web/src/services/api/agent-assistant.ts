@@ -308,7 +308,7 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "invalid_goal_revision":
             return "找不到可返工的原任务，请回到原对话重新选择。";
         case "goal_adjustment_inactive":
-            return "这个工程已停止运行，请在调度总台查看最新任务状态。";
+            return "这个工程已停止运行。请回到原对话查看结果。";
         case "goal_source_denied":
             return "请在这个工程所属的画布和对话里调整。";
         case "invalid_goal_request":
@@ -747,7 +747,7 @@ export async function streamAgentChat(
     if (request.agentMode === "super") {
         body.agentMode = "super";
         body.permissionMode = "canvas";
-        if (request.generationPreferences?.image || request.generationPreferences?.video) {
+        if (request.generationPreferences?.image || request.generationPreferences?.video || request.generationPreferences?.audio) {
             body.generationPreferences = request.generationPreferences;
         }
         if (request.goalAdjustmentId) body.goalAdjustmentId = request.goalAdjustmentId;

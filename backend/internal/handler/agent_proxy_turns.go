@@ -105,7 +105,7 @@ func registerAgentProxyTurnRoutes(
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,
 				"reason": "agent_token_cannot_approve",
-				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 BeefTV 界面确认",
+				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 Cat‘s TV 界面确认",
 			})
 			return
 		}
@@ -155,7 +155,7 @@ func registerAgentProxyTurnRoutes(
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,
 				"reason": "agent_token_cannot_approve",
-				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 BeefTV 界面确认",
+				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 Cat‘s TV 界面确认",
 			})
 			return
 		}
@@ -229,11 +229,22 @@ func registerAgentProxyTurnRoutes(
 		}
 		if payload.AgentMode == "super" {
 			payload.PermissionMode = assistantturns.PermissionCanvas
-			for _, preference := range []*model.AssistantMediaPreference{&payload.GenerationPreferences.Image, &payload.GenerationPreferences.Video} {
+			if payload.GenerationPreferences.Audio.Size != "" || payload.GenerationPreferences.Audio.Resolution != "" {
+				fail(c, http.StatusBadRequest, app.BadAuthRequest("音频偏好只支持选择模型"))
+				return
+			}
+			for kind, preference := range map[string]*model.AssistantMediaPreference{
+				"image": &payload.GenerationPreferences.Image, "video": &payload.GenerationPreferences.Video, "audio": &payload.GenerationPreferences.Audio,
+			} {
 				preference.Model = strings.TrimSpace(preference.Model)
 				preference.Size = strings.TrimSpace(preference.Size)
 				preference.Resolution = strings.TrimSpace(preference.Resolution)
-				if len(preference.Model) > 512 || len(preference.Size) > 64 || len(preference.Resolution) > 64 ||
+				preference.Thinking = strings.TrimSpace(preference.Thinking)
+				preference.Voice = strings.TrimSpace(preference.Voice)
+				nativeOptions := preference.DurationSeconds != 0 || preference.Thinking != "" || preference.Voice != ""
+				if len(preference.Voice) > 512 || len(preference.Thinking) > 64 || preference.DurationSeconds < 0 || preference.DurationSeconds > 600 ||
+					(nativeOptions && !preference.IsNative(kind)) || (kind != "audio" && preference.Voice != "") ||
+					len(preference.Model) > 512 || len(preference.Size) > 64 || len(preference.Resolution) > 64 ||
 					(preference.Model == "" && (preference.Size != "" || preference.Resolution != "")) {
 					fail(c, http.StatusBadRequest, app.BadAuthRequest("对话生成偏好无效"))
 					return
@@ -360,6 +371,17 @@ func registerAgentProxyTurnRoutes(
 			delete(trusted, "goalAdjustmentId")
 			delete(trusted, "goalProjectId")
 			delete(trusted, "generationPreferences")
+			delete(trusted, "nativeMedia")
+			native := make(map[string]model.AssistantMediaPreference)
+			prefs := input.GenerationPreferences
+			for kind, preference := range map[string]model.AssistantMediaPreference{"image": prefs.Image, "video": prefs.Video, "audio": prefs.Audio} {
+				if preference.IsNative(kind) {
+					native[kind] = preference
+				}
+			}
+			if len(native) > 0 {
+				trusted["nativeMedia"] = native
+			}
 			if goalAdjustment != nil {
 				trusted["goalAdjustment"] = goalAdjustment
 			}

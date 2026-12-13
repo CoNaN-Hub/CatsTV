@@ -162,7 +162,7 @@
 
 .canvas-grid-split-custom {
     display: flex;
-    width: 9.75rem;
+    width: 12.5rem;
     flex-direction: column;
     gap: var(--space-2);
     border-left: var(--stroke-1) solid var(--dock-border);

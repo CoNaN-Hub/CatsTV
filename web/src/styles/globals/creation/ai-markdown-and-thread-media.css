@@ -328,22 +328,8 @@ html.dark .ai-message-codeblock-pre .shiki span { color: var(--shiki-dark) !impo
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
     scrollbar-gutter: auto;
-    scrollbar-color: color-mix(in srgb, var(--user-ink, var(--creation-text)) 20%, transparent) transparent;
 }
-.creation-home .creation-thread-scroll::-webkit-scrollbar { width: 6px; }
-.creation-home .creation-thread-scroll::-webkit-scrollbar-track { background: transparent; }
-.creation-home .creation-thread-scroll::-webkit-scrollbar-thumb {
-    border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--user-ink, var(--creation-text)) 16%, transparent);
-}
-.creation-home .creation-thread-scroll::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--user-ink, var(--creation-text)) 30%, transparent);
-}
-
-
 .creation-home .creation-thread-stage {
     width: min(900px, calc(100% - 56px));
     min-height: 100%;

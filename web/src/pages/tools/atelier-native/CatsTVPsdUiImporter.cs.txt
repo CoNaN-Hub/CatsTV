@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+public static class CatsTVPsdUiImporter
+{
+    [Serializable]
+    private class Layer
+    {
+        public string id, parentId, name, file, kind, text;
+        public float x, y, width, height, opacity;
+        public bool visible;
+    }
+
+    [Serializable]
+    private class Manifest
+    {
+        public string format, name;
+        public int version, width, height;
+        public Layer[] layers;
+    }
+
+    [MenuItem("Tools/Cat‘s TV/Import PSD UI Manifest")]
+    private static void ImportSelected()
+    {
+        string manifestPath = AssetDatabase.GetAssetPath(Selection.activeObject);
+        TextAsset text = Selection.activeObject as TextAsset;
+        if (text == null || !manifestPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Select the exported manifest.json in the Project window.");
+        Manifest manifest = JsonUtility.FromJson<Manifest>(text.text);
+        if (manifest == null || manifest.format != "beeftv-psd-unity-ui" || manifest.version != 1 ||
+            manifest.width < 1 || manifest.height < 1 || manifest.layers == null)
+            throw new InvalidOperationException("Unrecognized Cat‘s TV PSD UI manifest.");
+
+        string directory = Path.GetDirectoryName(manifestPath).Replace('\u005C', '/');
+        string legacyPath = directory + "/BeefTV-UI.prefab";
+        string prefabPath = AssetDatabase.LoadAssetAtPath<GameObject>(legacyPath) != null
+            ? legacyPath : directory + "/CatsTV-UI.prefab";
+        bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) != null;
+        GameObject root = exists ? PrefabUtility.LoadPrefabContents(prefabPath) : new GameObject("Cat‘s TV UI", typeof(RectTransform));
+        try
+        {
+            RectTransform rootRect = root.GetComponent<RectTransform>();
+            rootRect.sizeDelta = new Vector2(manifest.width, manifest.height);
+            var parents = new Dictionary<string, RectTransform>();
+
+            foreach (Layer layer in manifest.layers)
+            {
+                RectTransform parent = rootRect;
+                if (!string.IsNullOrEmpty(layer.parentId) && !parents.TryGetValue(layer.parentId, out parent))
+                    throw new InvalidOperationException("Missing parent for layer " + layer.id);
+                string tag = " [" + layer.id + "]";
+                RectTransform item = FindLayer(rootRect, tag);
+                if (item == null) item = new GameObject(layer.name + tag, typeof(RectTransform)).GetComponent<RectTransform>();
+                item.name = layer.name + tag;
+                item.SetParent(parent, false);
+                item.SetAsLastSibling();
+                item.anchorMin = item.anchorMax = item.pivot = new Vector2(0, 1);
+                item.rotation = Quaternion.identity;
+                item.localScale = Vector3.one;
+                bool isGroup = layer.kind == "group";
+                item.anchoredPosition = isGroup ? Vector2.zero : new Vector2(layer.x, -layer.y);
+                item.sizeDelta = isGroup ? rootRect.sizeDelta : new Vector2(layer.width, layer.height);
+                item.gameObject.SetActive(layer.visible);
+                parents.Add(layer.id, item);
+
+                if (string.IsNullOrEmpty(layer.file)) continue;
+                if (layer.file.Contains("..") || !layer.file.StartsWith("sprites/", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Unexpected sprite path " + layer.file);
+                string spritePath = directory + "/" + layer.file;
+                var importer = AssetImporter.GetAtPath(spritePath) as TextureImporter;
+                if (importer == null) throw new FileNotFoundException("Sprite is missing", spritePath);
+                if (importer.textureType != TextureImporterType.Sprite || !importer.alphaIsTransparency)
+                {
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.alphaIsTransparency = true;
+                    importer.SaveAndReimport();
+                }
+                Image image = item.GetComponent<Image>();
+                if (image == null) image = item.gameObject.AddComponent<Image>();
+                image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+                image.color = new Color(1, 1, 1, Mathf.Clamp01(layer.opacity));
+                image.raycastTarget = false;
+            }
+            Selection.activeObject = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+        }
+        finally
+        {
+            if (exists) PrefabUtility.UnloadPrefabContents(root);
+            else UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    private static RectTransform FindLayer(Transform root, string tag)
+    {
+        foreach (RectTransform item in root.GetComponentsInChildren<RectTransform>(true))
+            if (item != root && item.name.EndsWith(tag, StringComparison.Ordinal)) return item;
+        return null;
+    }
+}

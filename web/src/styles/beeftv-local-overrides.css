@@ -1,4 +1,4 @@
-/* Use the supplied left-side Beef lockup consistently in the workspace. */
+/* Keep the transparent mark at its natural aspect ratio in the sidebar. */
 body .app-user-workspace .app-workspace-brand-mark {
     background: transparent !important;
     border: 0 !important;
@@ -7,7 +7,7 @@ body .app-user-workspace .app-workspace-brand-mark {
 }
 
 body .app-user-workspace .app-workspace-brand-mark img {
-    width: 34px !important;
+    width: 30px !important;
     height: 26px !important;
     object-fit: contain !important;
     object-position: center !important;

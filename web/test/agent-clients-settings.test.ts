@@ -26,8 +26,8 @@ async function withStubbedApi<T>(envelope: unknown, status: number, run: (record
 }
 
 describe("外部 Agent 接入 API", () => {
-    test("旧版只读连接保持只读提示，新连接使用全部创作工具", () => {
-        expect(agentClientModeLabel("read-only")).toBe("旧版只读连接");
+    test("只读与读写连接分别说明实际权限", () => {
+        expect(agentClientModeLabel("read-only")).toBe("只读连接");
         expect(agentClientModeSummary("read-only")).toContain("重新连接");
         expect(agentClientModeLabel("read-write")).toBe("全部创作工具");
     });
@@ -69,7 +69,18 @@ describe("外部 Agent 接入 API", () => {
         });
     });
 
-    test("一键接入只提交类型，断开对类型做路径转义", async () => {
+    test("一键接入和手动配置都保留只读权限，避免回落到默认读写权限", async () => {
+        await withStubbedApi({ code: 0, data: {}, msg: "ok" }, 200, async (recorded) => {
+            await connectAgentIntegration("workbuddy", "read-only");
+            await createAgentClient({ kind: "other", mode: "read-only" });
+            expect(recorded).toEqual([
+                { method: "post", url: "/agent-clients/integrations", data: { kind: "workbuddy", mode: "read-only" } },
+                { method: "post", url: "/agent-clients", data: { kind: "other", mode: "read-only" } },
+            ]);
+        });
+    });
+
+    test("一键接入未指定权限时只提交类型，断开对类型做路径转义", async () => {
         const integration = { kind: "claude", name: "Claude Code", detected: true, connected: true, skillInstalled: true, needsRetry: false } as const;
         await withStubbedApi({ code: 0, data: { integration }, msg: "ok" }, 200, async (recorded) => {
             await expect(connectAgentIntegration("claude")).resolves.toEqual({ integration });
@@ -89,7 +100,7 @@ describe("外部 Agent 接入 API", () => {
 
     test("断开成功后把无法自动移除的说明一并解包", async () => {
         const integration = { kind: "codex", name: "Codex", detected: true, connected: false, skillInstalled: false, needsRetry: false } as const;
-        const warning = "BeefTV 已停止接受 Codex 的访问。Codex 里的 BeefTV 连接没能自动移除，可以在它的 MCP 设置里手动删除。";
+        const warning = "Cat‘s TV 已停止接受 Codex 的访问。Codex 里的 Cat‘s TV 连接没能自动移除，可以在它的 MCP 设置里手动删除。";
         await withStubbedApi({ code: 0, data: { integration, warning }, msg: "ok" }, 200, async () => {
             await expect(disconnectAgentIntegration("codex")).resolves.toEqual({ integration, warning });
         });
@@ -141,7 +152,7 @@ describe("一键接入的按钮状态", () => {
         expect(agentIntegrationHint(integration)).toBe("没有检测到 Claude Code 的命令行。安装后打开一次，再回到这里。");
     });
 
-    test("配置还在但这次没检测到 Agent 时，仍能断开 BeefTV 写入的配置", () => {
+    test("配置还在但这次没检测到 Agent 时，仍能断开 Cat‘s TV 写入的配置", () => {
         const integration = { ...base, detected: false, connected: true, skillInstalled: true };
         expect(agentIntegrationStatusLabel(integration)).toBe("已接入");
         expect(agentIntegrationAction(integration)).toBe("disconnect");
@@ -158,14 +169,14 @@ describe("一键接入的按钮状态", () => {
     test("检测到但未接入时说明会发生什么", () => {
         expect(agentIntegrationStatusLabel(base)).toBe("未接入");
         expect(agentIntegrationAction(base)).toBe("connect");
-        expect(agentIntegrationHint(base)).toBe("接入后会在 Claude Code 里添加 BeefTV，并装好一份画布使用说明。");
+        expect(agentIntegrationHint(base)).toBe("接入后会在 Claude Code 里添加 Cat‘s TV，并装好一份画布使用说明。");
     });
 
     test("已接入时显示断开，并说明打开就能用", () => {
         const integration = { ...base, connected: true, skillInstalled: true };
         expect(agentIntegrationStatusLabel(integration)).toBe("已接入");
         expect(agentIntegrationAction(integration)).toBe("disconnect");
-        expect(agentIntegrationHint(integration)).toBe("已接入。打开 Claude Code 就能使用 BeefTV 画布。");
+        expect(agentIntegrationHint(integration)).toBe("已接入。打开 Claude Code 就能使用 Cat‘s TV 画布。");
     });
 
     test("配置写入了但使用说明缺失时如实提示，不假装完成", () => {

@@ -23,7 +23,7 @@ destination = Path(sys.argv[2]).resolve()
 destination.mkdir(parents=True, exist_ok=True)
 output = destination / "runtime" / "assets"
 output.mkdir(parents=True, exist_ok=True)
-for file in ("index.html", "frame.css", "mount.js", "tools.js", "script-generation.js"):
+for file in ("index.html", "frame.css", "workbench-header.css", "workbench-header.js", "mount.js", "tools.js", "script-generation.js"):
     shutil.copyfile(runtime_source / file, destination / file)
 subprocess.run([
     "node", str(runtime_source / "bundle_browser_media.mjs"), str(destination / "browser-media.js"),
@@ -48,7 +48,7 @@ terrain = Path("tools", "procedural-terrains")
 shutil.copytree(source / terrain, destination / terrain, dirs_exist_ok=True)
 terrain_manifest = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 patch_terrain(destination, terrain_manifest)
-shutil.copyfile(runtime_source.parent / "public/beef-mark.png", destination / "beef-mark.png")
+shutil.copyfile(runtime_source.parent / "public/logo.svg", destination / "logo.svg")
 for name in ("brand-logo.png", "doodle-cursor.svg"):
     shutil.copyfile(source / name, destination / name)
 for name in ("licenses",):

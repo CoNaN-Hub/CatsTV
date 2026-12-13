@@ -171,8 +171,17 @@ export async function flowPage(action, request, previous = []) {
                 }
             }
         }
-        if (request.resolution && !await choose(radios().find(radio => cleanLabel(radio).toLowerCase() === request.resolution.toLowerCase() ||
-            radioLabel(radio).split(/\s+/)[0].toLowerCase() === request.resolution.toLowerCase()))) return { outcome: "controls" };
+        if (request.resolution) {
+            const resolution = request.resolution.toLowerCase();
+            const resolutionRadios = radios().filter(radio => /^(?:\d{3,4}p|\d+(?:\.\d+)?k)\b/i.test(radioLabel(radio)));
+            const control = resolutionRadios.find(radio => cleanLabel(radio).toLowerCase() === resolution ||
+                radioLabel(radio).split(/\s+/)[0].toLowerCase() === resolution);
+            const selectedModel = modelMenu();
+            // Flow reports 1K for Nano Banana 2 Lite even though its image composer has no resolution selector.
+            const fixedSize = request.kind === "image" && resolution === "1k" &&
+                selectedModel && cleanLabel(selectedModel) === "🍌 Nano Banana 2 Lite";
+            if (control ? !await choose(control) : resolutionRadios.length || !fixedSize) return { outcome: "controls" };
+        }
         if (request.thinking && !await choose(radioMatch(thinkingLabels[request.thinking] || /$^/))) return { outcome: "controls" };
         if (request.durationSeconds) {
             const slider = [...document.querySelectorAll('input[type="range"]')].find(input => visible(input) && /^(时长|Duration)$/i.test(label(input)));
@@ -202,9 +211,22 @@ export async function flowPage(action, request, previous = []) {
         await nextPaint();
         const button = submit();
         if (!button || button.disabled || compact(input.textContent) !== compact(request.prompt)) return { outcome: "controls" };
+        const imageBatchCount = request.kind === "image" ? matchedRows().length : 0;
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
         button.click();
+        if (request.kind === "image") {
+            // Flow can ignore a scripted click on its image composer. Wait for an
+            // acknowledgement without clicking a second time or overwriting the draft.
+            const deadline = Date.now() + 3000;
+            while (Date.now() < deadline && compact(editor()?.textContent) === compact(request.prompt)) {
+                if (matchedRows().length > imageBatchCount) return { submitted: true };
+                await nextPaint();
+            }
+            if (compact(editor()?.textContent) === compact(request.prompt) && matchedRows().length <= imageBatchCount) {
+                return { outcome: "flow_image_unacknowledged" };
+            }
+        }
         return { submitted: true };
     }
     const tag = request.kind === "image" ? "IMG" : "VIDEO";
@@ -352,6 +374,12 @@ export async function geminiPage(action, request, previous = []) {
     const tokens = text => String(text || "").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
     const turns = () => [...document.querySelectorAll('model-response, [data-message-author-role="assistant"]')];
     const mediaMode = request.kind === 'image' || request.kind === 'video';
+    const flowTemplate = request.kind === 'image' && request.model === 'gemini-flow-shot-explorer';
+    const editing = request.kind === 'image' && ['layers', 'motion'].includes(request.imageEdit);
+    const layerMode = editing && request.imageEdit === 'layers';
+    const reference = request.reference;
+    const templatePrompt = `Use the official Shot Explorer template on the attached reference. Return one still image and its Google Flow project link. Use the template only. ${request.prompt}`;
+    const submittedPrompt = flowTemplate ? `Google Flow ${templatePrompt}` : request.prompt;
     const visible = selector => [...document.querySelectorAll(selector)].filter(item => item.getClientRects().length > 0);
     const tools = () => visible('button[aria-haspopup="menu"]').find(button =>
         /^(上传和工具|Uploads? and tools|Add files and tools|Tools)$/i.test(button.getAttribute('aria-label') || ''));
@@ -378,9 +406,34 @@ export async function geminiPage(action, request, previous = []) {
     });
     const closeMenu = button => button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     const paint = () => new Promise(resolve => setTimeout(resolve, 180));
+    const attachmentImages = () => visible('img.gem-attachment-style-img');
+    const attached = () => {
+        const images = attachmentImages();
+        return images.length === 1 && images[0].complete && images[0].naturalWidth > 0;
+    };
+
+    async function attachReference() {
+        const trigger = tools();
+        if (!trigger) return false;
+        if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+        await paint();
+        const uploads = [...document.querySelectorAll('input[type="file"]')]
+            .filter(input => input.accept.split(',').some(type => type.trim() === "image/*"));
+        if (uploads.length !== 1) return false;
+        const file = new File([Uint8Array.from(atob(reference.data), char => char.charCodeAt(0))], reference.name, { type: reference.mime });
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        uploads[0].files = transfer.files;
+        uploads[0].dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+        const deadline = Date.now() + 20_000;
+        while (!attached() && Date.now() < deadline) await paint();
+        if (trigger.getAttribute("aria-expanded") === "true") closeMenu(trigger);
+        return attached();
+    }
 
     if (action === "health") return Boolean(editor);
-    if (!editor) return { outcome: "sign_in" };
+    // A submitted Gemini turn can replace the composer while the conversation loads.
+    if (!editor && action !== "observe") return { outcome: "sign_in" };
     if (action === "catalog") {
         if (tools()?.getAttribute("aria-expanded") === "true" ||
             modelPicker()?.getAttribute("aria-expanded") === "true") return {};
@@ -414,7 +467,11 @@ export async function geminiPage(action, request, previous = []) {
     if (action === "prepare") return editor.textContent.trim() ? { outcome: "controls" } : { previous: (mediaMode ? turns() : responses()).map(() => ''), previousQueries: userQueries().length };
     if (action === "submit") {
         if (request.existingMedia || editor.textContent.trim() || (!mediaMode && request.kind !== "text")) return { outcome: "controls" };
-        if (mediaMode) {
+        if (flowTemplate || editing) {
+            if (!reference?.data || !reference.name || attachmentImages().length ||
+                !/^image\/(?:jpeg|png|webp)$/.test(reference.mime || "")) return { outcome: "controls" };
+        }
+        if (mediaMode && !flowTemplate) {
             if (request.model && request.model !== mediaModels[request.kind]) return { outcome: "controls" };
             const trigger = tools();
             if (trigger?.getAttribute("aria-expanded") !== "true") trigger?.click();
@@ -424,7 +481,7 @@ export async function geminiPage(action, request, previous = []) {
             if (control.getAttribute('aria-checked') !== 'true') control.click();
             else closeMenu(trigger);
             await paint();
-        } else {
+        } else if (!flowTemplate) {
             const activeTool = visible('button[aria-label]').find(button =>
                 /^(取消选择[“"']?(?:图片|视频|音乐)|Deselect\s+(?:Images?|Videos?|Music))/i.test(button.getAttribute("aria-label")));
             activeTool?.click();
@@ -448,14 +505,40 @@ export async function geminiPage(action, request, previous = []) {
                 if (!verified) return { outcome: "controls" };
             }
         }
-        const liveEditor = [...document.querySelectorAll('.ql-editor[contenteditable="true"], [role="textbox"][contenteditable="true"]')]
-            .find(element => element.getClientRects().length > 0);
+        const currentEditor = () => visible('.ql-editor[contenteditable="true"], [role="textbox"][contenteditable="true"]').at(0);
+        let liveEditor = currentEditor();
         if (!liveEditor || liveEditor.textContent.trim()) return { outcome: 'controls' };
         liveEditor.focus();
-        if (!document.execCommand("insertText", false, request.prompt)) return { outcome: "controls" };
+        const flowChip = () => liveEditor?.querySelector('[data-at-mention-chip="true"][data-mention-tool-name="flow_mcp"]');
+        if (flowTemplate) {
+            if (!document.execCommand("insertText", false, "@")) return { outcome: "controls" };
+            const flowOption = () => visible('[role="menuitem"]').find(item =>
+                /^(?:@)?Google Flow(?:[\s,，]|$)/.test(clean(item.getAttribute("aria-label") || item.innerText)));
+            for (let attempt = 0; !flowOption() && attempt < 12; attempt++) await paint();
+            if (!flowOption()) return { outcome: "controls" };
+            flowOption().click();
+            await paint();
+            liveEditor = currentEditor();
+            if (!flowChip()) return { outcome: "controls" };
+            liveEditor.focus();
+            const paragraph = flowChip().closest('p') || liveEditor;
+            window.getSelection().collapse(paragraph, paragraph.childNodes.length);
+        }
+        if (!document.execCommand("insertText", false, flowTemplate ? ` ${templatePrompt}` : submittedPrompt)) return { outcome: "controls" };
         await new Promise(resolve => setTimeout(resolve, 160));
-        const button = visible('button[aria-label]').find(e => /^(发送(消息|提示词)?|Send (message|prompt)|Send)$/i.test(e.getAttribute("aria-label") || ""));
-        if (!button || button.disabled || clean(liveEditor.innerText) !== clean(request.prompt)) return { outcome: "controls" };
+        const sendButton = () => visible('button[aria-label]').find(e => /^(发送(消息|提示词)?|Send (message|prompt)|Send)$/i.test(e.getAttribute("aria-label") || ""));
+        if (flowTemplate || editing) {
+            if (tokens(liveEditor.innerText) !== tokens(submittedPrompt)) return { outcome: "controls" };
+            if (!await attachReference()) return { outcome: "reference_upload" };
+            const deadline = Date.now() + 20_000;
+            while ((!sendButton() || sendButton().disabled) && Date.now() < deadline) await paint();
+            liveEditor = currentEditor();
+            if (!attached()) return { outcome: "reference_upload" };
+        }
+        const button = sendButton();
+        if (!button || button.disabled || (flowTemplate
+            ? !flowChip() || tokens(liveEditor.innerText) !== tokens(submittedPrompt)
+            : clean(liveEditor.innerText) !== clean(submittedPrompt))) return { outcome: "controls" };
         const sentQueryCount = userQueries().length;
         button.click();
         if (request.kind === "text" && request.bridgeTaskId) {
@@ -478,10 +561,10 @@ export async function geminiPage(action, request, previous = []) {
         if (!request.existingMedia && request.kind === "text" && request.bridgeTaskId &&
             query.getAttribute("data-beeftv-text-task") === request.bridgeTaskId) return true;
         const candidate = queryText(query);
-        if (clean(candidate) === clean(request.prompt)) return true;
-        const expected = tokens(request.prompt);
+        if (clean(candidate) === clean(submittedPrompt)) return true;
+        const expected = tokens(submittedPrompt);
         const displayed = tokens(candidate);
-        if (expected && displayed === expected) return true;
+        if (expected && (displayed === expected || (flowTemplate && displayed === tokens(templatePrompt)))) return true;
         // Gemini can collapse structured inputs in the visible message bubble. Only relax
         // matching for the one new text message after the bridge's confirmed send.
         if (request.existingMedia || request.kind !== "text" || !Number.isInteger(request.previousQueries) ||
@@ -500,12 +583,18 @@ export async function geminiPage(action, request, previous = []) {
         if ((!request.existingMedia && busy) || candidates.length <= previous.length) return {};
         const output = scopedResponse || (query === queries.at(-1) ? candidates.at(-1) : null);
         if (!output) return request.existingMedia ? { outcome: 'existing_missing' } : {};
+        const flowProjectURL = flowTemplate ? [...output.querySelectorAll('a[href]')].map(link => link.href)
+            .find(url => /^https:\/\/(?:flow\.google\.com\/project|labs\.google\/fx\/(?:[^/]+\/)?tools\/flow\/project)\/[a-z\d_-]+\/?(?:[?#].*)?$/i.test(url)) : undefined;
+        if (flowTemplate && !flowProjectURL) return {};
         const selector = request.kind === 'video' ? 'video' : 'generated-image img, single-image img, .generated-image img, img[alt*="生成"], img[alt*="Generated" i]';
-        const media = output.querySelector(selector);
+        const gallery = flowTemplate || layerMode ? [...output.querySelectorAll(selector)] : [];
+        if ((flowTemplate || layerMode) && (busy || !gallery.length || gallery.some(image => !image.complete || !image.naturalWidth))) return {};
+        const sources = [...new Set(gallery.map(image => image.currentSrc || image.src).filter(Boolean))];
+        const media = gallery[0] || output.querySelector(selector);
         const source = media?.currentSrc || media?.src || media?.querySelector('source')?.src;
         const hasDownload = [...output.querySelectorAll('button[aria-label]')].some(button => !button.disabled &&
             /下载.*(?:图片|视频)|(?:Download|Save).*(?:image|video)|下载原图/i.test(button.getAttribute('aria-label') || ''));
-        return source || hasDownload ? { source, download: hasDownload } : {};
+        return source || hasDownload ? { source, download: hasDownload, ...(flowProjectURL || layerMode ? { flowProjectURL, submittedPrompt, sources } : {}) } : {};
     }
     const replies = responses();
     const next = request.existingMedia && scopedResponse

@@ -41,7 +41,7 @@ export function useCanvasStyleWorkflow({pageUi,  canvasId, domainProjectId, node
                 workflowDescription: preset.description,
                 stylePresetId: preset.id,
                 styleProfileJson: profileJson,
-                fontSize: 14,
+                fontSize: 17,
             };
             let styleNode: CanvasNodeData;
             if (current) {

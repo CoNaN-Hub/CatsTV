@@ -1,17 +1,17 @@
-import { App, Dropdown, Input, Tooltip } from "antd";
-import { ChevronRight, Folder, FolderOpen, Grid2X2, Hash, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { App, Input, Tooltip } from "antd";
+import { Folder, FolderOpen, Hash, LayoutGrid, Plus } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router";
 
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { getCanvasDispatchRoute, setCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
-import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
+import { setCanvasDispatchRoute } from "@/lib/canvas/canvas-dispatch-route";
 import { canvasWorkspaceProjectId, listCanvasWorkspaceProjectRoots } from "@/lib/canvas/canvas-workspace-project";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { createWorkspaceCanvasProject, deleteWorkspaceCanvasProjects } from "@/services/workspace-project-repository";
+import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { WorkspaceCanvasConversations } from "./workspace-canvas-conversations";
+import { WorkspaceCanvasEditDialog, WorkspaceCanvasMenu, type CanvasAction } from "./workspace-canvas-menu";
 
 function canvasPath(id: string) {
     return `/canvas/${encodeURIComponent(id)}`;
@@ -25,17 +25,20 @@ function compareCanvases(left: CanvasProject, right: CanvasProject, rootId: stri
 
 export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void }) {
     const { message } = App.useApp();
+    const english = useInterfaceLanguage(state => state.language === "en-US");
+    const projectsLabel = english ? "Projects" : "项目";
+    const newProjectLabel = english ? "New project" : "新建项目";
+    const allProjectsLabel = english ? "All canvas projects" : "全部 Canvas 项目";
     const { search } = useLocation();
     const currentCanvasId = useMatch("/canvas/:id")?.params.id;
-    const params = new URLSearchParams(search);
-    const hasConversations = !isEmbeddedRuntime();
+    const canvasSearch = setCanvasDispatchRoute(new URLSearchParams(search)).toString();
     const navigate = useNavigate();
     const projects = useCanvasStore((state) => state.projects);
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const [newProject, setNewProject] = useState(false);
     const [title, setTitle] = useState("");
     const [creatingId, setCreatingId] = useState<string | null>(null);
-    const [deletingCanvas, setDeletingCanvas] = useState<{ id: string; groupId: string; title: string } | null>(null);
+    const [action, setAction] = useState<CanvasAction | null>(null);
     const currentCanvasIdRef = useRef(currentCanvasId);
     const pending = useRef(false);
 
@@ -81,8 +84,8 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
     };
 
     const confirmDeleteCanvas = async () => {
-        if (!deletingCanvas) return;
-        const { id, groupId } = deletingCanvas;
+        if (action?.kind !== "delete") return;
+        const { id, groupId } = action;
         await deleteWorkspaceCanvasProjects([id]);
         if (currentCanvasIdRef.current === id) {
             const next = useCanvasStore.getState().projects
@@ -95,12 +98,12 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
     };
 
     return (
-        <section className="workspace-project-tree" aria-label="项目">
+        <section className="workspace-project-tree" aria-label={projectsLabel}>
             <header className="workspace-project-tree-heading">
-                <span>项目</span>
+                <span>{projectsLabel}</span>
                 <div>
-                    <Tooltip title="新建项目"><button type="button" aria-label="新建项目" onClick={() => { setTitle(""); setNewProject(true); }}><Plus size={16} aria-hidden /></button></Tooltip>
-                    <Tooltip title="全部 Canvas 项目"><Link to="/project" aria-label="全部 Canvas 项目" onClick={onNavigate}><Grid2X2 size={15} aria-hidden /></Link></Tooltip>
+                    <Tooltip title={newProjectLabel}><button type="button" aria-label={newProjectLabel} onClick={() => { setTitle(""); setNewProject(true); }}><Plus size={16} aria-hidden /></button></Tooltip>
+                    <Tooltip title={allProjectsLabel}><Link to="/project" aria-label={allProjectsLabel} onClick={onNavigate}><LayoutGrid size={15} aria-hidden /></Link></Tooltip>
                 </div>
             </header>
             <ul className="workspace-project-tree-list">
@@ -114,78 +117,44 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
                                 <button type="button" title={label} aria-expanded={open}
                                     onClick={() => setExpanded((current) => ({ ...current, [group.id]: !open }))}>
                                     {open ? <FolderOpen size={16} aria-hidden /> : <Folder size={16} aria-hidden />}
-                                    <span>{label}</span><ChevronRight className="workspace-project-tree-chevron" size={13} aria-hidden />
+                                    <span>{label}</span>
                                 </button>
-                                <Tooltip title="新建画布">
-                                    <button type="button" className="workspace-project-tree-add" aria-label={`在${label}中新建画布`}
+                                <Tooltip title={english ? "New canvas" : "新建画布"}>
+                                    <button type="button" className="workspace-project-tree-add" aria-label={english ? `New canvas in ${label}` : `在${label}中新建画布`}
                                         aria-busy={creatingId === group.id} disabled={creatingId !== null} onClick={() => void createProject(group)}><Plus size={16} aria-hidden /></button>
                                 </Tooltip>
                             </div>
                             {open ? <ul className="workspace-project-tree-canvases">
-                                {group.items.map(canvas => <WorkspaceCanvasRow key={canvas.id} canvas={canvas} rootId={group.id}
-                                    current={canvas.id === currentCanvasId} search={params} hasConversations={hasConversations} onNavigate={onNavigate}
-                                    onDelete={(title) => setDeletingCanvas({ id: canvas.id, groupId: group.id, title })} />)}
+                                {group.items.map(canvas => {
+                                    const current = canvas.id === currentCanvasId;
+                                    const pathname = canvasPath(canvas.id);
+                                    const title = canvas.canvasTitle || (canvas.id === group.id ? "画布 1" : canvas.title) || "未命名画布";
+                                    return <li key={canvas.id} className="workspace-project-tree-canvas-row">
+                                        <Link to={{ pathname, search: current ? canvasSearch : "" }} title={title}
+                                            aria-current={current ? "page" : undefined} preventScrollReset
+                                            onFocus={() => preloadWorkspaceRoute(pathname)} onPointerEnter={() => preloadWorkspaceRoute(pathname)}
+                                            onClick={onNavigate}>
+                                            <Hash size={14} aria-hidden /><span>{title}</span>
+                                        </Link>
+                                        <WorkspaceCanvasMenu id={canvas.id} groupId={group.id} title={title} onAction={setAction} />
+                                    </li>;
+                                })}
                             </ul> : null}
                         </li>
                     );
                 })}
             </ul>
-            <AppModal open={newProject} title="新建项目" okText="新建" cancelText="取消" width={376}
+            <AppModal open={newProject} title={newProjectLabel} okText={english ? "Create" : "新建"} cancelText={english ? "Cancel" : "取消"} width={376}
                 confirmLoading={creatingId === ""} okButtonProps={{ disabled: !title.trim() || creatingId !== null }}
                 onOk={() => void createProject()} onCancel={() => { if (creatingId !== "") setNewProject(false); }}>
-                <Input autoFocus aria-label="项目名称" placeholder="输入项目名称" value={title} maxLength={100}
+                <Input autoFocus aria-label={english ? "Project name" : "项目名称"} placeholder={english ? "Enter project name" : "输入项目名称"} value={title} maxLength={100}
                     onChange={(event) => setTitle(event.target.value)} onPressEnter={() => void createProject()} />
             </AppModal>
-            {deletingCanvas ? <CanvasDeleteConfirmation title="删除画布？"
-                description={`将删除「${deletingCanvas.title}」，里面的节点和连线也会一起移除。`}
-                onConfirm={confirmDeleteCanvas} onCancel={() => setDeletingCanvas(null)} /> : null}
+            {action?.kind === "delete" ? <CanvasDeleteConfirmation title="删除画布？"
+                description={`将删除「${action.title}」，里面的节点和连线也会一起移除。`}
+                onConfirm={confirmDeleteCanvas} onCancel={() => setAction(null)} />
+                : action ? <WorkspaceCanvasEditDialog action={action} groups={groups} onClose={() => setAction(null)}
+                    onMoved={id => setExpanded(current => ({ ...current, [id]: true }))} /> : null}
         </section>
     );
-}
-
-
-function WorkspaceCanvasRow({ canvas, rootId, current, search, hasConversations, onNavigate, onDelete }: {
-    canvas: CanvasProject; rootId: string; current: boolean; search: URLSearchParams; hasConversations: boolean; onNavigate: () => void;
-    onDelete: (title: string) => void;
-}) {
-    const id = useId();
-    const [expanded, setExpanded] = useState<boolean>();
-    const open = expanded ?? current;
-    const pathname = canvasPath(canvas.id);
-    const params = current ? search : new URLSearchParams();
-    const dispatch = hasConversations && current ? getCanvasDispatchRoute(params) : undefined;
-    const title = canvas.canvasTitle || (canvas.id === rootId ? "画布 1" : canvas.title) || "未命名画布";
-    const label = `${open ? "收起" : "展开"}${title}的会话`;
-
-    return <li>
-        <div className="workspace-project-tree-canvas-row">
-            <Link to={{ pathname, search: setCanvasDispatchRoute(params).toString() }} title={title}
-                aria-current={current && !dispatch ? "page" : undefined} preventScrollReset
-                onFocus={() => preloadWorkspaceRoute(pathname)} onPointerEnter={() => preloadWorkspaceRoute(pathname)}
-                onClick={() => { if (hasConversations) setExpanded(true); onNavigate(); }}>
-                <Hash size={14} aria-hidden /><span>{title}</span>
-            </Link>
-            <div className="workspace-project-tree-canvas-actions">
-                {hasConversations ? <button type="button" className="workspace-canvas-conversations-toggle" aria-label={label}
-                    title={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setExpanded(!open)}>
-                    <ChevronRight className="workspace-project-tree-chevron" size={13} aria-hidden />
-                </button> : null}
-                <Dropdown trigger={["click"]} placement="bottomRight" autoFocus menu={{
-                    id: `${id}-actions`,
-                    items: [{ key: "delete", label: "删除画布", danger: true, icon: <Trash2 size={15} aria-hidden /> }],
-                    onClick: ({ domEvent }) => {
-                        // 阻止打开确认框的回车继续触发新获得焦点的按钮。
-                        domEvent.preventDefault();
-                        onDelete(title);
-                    },
-                }}>
-                    <button type="button" aria-label={`画布操作：${title}`} title="画布操作" aria-haspopup="menu">
-                        <MoreHorizontal size={16} aria-hidden />
-                    </button>
-                </Dropdown>
-            </div>
-        </div>
-        {hasConversations && open ? <WorkspaceCanvasConversations id={id} canvasId={canvas.id} canvasTitle={title}
-            pathname={pathname} current={current} search={params} onNavigate={onNavigate} /> : null}
-    </li>;
 }

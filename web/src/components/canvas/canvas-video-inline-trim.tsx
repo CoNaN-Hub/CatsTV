@@ -1,3 +1,4 @@
+import { FRAME_COUNT, useVideoFilmstrip } from "./use-video-filmstrip";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { Check, Film, LoaderCircle, Pause, Play, X } from "lucide-react";
 
@@ -36,7 +37,7 @@ type DragSession = {
     range: InlineVideoTrimRange;
 };
 
-const FRAME_COUNT = 14;
+
 
 export function CanvasVideoInlineTrimOverlay({ node, viewport, containerRef, dragOffset, isDragging = false, busy, onCancel, onConfirm }: CanvasVideoInlineTrimOverlayProps) {
     return (
@@ -67,8 +68,7 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm }: Canva
     const [videoUrl, setVideoUrl] = useState(node.metadata?.content || "");
     const [durationMs, setDurationMs] = useState(Math.max(0, node.metadata?.durationMs || 0));
     const [range, setRange] = useState<InlineVideoTrimRange>(() => ({ startMs: 0, endMs: Math.max(INLINE_VIDEO_TRIM_MIN_MS, node.metadata?.durationMs || INLINE_VIDEO_TRIM_MIN_MS) }));
-    const [frames, setFrames] = useState<string[]>([]);
-    const [frameStatus, setFrameStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+    const { frames, frameStatus, measuredMs } = useVideoFilmstrip(videoUrl, node.metadata?.durationMs);
     const [trackMetrics, setTrackMetrics] = useState({ width: 0, labelWidth: 0 });
     const [playing, setPlaying] = useState(false);
 
@@ -92,50 +92,10 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm }: Canva
     }, [node.id, node.metadata?.durationMs]);
 
     useEffect(() => {
-        setFrames([]);
-        setFrameStatus(videoUrl ? "loading" : "unavailable");
-        if (!videoUrl || typeof document === "undefined") return;
-        let cancelled = false;
-        const source = document.createElement("video");
-        source.muted = true;
-        source.playsInline = true;
-        source.preload = "auto";
-        source.src = videoUrl;
-        const capture = async () => {
-            await waitForMediaEvent(source, "loadedmetadata");
-            if (cancelled) return;
-            const seconds = Number.isFinite(source.duration) && source.duration > 0 ? source.duration : durationMs / 1000;
-            if (seconds > 0) {
-                const nextDuration = Math.round(seconds * 1000);
-                setDurationMs(nextDuration);
-                setRange((current) => normalizeInlineVideoTrimRange(current.endMs <= INLINE_VIDEO_TRIM_MIN_MS ? { startMs: 0, endMs: nextDuration } : current, nextDuration));
-            }
-            const canvas = document.createElement("canvas");
-            canvas.width = 144;
-            canvas.height = 82;
-            const context = canvas.getContext("2d");
-            if (!context || !seconds) {
-                setFrameStatus("unavailable");
-                return;
-            }
-            const captured: string[] = [];
-            for (let index = 0; index < FRAME_COUNT && !cancelled; index += 1) {
-                source.currentTime = Math.min(Math.max(0, seconds - 0.04), (seconds * (index + 0.5)) / FRAME_COUNT);
-                await waitForMediaEvent(source, "seeked");
-                if (cancelled) return;
-                context.drawImage(source, 0, 0, canvas.width, canvas.height);
-                captured.push(canvas.toDataURL("image/jpeg", 0.72));
-                setFrames([...captured]);
-                setFrameStatus("ready");
-            }
-        };
-        void capture().catch(() => { if (!cancelled) setFrameStatus("unavailable"); });
-        return () => {
-            cancelled = true;
-            source.removeAttribute("src");
-            source.load();
-        };
-    }, [durationMs, videoUrl]);
+        if (!measuredMs) return;
+        setDurationMs(measuredMs);
+        setRange((current) => normalizeInlineVideoTrimRange(current.endMs <= INLINE_VIDEO_TRIM_MIN_MS ? { startMs: 0, endMs: measuredMs } : current, measuredMs));
+    }, [measuredMs]);
 
     useEffect(() => {
         const preview = canvasNodeVideo(node.id);
@@ -303,20 +263,6 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm }: Canva
 function canvasNodeVideo(nodeId: string) {
     if (typeof document === "undefined") return null;
     return document.querySelector<HTMLVideoElement>(`[data-node-id="${CSS.escape(nodeId)}"] video`);
-}
-
-function waitForMediaEvent(element: HTMLMediaElement, eventName: "loadedmetadata" | "seeked") {
-    if (eventName === "loadedmetadata" && element.readyState >= 1) return Promise.resolve();
-    return new Promise<void>((resolve, reject) => {
-        const onReady = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error("视频帧读取失败")); };
-        const cleanup = () => {
-            element.removeEventListener(eventName, onReady);
-            element.removeEventListener("error", onError);
-        };
-        element.addEventListener(eventName, onReady, { once: true });
-        element.addEventListener("error", onError, { once: true });
-    });
 }
 
 function formatTrimDuration(durationMs: number) {

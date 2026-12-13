@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { WorkspaceSearchContext } from "./workspace-search-context";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useLocation, useMatch, useNavigate } from "react-router";
 import { PanelLeftOpen } from "lucide-react";
 
-import { WorkspaceLandingNav } from "@/components/layout/workspace-landing-nav";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
@@ -15,6 +15,7 @@ import "./workspace-project-tree.css";
 
 const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace-command-palette").then((module) => ({ default: module.WorkspaceCommandPalette })));
 const WorkspaceAssetsPanel = lazy(() => import("@/pages/assets/workspace-assets-panel").then((module) => ({ default: module.WorkspaceAssetsPanel })));
+const AgentConnections = lazy(() => import("@/pages/agents"));
 
 export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const { pathname, search, hash, state, key } = useLocation();
@@ -23,6 +24,9 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const [mobileSidebarExpanded, setMobileSidebarExpanded] = useState(false);
     const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(readWorkspaceSidebarCollapsed);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const [showAgents, setShowAgents] = useState(false);
+    const agentsRoute = useMatch("/agents");
+    const agentsOpen = Boolean(agentsRoute) || showAgents;
     const [assetsPath, setAssetsPath] = useState<string | null>(null);
     const [assetsTab, setAssetsTab] = useState<AssetsTab>("history");
     useDesktopUpdateBootstrap();
@@ -32,10 +36,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const standaloneCanvas = canvasEditor && (isEmbeddedRuntime() || canvasQuery.has("fixture") || canvasQuery.get("libtvChrome") === "1");
     const hideChrome = pathname.startsWith("/admin") || standaloneCanvas;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
-    const creationWorkspace = pathname === "/create";
-    const showLandingNav = pathname === "/" || creationWorkspace;
     const toolsWorkspace = pathname === "/tools";
-    const showTools = showLandingNav || toolsWorkspace;
     const assetsOpen = !hideChrome && pathname !== "/assets" && assetsPath === pathname;
     const sidebarCollapsed = desktopSidebarCollapsed && !mobileSidebarExpanded;
 
@@ -78,6 +79,23 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         writeWorkspaceSidebarCollapsed(true);
     };
 
+    const openSearch = useCallback(() => {
+        setMobileSidebarExpanded(false);
+        setPaletteOpen(true);
+    }, []);
+
+    const openAgents = () => {
+        setMobileSidebarExpanded(false);
+        setShowAgents(true);
+    };
+
+    const closeAgents = () => {
+        setShowAgents(false);
+        if (agentsRoute) navigate("/", { replace: true });
+    };
+
+    useEffect(() => { setShowAgents(false); }, [pathname]);
+
     const handleNavClick = () => {
         if (isMobileViewport()) setMobileSidebarExpanded(false);
         setAssetsPath(null);
@@ -106,12 +124,12 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         const handler = (event: KeyboardEvent) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
                 event.preventDefault();
-                setPaletteOpen((open) => !open);
+                if (!agentsOpen) setPaletteOpen((open) => !open);
             }
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, []);
+    }, [agentsOpen]);
 
     useEffect(() => {
         const handleWorkspaceNavigation = (rawEvent: Event) => {
@@ -126,14 +144,13 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
 
     return (
         <>
-            <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", (creationWorkspace || toolsWorkspace) && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
-                {showLandingNav ? <WorkspaceLandingNav /> : null}
+            <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", toolsWorkspace && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
                 {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label="收起侧栏" onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                 <div className="app-workspace-main-row flex min-h-0 min-w-0 flex-1 overflow-hidden">
                     {!hideChrome ? (
                         <aside
-                            aria-label={showTools ? "工作区工具" : undefined}
+                            aria-label={pathname === "/" || toolsWorkspace ? "工作区工具" : undefined}
                             className={cn(
                                 "app-workspace-sidebar flex h-full shrink-0 flex-col overflow-hidden",
                                 mobileSidebarExpanded && "is-mobile-expanded",
@@ -144,11 +161,9 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 collapsed={sidebarCollapsed}
                                 assetsOpen={assetsOpen}
                                 onNavigate={handleNavClick}
-                                onOpenSearch={() => {
-                                    setMobileSidebarExpanded(false);
-                                    setPaletteOpen(true);
-                                }}
+                                onOpenSearch={openSearch}
                                 onOpenAssets={toggleAssets}
+                                onOpenAgents={openAgents}
                                 onExpand={expandDesktopSidebar}
                                 onCollapse={collapseSidebar}
                             />
@@ -169,11 +184,12 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 <PanelLeftOpen className="size-4" strokeWidth={1.7} />
                             </button>
                         ) : null}
-                        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+                        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden"><WorkspaceSearchContext.Provider value={openSearch}>{children}</WorkspaceSearchContext.Provider></div>
                     </div>
                 </div>
 
-                {paletteOpen ? <Suspense fallback={null}><WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} onOpenAssets={!hideChrome ? toggleAssets : undefined} /></Suspense> : null}
+                {paletteOpen ? <Suspense fallback={null}><WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} onOpenAssets={!hideChrome ? toggleAssets : undefined} onOpenAgents={openAgents} /></Suspense> : null}
+                {agentsOpen && <Suspense fallback={null}><AgentConnections onClose={closeAgents} /></Suspense>}
             </div>
         </>
     );

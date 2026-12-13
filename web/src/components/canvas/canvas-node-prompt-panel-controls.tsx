@@ -22,7 +22,7 @@ import {
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { videoSettingsConstraints } from "@/lib/video-settings-constraints";
 import type { Asset } from "@/stores/use-asset-store";
-import { modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { isChannelModelEnabled, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { CanvasConnection, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
@@ -68,7 +68,7 @@ export function useCanvasNodeGenerationPreview({
     simpleMode: boolean;
     isRunning: boolean;
 }): CanvasNodeGenerationPanelPreview {
-    const { inputSummary, preflightError: livePreflightError } = useMemo(
+    const { inputSummary, preflightError } = useMemo(
         () => resolveCanvasNodeGenerationPreview(node, mode, prompt, referenceNodes, referenceConnections, assets),
         [assets, mode, node, prompt, referenceConnections, referenceNodes],
     );
@@ -81,19 +81,23 @@ export function useCanvasNodeGenerationPreview({
         options: modelRequestOptions(config, mode),
         videoSeconds: mode === "video" ? config.videoSeconds : undefined,
     };
-    const currentModelCompatibilityError = !simpleMode && availableModels.length && config.model
+    const priceChannel = resolveModelChannel(config, config.model);
+    const unavailable = Boolean(config.model) && !isChannelModelEnabled(priceChannel, config.model);
+    const livePreflightError = unavailable
+        ? "此节点的 API 或模型已停用或移除。请选择其他模型，或在「API 接入」中重新启用。"
+        : preflightError;
+    const currentModelCompatibilityError = !unavailable && !simpleMode && availableModels.length && config.model
         ? modelCompatibilityError(config, config.model, { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined })
         : "";
-    const priceChannel = resolveModelChannel(config, config.model);
     const costTarget = useMemo(
-        () => canvasNodeCostTarget({
+        () => unavailable ? null : canvasNodeCostTarget({
             mode,
             config,
             referenceImages: (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0),
             referenceVideos: requirements.input?.videoCount || 0,
             prompt,
         }),
-        [config, mode, prompt, requirements.input?.characterCount, requirements.input?.imageCount, requirements.input?.videoCount],
+        [config, mode, prompt, requirements.input?.characterCount, requirements.input?.imageCount, requirements.input?.videoCount, unavailable],
     );
     const { estimate, previousEstimate } = useGenerationCostEstimateState(costTarget, { refreshKey: priceChannel.modelProfiles?.length || 0 });
     const previousImagePrice = mode === "image" ? previousEstimate : null;
@@ -436,13 +440,7 @@ export function CanvasNodePromptFooterControls({
             disabledReason: modelCompatibilityError(config, option.value, selectionRequirements),
         };
     });
-    const footerActions = <div className="canvas-node-composer-actions ml-auto flex min-w-0 items-center gap-1">
-        {referenceControl}
-        {toolsControl}
-        {settingsControl}
-        {submitControl}
-    </div>;
-    const modelControl = simpleMode && !native.hasNativeProviders ? (
+    const modelControl = simpleMode && !native.hasNativeProviders && (!config.model || availableModels.includes(config.model)) ? (
         <span className="min-w-0 truncate px-2" style={{ color: theme.node.muted }}>
             {activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
         </span>
@@ -480,10 +478,16 @@ export function CanvasNodePromptFooterControls({
         </div>
     );
 
+    const footerActions = <div className="canvas-node-composer-actions w-full flex min-w-0 items-center gap-1">
+        {referenceControl}
+        {toolsControl}
+        {settingsControl}
+        {modelControl}
+        {submitControl}
+    </div>;
     return (
         <>
             <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
-                {modelControl}
                 {footerActions}
             </div>
             {nativeAction?.statusLine}

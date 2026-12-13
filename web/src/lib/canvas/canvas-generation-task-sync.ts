@@ -15,6 +15,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { applyGenerationConsumerEffect, generationEffectApplied } from "@/services/generation-consumer-dedupe";
 import { attachNodeEffectKey } from "@/services/generation-task-materializer";
 import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
+import { captureGenerationParameters } from "./canvas-node-metadata-contract";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { readNodeTaskOutcome, readyTaskOutcome } from "@/lib/task-outcome";
 import { canCanvasNodeAcceptGenerationTask, generationTaskInput, generationTaskNodeId } from "@/lib/canvas/canvas-generation-task-identity";
@@ -106,6 +107,7 @@ export function audioMetadata(audio: UploadedFile): CanvasNodeMetadata {
 export function applyGeneratedMediaResultMetadata(node: CanvasNodeData, media: CanvasNodeMetadata, extra: Partial<CanvasNodeMetadata> = {}): CanvasNodeMetadata {
     return mediaResultMetadata("generated", {
         ...node.metadata,
+        generationParameters: extra.externalCreation ? undefined : captureGenerationParameters({ ...node.metadata, ...media, ...extra }),
         workflowProvider: undefined,
         fileUploadAttemptId: undefined,
         externalCreation: undefined,
@@ -176,7 +178,6 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
             imageMetadata(normalizedImage),
             {
                 prompt,
-                ...(task.model?.trim() ? { model: task.model.trim() } : {}),
                 ...completedTaskMetadata(task),
                 ...(priorHistory?.length ? { imageHistory: priorHistory } : {}),
             },
@@ -431,6 +432,7 @@ function findGenerationTaskNode(nodes: CanvasNodeData[], task: GenerationTask, t
 
 function completedTaskMetadata(task: GenerationTask): CanvasNodeMetadata {
     return {
+        ...(task.model?.trim() ? { model: task.model.trim() } : {}),
         taskFailureDiagnostics: task.failureDiagnostics,
         taskProviderRequestId: task.providerRequestId,
         taskProviderCancelStatus: task.providerCancelStatus,

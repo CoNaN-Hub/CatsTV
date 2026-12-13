@@ -1,3 +1,4 @@
+import { isBackendInterruption } from "@/services/backend-interruption";
 import { bootstrapDesktopRuntime } from "@/services/desktop-runtime";
 import { appPathname } from "@/lib/app-routing";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
@@ -67,7 +68,20 @@ export async function startApplication() {
     }
 
     try {
-        const payload = await ensureWorkspaceStorageHydrated();
+        let payload: WorkspaceBootstrapPayload;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                payload = await ensureWorkspaceStorageHydrated();
+                break;
+            } catch (error) {
+                if (!isBackendInterruption(error) || attempt >= 4 || isEmbeddedRuntime()) throw error;
+                if (!progressMounted) {
+                    const { mountStandaloneStartupProgress } = await import("./mount-startup-error");
+                    progressMounted = mountStandaloneStartupProgress();
+                }
+                await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+            }
+        }
         settled = true;
         stopBootProgress();
         if (progressMounted) {

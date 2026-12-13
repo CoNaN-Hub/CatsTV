@@ -1,0 +1,166 @@
+.canvas-text-editor-modal .ant-modal {
+    top: 0;
+    margin: 0;
+    max-width: none;
+    padding: 0;
+}
+.canvas-document {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: radial-gradient(ellipse at 45% -55%, #292929, transparent 68%), #101010;
+    color: #eee;
+    overflow: hidden;
+}
+.canvas-document > header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    flex: none;
+}
+.canvas-document header :is(button, input),
+.canvas-document aside button {
+    color: inherit;
+    font-size: 14px;
+}
+.canvas-document header input {
+    min-width: 0;
+    background: none;
+    outline: none;
+    max-width: 22vw;
+}
+.doc-commands {
+    margin-left: auto;
+    border-radius: 24px;
+    background: #ffffff0a;
+    border: 1px solid #ffffff14;
+    display: flex;
+    padding: 2px;
+    align-items: center;
+}
+.canvas-document > header button,
+.doc-search button,
+.canvas-document aside button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 18px;
+}
+.canvas-document > header button:hover,
+.canvas-document aside button:hover,
+.doc-search button:hover {
+    background: #ffffff14;
+}
+.canvas-document > header button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.canvas-document :is(header, .doc-search) svg {
+    width: 16px;
+    height: 16px;
+}
+.canvas-document > header .doc-save {
+    font-size: 12px;
+    color: #aaa;
+    white-space: nowrap;
+}
+.doc-search,
+.canvas-document aside {
+    position: absolute;
+    z-index: 5;
+    right: 18px;
+    top: 58px;
+    padding: 8px 14px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 95%;
+    background: #252525;
+    border-radius: 16px;
+    color: #eee;
+    font-size: 13px;
+    box-shadow: 0 6px 24px #0005;
+}
+.doc-search input {
+    background: transparent;
+    outline: none;
+    min-width: 0;
+    flex: 1;
+}
+.canvas-document aside {
+    display: block;
+    width: 288px;
+    max-height: 72vh;
+    overflow: auto;
+}
+.canvas-document aside button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border-radius: 10px;
+}
+.canvas-document aside small,
+.canvas-document aside p {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.canvas-document aside small {
+    color: #aaa;
+}
+.canvas-document .ProseMirror {
+    font-size: var(--doc-size);
+    line-height: 1.9;
+    min-height: 72vh;
+    caret-color: white;
+}
+.canvas-document .ProseMirror ::selection {
+    background: #4b6388;
+}
+.canvas-document .doc-page {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    padding: 4vh 0 112px;
+}
+.canvas-document .doc-page p {
+    overflow-wrap: anywhere;
+}
+.canvas-document > .mw-footer {
+    height: 74px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+.doc-size {
+    position: absolute;
+    bottom: 20px;
+    right: 24px;
+    color: #ccc;
+    background: #1e1e1e;
+    border-radius: 24px;
+    padding: 8px 12px;
+    cursor: pointer;
+    z-index: 3;
+}
+@media (max-width: 740px) {
+    .canvas-document > header {
+        gap: 2px;
+        padding: 6px;
+    }
+    .canvas-document > header button {
+        padding: 5px;
+    }
+    .canvas-document .doc-size {
+        bottom: 82px;
+    }
+    .canvas-document > header input {
+        width: 72px;
+    }
+}

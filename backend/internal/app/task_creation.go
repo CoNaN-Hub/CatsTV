@@ -14,10 +14,13 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 }
 
 func (s *Service) requireCustomChannelsForTaskInput(input map[string]any) error {
-	if !taskInputUsesCustomChannel(input) {
+	if !modelcatalog.TaskInputUsesCustomChannel(input) {
 		return nil
 	}
-	return s.RequireFeature(FeatureCustomChannels)
+	if err := s.RequireFeature(FeatureCustomChannels); err != nil || !s.IsLocalMode() {
+		return err
+	}
+	return modelcatalog.ValidateLocalTaskSelection(input, s.ReadLocalModelConfig)
 }
 
 func (s *Service) taskSelectLookup() modelcatalog.TaskSelectLookup {
@@ -49,8 +52,4 @@ func (s *Service) resolveTaskModelSelection(input map[string]any, logicalModelID
 
 func (s *Service) resolveSystemChannelModelSelection(input map[string]any, taskType string, operation string) (map[string]any, error) {
 	return modelcatalog.ResolveSystemChannelModelSelection(input, taskType, operation, s.taskSelectLookup())
-}
-
-func taskInputUsesCustomChannel(input map[string]any) bool {
-	return modelcatalog.TaskInputUsesCustomChannel(input)
 }

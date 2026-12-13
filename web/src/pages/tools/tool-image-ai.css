@@ -8,38 +8,18 @@
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 28px;
-    min-block-size: clamp(340px, 47vh, 650px);
-    padding: clamp(16px, 3vw, 44px) 12px;
+    gap: clamp(16px, 2.5vh, 26px);
+    min-block-size: clamp(320px, 42vh, 530px);
+    padding: clamp(8px, 1.5vh, 20px) 0;
     background: var(--user-page-bg);
 }
 
-.tools-instruction-intro {
-    display: grid;
-    gap: 14px;
-    justify-items: center;
-    text-align: center;
-    max-width: 100%;
-}
-.tools-instruction-intro > span {
-    display: grid;
-    place-items: center;
-    width: 58px;
-    height: 58px;
-    border-radius: 18px;
-    color: var(--user-ink-muted);
-    border: 1px solid var(--user-border);
-    background: var(--user-surface);
-}
-.tools-instruction-intro h2 { margin: 3px 0 0; color: var(--user-ink); font-size: clamp(18px, 2vw, 24px); font-weight: 600; letter-spacing: .01em; }
-.tools-instruction-intro p { margin: 0; color: var(--user-ink-muted); font-size: 13px; }
-
 .tools-instruction-ingredients {
     display: grid;
-    width: min(100%, 620px);
+    width: min(100%, 780px);
     margin-inline: auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(12px, 3vw, 40px);
+    gap: clamp(12px, 1.5vw, 24px);
 }
 
 .tools-instruction-original,
@@ -54,12 +34,12 @@
 .tools-instruction-composer {
     display: grid;
     gap: 10px;
-    inline-size: min(100%, 840px);
+    inline-size: min(100%, 780px);
     min-inline-size: 0;
     margin-inline: auto;
     padding: 14px 16px;
     border: 1px solid var(--user-border);
-    border-radius: 22px;
+    border-radius: var(--user-radius-card);
     background: var(--user-surface);
 }
 
@@ -73,8 +53,8 @@
 .tools-instruction-section-header h2 {
     margin: 0;
     flex: none;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--fs-body);
+    font-weight: 500;
 }
 
 .tools-instruction-section-header span {
@@ -103,7 +83,7 @@
 
 .tools-instruction-original-preview,
 .tools-instruction-reference > .tools-instruction-empty {
-    min-block-size: 148px;
+    min-block-size: clamp(126px, 18vh, 170px);
 }
 
 .tools-instruction-original-preview:has(.tools-instruction-zoom) {
@@ -136,7 +116,7 @@
 .tools-instruction-add {
     inline-size: 100%;
     block-size: 100%;
-    border: 1px dashed var(--user-border-strong);
+    border: 1px dashed color-mix(in srgb, var(--user-ink-muted) 44%, transparent);
     cursor: pointer;
 }
 
@@ -159,7 +139,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-content: start;
-    min-block-size: 148px;
+    min-block-size: clamp(126px, 18vh, 170px);
     margin: 0;
     padding: 0;
     gap: 8px;
@@ -208,7 +188,6 @@
 .tools-instruction-model-label { color: var(--user-ink-muted); }
 .tools-instruction-composer textarea { resize: none; }
 .tools-instruction-composer .ant-input { background: transparent; }
-.tools-instruction-composer .ant-segmented { justify-self: start; }
 
 .tools-instruction-enlarged {
     display: block;

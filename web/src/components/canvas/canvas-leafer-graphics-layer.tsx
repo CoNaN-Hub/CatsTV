@@ -211,9 +211,9 @@ function syncOverlayContent(scene: OverlayScene, props: CanvasLeaferGraphicsLaye
                 props.connectionTargetNodeId ? props.nodeById.get(props.connectionTargetNodeId) : undefined,
                 props.scriptScrollTopById[connecting.nodeId] || 0,
             ),
-            stroke: props.theme.accent.primary,
+            stroke: props.connectionTargetNodeId ? props.theme.node.text : props.theme.node.muted,
             strokeCap: "round",
-            opacity: 0.72,
+            opacity: props.connectionTargetNodeId ? 0.95 : 0.72,
         });
     }
 
@@ -268,7 +268,7 @@ function syncViewport(viewport: ViewportTransform, width: number, height: number
         dashPattern: [4 / scale, 4 / scale],
         opacity: 0.68,
     });
-    overlay.draft.set({ strokeWidth: 1.4 / scale, dashPattern: [8 / scale, 8 / scale] });
+    overlay.draft.set({ strokeWidth: 1.8 / scale, dashPattern: [2 / scale, 6 / scale] });
     overlay.guides.set({
         visible: typeof props.alignmentGuides.vertical === "number" || typeof props.alignmentGuides.horizontal === "number",
         path: guidePath(viewport, width, height, props.alignmentGuides),

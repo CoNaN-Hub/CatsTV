@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import {
     cancelAtelierGeneration,
     findAtelierGeneration,
@@ -33,5 +34,5 @@ export const relayAtelierTool: ToolRelay = async (action, payload, context) => {
         if (action === "generate-result") return readAtelierGeneration(taskId, options);
         if (action === "generate-cancel") return cancelAtelierGeneration(taskId, options);
     }
-    throw new Error("这项操作未连接到 BeefTV。");
+    throw new Error(`这项操作未连接到 ${PRODUCT_NAME}。`);
 };

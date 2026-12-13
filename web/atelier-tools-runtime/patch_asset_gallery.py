@@ -1,4 +1,4 @@
-"""Forward original Atelier material selections through the BeefTV frame port."""
+"""Forward original Atelier material selections through the Cat‘s TV frame port."""
 from pathlib import Path
 
 
@@ -37,7 +37,7 @@ def patch_asset_gallery(output: Path):
         code = code.replace(before, after)
     path.write_text(code)
 
-    # These pickers now show BeefTV library entries through getCanvasNodes.
+    # These pickers now show Cat‘s TV library entries through getCanvasNodes.
     for component in (
         "AssetFlow", "CharacterActions", "EightDirections", "FrameTween", "FreeSequence",
         "GameImageProcess", "GifMerge", "Hd2dCharacter", "ImageMatte", "LayerComposer",
@@ -48,12 +48,12 @@ def patch_asset_gallery(output: Path):
         code = picker.read_text()
         if code.count('"当前画布"') != 1:
             raise ValueError(f"Could not identify the material tab in {picker.name}.")
-        picker.write_text(code.replace('"当前画布"', '"BeefTV 素材库"'))
+        picker.write_text(code.replace('"当前画布"', '"Cat‘s TV 素材库"'))
     picker, = output.glob("StudioMotionAssetPicker-*.js")
     code = picker.read_text()
     if code.count('"当前画布"') != 1:
         raise ValueError(f"Could not identify the material tab in {picker.name}.")
-    picker.write_text(code.replace('"当前画布"', '"BeefTV 素材库"'))
+    picker.write_text(code.replace('"当前画布"', '"Cat‘s TV 素材库"'))
 
     optimizer, = output.glob("Hd2dOptimizeWorkspace-*.js")
     code = optimizer.read_text()

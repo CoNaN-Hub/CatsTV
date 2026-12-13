@@ -98,7 +98,7 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 const settings = footer.getByRole("button", { name: /^高级设置/ });
                 const settingsBox = (await settings.boundingBox())!;
                 const modelBox = (await modelPicker.boundingBox())!;
-                expect(modelBox.x + modelBox.width).toBeLessThanOrEqual(settingsBox.x);
+                expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(modelBox.x);
                 expect(await footer.getByRole("button", { name: "点选连线引用", exact: true }).count()).toBe(0);
                 await settings.click();
                 const popover = page.locator("[data-canvas-settings-popover]");

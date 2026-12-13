@@ -1,18 +1,18 @@
-import { useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Button, Input, Segmented } from "antd";
-import { Brush, Images, Shirt, WandSparkles } from "lucide-react";
+import { Brush, WandSparkles } from "lucide-react";
 
 import { ImageMaskSelectionDialog } from "@/components/canvas/canvas-node-mask-edit-dialog";
 import { ModelPicker } from "@/components/model-picker";
 import { TRY_ON_BATCH_PROMPT } from "@/lib/canvas/canvas-batch-table";
-import { modelCompatibilityError, resolveCompatibleModel, resolveModelGenerationDefaults, type ModelRequirements } from "@/lib/model-selection";
-import { selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
+import { resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
+import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
+import { imageToolModelConfig } from "./tools-ai-models";
 import { ToolImageEditIngredients, type ToolImageReferenceDraft } from "./tool-image-ai-ingredients";
 import { removeToolImageReferenceMention, runToolImageEdit, toolImageReferenceError, TOOL_IMAGE_REFERENCE_LIMIT } from "./tool-image-ai-runtime";
 import type { AiToolControlsProps } from "./tools-ai-contract";
 import "./tool-image-ai.css";
 
-const imageEditInput = { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 };
 const productModes = {
     tryOn: { label: "虚拟试穿", primary: "人物图", reference: "服装图", limit: 1, prompt: TRY_ON_BATCH_PROMPT },
     multi: { label: "多图编辑", primary: "原图", reference: "参考图", limit: 3,
@@ -30,7 +30,7 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     onClearSource?: () => void;
     onBrowseSource?: () => void;
 }) {
-    const config = useEffectiveConfig();
+    const config = useEffectiveToolConfig();
     const promptId = useId();
     const [prompt, setPrompt] = useState("");
     const composerRef = useRef<ComponentRef<typeof Input.TextArea>>(null);
@@ -44,11 +44,9 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const mode = product ? productModes[productMode] : undefined;
     const limit = mode?.limit ?? TOOL_IMAGE_REFERENCE_LIMIT;
     const imageCount = 1 + (masked ? 0 : Math.max(mode ? 1 : 0, references.length));
-    const requirements: ModelRequirements = { capability: "image", input: { ...imageEditInput, imageCount }, imageMask: masked };
-    const models = selectableModelsByCapability(config, "image");
+    const { pickerConfig, requirements } = useMemo(() => imageToolModelConfig(config, imageCount, masked), [config, imageCount, masked]);
     const preferred = resolveCompatibleModel(config, preferredModel || config.imageModel || config.model, requirements);
-    const isCompatible = (model: string) => !modelCompatibilityError(config, model, requirements);
-    const model = models.includes(preferred) && isCompatible(preferred) ? preferred : models.find(isCompatible) || "";
+    const model = pickerConfig.models.includes(preferred) ? preferred : pickerConfig.models[0] ?? "";
     const validSource = source?.kind === "image" && Boolean(previewUrl);
     const missingReference = !masked && toolImageReferenceError(prompt, imageCount);
     const productInputError = mode && (references.length < 1 ? `请添加${mode.reference}` : references.length > limit ? `当前模式最多使用 ${limit} 张${mode.reference}` : "");
@@ -72,18 +70,18 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const modelPicker = (
         <div className="tools-number-field">
             <span className={masked ? undefined : "tools-instruction-model-label"}>图片模型</span>
-            <ModelPicker config={config} value={model} onChange={setPreferredModel} capability="image"
+            <ModelPicker config={pickerConfig} showConfiguredModelName value={model} onChange={setPreferredModel} capability="image"
                 requirements={requirements} fullWidth placeholder="选择图片模型" />
             {!model ? <small role="status">{masked
                 ? "请在模型设置中添加支持蒙版编辑的图片模型。"
-                : imageCount > 1 ? `当前没有支持 ${imageCount} 张输入图片的模型，可移除部分参考图或在模型设置中添加模型。` : "请在模型设置中添加支持参考图的图片模型。"}</small> : null}
+                : imageCount > 1 ? `当前没有支持 ${imageCount} 张输入图片的模型，请检查模型设置。` : "请在模型设置中添加支持参考图的图片模型。"}</small> : null}
         </div>
     );
     const promptField = (
         <label className="tools-number-field" htmlFor={promptId}>
             <span className={masked ? undefined : "sr-only"}>修改要求</span>
             <Input.TextArea ref={composerRef} id={promptId} value={prompt} onChange={(event) => setPrompt(event.target.value)}
-                placeholder={masked ? "描述选区需要如何修改" : mode ? "描述这次制作的意图，也可直接使用当前模式。" : "描述画面，点击缩略图或输入 @ 引用图片…"}
+                placeholder={masked ? "描述选区需要如何修改" : mode ? "补充合图要求（可选）" : "描述修改要求，点击编号或输入 @ 引用图片"}
                 autoSize={{ minRows: 3, maxRows: 6 }} disabled={busy}
                 aria-invalid={Boolean(missingReference)} />
         </label>
@@ -110,11 +108,8 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     if (!masked) return <div className="tools-instruction-workspace">
         <ToolImageEditIngredients source={source} previewUrl={previewUrl} previewError={previewError} sourceControls={sourceControls}
             primaryLabel={mode?.primary} referenceLabel={mode?.reference} limit={limit}
-            intro={<div className="tools-instruction-intro">
-                <span>{mode ? <Shirt size={24} aria-hidden="true" /> : <Images size={24} aria-hidden="true" />}</span>
-                <h2>{mode ? "让商品，融入真实的故事" : "同一件产品，换一种画面"}</h2>
-                <p>{mode ? "试穿服装、组合多张素材，或让人物自然手持产品。" : "最多四张图。在指令里点击编号，指定要修改或参考的图片。"}</p>
-            </div>}
+            intro={mode && <Segmented aria-label="创作模式" disabled={busy} value={productMode} onChange={setProductMode}
+                options={Object.entries(productModes).map(([value, item]) => ({ value: value as keyof typeof productModes, label: item.label }))} />}
             onChooseFile={onChooseFile} onClearSource={onClearSource} onBrowseSource={onBrowseSource} references={references} busy={busy}
             onAdd={(items) => setReferences((previous) => [...previous, ...items.slice(0, Math.max(0, limit - previous.length))])}
             onRemove={(index) => {
@@ -130,8 +125,6 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
                 {modelPicker}
                 {submitButton}
             </div>
-            {mode ? <Segmented aria-label="创作模式" disabled={busy} value={productMode} onChange={setProductMode}
-                options={Object.entries(productModes).map(([value, item]) => ({ value: value as keyof typeof productModes, label: item.label }))} /> : null}
         </section>
     </div>;
 

@@ -11,6 +11,7 @@ export type LocalCreationKind = "text" | "image" | "video" | "audio";
 export type LocalCreationOptions = CanvasCreationSettings & {
     prompt: string;
     kind: LocalCreationKind;
+    imageEdit?: "layers" | "motion";
     existingVideo?: boolean;
     existingMedia?: boolean;
 };
@@ -21,8 +22,10 @@ export type LocalCreationJob = {
     kind: LocalCreationKind;
     state: "running" | "pending" | "awaiting_confirmation" | "completed" | "failed" | "interrupted";
     prompt?: string;
-    settings?: CanvasCreationSettings;
+    settings?: CanvasCreationSettings & Pick<LocalCreationOptions, "imageEdit">;
     text?: string;
+    layerIds?: string[];
+    angleIds?: string[];
     resourceId?: string;
     providerJobId?: string;
     canRetryMedia?: boolean;
@@ -39,6 +42,7 @@ export type LocalCreationStatus = {
     audioConnected?: boolean;
     automaticTabs?: boolean;
     audioRecovery?: boolean;
+    geminiImageEdit?: boolean;
     geminiVideoRecovery?: boolean;
     flowSettings?: boolean;
     detail: string;
@@ -49,7 +53,8 @@ export type LocalCreationStatus = {
     audioTools?: Record<string, string[]>;
     modelNames?: Record<string, string>;
     catalogReady?: boolean;
-    reasoningEfforts?: Record<string, ("low" | "medium" | "high")[]>;
+    reasoningEfforts?: Record<string, string[]>;
+    defaultReasoningEfforts?: Record<string, string>;
     credits?: number;
     vip?: boolean;
     accountType?: string;

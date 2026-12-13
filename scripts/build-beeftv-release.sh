@@ -69,7 +69,7 @@ if [[ "$AGENT_TARGET" == darwin/* ]]; then
   export CGO_ENABLED=1
 fi
 
-echo "Building BeefTV $VERSION_VALUE ($COMMIT_VALUE)"
+echo "Building Cat‘s TV $VERSION_VALUE ($COMMIT_VALUE)"
 
 # The frontend embeds the source index, so the native packet must exist before
 # Wails builds it. Keep the runtime outside Wails' -clean output directory.
@@ -226,6 +226,8 @@ APP_PLIST="$APP_BUNDLE/Contents/Info.plist"
 if [[ -f "$APP_PLIST" ]] && command -v plutil >/dev/null 2>&1; then
   MACOS_VERSION="${VERSION_VALUE#v}"
   MACOS_VERSION="${MACOS_VERSION%%-*}"
+  plutil -replace CFBundleName -string "Cat‘s TV" "$APP_PLIST"
+  plutil -replace CFBundleDisplayName -string "Cat‘s TV" "$APP_PLIST"
   plutil -replace CFBundleShortVersionString -string "$MACOS_VERSION" "$APP_PLIST"
   plutil -replace CFBundleVersion -string "$MACOS_VERSION" "$APP_PLIST"
 fi

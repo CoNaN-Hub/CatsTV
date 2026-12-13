@@ -251,15 +251,6 @@ html:not(.dark) .creation-studio-control:hover,
     html:not(.dark) .creation-chat-control:hover,
     html:not(.dark) .creation-chat-composer .creation-model-picker.canvas-composer-model-picker:hover { border-color: rgba(20, 26, 35, .2); background: #e9edf1; }
 
-    .creation-control-popover-surface {
-        border: 0 !important;
-        border-radius: 12px !important;
-        background: #202227 !important;
-        box-shadow: 0 16px 38px rgba(0, 0, 0, .36) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-    }
-
     .creation-parameter-menu { width: 292px; padding: 12px; }
     .creation-parameter-section + .creation-parameter-section { margin-top: 14px; }
     .creation-parameter-section h3 { margin: 0 0 8px; color: #858c97; font-size: 11px; font-weight: 500; }
@@ -295,7 +286,6 @@ html:not(.dark) .creation-studio-control:hover,
     .creation-range-wrap input::-moz-range-track { height: 5px; }
     .creation-range-wrap input::-moz-range-thumb { width: 7px; height: 19px; border-radius: 4px; }
     .creation-range-labels { margin-top: 3px; font-size: 10px; }
-    html:not(.dark) .creation-control-popover-surface { background: #fff !important; box-shadow: 0 14px 34px rgba(20, 26, 35, .14) !important; }
     html:not(.dark) .creation-parameter-section h3, html:not(.dark) .creation-duration-menu > div:first-child { color: #7b8490; }
     html:not(.dark) .creation-choice-grid button { color: #4d5661; }
     html:not(.dark) .creation-duration-menu strong { color: #20242a; }

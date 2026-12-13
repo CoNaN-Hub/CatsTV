@@ -30,19 +30,6 @@ const TEAM_STATUS: Record<GoalTeam["status"], string> = {
     running: "专员协作中", completed: "专员交付记录", failed: "有分工未完成", cancelled: "协作已停止",
 };
 
-export function GoalTeamWelcome({ onExample }: { onExample: (goal: string) => void }) {
-    return <div className="canvas-assistant-empty canvas-team-welcome">
-        <div className="canvas-team-illustration">
-            <AgentAvatar role="generalist" state="idle" />
-        </div>
-        <h3>这次想做什么？</h3>
-        <p>直接说你的需求，Super Agent 会接着对话和画布里的内容做下去。</p>
-        <button type="button" className="canvas-team-example" onClick={() => onExample("把我的创意整理成 30 秒短片方案，交付剧本、分镜和声音设计。")}>
-            试试 30 秒短片方案 <ChevronRight size={13} aria-hidden="true" />
-        </button>
-    </div>;
-}
-
 const REWORK_REASON = {
     requested: "按新要求修改", dependency_changed: "上游交付已变更，重新执行", review_feedback: "按验收意见修改",
 };

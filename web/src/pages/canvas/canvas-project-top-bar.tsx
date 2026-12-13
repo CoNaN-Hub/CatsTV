@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link } from "react-router";
-import { Check, ChevronDown, ChevronUp, Clapperboard, CloudUpload, Columns2, CopyPlus, Focus, FolderKanban, Gauge, History, Home, LayoutGrid, MoreHorizontal, Pencil, Plus, Redo2, Save, Search, Sparkles, Trash2, Undo2, Upload, Workflow, X } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
+import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
+import { WorkspaceSearchContext } from "@/components/layout/workspace-search-context";
+import { Check, ChevronDown, ChevronUp, Clapperboard, Columns2, CopyPlus, Download, Focus, FolderKanban, FolderPlus, Gauge, History, LayoutGrid, MoreHorizontal, Pencil, Plus, Search, Workflow, X } from "lucide-react";
 import { App, Button, Dropdown, Tooltip } from "antd";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
@@ -25,8 +27,6 @@ type CanvasTopBarProps = {
     onToggleVersions: () => void;
     onOpenWorkflows?: () => void;
     workflowsOpen?: boolean;
-    assistantOpen?: boolean;
-    onToggleAssistant?: () => void;
     title: string;
     titleDraft: string;
     isTitleEditing: boolean;
@@ -75,8 +75,6 @@ export function CanvasTopBar({
     onToggleVersions,
     onOpenWorkflows,
     workflowsOpen = false,
-    assistantOpen = false,
-    onToggleAssistant,
     title,
     titleDraft,
     isTitleEditing,
@@ -112,6 +110,13 @@ export function CanvasTopBar({
     onDuplicateProject,
     libtvReadonlyChrome = false,
 }: CanvasTopBarProps) {
+    const openWorkspaceSearch = useContext(WorkspaceSearchContext);
+    const searchAction = workspaceNavigation && openWorkspaceSearch ? (
+        <CanvasTopBarTooltip label="搜索工作区 ⌘K">
+            <Button type="text" className="canvas-topbar-action"
+                icon={<Search className="size-4" />} aria-label="搜索工作区" onClick={openWorkspaceSearch} />
+        </CanvasTopBarTooltip>
+    ) : null;
     const { message } = App.useApp();
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
@@ -205,21 +210,16 @@ export function CanvasTopBar({
             <div className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2">
                 <div className="pointer-events-none flex items-center gap-2">
                 <div className={`${workspaceNavigation ? "canvas-workbench-breadcrumb" : "canvas-topbar-cluster"} canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-2`} style={workspaceNavigation ? undefined : dockStyle}>
-                    <Dropdown
+                    {workspaceNavigation ? <CanvasSpaceMenu /> : (
+                        <Dropdown
                             trigger={["click"]}
                             placement="bottomLeft"
                             align={{ offset: [-4, 6] }}
-                            overlayClassName="canvas-project-primary-menu"
+                            classNames={{ root: "canvas-project-primary-menu" }}
                             menu={{
                                 items: [
-                                    ...(workspaceNavigation ? [
-                                        { key: "current", icon: <Workflow size={16} />, label: <span className="flex items-center justify-between gap-4">Canvas<Check size={14} aria-label="当前空间" /></span> },
-                                        { key: "creation", icon: <Clapperboard size={16} />, label: <Link to="/create">创作工作区</Link> },
-                                        { key: "projects", icon: <LayoutGrid size={16} />, label: <Link to="/project">全部 Canvas 项目</Link> },
-                                    ] : [
-                                        { key: "home", label: <Link to="/">回到主页</Link> },
-                                        { key: "projects", label: <Link to="/canvas">全部项目</Link> },
-                                    ]),
+                                    { key: "home", label: <Link to="/">回到主页</Link> },
+                                    { key: "projects", label: <Link to="/canvas">全部项目</Link> },
                                     { type: "divider" },
                                     { key: "new", label: <Link to="/canvas?mode=new">创建新项目</Link> },
                                     ...(currentCanvasId ? [
@@ -230,15 +230,16 @@ export function CanvasTopBar({
                                 ],
                             }}
                         >
-                            <button type="button" className={`canvas-topbar-action inline-flex items-center justify-center rounded-full ${workspaceNavigation ? "h-9 shrink-0 gap-1.5 px-2.5 text-sm" : "canvas-topbar-project-menu-button size-9 gap-0.5"}`} style={{ color: workspaceNavigation ? theme.node.muted : theme.node.text }} aria-label={workspaceNavigation ? "切换创作空间" : "打开画布菜单"} aria-haspopup="menu">
-                                {workspaceNavigation ? <><Workflow size={15} aria-hidden="true" />Canvas</> : libtvChrome ? (
+                            <button type="button" className="canvas-topbar-action canvas-topbar-project-menu-button inline-flex size-9 items-center justify-center gap-0.5 rounded-full" style={{ color: theme.node.text }} aria-label="打开画布菜单" aria-haspopup="menu">
+                                {libtvChrome ? (
                                     <span className="canvas-topbar-libtv-brand-mark" aria-hidden="true" />
                                 ) : (
-                                    <BrandLogoFrame className="canvas-topbar-brand-mark" logoClassName="canvas-topbar-brand-mark-image" alt="" fallback={<span className="canvas-topbar-brand-mark-fallback" aria-hidden="true">B</span>} />
+                                    <BrandLogoFrame className="canvas-topbar-brand-mark" logoClassName="canvas-topbar-brand-mark-image" alt="" fallback={<span className="canvas-topbar-brand-mark-fallback" aria-hidden="true">C</span>} />
                                 )}
                                 <ChevronDown className="size-2.5 opacity-55" aria-hidden="true" />
                             </button>
-                    </Dropdown>
+                        </Dropdown>
+                    )}
                     {workspaceNavigation ? <span className="canvas-workbench-breadcrumb-divider" aria-hidden="true" /> : null}
 
                     <div ref={titleRef} className="canvas-topbar-title-block flex min-w-0 flex-auto flex-col items-start overflow-hidden">
@@ -300,12 +301,14 @@ export function CanvasTopBar({
                         popupRender={() => (
                             <div
                                 className="canvas-topbar-canvas-menu-panel"
+                                data-canvas-keyboard-scope
+                                data-canvas-no-zoom
                                 style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                                 onPointerDown={(event) => event.stopPropagation()}
                             >
                                 <div className="canvas-topbar-canvas-menu-header">
                                     <span className="canvas-topbar-canvas-menu-heading">画布</span>
-                                    <button type="button" className="canvas-topbar-canvas-menu-add" onClick={onCreateCanvas} aria-label="新建画布">
+                                    <button type="button" className="canvas-topbar-canvas-menu-add" onClick={() => { setCanvasMenuOpen(false); onCreateCanvas?.(); }} aria-label="新建画布">
                                         <Plus className="size-6" />
                                     </button>
                                 </div>
@@ -336,7 +339,7 @@ export function CanvasTopBar({
                                                         }}
                                                     />
                                                 ) : (
-                                                    <button type="button" className="canvas-topbar-canvas-menu-select" onClick={() => onSwitchCanvas?.(canvas.id)} aria-current={selected ? "page" : undefined}>
+                                                    <button type="button" className="canvas-topbar-canvas-menu-select" onClick={() => { setCanvasMenuOpen(false); onSwitchCanvas?.(canvas.id); }} aria-current={selected ? "page" : undefined}>
                                                         <span>{canvasLabel}</span>
                                                     </button>
                                                 )}
@@ -354,8 +357,8 @@ export function CanvasTopBar({
                                                                 { key: "new-window", label: "在新窗口打开", onClick: () => onOpenCanvasInNewWindow?.(canvas.id) },
                                                                 { key: "rename", label: "重命名画布", onClick: () => { setCanvasMenuOpen(true); setRenameCanvas({ id: canvas.id, title: canvasLabel }); } },
                                                                 { key: "duplicate", label: "复制画布", onClick: () => void onDuplicateCanvas?.(canvas.id) },
-                                                                { key: "export", label: "导出画布", onClick: () => void runExport(canvas.id, true) },
-                                                                { key: "delete", danger: true, label: "删除画布", onClick: () => void onDeleteCanvas?.(canvas.id) },
+                                                                { key: "export", label: "导出画布", onClick: () => { setCanvasMenuOpen(false); void runExport(canvas.id, true); } },
+                                                                { key: "delete", danger: true, label: "删除画布", onClick: () => { setCanvasMenuOpen(false); void onDeleteCanvas?.(canvas.id); } },
                                                             ],
                                                         }}
                                                     >
@@ -368,6 +371,18 @@ export function CanvasTopBar({
                                         );
                                     })}
                                 </div>
+                                {workspaceNavigation ? (
+                                    <div className="canvas-topbar-project-actions">
+                                        <Link to="/canvas?mode=new" onClick={() => setCanvasMenuOpen(false)}>
+                                            <FolderPlus size={15} />创建新项目
+                                        </Link>
+                                        {currentCanvasId ? (
+                                            <button type="button" onClick={() => { setCanvasMenuOpen(false); void runExport(currentCanvasId, false); }}>
+                                                <Download size={15} />导出全部画布
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                ) : null}
                             </div>
                         )}
                     >
@@ -399,27 +414,14 @@ export function CanvasTopBar({
 
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex`} style={workspaceNavigation ? undefined : dockStyle}>
                     {providerBalances}
+                    {searchAction}
                     {onOpenWorkflows ? <Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-9 !rounded-xl !px-2.5" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} onClick={onOpenWorkflows}>工作流</Button> : null}
-                    {onToggleAssistant ? (
-                        <CanvasTopBarTooltip label="Agent（Ctrl/Cmd + J）">
-                            <Button
-                                type="text"
-                                className="canvas-topbar-action canvas-topbar-agent-button !h-9 !rounded-xl !px-2.5 !font-medium"
-                                style={{ color: theme.node.text, background: assistantOpen ? theme.toolbar.activeBg : undefined }}
-                                icon={<Sparkles className="size-4" />}
-                                onClick={onToggleAssistant}
-                                aria-label="Agent"
-                                aria-pressed={assistantOpen}
-                            >
-                                Agent
-                            </Button>
-                        </CanvasTopBarTooltip>
-                    ) : null}
                     {!libtvChrome ? <CanvasTopBarTooltip label="版本记录"><Button type="text" className="canvas-topbar-action !h-9 !w-9 !min-w-9 !rounded-xl !p-0" style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }} icon={<History className="size-4" />} onClick={onToggleVersions} aria-label="版本记录" aria-pressed={versionsOpen} /></CanvasTopBarTooltip> : null}
                 </div>
 
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1.5 lg:hidden`} style={workspaceNavigation ? undefined : dockStyle}>
                     {providerBalances}
+                    {searchAction}
                     {onOpenWorkflows ? <CanvasTopBarTooltip label="工作流"><Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} aria-label="工作流" onClick={onOpenWorkflows} /></CanvasTopBarTooltip> : null}
                     <CanvasTopBarTooltip label="搜索画布节点">
                         <Button
@@ -466,21 +468,6 @@ export function CanvasTopBar({
                             </Button>
                         </CanvasTopBarTooltip>
                     ) : null}
-                    {onToggleAssistant ? (
-                        <CanvasTopBarTooltip label="Agent（Ctrl/Cmd + J）">
-                            <Button
-                                type="text"
-                                className="canvas-topbar-action canvas-topbar-agent-button !h-10 !rounded-xl !px-2.5 !font-medium"
-                                style={{ color: theme.node.text, background: assistantOpen ? theme.toolbar.activeBg : undefined }}
-                                icon={<Sparkles className="size-4" />}
-                                onClick={onToggleAssistant}
-                                aria-label="Agent"
-                                aria-pressed={assistantOpen}
-                            >
-                                <span className="sr-only">Agent</span>
-                            </Button>
-                        </CanvasTopBarTooltip>
-                    ) : null}
                     <CanvasTopBarTooltip label="版本记录">
                         <Button
                             type="text"
@@ -511,12 +498,35 @@ function CanvasTopBarTooltip({ label, children }: { label: string; children: Rea
     );
 }
 
-function MenuLabel({ text, shortcut }: { text: string; shortcut: string }) {
+function CanvasMark() {
     return (
-        <span className="flex min-w-36 items-center justify-between gap-8">
-            <span>{text}</span>
-            <span className="text-xs opacity-45">{shortcut}</span>
-        </span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
+            <rect x="3" y="3" width="8" height="8" rx="1.5" />
+            <circle cx="16.5" cy="16.5" r="4.5" />
+        </svg>
+    );
+}
+
+function CanvasSpaceMenu() {
+    const navigate = useNavigate();
+    return (
+        <MenuTrigger>
+            <AriaButton className="canvas-topbar-action canvas-space-trigger" aria-label="切换创作空间">
+                <CanvasMark />Canvas<ChevronDown size={12} />
+            </AriaButton>
+            <Popover placement="bottom start" offset={4} className="canvas-space-popover" data-canvas-keyboard-scope data-canvas-no-zoom>
+                <div className="canvas-space-heading">创作空间</div>
+                <Menu aria-label="创作空间" className="canvas-space-menu">
+                    <MenuItem id="canvas" aria-label="Canvas，当前空间" textValue="Canvas">
+                        <CanvasMark />Canvas<Check className="canvas-space-current" size={15} />
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem id="projects" textValue="全部 Canvas 项目" onAction={() => void navigate("/project")}>
+                        <LayoutGrid size={15} />全部 Canvas 项目
+                    </MenuItem>
+                </Menu>
+            </Popover>
+        </MenuTrigger>
     );
 }
 

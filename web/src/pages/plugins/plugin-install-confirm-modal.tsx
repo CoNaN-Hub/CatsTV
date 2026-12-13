@@ -1,3 +1,4 @@
+import { formatCatalogCopy, PRODUCT_NAME } from "@/lib/product-brand";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Input, Segmented } from "antd";
@@ -96,22 +97,22 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                                 <div className="text-base font-semibold text-foreground">{draftRequest.name || draftRequest.source}</div>
                                 {draftRequest.version || draftRequest.author ? (
                                     <div className="mt-0.5 text-xs text-foreground/60">
-                                        {[draftRequest.version ? `版本 ${draftRequest.version}` : "", draftRequest.author ? `作者 ${draftRequest.author}` : ""].filter(Boolean).join(" · ")}
+                                        {[draftRequest.version ? `版本 ${draftRequest.version}` : "", draftRequest.author ? `作者 ${formatCatalogCopy(draftRequest.author, "author")}` : ""].filter(Boolean).join(" · ")}
                                     </div>
                                 ) : null}
                             </div>
                             <span className="plugin-source-label">{installSourceLabel(draftRequest)}</span>
                         </div>
-                        {draftRequest.description ? <p className="mt-2 text-xs leading-relaxed text-foreground/75">{draftRequest.description}</p> : null}
+                        {draftRequest.description ? <p className="mt-2 text-xs leading-relaxed text-foreground/75">{formatCatalogCopy(draftRequest.description)}</p> : null}
                     </div>
 
                     <div className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
                         <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
                             <AlertTriangle className="size-4 shrink-0" />
-                            <span>这是第三方插件，BeefTV 没有审核过它的代码</span>
+                            <span>这是第三方插件，{PRODUCT_NAME} 没有审核过它的代码</span>
                         </div>
                         <p className="m-0 leading-relaxed text-foreground/85">
-                            {draftRequest.isUpdate ? "更新后" : "安装后"}，它能读取 BeefTV 里的数据，包括你在本机保存的 API Key，也能调用付费生成，费用从你的账户扣。请只{draftRequest.isUpdate ? "更新" : "安装"}你信任的插件。
+                            {draftRequest.isUpdate ? "更新后" : "安装后"}，它能读取 {PRODUCT_NAME} 里的数据，包括你在本机保存的 API Key，也能调用付费生成，费用从你的账户扣。请只{draftRequest.isUpdate ? "更新" : "安装"}你信任的插件。
                         </p>
                     </div>
 

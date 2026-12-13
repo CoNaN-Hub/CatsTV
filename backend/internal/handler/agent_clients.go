@@ -41,7 +41,7 @@ func RegisterAgentClientRoutes(r gin.IRouter, svc ownerCredentialDirs, clients a
 		if !requireDesktopUITrust(c, svc, desktopTrust) {
 			return
 		}
-		cliPath, cliAvailable := bundledCLIPath()
+		cliPath, cliAvailable := integrationCLIPath()
 		installCommand := ""
 		if cliAvailable {
 			installCommand = cliInstallCommand(cliPath)
@@ -53,7 +53,7 @@ func RegisterAgentClientRoutes(r gin.IRouter, svc ownerCredentialDirs, clients a
 		// One-click integration only exists on the desktop profile. The server
 		// profile has no desktop trust and never touches the user's home.
 		if desktopTrust != nil {
-			payload["integrations"] = integrationViews(newIntegrationManager(svc.DataDir()), clients, cliPath, svc.DataDir())
+			payload["integrations"] = integrationViews(newIntegrationManager(svc.DataDir()), clients, cliPath)
 		}
 		ok(c, payload)
 	})
@@ -73,9 +73,9 @@ func RegisterAgentClientRoutes(r gin.IRouter, svc ownerCredentialDirs, clients a
 			return
 		}
 		kind := agentops.NormalizeClientKind(req.Kind)
-		cliPath, available := bundledCLIPath()
+		cliPath, available := integrationCLIPath()
 		if !available {
-			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 BeefTV。", nil))
+			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 Cat‘s TV。", nil))
 			return
 		}
 		dataDir, err := filepath.Abs(svc.DataDir())
@@ -83,7 +83,7 @@ func RegisterAgentClientRoutes(r gin.IRouter, svc ownerCredentialDirs, clients a
 			failInternal(c, http.StatusInternalServerError, err)
 			return
 		}
-		reg, token, err := clients.RegisterClient(string(kind), req.Label, agentops.ClientMode(strings.TrimSpace(req.Mode)), agentops.ClientApprovalMode(req.ApprovalMode))
+		reg, token, err := clients.RegisterClient(string(kind), req.Label, agentops.ClientMode(req.Mode), agentops.ClientApprovalMode(req.ApprovalMode))
 		if err != nil {
 			failAgentOps(c, err)
 			return
@@ -213,20 +213,23 @@ func clientSetup(kind agentops.ClientKind, cliPath, dataDir string, reg agentops
 	launch := agentconnect.ManualLaunch(cliPath, dataDir, reg.Mode, reg.ID, token)
 	serveArgs := strings.Join(launch.Args, " ")
 	switch kind {
+	case agentops.ClientKindWorkBuddy, agentops.ClientKindAntigravity:
+		return gin.H{"kind": string(kind), "title": "将 Cat‘s TV 合并到 " + agentconnect.DisplayName(kind) + " 的 MCP 配置",
+			"json": mcpServersJSON(launch)}
 	case agentops.ClientKindCodex:
 		command := "codex mcp add beeftv" +
 			" --env BEEFTV_DATA_DIR=" + shellQuote(dataDir) +
 			" --env BEEFTV_CLIENT_ID=" + shellQuote(reg.ID) +
 			" --env BEEFTV_CLIENT_TOKEN=" + shellQuote(token) +
 			" -- " + shellQuote(launch.Command) + " " + serveArgs
-		return gin.H{"kind": string(kind), "title": "在 Codex 里加上 BeefTV", "command": command}
+		return gin.H{"kind": string(kind), "title": "在 Codex 里加上 Cat‘s TV", "command": command}
 	case agentops.ClientKindClaude:
 		command := "claude mcp add beeftv --scope user" +
 			" -e BEEFTV_DATA_DIR=" + shellQuote(dataDir) +
 			" -e BEEFTV_CLIENT_ID=" + shellQuote(reg.ID) +
 			" -e BEEFTV_CLIENT_TOKEN=" + shellQuote(token) +
 			" -- " + shellQuote(launch.Command) + " " + serveArgs
-		return gin.H{"kind": string(kind), "title": "在 Claude Code 里加上 BeefTV", "command": command}
+		return gin.H{"kind": string(kind), "title": "在 Claude Code 里加上 Cat‘s TV", "command": command}
 	case agentops.ClientKindClaudeDesktop:
 		return gin.H{"kind": string(kind), "title": "在 Claude Desktop 的开发者设置中编辑配置",
 			"json": mcpServersJSON(launch)}

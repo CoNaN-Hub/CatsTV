@@ -461,7 +461,7 @@ export const tools = {
   },
   "image-matte": {
     "id": "image-matte",
-    "label": "抠图去背",
+    "label": "抠图",
     "description": "色幕、白底与黑白双图，本地修边并导出透明 PNG。",
     "category": "game",
     "module": "ImageMatteWorkspace-CoNf6AWs.js",

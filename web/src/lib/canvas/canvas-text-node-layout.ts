@@ -19,7 +19,7 @@ export function canFitCanvasTextNode(node: CanvasNodeData) {
 
 export function canvasTextFontSize(node: CanvasNodeData) {
     const size = node.metadata?.fontSize;
-    return typeof size === "number" && Number.isFinite(size) ? Math.min(32, Math.max(10, size)) : 14;
+    return typeof size === "number" && Number.isFinite(size) ? Math.min(32, Math.max(10, size)) : 17;
 }
 
 function emptyTextHeight(node: CanvasNodeData) {
@@ -65,7 +65,7 @@ function measureCanvasTextNodeHeights(nodes: CanvasNodeData[]) {
         document.body.append(host);
         try {
             for (const { node, element } of probes) {
-                const height = Math.max(CANVAS_TEXT_MIN_HEIGHT, Math.ceil(element.getBoundingClientRect().height) + SHELL_BORDER);
+                const height = Math.max(node.width === starterText.width && !node.metadata?.manualSize ? starterText.height : CANVAS_TEXT_MIN_HEIGHT, Math.ceil(element.getBoundingClientRect().height) + SHELL_BORDER);
                 heightCache.set(node.metadata!, { width: node.width, height });
                 heights.set(node.id, height);
             }

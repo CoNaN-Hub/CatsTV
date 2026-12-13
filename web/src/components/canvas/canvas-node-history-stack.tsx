@@ -1,78 +1,28 @@
 import { ChevronLeft, ChevronRight, History, Layers } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { CachedResourceImage } from "@/components/cached-resource-image";
+
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { activeImageHistoryIndex, resolveCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData } from "@/types/canvas";
 
 export function CanvasHistoryStackFrame({
-    items,
-    activeIndex,
-    theme,
     children,
-}: {
-    items: CanvasImageHistoryItem[];
-    activeIndex: number;
-    theme: CanvasTheme;
-    children: ReactNode;
-}) {
-    const trailingItems = items
-        .filter((_, idx) => idx !== activeIndex)
-        .slice(-2)
-        .reverse();
-    if (!trailingItems.length) return <>{children}</>;
-
-    return (
-        <div className="group/history-stack relative h-full w-full overflow-visible">
-            <div className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
-                {[...trailingItems].reverse().map((entry, revIdx) => {
-                    const idx = trailingItems.length - 1 - revIdx;
-                    const offsetX = idx === 0 ? 7 : 14;
-                    const offsetY = idx === 0 ? 7 : 14;
-                    return (
-                        <div
-                            key={entry.id}
-                            data-history-stack-layer={idx + 1}
-                            className="absolute inset-0 overflow-hidden rounded-[var(--node-radius)] motion-safe:transition-transform motion-safe:duration-200"
-                            style={{
-                                background: theme.node.panel,
-                                boxShadow: `0 0 0 1px ${theme.node.stroke}, ${theme.node.shadow}`,
-                                transform: `translate(${offsetX}px, ${offsetY}px) scale(${idx === 0 ? 0.992 : 0.984})`,
-                            }}
-                        >
-                            <CachedResourceImage
-                                storageKey={entry.storageKey}
-                                src={entry.content}
-                                previewSize={128}
-                                alt=""
-                                loading="lazy"
-                                decoding="async"
-                                draggable={false}
-                                className="h-full w-full object-cover"
-                            />
-                            <div
-                                className="pointer-events-none absolute inset-0"
-                                style={{ background: idx === 0 ? "rgba(0, 0, 0, 0.28)" : "rgba(0, 0, 0, 0.46)" }}
-                            />
-                        </div>
-                    );
-                })}
-            </div>
-            {children}
-        </div>
-    );
+}: { items: CanvasImageHistoryItem[]; activeIndex: number; theme: CanvasTheme; children: ReactNode }) {
+    return <>{children}</>;
 }
 
 export function CanvasHistoryStackBadge({
     node,
     theme,
+    compact,
     interactiveSwitch,
     onOpenViewer,
     onStepHistory,
 }: {
     node: CanvasNodeData;
     theme: CanvasTheme;
+    compact?: boolean;
     interactiveSwitch: boolean;
     onOpenViewer?: (node: CanvasNodeData) => void;
     onStepHistory?: (node: CanvasNodeData, offset: -1 | 1) => void;
@@ -125,7 +75,7 @@ export function CanvasHistoryStackBadge({
                 }}
             >
                 <Layers className="size-3 shrink-0" style={{ color: theme.accent.primary }} />
-                <span>{positionText}</span>
+                <span>{compact ? "历史" : positionText}</span>
             </button>
             {canStep && onStepHistory ? (
                 <button

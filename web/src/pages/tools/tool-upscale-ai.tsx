@@ -1,6 +1,6 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { useEffect, useRef, useState } from "react";
 import { Button, Select } from "antd";
-import { Link } from "react-router";
 
 import { isAIUpscaleTask, isDefinitePreAdmissionClientReject, UPSCALE_OBSERVATION_TIMEOUT_MS } from "@/lib/canvas/canvas-ai-upscale-task";
 import { videoFrameFetchCredentials } from "@/lib/canvas/canvas-video-frame";
@@ -21,7 +21,8 @@ import {
 } from "@/services/api/media-upscale";
 import { ownedResourceIdFromMediaRef, uploadResourceFile } from "@/services/api/resources";
 import { findGenerationTaskByOperation, queryGenerationTask, waitForGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveBeefTVChannel } from "@/stores/use-config-store";
+import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
 import type { AiToolControlsProps, AiToolRunContext, ToolSource } from "./tools-ai-contract";
 import { mediaResultsFromTask } from "./tools-ai-results";
 
@@ -69,8 +70,8 @@ async function findOriginalUpscale(pending: PendingUpscale, signal: AbortSignal)
 }
 
 export function ToolUpscaleAi({ source, previewUrl, busy, run, resultTaskId }: AiToolControlsProps & { resultTaskId?: string }) {
-    const config = useEffectiveConfig();
-    const channel = config.channels.find(item => item.enabled !== false && isBuiltinBeefTVChannel(item) && channelHasGenerationCredential(item));
+    const config = useEffectiveToolConfig();
+    const channel = config.channels.find(isActiveBeefTVChannel);
     const channelId = channel?.id;
     const mediaType = source?.kind === "video" ? "video" : "image";
     const [caps, setCaps] = useState<UpscaleCapabilities>();
@@ -227,7 +228,7 @@ export function ToolUpscaleAi({ source, previewUrl, busy, run, resultTaskId }: A
         <Button type="primary" loading={busy} onClick={() => recover(pending)}>取回原任务</Button>
     </div>;
 
-    if (!channelId) return <p role="status">AI 超分需要连接 <Link to="/settings?section=channels">BeefTV 官方算力</Link>。</p>;
+    if (!channelId) return <p role="status">当前未配置云端超分服务。图片可用「图像放大」在本机处理。</p>;
     if (capsError) return <div className="tools-number-field">
         <p className="tools-error" role="alert">{capsError}</p>
         <Button disabled={busy} onClick={() => setCatalogRevision(value => value + 1)}>重新加载模型</Button>
@@ -263,7 +264,7 @@ export function ToolUpscaleAi({ source, previewUrl, busy, run, resultTaskId }: A
             <div className="tools-number-field" role="status">
                 <span>输出 {quote.estimate.output.width} × {quote.estimate.output.height} 像素</span>
                 <strong>先扣 ¥{quote.estimate.reservation.toFixed(2)}</strong>
-                <small>账单核对后按实际费用结算，多扣的退回。素材由 BeefTV 官方算力处理。</small>
+                <small>账单核对后按实际费用结算，多扣的退回。素材由 {PRODUCT_NAME} 官方算力处理。</small>
             </div>
             <Button type="primary" disabled={controlsDisabled} onClick={() => confirm(quote)}>确认超分</Button>
         </> : <Button type="primary" disabled={busy || !source || !model || !scale} loading={estimating} onClick={() => void requestEstimate()}>获取费用</Button>}

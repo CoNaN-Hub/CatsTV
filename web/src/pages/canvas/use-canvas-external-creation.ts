@@ -63,7 +63,7 @@ export function useCanvasExternalCreation({
             kind: "text", content: text, title: `${names[provider]} · 文字结果`, externalCreation: { provider, runId, settings }, generationPrompt,
         }]);
 
-    const onImportResult = (id: string, provider: LocalCreationProvider, runId: string, generationPrompt?: string, settings?: CanvasCreationSettings) =>
+    const onImportResult = (id: string, provider: LocalCreationProvider, runId: string, generationPrompt?: string, settings?: CanvasCreationSettings, angleIds?: string[]) =>
         importBatch(async () => {
             const media = await getResource(id);
             const storageKey = resourceStorageKey(media.id);
@@ -73,7 +73,7 @@ export function useCanvasExternalCreation({
                 storageKey, width: media.width || undefined, height: media.height || undefined, bytes: media.size,
                 mimeType: media.mimeType, title, externalCreation: { provider, runId, settings }, generationPrompt,
             };
-            if (media.kind === "image") return [{ ...details, kind: "image", dataUrl: url }];
+            if (media.kind === "image") return [{ ...details, kind: "image", dataUrl: url, angleIds }];
             if (media.kind === "video") return [{ ...details, kind: "video", url, durationMs: media.durationMs }];
             if (media.kind === "audio") return [{ ...details, kind: "audio", url, durationMs: media.durationMs }];
             throw new Error("渠道返回的素材类型不受支持。");
@@ -128,7 +128,7 @@ export function useCanvasExternalCreation({
                     if (controller.signal.aborted) return;
                     if (job.state === "awaiting_confirmation" || job.state === "failed" || job.state === "interrupted") { forget(id); continue; }
                     if (job.state !== "completed") continue;
-                    if (job.resourceId) await resultImporters.current.media(job.resourceId, job.provider, id, job.prompt, job.settings);
+                    if (job.resourceId) await resultImporters.current.media(job.resourceId, job.provider, id, job.prompt, job.settings, job.angleIds);
                     else if (job.text) await resultImporters.current.text(job.text, job.provider, id, job.prompt, job.settings);
                     if (!controller.signal.aborted) forget(id);
                 } catch (error) {

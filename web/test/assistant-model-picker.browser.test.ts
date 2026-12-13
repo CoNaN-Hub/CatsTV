@@ -45,7 +45,9 @@ beforeAll(async () => {
         if (path.endsWith("/beeftv/connection")) return ok({ state: connectionState, hasCredential: connectionState === "connected" || connectionState === "connection_error", catalogFailed: connectionState === "connection_error" });
         if (path.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
         if (path.endsWith("/local-creation/providers/codex")) return ok({ available: true, connected: codexConnected,
-            models: codexConnected ? ["gpt-6.2-sol", "gpt-6.1-terra"] : [], reasoningEfforts: { "gpt-6.2-sol": ["medium", "high"] } });
+            models: codexConnected ? ["gpt-6.3-astra", "gpt-6.1-terra"] : [],
+            reasoningEfforts: { "gpt-6.3-astra": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "gpt-6.1-terra": ["low", "high"] },
+            defaultReasoningEfforts: { "gpt-6.3-astra": "medium", "gpt-6.1-terra": "low" } });
         if (path.endsWith("/local-creation/providers/antigravity")) return ok({ available: true, connected: false });
         if (path.endsWith("/assistant/status")) {
             const [channelId, id] = saved.assistantModel.split("::");
@@ -109,22 +111,40 @@ test("assistant opens a searchable dual-column menu and switches channels", asyn
 test("assistant selects grouped Codex models, saves supported effort, and excludes disconnected channels", async () => {
     codexConnected = true;
     const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    page.setDefaultTimeout(3500);
     try {
         await page.goto(server.url.toString());
         const picker = page.getByRole("combobox", { name: "助手模型" });
         const menu = page.getByRole("dialog", { name: "选择助手模型" });
         await picker.click();
         await menu.getByRole("group", { name: "官方与本地工具" }).getByRole("button", { name: "Codex", exact: true }).click();
-        await menu.getByRole("searchbox", { name: "筛选模型" }).fill("6.2");
-        await menu.getByRole("option", { name: "gpt-6.2-sol", exact: true }).click();
-        await page.waitForFunction(() => document.querySelector('[aria-label="助手模型"]')?.textContent?.includes("gpt-6.2-sol"));
+        await menu.getByRole("searchbox", { name: "筛选模型" }).fill("6.3");
+        await menu.getByRole("option", { name: "gpt-6.3-astra", exact: true }).click();
+        await page.waitForFunction(() => document.querySelector('[aria-label="助手模型"]')?.textContent?.includes("gpt-6.3-astra"));
         await picker.click();
-        const thinking = menu.getByLabel("思维强度", { exact: true });
-        expect(await thinking.locator("option").allTextContents()).toEqual(["默认", "中", "高"]);
+        const thinking = menu.getByRole("button", { name: "思维强度" });
+        const levels = page.getByRole("menu", { name: "思维强度" }).getByRole("menuitemradio");
+        await thinking.click();
+        await levels.first().waitFor();
+        expect(await levels.allTextContents()).toEqual(["跟随 Codex", "低", "中模型默认", "高", "超高", "最高", "Ultra", "持续"]);
+        await page.keyboard.press("Escape");
+        await levels.first().waitFor({ state: "hidden" });
+        expect(await menu.isVisible()).toBe(true);
+        await thinking.press("ArrowDown");
+        await levels.first().waitFor();
+        await page.keyboard.press("End");
         const savedThinking = page.waitForResponse(response => response.url().includes("model-config") && response.request().method() !== "GET");
-        await thinking.selectOption("high");
+        await page.keyboard.press("Enter");
         await savedThinking;
-        expect(saved.assistantThinkingLevel).toBe("high");
+        expect(saved.assistantThinkingLevel).toBe("persistent");
+        await page.reload();
+        await page.setViewportSize({ width: 330, height: 390 });
+        await page.getByRole("button", { name: "切换主题" }).click();
+        await picker.click();
+        await thinking.click();
+        await levels.last().waitFor();
+        expect(await levels.last().getAttribute("aria-checked")).toBe("true");
+        await levels.last().click();
         const switched = page.waitForResponse(response => response.url().includes("model-config") && response.request().method() !== "GET");
         await menu.getByRole("option", { name: "gpt-6.1-terra", exact: true }).click();
         await switched;
@@ -133,19 +153,88 @@ test("assistant selects grouped Codex models, saves supported effort, and exclud
         await picker.click();
         await menu.waitFor();
         expect(await menu.getByRole("button", { name: "Antigravity", exact: true }).count()).toBe(0);
+        await thinking.click();
+        await levels.first().waitFor();
+        expect(await levels.allTextContents()).toEqual(["跟随 Codex", "低模型默认", "高"]);
+        expect(await levels.first().getAttribute("aria-checked")).toBe("true");
     } finally { await page.close(); }
 }, 30000);
 
-test("API access searches services and shows the selected connection in the detail pane", async () => {
+test("local startup ignores the old API placeholder and never polls an unconfigured account", async () => {
+    saved.assistantModel = "";
+    saved.channels = [createModelChannel({ id: "beeftv", pinned: true, name: "BeefTV", baseUrl: "https://beeftv.app" })];
+    const page = await browser.newPage();
+    let requests = 0;
+    page.on("request", request => { if (request.url().includes("/beeftv/connection")) requests++; });
+    try {
+        await page.goto(new URL("/settings", server.url).toString(), { waitUntil: "networkidle" });
+        await page.getByRole("combobox", { name: "助手模型" }).waitFor();
+        expect(await page.getByRole("region", { name: "BeefTV" }).count()).toBe(0);
+        saved.channels.push(createModelChannel({ id: "manual", name: "本机模型", baseUrl: "http://localhost:8000", models: ["chat"] }));
+        await page.reload({ waitUntil: "networkidle" });
+        await page.getByRole("region", { name: "本机模型" }).waitFor();
+        expect(requests).toBe(0);
+        expect(writes).toBe(0);
+    } finally { await page.close(); }
+}, 30000);
+
+test("API access searches services and opens the selected connection's model dialog", async () => {
     saved.channels.push(createModelChannel({ id: "studio", name: "测试渠道", baseUrl: "https://example.test/v1", enabled: true, models: ["studio-chat"] }));
     const page = await browser.newPage({ viewport: { width: 1060, height: 760 } });
     try {
         await page.goto(new URL("/settings", server.url).toString());
         await page.getByRole("searchbox", { name: "搜索服务商" }).fill("测试渠道", { timeout: 2500 });
         await page.getByRole("button", { name: /^测试渠道/ }).click();
-        const detail = page.getByRole("region", { name: "测试渠道" });
+        const detail = page.getByRole("dialog", { name: "测试渠道 模型" });
+        await detail.waitFor();
         expect(await detail.getByRole("button", { name: "编辑", exact: true }).isVisible()).toBe(true);
         expect(await detail.getByRole("button", { name: "拉取模型", exact: true }).isVisible()).toBe(true);
+    } finally { await page.close(); }
+}, 30000);
+
+test("per-model changes require saving, survive API disable and reload, and failed toggles roll back", async () => {
+    saved.channels = [createModelChannel({
+        id: "studio", name: "测试渠道", enabled: true, baseUrl: "https://example.test/v1", apiKey: "demo",
+        models: ["studio-chat", "second"],
+    })];
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    page.setDefaultTimeout(4500);
+    try {
+        await page.goto(new URL("/settings", server.url).toString());
+        const open = page.getByRole("button", { name: "测试渠道 模型", exact: true });
+        const api = page.getByRole("switch", { name: "测试渠道 API" });
+        const dialog = page.getByRole("dialog", { name: "测试渠道 模型" });
+        const second = dialog.getByRole("switch", { name: "second" });
+        await open.click();
+        await dialog.getByRole("searchbox", { name: "搜索模型" }).fill("seco");
+        expect(await dialog.getByRole("switch").count()).toBe(1);
+        await second.click();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await open.click();
+        expect(await second.isChecked()).toBe(true);
+        await second.click();
+        await dialog.getByRole("button", { name: "保存配置" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        expect(saved.channels[0].disabledModels).toEqual(["second"]);
+        await api.click();
+        await page.getByRole("switch", { name: "测试渠道 API", checked: false }).waitFor();
+        expect(saved.channels[0].enabled).toBe(false);
+        expect(saved.channels[0].models).toEqual(["studio-chat", "second"]);
+        await page.reload();
+        await page.getByRole("switch", { name: "测试渠道 API", checked: false }).waitFor();
+        failSave = true;
+        const failed = page.waitForResponse(response => response.url().includes("model-config") && response.status() === 500);
+        await api.click();
+        await failed;
+        await page.locator('[aria-label="测试渠道 API"]:enabled').waitFor();
+        expect(await api.isChecked()).toBe(false);
+        failSave = false;
+        await api.click();
+        await page.getByRole("switch", { name: "测试渠道 API", checked: true }).waitFor();
+        await open.click();
+        expect(await second.isChecked()).toBe(false);
+        expect(await dialog.getByRole("switch", { name: "studio-chat" }).isChecked()).toBe(true);
     } finally { await page.close(); }
 }, 30000);
 
@@ -155,7 +244,7 @@ test("connected account can disconnect and expose the authorization action again
     try {
         await page.goto(new URL("/settings", server.url).toString());
         await page.getByRole("button", { name: "断开连接", exact: true }).click();
-        const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 BeefTV$/ });
+        const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 Cat‘s TV$/ });
         await connect.waitFor({ timeout: 5000 });
         expect(disconnectCalls).toBe(1);
         expect(connectionState).toBe("disconnected");
@@ -166,7 +255,7 @@ test("connected account can disconnect and expose the authorization action again
 test("settings retries failed connected catalog read and retains authorization default intent", async () => {
     connectionState = "disconnected"; catalogReadFailures = 0; failFirstStartCatalogRead = true;
     const page = await browser.newPage(); await page.goto(new URL("/settings", server.url).toString());
-    await page.getByRole("button", { name: "连接 BeefTV", exact: true }).click();
+    await page.getByRole("button", { name: "连接 Cat‘s TV", exact: true }).click();
     const retry = page.getByRole("button", { name: "重试更新模型列表" });
     await retry.waitFor(); await retry.click();
     await retry.waitFor({ state: "hidden" });

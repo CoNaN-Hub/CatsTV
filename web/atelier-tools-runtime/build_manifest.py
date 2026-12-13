@@ -44,6 +44,8 @@ for category, name, expected_count in [("image", "hN", 21), ("game", "gN", 26)]:
     assert len(records) == expected_count
     for record in records:
         tool_id = record["id"]
+        if tool_id == "image-matte":
+            record["label"] = "抠图"
         if tool_id == "edit":
             workspace, styles = "StudioToolboxWorkspace-CS-umNlM.js", ["StudioRoot-_jmBQ3R-.css"]
         else:

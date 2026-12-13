@@ -24,7 +24,7 @@ const BUILTIN_NODE_TRAITS = {
         label: "图片",
         icon: <ImageIcon />,
         minSize: MEDIA_NODE_MIN_SIZE,
-        keepAspectRatio: (node: CanvasNodeData) => !node.metadata?.freeResize,
+        keepAspectRatio: (node: CanvasNodeData) => Boolean(node.metadata?.content || node.metadata?.storageKey || !node.metadata?.freeResize),
         showInCreateMenu: true,
         resourceKind: (node: CanvasNodeData) => (node.metadata?.content || node.metadata?.storageKey ? "image" : null),
         generationMode: (node: CanvasNodeData) => canOpenCanvasNodePromptPanel(node) ? "image" : null,
@@ -148,6 +148,7 @@ const BUILTIN_NODE_TRAITS = {
         // 查看器：消费上游图片，自身不作为素材被引用，故不设 resourceKind。
         inputKind: "image",
     },
+    [CanvasNodeType.Sequence]: { label: "序列", icon: <Video />, minSize: { width: 420, height: 148 }, showInCreateMenu: true, acceptsInputKind: ["video", "image", "audio"], showOutputConnection: false, showInputConnection: true },
     [CanvasNodeType.Compare]: {
         label: "对比",
         icon: <Columns2 />,

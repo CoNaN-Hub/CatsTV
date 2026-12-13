@@ -90,7 +90,7 @@ export default function RouteErrorPage() {
                         // Fall through to browser JSON snapshot when Wails context or native export fails.
                     }
                 }
-                triggerBrowserJsonDownload("beeftv-route-error-diagnostics.json", JSON.stringify(input, null, 2));
+                triggerBrowserJsonDownload("cats-tv-route-error-diagnostics.json", JSON.stringify(input, null, 2));
                 setNotice("本地服务暂未响应，已保存前端诊断快照，可发送给支持人员排查。");
             }
         } catch {

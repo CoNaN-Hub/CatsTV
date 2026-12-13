@@ -13,6 +13,10 @@
     --workspace-surface: #ffffff;
     --workspace-surface-strong: #ffffff;
     --workspace-border: rgba(17, 17, 17, 0.14);
+    --scrollbar-thumb: rgb(0 0 0 / 18%);
+    --scrollbar-thumb-hover: rgb(0 0 0 / 32%);
+    --menu-border: color-mix(in srgb, var(--foreground) 12%, var(--surface));
+    --menu-shadow: 0 4px 16px rgb(0 0 0 / 9%);
     --workspace-border-strong: rgba(17, 17, 17, 0.22);
     --workspace-grid-line: rgba(17, 17, 17, 0.045);
     --workspace-nav: var(--workspace-navigation);
@@ -21,6 +25,8 @@
     --workspace-accent-soft: rgba(17, 17, 17, 0.07);
     --workspace-nav-active-bg: color-mix(in srgb, var(--workspace-accent) 12%, transparent);
     --workspace-nav-active-hover-bg: color-mix(in srgb, var(--workspace-accent) 16%, transparent);
+    --workspace-panel-width: min(1180px, calc(100vw - 32px));
+    --workspace-panel-height: min(730px, calc(100dvh - 40px));
     --workspace-sidebar-width: 250px;        /* 侧栏展开宽度：较 208px 加宽 20% */
     --workspace-sidebar-nav-width: 250px;    /* 展开态导航内容宽度 */
     --workspace-sidebar-collapsed-width: 67px; /* 折叠态保留可发现的图标菜单轨 */
@@ -153,8 +159,16 @@
     --sidebar-ring: oklch(0.708 0 0);
 }
 
+@media (max-width: 700px) {
+    :root { --workspace-panel-height: min(650px, 85dvh); }
+}
+
 .dark {
     --background: #0f0f0f;
+    --scrollbar-thumb: rgb(255 255 255 / 11%);
+    --scrollbar-thumb-hover: rgb(255 255 255 / 22%);
+    --menu-border: color-mix(in srgb, var(--foreground) 7%, var(--surface));
+    --menu-shadow: 0 4px 16px rgb(0 0 0 / 16%);
     --foreground: #ffffff;
     --border: #222222;
     --ring: oklch(0.556 0 0);

@@ -138,7 +138,8 @@ export async function exportTimelineToMp4(timeline: TimelineProject, sources: Ti
                 subtitleImages.push(name);
             }
         }
-        const plan = lowerCanonicalPlan(canonical, preparedSources, { outputName: context?.outputName, subtitleImages });
+        const frames = new Map(timeline.clips.flatMap(c => c.frame ? [[c.id, c.frame] as const] : []));
+        const plan = lowerCanonicalPlan(canonical, preparedSources, { outputName: context?.outputName, subtitleImages, frames });
         onProgress?.({ phase: "encoding", percent: 10, detail: "开始编码" });
         const execution = await executeTimelineRenderPlan({
             plan,

@@ -1,4 +1,4 @@
-// BeefTV 的 DeepSeek Harness Host 入口：只做装配。
+// Cat‘s TV 的 DeepSeek Harness Host 入口：只做装配。
 // 连接生命周期在 connection.js，HTTP 面在 workspace-http.js，等待与唤醒在 await-machine.js / await-runner.js，
 // 步数上限在 step-limit.js，系统提示词在 prompts.js。
 
@@ -86,7 +86,7 @@ export function apply(ctx) {
     const sessionId = sessionIdOf(exec?.agent)
     if (!sessionId) return
     runner.setAgent(sessionId, exec.agent)
-    // 步数按这一轮的全部工具调用计算；只有连着 BeefTV 的会话才启用上限。
+    // 步数按这一轮的全部工具调用计算；只有连着 Cat‘s TV 的会话才启用上限。
     stepLimit.noteToolCall({
       sessionId,
       beefTV: connection.hasContext(sessionId) || (typeof exec?.name === 'string' && exec.name.startsWith('mcp__beeftv__')),

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-var errLovartClientRegistration = errors.New("Lovart 尚未向 BeefTV 开通独立 OAuth 客户端")
+var errLovartClientRegistration = errors.New("Lovart 尚未向 Cat‘s TV 开通独立 OAuth 客户端")
 
 const lovartOfficialPluginClientID = "codex-lovart"
 

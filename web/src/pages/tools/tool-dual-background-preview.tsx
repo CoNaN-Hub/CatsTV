@@ -120,9 +120,8 @@ export function DualBackgroundPreview({ image, tab, onTab, processing }: {
                 style={{ width: image.width, height: image.height, transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) scale(${scale})` }} /> :
                 <div className="tools-dual-stage-empty">
                     <Images size={34} aria-hidden="true" />
-                    <h2>恢复素材的透明边缘</h2>
-                    <p>添加同一素材的黑白双底图，保留烟雾、辉光与半透明细节。</p>
-                    <p>两图只改变背景，主体颜色与位置需要一致。</p>
+                    <h2>添加黑底图和白底图</h2>
+                    <p>两张图的主体颜色和位置需保持一致。</p>
                 </div>}
             {processing ? <div className="tools-dual-processing" role="status"><LoaderCircle size={18} />正在恢复透明度…</div> : null}
         </div>

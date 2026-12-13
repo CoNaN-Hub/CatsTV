@@ -1,18 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { App } from "antd";
 import { useNavigate } from "react-router";
 
 import { appHref } from "@/lib/app-routing";
-import { canvasWorkspaceProjectId } from "@/lib/canvas/canvas-workspace-project";
-import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
+import { duplicateWorkspaceCanvas, registerLiveCanvasReader, renameWorkspaceCanvas, type LiveCanvasContent } from "@/services/workspace-canvas-operations";
 import { deleteWorkspaceCanvasProjects } from "@/services/workspace-project-repository";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 
-/** 画布当前编辑中的内容；复制当前画布时要带上还没写回存储的改动。 */
-export type LiveCanvasContent = Pick<CanvasProject, "nodes" | "connections" | "chatSessions" | "activeChatId" | "viewport">;
-
 type CanvasProjectMenuOptions = {
     projectId: string;
+    projectLoaded: boolean;
     currentProject: CanvasProject | undefined;
     canvasProjects: Array<{ id: string; title: string }>;
     workspaceTitle: string | undefined;
@@ -25,11 +22,13 @@ type CanvasProjectMenuOptions = {
  * 画布项目自身的管理操作：改名、复制、删除、在新窗口打开，以及顶栏标题编辑。
  * 这些操作只读写画布存储，不碰节点编辑状态。
  */
-export function useCanvasProjectMenu({ projectId, currentProject, canvasProjects, workspaceTitle, readLiveContent, renameCurrentProject, deleteCurrentProject }: CanvasProjectMenuOptions) {
+export function useCanvasProjectMenu({ projectId, projectLoaded, currentProject, canvasProjects, workspaceTitle, readLiveContent, renameCurrentProject, deleteCurrentProject }: CanvasProjectMenuOptions) {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const importCanvasProject = useCanvasStore((state) => state.importProject);
-    const updateProject = useCanvasStore((state) => state.updateProject);
+    useLayoutEffect(() => {
+        if (projectLoaded) return registerLiveCanvasReader(projectId, readLiveContent);
+    }, [projectId, projectLoaded, readLiveContent]);
     const [titleDraft, setTitleDraft] = useState("");
     const [titleEditing, setTitleEditing] = useState(false);
     const [deletingCanvas, setDeletingCanvas] = useState<{ id: string } | null>(null);
@@ -56,53 +55,22 @@ export function useCanvasProjectMenu({ projectId, currentProject, canvasProjects
 
     const renameCanvas = useCallback(async (canvasId: string, canvasTitle: string) => {
         try {
-            if (canvasId !== projectId && useCanvasStore.getState().openProject(canvasId)?.summaryOnly) {
-                const loaded = await loadCanvasProjectForEditing(canvasId);
-                if (!loaded) {
-                    message.error("画布不存在或已被删除");
-                    return;
-                }
-            }
-            updateProject(canvasId, { canvasTitle });
-            await flushCanvasStorePersistence();
+            await renameWorkspaceCanvas(canvasId, canvasTitle);
             message.success("画布已重命名");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "重命名画布失败");
         }
-    }, [message, projectId, updateProject]);
+    }, [message]);
 
     const duplicateCanvas = useCallback(async (canvasId: string) => {
         try {
-            let source = useCanvasStore.getState().openProject(canvasId);
-            if (!source) {
-                message.error("画布不存在或已被删除");
-                return;
-            }
-            if (canvasId !== projectId && source.summaryOnly) {
-                const loaded = await loadCanvasProjectForEditing(canvasId);
-                if (!loaded) {
-                    message.error("画布不存在或已被删除");
-                    return;
-                }
-                source = loaded;
-            }
-            const sourceSnapshot = canvasId === projectId ? { ...source, ...readLiveContent() } : source;
             const fallbackTitle = canvasProjects.find((canvas) => canvas.id === canvasId)?.title || "画布";
-            const now = new Date().toISOString();
-            importCanvasProject({
-                ...sourceSnapshot,
-                canvasTitle: `${sourceSnapshot.canvasTitle?.trim() || fallbackTitle} 副本`,
-                revision: 0,
-                remoteContentHash: undefined,
-                createdAt: now,
-                updatedAt: now,
-            }, canvasWorkspaceProjectId(sourceSnapshot));
-            await flushCanvasStorePersistence();
+            await duplicateWorkspaceCanvas(canvasId, fallbackTitle);
             message.success("画布副本已创建");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "复制画布失败");
         }
-    }, [canvasProjects, importCanvasProject, message, projectId, readLiveContent]);
+    }, [canvasProjects, message]);
 
     const requestDeleteCanvas = useCallback((id: string) => setDeletingCanvas({ id }), []);
     const cancelDeleteCanvas = useCallback(() => setDeletingCanvas(null), []);

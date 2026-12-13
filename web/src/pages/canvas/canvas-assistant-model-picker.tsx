@@ -6,9 +6,7 @@ import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { decodeChannelModel, encodeChannelModel, useConfigStore, type AiConfig } from "@/stores/use-config-store";
-
-const thinkingLabels = { low: "低", medium: "中", high: "高" };
-type ThinkingLevel = keyof typeof thinkingLabels;
+import { AssistantEffortMenu, effortLabel } from "./assistant-effort-menu";
 
 export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; onManage?: () => void }) {
     const config = useConfigStore(state => state.config);
@@ -53,7 +51,7 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
         }
     }
     const modelOptions = [...options, ...nativeOptions];
-    function thinkingFor(value: string): ThinkingLevel[] {
+    function thinkingFor(value: string): string[] {
         const model = decodeChannelModel(value);
         if (model?.channelId !== "local-codex" || !codex.data?.connected) return [];
         return codex.data.reasoningEfforts?.[model.model] ?? [];
@@ -73,16 +71,9 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
     }
     return <ChannelModelMenu variant="assistant" label="助手模型" value={selected} options={modelOptions} disabled={busy}
         emptyChannels={emptyChannels} onManage={onManage} placeholder={modelOptions.length ? "选择助手模型" : "暂无可用模型"}
-        triggerDetail={selectedThinking ? thinkingLabels[selectedThinking] : undefined}
-        footer={supportedThinking.length ? <label className="channel-model-thinking">
-            <span>思维强度</span>
-            <select aria-label="思维强度" value={selectedThinking} onChange={event => {
-                const next = supportedThinking.find(level => level === event.target.value);
-                useConfigStore.getState().updateConfig("assistantThinkingLevel", next);
-            }}>
-                <option value="">默认</option>
-                {supportedThinking.map(level => <option key={level} value={level}>{thinkingLabels[level]}</option>)}
-            </select>
-        </label> : undefined}
+        triggerDetail={selectedThinking ? effortLabel(selectedThinking) : undefined}
+        footer={supportedThinking.length && active ? <AssistantEffortMenu levels={supportedThinking} value={selectedThinking}
+            modelDefault={codex.data?.defaultReasoningEfforts?.[active.model]}
+            onChange={next => useConfigStore.getState().updateConfig("assistantThinkingLevel", next)} /> : undefined}
         onSelect={selectModel} />;
 }

@@ -74,12 +74,12 @@ func validateDarwinLayout(root string) error {
 	info, err := os.Lstat(bundle)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("无法读取 BeefTV.app: %w", err)
+			return fmt.Errorf("无法读取 macOS 应用包: %w", err)
 		}
-		return fmt.Errorf("更新包缺少 BeefTV.app")
+		return fmt.Errorf("更新包缺少 macOS 应用包")
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("更新包缺少 BeefTV.app")
+		return fmt.Errorf("更新包缺少 macOS 应用包")
 	}
 	exe := filepath.Join(bundle, "Contents", "MacOS", "BeefTV")
 	if err := requireRegularFile(exe, true); err != nil {
@@ -133,7 +133,7 @@ func validateWindowsLayout(root string) error {
 	}
 	if err := requireRegularFile(exe, false); err != nil {
 		if errors.Is(err, errLayoutFileMissing) {
-			return fmt.Errorf("更新包缺少 BeefTV.exe")
+			return fmt.Errorf("更新包缺少 Windows 可执行文件")
 		}
 		return err
 	}

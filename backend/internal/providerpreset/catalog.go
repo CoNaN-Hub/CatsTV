@@ -50,7 +50,7 @@ func BeefTV() ChannelPreset {
 			return preset.Clone()
 		}
 	}
-	panic("BeefTV preset missing")
+	panic("Cat‘s TV preset missing")
 }
 
 func (preset ChannelPreset) Model(name string) (ModelProfile, bool) {

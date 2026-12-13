@@ -139,7 +139,7 @@ export function useCanvasResourceHandoff({
             workflowDescription: profile.description,
             stylePresetId: profile.presetId,
             styleProfileJson: serializeStyleProfile(profile),
-            fontSize: 14,
+            fontSize: 17,
             locked: true,
         };
         if (current) {

@@ -68,6 +68,8 @@ export function buildImageHistoryItemFromMetadata(metadata: CanvasNodeMetadata |
         ...(metadata.naturalHeight && metadata.naturalHeight > 0 ? { naturalHeight: metadata.naturalHeight } : {}),
         ...(metadata.bytes && metadata.bytes > 0 ? { bytes: metadata.bytes } : {}),
         ...(metadata.mimeType?.trim() ? { mimeType: metadata.mimeType.trim() } : {}),
+        ...(metadata.generationParameters ? {generationParameters:metadata.generationParameters} : {}),
+        ...(metadata.externalCreation?.runId ? { externalCreation: metadata.externalCreation } : {}),
         ...(metadata.model?.trim() ? { model: metadata.model.trim() } : {}),
         ...(metadata.size?.trim() ? { size: metadata.size.trim() } : {}),
         ...(metadata.quality?.trim() ? { quality: metadata.quality.trim() } : {}),
@@ -101,6 +103,8 @@ function mergeHistoryItem(
     const pickGen = <T extends string | undefined>(prev: T, next: T): T =>
         (overwriteGeneration ? next || prev : prev || next) as T;
 
+    const generationParameters=overwriteGeneration ? incoming.generationParameters : existing.generationParameters ?? incoming.generationParameters;
+    const externalCreation = overwriteGeneration && incoming.externalCreation ? incoming.externalCreation : existing.externalCreation || (!existing.taskId && incoming.externalCreation);
     const model = pickGen(existing.model, incoming.model);
     const size = pickGen(existing.size, incoming.size);
     const quality = pickGen(existing.quality, incoming.quality);
@@ -108,7 +112,10 @@ function mergeHistoryItem(
     const createdAt = pickGen(existing.createdAt, incoming.createdAt);
 
     return {
+        ...(externalCreation ? { externalCreation } : {}),
+        ...(generationParameters ? {generationParameters} : {}),
         id: preferTaskId ? `${preferTaskId}:${preferOutputIndex ?? 0}` : existing.id || incoming.id,
+        ...((existing.batchRunId || incoming.batchRunId) ? { batchRunId: existing.batchRunId || incoming.batchRunId } : {}),
         ...(preferTaskId ? { taskId: preferTaskId } : {}),
         ...(preferOutputIndex !== undefined ? { outputIndex: preferOutputIndex } : {}),
         ...(storageKey ? { storageKey } : {}),
@@ -188,9 +195,7 @@ export function snapshotNodeImageHistoryBeforeRegenerate(node: CanvasNodeData | 
     if (!node || node.type !== CanvasNodeType.Image || node.metadata?.isBatchRoot) {
         return node?.metadata?.imageHistory;
     }
-    const current = buildImageHistoryItemFromMetadata(node.metadata);
-    // Do not overwrite already-archived generation fields with draft edits on node.metadata.
-    const next = upsertCanvasImageHistory(node.metadata?.imageHistory, current, current, { overwriteGeneration: false });
+    const next = resolveCanvasNodeImageHistory(node);
     return next.length ? next : undefined;
 }
 
@@ -231,7 +236,31 @@ export function resolveCanvasNodeImageHistory(
             });
         }
     }
+    // Early Shot Explorer imports marked only the secondary angles. Recover
+    // a single unambiguous group, never infer batches from prompt equality alone.
+    const source = node.metadata?.externalCreation;
+    if (source?.anglesSaved && source.runId && !list.some(entry => entry.batchRunId)) {
+        const model = "gemini-flow-shot-explorer";
+        const first = list.findIndex(entry => entry.model === model);
+        if (first >= 0) {
+            const start = first > 0 && !list[first - 1].model && list[first - 1].prompt === list[first].prompt ? first - 1 : first;
+            if (list.slice(first).every(entry => entry.model === model && entry.prompt === list[first].prompt)) {
+                list = list.map((entry, i) => i < start ? entry : { ...entry, batchRunId: source.runId });
+            }
+        }
+    }
+    if (source?.anglesSaved && source.runId) {
+        list = list.map(item => item.batchRunId===source.runId && !item.externalCreation ? {...item,externalCreation:source} : item);
+    }
     return trimCanvasImageHistory(list, current);
+}
+
+export function currentImageBatch(items: CanvasImageHistoryItem[], index: number) {
+    const active = items[index];
+    if (!active) return [];
+    if (active.batchRunId) return items.filter(item => item.batchRunId === active.batchRunId);
+    if (active.taskId) return items.filter(item => item.taskId === active.taskId);
+    return [];
 }
 
 export function activeImageHistoryIndex(node: CanvasNodeData, items: CanvasImageHistoryItem[]): number {
@@ -346,6 +375,8 @@ export function planPrimaryImageHistorySwitch(
             naturalHeight: canonicalItem.naturalHeight || node.metadata?.naturalHeight,
             bytes: canonicalItem.bytes ?? node.metadata?.bytes,
             mimeType: canonicalItem.mimeType || node.metadata?.mimeType,
+            generationParameters: canonicalItem.generationParameters,
+            externalCreation: canonicalItem.externalCreation || (canonicalItem.batchRunId && canonicalItem.batchRunId === node.metadata?.externalCreation?.runId ? node.metadata.externalCreation : undefined),
             taskId: canonicalItem.taskId,
             taskOutputIndex: canonicalItem.taskId ? canonicalItem.outputIndex : undefined,
             ...(canonicalItem.createdAt ? { taskCompletedAt: canonicalItem.createdAt } : {}),
@@ -408,7 +439,7 @@ export function applyPrimaryImageHistoryItem(
 
 export function stepCanvasNodeImageHistory(
     node: CanvasNodeData,
-    offset: -1 | 1,
+    offset: number,
     assets?: Asset[],
     discoveredItems?: CanvasImageHistoryItem[],
 ): CanvasNodeData {

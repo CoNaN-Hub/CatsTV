@@ -1,3 +1,5 @@
+import { atelierImagePreview } from "./atelier-image-preview";
+import { previewProxy } from "./preview-owner";
 import { dirname, resolve } from "node:path";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -18,12 +20,8 @@ const buildCommit = (() => {
 })();
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET?.trim() || "http://127.0.0.1:8080";
 const desktopLaunchToken = process.env.VITE_DESKTOP_LAUNCH_TOKEN?.trim();
-const ownerToken = process.env.VITE_OWNER_TOKEN?.trim();
+const localPreview = previewProxy(apiProxyTarget, process.env.BEEFTV_PREVIEW_OWNER_FILE);
 const apiProxyHeaders = desktopLaunchToken ? { "X-Desktop-Token": desktopLaunchToken } : {};
-const opsProxyHeaders = {
-    ...apiProxyHeaders,
-    ...(ownerToken ? { "X-Beeftv-Owner": ownerToken } : {}),
-};
 const heavyMediaEnabled = resolveHeavyMediaEnabled(process.env.BEEFTV_FULL_MEDIA_RESOURCES);
 
 function pruneOptionalMediaPlugin(): Plugin {
@@ -78,7 +76,7 @@ function licenseNoticesPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => ({
     base: "./",
-    plugins: [react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
+    plugins: [atelierImagePreview(webDir), react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __BEEFTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),
@@ -89,16 +87,11 @@ export default defineConfig(({ mode }) => ({
         // The in-app plugin guide renders the docs site page, the single source.
         fs: { allow: [searchForWorkspaceRoot(webDir), resolve(webDir, "../docs/content/docs/plugins"), resolve(webDir, "../plugin-packages")] },
         proxy: {
-            "/api/ops": {
-                target: apiProxyTarget,
-                changeOrigin: true,
-                xfwd: true,
-                ...(Object.keys(opsProxyHeaders).length > 0 ? { headers: opsProxyHeaders } : {}),
-            },
             "/api": {
                 target: apiProxyTarget,
                 changeOrigin: true,
                 xfwd: true,
+                ...localPreview,
                 ...(Object.keys(apiProxyHeaders).length > 0 ? { headers: apiProxyHeaders } : {}),
             },
         },

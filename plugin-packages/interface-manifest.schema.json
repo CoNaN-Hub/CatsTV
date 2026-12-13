@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://beeftv.app/schemas/interface-manifest.schema.json",
-  "title": "BeefTV 接口插件 manifest",
+  "title": "Cat‘s TV 接口插件 manifest",
   "description": "描述一个模型服务的请求格式：怎么发请求、怎么查进度、怎么取结果。完整校验以 `beeftv plugin validate` 为准，这份 schema 用于编辑器提示。",
   "type": "object",
   "required": ["apiVersion", "id", "name", "version", "contributes"],
@@ -122,7 +122,7 @@
         },
         "parameters": {
           "type": "array",
-          "description": "写给读插件的人看的参数说明，BeefTV 不读取。",
+          "description": "写给读插件的人看的参数说明，Cat‘s TV 不读取。",
           "items": { "$ref": "#/$defs/parameter" }
         },
         "validations": {

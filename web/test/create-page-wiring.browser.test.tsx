@@ -217,7 +217,7 @@ beforeAll(async () => {
         const rootElement = document.getElementById("root")!;
         createRoot(rootElement).render(
             <QueryClientProvider client={queryClient}>
-                <MemoryRouter initialEntries={["/create"]}>
+                <MemoryRouter initialEntries={["/composer-fixture"]}>
                     <App>
                         <WorkspaceTopBarExtensionProvider>
                             <div data-testid="topbar-host">
@@ -227,7 +227,7 @@ beforeAll(async () => {
                                 <AppWorkspaceShell>
                                     <Routes>
                                         <Route path="/" element={<main aria-label="Canvas 首页"><h1>Canvas 首页</h1></main>} />
-                                        <Route path="/create" element={<CreatePage />} />
+                                        <Route path="/composer-fixture" element={<CreatePage />} />
                                         <Route path="/tools" element={<main><h1>工具</h1></main>} />
                                     </Routes>
                                 </AppWorkspaceShell>
@@ -242,7 +242,7 @@ beforeAll(async () => {
     const build = await Bun.build({
         entrypoints: ["create-page-wiring-entry"],
         target: "browser",
-        external: ["/beef-logo.png"],
+        external: ["/cat-mark.svg"],
         define: {
             "import.meta.env.DEV": "false",
             "import.meta.env.PROD": "true",
@@ -352,7 +352,7 @@ afterAll(async () => {
     server?.stop(true);
 });
 
-test("tools stay accessible from the creation rail and the Canvas homepage sidebar", async () => {
+test("新建从工具返回 Canvas 首页，侧栏保留 Chat 且不再提供创作工作区", async () => {
     const page = await browser.newPage();
     try {
         await page.goto(`${server.url}?scenario=main`);
@@ -364,12 +364,17 @@ test("tools stay accessible from the creation rail and the Canvas homepage sideb
         await page.getByRole("heading", { name: "Canvas 首页" }).waitFor({ timeout: 4000 });
         await tools.waitFor({ timeout: 4000 });
         expect(await tools.getAttribute("aria-current")).toBeNull();
+        const rail = page.getByRole("complementary", { name: "工作区工具" });
+        expect(await rail.getByRole("link", { name: "新建", exact: true }).getAttribute("aria-current")).toBe("page");
+        expect(await rail.getByRole("link", { name: "Chat", exact: true }).getAttribute("href")).toBe("/chat");
+        expect(await page.getByRole("link", { name: "创作工作区" }).count()).toBe(0);
+        expect(await page.locator('a[href="/create"]').count()).toBe(0);
     } finally {
         await page.close();
     }
 });
 
-test("homepage defaults to defaultCreationMode, submit click never leaks event to retryContext, and thread toolbar portals into topbar", async () => {
+test("composer defaults to defaultCreationMode, submit click never leaks event to retryContext, and thread toolbar portals into topbar", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.stack || err.message));
@@ -378,13 +383,8 @@ test("homepage defaults to defaultCreationMode, submit click never leaks event t
         const activeTabs = page.locator('.creation-mode-tabs[data-active-mode="video"]');
         await activeTabs.waitFor({ timeout: 5000 });
         expect(await page.locator('.creation-mode-button[data-mode="video"][aria-pressed="true"]').count()).toBe(1);
-        const spaceNav = page.getByRole("navigation", { name: "创作空间" });
-        const homeLink = spaceNav.getByRole("link", { name: "Canvas", exact: true });
-        await homeLink.waitFor({ timeout: 3000 });
-        expect(await spaceNav.getByRole("link", { name: "创作工作区", exact: true }).getAttribute("aria-current")).toBe("page");
-        const spaceNavNode = await spaceNav.elementHandle();
-        const rail = page.getByRole("complementary", { name: "工作区工具" });
-        expect(await rail.getByRole("link", { name: "新建", exact: true }).getAttribute("href")).toBe("/");
+        const homeLink = page.getByRole("link", { name: "新建", exact: true });
+        expect(await homeLink.getAttribute("href")).toBe("/");
 
         expect(await page.locator('.creation-composer-shell input[type="file"]').count()).toBe(0);
         await page.locator(".creation-reference-add-button").click();
@@ -437,7 +437,7 @@ test("homepage defaults to defaultCreationMode, submit click never leaks event t
         await homeLink.click();
         await page.getByRole("main", { name: "Canvas 首页" }).waitFor({ timeout: 4000 });
         expect(await homeLink.getAttribute("aria-current")).toBe("page");
-        expect(await spaceNavNode.evaluate((node) => node.isConnected)).toBe(true);
+        expect(await portaledToolbar.count()).toBe(0);
     } finally {
         await page.close();
     }

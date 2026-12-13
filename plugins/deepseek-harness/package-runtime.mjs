@@ -15,4 +15,4 @@ for (const directory of ['MacOS', 'Resources']) {
 for (const file of ['LICENSE', 'NOTICE']) await cp(join(repo, file), join(root, 'runtime', file))
 const version = (await readFile(join(repo, 'VERSION'), 'utf8')).trim()
 await writeFile(join(root, 'runtime', 'version.json'), JSON.stringify({ version, platform: 'darwin-arm64' }, null, 2))
-console.log(`BeefTV ${version} 运行包已从安装版更新`)
+console.log(`Cat‘s TV ${version} 运行包已从安装版更新`)

@@ -419,7 +419,7 @@ export function EditorPreviewMonitor() {
             <div
                 ref={transportRef}
                 className={`grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-[var(--director-sequencer-border)] bg-[var(--director-sequencer-surface-raised)] px-3 ${
-                    allowScroll ? "overflow-x-auto [scrollbar-width:thin]" : ""
+                    allowScroll ? "overflow-x-auto" : ""
                 }`}
             >
                 <span className="truncate text-xs tabular-nums text-[var(--director-dock-fg)]">

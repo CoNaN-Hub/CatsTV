@@ -1,3 +1,4 @@
+import { isEmptyBeefTVPlaceholder } from "@/lib/beeftv-channel";
 import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
 import type { ModelProtocol } from "@/lib/model-protocols";
 import { http } from "@/services/api/request";
@@ -44,8 +45,11 @@ export function getWorkspaceBootstrap() {
     return http.get<WorkspaceBootstrapPayload>("/workspace/bootstrap");
 }
 
-export function getLocalModelConfig() {
-	return http.get<LocalModelConfigPayload>("/workspace/model-config");
+export async function getLocalModelConfig() {
+    const result = await http.get<LocalModelConfigPayload>("/workspace/model-config");
+    const channels = result.config?.channels;
+    if (!Array.isArray(channels) || !channels.some(isEmptyBeefTVPlaceholder)) return result;
+    return { ...result, config: { ...result.config, channels: channels.filter((channel) => !isEmptyBeefTVPlaceholder(channel)) } };
 }
 
 export type LocalModelConfigPayload = {

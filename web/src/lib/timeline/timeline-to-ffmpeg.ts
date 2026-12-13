@@ -42,6 +42,7 @@ export type TimelineRenderContext = {
     /** 最终输出文件名 */
     outputName: string;
     subtitleImages?: string[];
+    frames?: Map<string, NonNullable<TimelineClip["frame"]>>;
 };
 
 export type TimelineRenderRequest = {
@@ -142,6 +143,7 @@ function renderContext(plan: CanonicalTimelinePlan, context: Partial<TimelineRen
         ...defaults,
         outputName: context.outputName || defaults.outputName,
         subtitleImages: context.subtitleImages,
+        frames: context.frames,
     };
 }
 
@@ -176,6 +178,23 @@ function lowerGap(segment: CanonicalSegment, index: number, cfg: TimelineRenderC
     };
 }
 
+function videoFilters(segment: CanonicalSegment, cfg: TimelineRenderContext) {
+    const { width: w, height: h } = cfg;
+    const f = cfg.frames?.get(segment.clipId || "");
+    const fit = f?.fill
+        ? `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`
+        : `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`;
+    if (!f) return fit;
+    if (![f.x, f.y, f.sx, f.sy, f.angle].every(Number.isFinite) || Math.abs(f.x) > w || Math.abs(f.y) > h ||
+        Math.abs(f.angle) > 360 || Math.min(f.sx, f.sy) < 1 || Math.max(f.sx, f.sy) > 300) throw Error("画面变换超出范围");
+    const sw = Math.max(2, 2 * Math.round(w * f.sx / 200)), sh = Math.max(2, 2 * Math.round(h * f.sy / 200));
+    const pw = Math.max(sw, w + 2 * Math.abs(f.x)), ph = Math.max(sh, h + 2 * Math.abs(f.y));
+    if (pw * ph > 24000000) throw Error("画面过大，请降低缩放比例或位移");
+    const rotate = f.angle ? `,rotate=${f.angle}*PI/180:ow=rotw(${f.angle}*PI/180):oh=roth(${f.angle}*PI/180)` : "";
+    return fit + `,scale=${sw}:${sh}` + rotate +
+        `,pad='max(iw,${pw})':'max(ih,${ph})':(ow-iw)/2:(oh-ih)/2,crop=${w}:${h}:(iw-ow)/2-(${f.x}):(ih-oh)/2-(${f.y})`;
+}
+
 function lowerVisual(segment: CanonicalSegment, index: number, fileName: string, cfg: TimelineRenderContext): TimelineRenderStep {
     const durationSec = segment.durationMs / 1000;
     const output = `trim-${index}.mp4`;
@@ -183,10 +202,13 @@ function lowerVisual(segment: CanonicalSegment, index: number, fileName: string,
     const audioMap = segment.hasAudio && !segment.muted ? "0:a:0" : "1:a:0";
     const anullsrc = `anullsrc=r=${cfg.sampleRate}:cl=stereo`;
     const args = segment.kind === "image"
-        ? ["-loop", "1", "-t", String(durationSec), "-i", fileName, "-f", "lavfi", "-i", anullsrc, "-map", "0:v:0", "-map", "1:a:0", "-t", String(durationSec), "-shortest"]
+        ? ["-loop", "1", "-t", String(durationSec), "-framerate", String(cfg.fps), "-i", fileName, "-f", "lavfi", "-i", anullsrc, "-map", "0:v:0", "-map", "1:a:0", "-t", String(durationSec), "-shortest"]
         : ["-i", fileName, "-f", "lavfi", "-i", anullsrc, "-ss", String((segment.sourceStartMs || 0) / 1000), "-t", String(durationSec), "-map", "0:v:0", "-map", audioMap];
+    // Muxed music can outlast the final source frame by a few ticks.
+    // Keep that frame until the requested cut; -t still limits the output.
+    const tail = segment.kind === "video" ? ",tpad=stop_mode=clone:stop_duration=0.1" : "";
     args.push(
-        "-vf", `scale=${cfg.width}:${cfg.height}:force_original_aspect_ratio=decrease,pad=${cfg.width}:${cfg.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${cfg.fps},format=yuv420p`,
+        "-vf", `${videoFilters(segment, cfg)},setsar=1,fps=${cfg.fps}${tail},format=yuv420p`,
         "-af", `aresample=${cfg.sampleRate},aformat=channel_layouts=stereo,volume=${volume}${audioFadeFilter(segment)},apad=whole_dur=${durationSec}`,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "128k", output,
     );

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { Button, Checkbox, Input, Segmented, Select, Tag } from "antd";
 import { FileUp } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -86,7 +87,7 @@ export function PsdUnityTool({ initialProject }: { initialProject?: UiPsdProject
         setOverrides((previous) => ({ ...previous, [layer.id]: { ...previous[layer.id], ...change } }));
     };
 
-    const pickFile = <FileButton label={project ? "打开其他 PSD" : "选择 PSD 文件"} accept=".psd,.psb"
+    const pickFile = <FileButton primary={!project} label={project ? "打开其他 PSD" : "选择 PSD 文件"} accept=".psd,.psb"
         disabled={operation.busy} onFile={accept} />;
     const exportPackage = <Button type="primary" disabled={!project || operation.busy} onClick={() =>
         project && void operation.run("正在生成 Unity 资源包…", async (signal) =>
@@ -102,8 +103,7 @@ export function PsdUnityTool({ initialProject }: { initialProject?: UiPsdProject
             if (file) accept(file);
         }}>
             <FileUp aria-hidden="true" size={30} />
-            <h2>拖入或选择 PSD 文件</h2>
-            <p>读取画板、组件层级和切图，生成 Unity 资源包。</p>
+            <h2>拖入 PSD 文件预览切图与组件</h2>
             {pickFile}
         </section> : <>
             <header className="atelier-native-toolbar atelier-unity-toolbar">
@@ -158,7 +158,7 @@ export function PsdUnityTool({ initialProject }: { initialProject?: UiPsdProject
                         {layer.effects.length ? <div>{layer.effects.map((effect) => <Tag key={effect}>{effect}</Tag>)}</div> : null}
                     </> : <>
                         <h2>Unity 导入</h2>
-                        <p>在 Unity 项目的 Assets 下解压资源包，选择 manifest.json 后运行 Tools → BeefTV → Import PSD UI Manifest。</p>
+                        <p>在 Unity 项目的 Assets 下解压资源包，选择 manifest.json 后运行 Tools → {PRODUCT_NAME} → Import PSD UI Manifest。</p>
                         <Button disabled={operation.busy} onClick={() => void operation.run("正在生成清单…", async (signal) => {
                             const { manifest } = buildUnityPackage(project, overrides, artboardId);
                             await exportGameToolFile({ name: `${project.name}.manifest.json`,

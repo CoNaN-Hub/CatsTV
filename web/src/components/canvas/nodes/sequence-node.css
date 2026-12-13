@@ -1,0 +1,587 @@
+.seq-ui,
+.seq-modal {
+    --seq-hover: color-mix(in srgb, currentColor 8%, transparent);
+    --seq-secondary: color-mix(in srgb, currentColor 68%, transparent);
+    --seq-chrome: #171717;
+    --seq-stage: #101010;
+    --seq-raised: #272727;
+    --seq-text: #f2f2f2;
+    color: var(--seq-text);
+    font:
+        500 14px/22px -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+:is(.seq-ui, .seq-modal) :is(nav, header > div, footer, aside > div, label, .seq-strip, .seq-strip > div),
+.seq-modal header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.seq-modal :is(header, footer),
+.seq-editor aside :is(label, div) {
+    justify-content: space-between;
+}
+:is(.seq-ui, .seq-modal) button,
+.seq-modal footer label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    border: none;
+    border-radius: 9px;
+    padding: 0 8px;
+    height: 34px;
+    flex-shrink: 0;
+    color: inherit;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 20px;
+    white-space: nowrap;
+}
+:is(.seq-ui, .seq-modal) button:where(:hover:enabled, [aria-pressed="true"]),
+.seq-modal footer label:hover {
+    background: var(--seq-hover);
+}
+:is(.seq-ui, .seq-modal) button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+:is(.seq-ui, .seq-modal) button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+:is(.seq-ui, .seq-modal) .lucide {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.8;
+    flex: none;
+    display: block;
+}
+.seq-ui header {
+    flex: none;
+    display: grid;
+    align-items: center;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.seq-ui header > div:last-child {
+    justify-self: end;
+}
+.seq-ui header time {
+    white-space: nowrap;
+}
+.seq-ui header time span,
+.seq-ui .seq-strip > span,
+.seq-editor aside summary span,
+.seq-editor p,
+.seq-ruler {
+    color: var(--seq-secondary);
+}
+.seq-ui button.seq-play,
+:is(.seq-ui, .seq-modal) button.seq-primary {
+    background: var(--seq-text);
+    color: var(--seq-stage);
+    border-radius: 24px;
+    padding: 0 16px;
+    height: 36px;
+}
+.seq-ui button.seq-play {
+    width: 36px;
+    padding: 0;
+}
+.seq-ui button.seq-play:enabled:hover,
+:is(.seq-ui, .seq-modal) button.seq-primary:enabled:hover {
+    background: white;
+}
+.seq-ui button.seq-add {
+    border-radius: 18px;
+    background: var(--seq-hover);
+    padding: 0 10px;
+}
+.seq-ui button.seq-add:hover {
+    background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.seq-ui button.seq-tile,
+.seq-assets button > div {
+    position: relative;
+    overflow: hidden;
+    flex: none;
+    min-width: 2px;
+    height: 60px;
+    background: var(--seq-raised);
+    border-radius: 8px;
+    padding: 0;
+}
+.seq-ui button.seq-tile[data-outside] {
+    opacity: 0.58;
+}
+.seq-ui button.seq-tile[aria-pressed="true"],
+.seq-modal .seq-assets button[aria-pressed="true"] {
+    outline: 2px solid var(--seq-text);
+    outline-offset: -2px;
+}
+.seq-tile :is(video, img),
+.seq-assets :is(video, img) {
+    height: 100%;
+    width: 100%;
+    min-width: 0;
+    object-fit: cover;
+    pointer-events: none;
+}
+.seq-tile time,
+.seq-assets span {
+    position: absolute;
+    left: 5px;
+    bottom: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+    color: var(--seq-text);
+    background: #000a;
+    padding: 0 4px;
+    border-radius: 5px;
+}
+.seq-wave,
+.seq-film {
+    display: flex;
+    height: 100%;
+    width: 100%;
+    align-items: center;
+    overflow: hidden;
+    pointer-events: none;
+}
+.seq-wave {
+    padding: 4px 0;
+    color: #dbe3ff;
+    background: #292d3e;
+}
+.seq-wave .audio-wave {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.seq-film > * {
+    min-width: 0;
+    flex: 1;
+    object-fit: cover;
+    height: 100%;
+}
+.seq-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 1;
+    min-width: 0;
+    background: #0c0c0c;
+    color: var(--seq-secondary);
+    overflow: hidden;
+    border-radius: 16px;
+}
+.seq-stage :is(img, video) {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: scale(var(--seq-scale, 1));
+}
+.seq-stage small {
+    z-index: 1;
+    background: #211;
+    color: #fcb;
+    padding: 5px;
+}
+
+/* Compact canvas card */
+.seq-inline {
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 12px 10px;
+    position: relative;
+    container-type: inline-size;
+}
+.seq-inline header {
+    height: 39%;
+    min-height: 42px;
+}
+.seq-inline header > div {
+    gap: 4px;
+}
+.seq-inline .seq-strip {
+    flex: 1;
+    min-height: 0;
+    gap: 6px;
+    overflow-x: auto;
+    padding-top: 6px;
+}
+.seq-inline .seq-strip:has(> span) {
+    justify-content: center;
+}
+.seq-inline .seq-strip button.seq-tile {
+    height: 100%;
+    min-width: 66px;
+    max-height: 128px;
+}
+.seq-inline .seq-strip:has(.seq-tile) .seq-add {
+    height: 100%;
+    width: 48px;
+    max-height: 128px;
+    border-radius: 8px;
+}
+.seq-inline .seq-stage {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    height: 64px;
+    max-height: 45%;
+    aspect-ratio: 16/9;
+    border-radius: 8px;
+}
+@container (max-width: 510px) {
+    .seq-inline header > div {
+        gap: 0;
+    }
+    .seq-inline header button:not(.seq-play) {
+        width: 29px;
+        padding: 0;
+    }
+    .seq-inline .seq-edit span,
+    .seq-inline .seq-strip > span {
+        display: none;
+    }
+}
+@container (max-width: 330px) {
+    .seq-inline header time span {
+        display: none;
+    }
+    .seq-inline header button.seq-play {
+        width: 30px;
+        height: 30px;
+    }
+    .seq-inline header {
+        grid-template-columns: auto 1fr auto;
+        gap: 0;
+    }
+    .seq-inline header > div {
+        justify-content: center;
+    }
+}
+
+/* Editor and transport */
+.seq-editor,
+.seq-modal {
+    position: fixed;
+    inset: 0;
+    background: var(--seq-chrome);
+    display: flex;
+    flex-direction: column;
+    z-index: 10000;
+    outline: none;
+    user-select: none;
+    color-scheme: dark;
+}
+.seq-editor > nav,
+.seq-editor > header {
+    flex-shrink: 0;
+    padding: 6px 20px;
+}
+.seq-editor > nav {
+    overflow-x: auto;
+}
+.seq-editor > nav:first-child {
+    overflow: visible;
+    position: relative;
+    background: var(--seq-stage);
+    padding-block: 10px;
+}
+.seq-editor > nav strong,
+.seq-editor > nav .seq-add,
+.seq-modal nav button:last-of-type {
+    margin-right: auto;
+}
+.seq-editor > nav strong {
+    max-width: calc(50% - 110px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.seq-editor > nav .playback-select {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 86px;
+}
+.seq-editor .seq-primary .lucide {
+    width: 15px;
+    height: 15px;
+}
+.seq-editor .seq-exports {
+    position: absolute;
+    z-index: 4;
+    top: 96%;
+    right: 20px;
+    padding: 8px;
+    background: var(--seq-raised);
+    border-radius: 14px;
+    box-shadow: 0 8px 26px #0006;
+    display: grid;
+    gap: 5px;
+}
+.seq-editor .seq-exports button {
+    justify-content: start;
+    padding-inline: 12px;
+}
+.seq-editor > main {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    background: var(--seq-stage);
+    padding: 4px 18px 12px;
+    gap: 20px;
+}
+.seq-editor aside {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    width: 280px;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 20px;
+}
+.seq-editor aside p,
+.seq-editor aside strong {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+.seq-editor aside input {
+    max-width: 125px;
+    min-width: 0;
+}
+:is(.seq-editor, .seq-modal) input:not([type="range"]),
+.seq-exports select {
+    padding: 6px 10px;
+    height: 32px;
+    color: inherit;
+    border: 0;
+    background: var(--seq-raised);
+    border-radius: 9px;
+}
+.seq-editor aside summary {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    cursor: pointer;
+    white-space: nowrap;
+    min-height: 36px;
+}
+.seq-editor aside summary:after {
+    content: "›";
+    margin-left: auto;
+    color: var(--seq-secondary);
+}
+.seq-editor aside details[open] summary:after {
+    transform: rotate(90deg);
+}
+.seq-editor aside details[open] summary span {
+    visibility: hidden;
+}
+.seq-editor aside details p {
+    padding: 10px;
+    background: var(--seq-chrome);
+    border-radius: 10px;
+    margin-top: 8px;
+}
+.seq-editor aside summary span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.seq-editor .seq-volume {
+    width: 82px;
+}
+.seq-editor > .playback-range {
+    width: calc(100% - 40px);
+    align-self: center;
+    flex-shrink: 0;
+}
+.seq-editor > nav .playback-range {
+    width: 120px;
+    flex: none;
+}
+@media (max-width: 760px) {
+    .seq-editor > main {
+        padding-inline: 8px;
+        gap: 8px;
+    }
+    .seq-editor aside {
+        width: 220px;
+        padding: 4px;
+    }
+    .seq-editor aside input {
+        width: 90px;
+    }
+    .seq-editor > nav,
+    .seq-editor > header {
+        gap: 4px;
+        padding-inline: 10px;
+    }
+    .seq-editor > header {
+        grid-template-columns: auto 1fr auto;
+    }
+    .seq-editor > header > div {
+        gap: 2px;
+        justify-content: center;
+    }
+    .seq-editor .seq-volume {
+        width: 54px;
+    }
+}
+@media (max-width: 510px) {
+    .seq-editor > nav:first-child {
+        flex-wrap: wrap;
+    }
+    .seq-editor > nav .playback-select {
+        position: relative;
+        left: auto;
+        transform: none;
+    }
+    .seq-editor > main {
+        flex-direction: column;
+    }
+    .seq-editor aside {
+        width: 100%;
+        max-height: 34%;
+    }
+    .seq-editor > header {
+        grid-template-columns: auto auto;
+        justify-content: space-between;
+    }
+    .seq-editor > header > div:last-child {
+        grid-column: 1/-1;
+    }
+}
+
+/* Timeline */
+.seq-tracks {
+    overflow: auto;
+    padding: 4px 0 12px;
+    min-height: min(176px, 32vh);
+    max-height: 34vh;
+}
+.seq-tracks > div {
+    position: relative;
+    min-width: 100%;
+}
+.seq-editor .seq-tracks .seq-strip {
+    position: relative;
+    height: 60px;
+    gap: 0;
+    background: #212121;
+    margin: 5px 0;
+}
+.seq-editor .seq-tracks .seq-strip > div {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    width: 160px;
+    padding-inline: 12px 8px;
+    flex: none;
+    gap: 4px;
+    height: 100%;
+    background: #202020;
+}
+.seq-tracks .seq-strip > div span {
+    margin-right: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.seq-editor .seq-tracks button.seq-tile {
+    position: absolute;
+    cursor: grab;
+    border-radius: 6px;
+}
+.seq-tracks i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--seq-text);
+    pointer-events: none;
+}
+.seq-ruler {
+    touch-action: none;
+    height: 24px;
+    margin-left: 160px;
+    cursor: crosshair;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 18px;
+}
+.seq-ruler span {
+    display: inline-block;
+    pointer-events: none;
+    padding-left: 5px;
+}
+
+/* Add assets */
+.seq-modal {
+    background: #0009;
+    z-index: 10001;
+    align-items: center;
+    justify-content: center;
+}
+.seq-modal section {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 24px;
+    border-radius: 22px;
+    background: #1b1b1b;
+    width: min(780px, 92vw);
+    max-height: 86vh;
+}
+.seq-modal strong {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 500;
+}
+.seq-modal nav {
+    flex-wrap: wrap;
+}
+.seq-assets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
+    gap: 10px;
+    overflow: auto;
+}
+.seq-modal .seq-assets button {
+    display: block;
+    height: auto;
+    padding: 7px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+}
+.seq-assets button > div {
+    height: 110px;
+    margin-bottom: 5px;
+    display: grid;
+    place-items: center;
+}
+.seq-assets span {
+    background: white;
+    color: black;
+    display: flex;
+    align-items: center;
+    padding: 2px 6px;
+    gap: 4px;
+}

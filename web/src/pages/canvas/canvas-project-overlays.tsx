@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { ArrowLeftRight } from "lucide-react";
 
 import { localAssetToInsertPayload } from "@/lib/canvas/asset-insert-payload";
@@ -20,7 +20,7 @@ import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-
 import { AppModal } from "@/components/ui/product/app-modal";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
-import { canShowCanvasMediaStarter, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { usesInlineMediaEditor, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType } from "@/types/canvas";
 import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
@@ -122,8 +122,14 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         lightingNode,
         selectedNodeBounds,
         selectedVideoNodes,
-        toolbarNode,
+        toolbarNode: selectedToolbarNode,
     } = renderModel;
+    const hoverId = pageUi(state => state.toolbarNodeId);
+    const target = !readOnly && selectedNodeIds.size < 2 && !dialogNode
+        ? (showHoverTools ? hoverId : null) : null;
+    const candidate = target ? nodes.find(item => item.id === target) : undefined;
+    const toolbarNode = candidate && [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Audio, CanvasNodeType.Text, CanvasNodeType.Sequence].some(type => type === candidate.type)
+        ? candidate : selectedToolbarNode;
     const openSelectedMediaInTools = useCanvasToolsLaunch(projectId, toolbarNode);
     const {
         beginBatchConnectionMode,
@@ -178,6 +184,11 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         splitImageNode,
     } = mediaTools;
     const { renderCanvasNodePanel, retryCanvasNode } = actions;
+    const { recoverImageEdits } = mediaTools;
+    const canRecover = !readOnly && !!nodes.length && currentProject?.id === projectId;
+    useEffect(() => {
+        if (canRecover) void recoverImageEdits();
+    }, [canRecover, recoverImageEdits]);
 
     return (
         <>
@@ -232,7 +243,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             ) : null}
 
             {dialogNode &&
-            !canShowCanvasMediaStarter(dialogNode) &&
+            !usesInlineMediaEditor(dialogNode) &&
             !maskEditNodeId &&
             !isCanvasImageSourceNode(dialogNode) &&
             !isFileUploadOverlayActive(dialogNode.metadata) &&
@@ -308,6 +319,13 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             ) : null}
 
             <CanvasNodeToolbar
+                onEditImage={readOnly ? undefined : async (node, request, progress) => {
+                    const results = await mediaTools.runImageEdit(node, request, progress);
+                    if (results.length) viewportController.focusNodesInView([node, ...results], viewport.k);
+                    return results;
+                }}
+                removeHistory={readOnly ? undefined : nodeEditor.removeNodeHistoryImage}
+                onSaveImage={readOnly ? undefined : mediaTools.saveAnnotatedImageNode}
                 node={(!showHoverTools && toolbarNode && !selectedNodeIds.has(toolbarNode.id)) || isCanvasNodeMoving || nodeImageSettingsOpen || annotationNodeId || maskEditNodeId || emotionNodeId || angleNodeId || (dialogNode && !isCanvasMediaResultNode(dialogNode)) || textEditorNodeId ? null : toolbarNode}
                 workspaceMode={workspaceMode}
                 viewport={viewport}
@@ -330,9 +348,18 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onCrop={(node) => node.type === CanvasNodeType.Video ? openVideoCrop(node) : setCropNodeId(node.id)}
                 onSplit={(node, params) => void splitImageNode(node, params)}
                 onUpscale={(node) => setUpscaleNodeId(node.id)}
+                generateLighting={generateLightingNode}
+                generateAngle={generateAngleNode}
                 onSuperResolve={createUpscaleProcessingNode}
                 onDraftToFinal={generation.generateFinalVideoFromDraftNode}
-                onVideoEditOperation={generation.createVideoEditNodeFromVideo}
+                onVideoEditOperation={(source, operation, options) => {
+                    if (operation === "extend" && options?.lastFrameMs != null) {
+                        void mediaTools.extractVideoFrames(source, { timesMs: [options.lastFrameMs], preset: "last" }, frame =>
+                            generation.createVideoEditNodeFromVideo(frame, operation, options));
+                        return;
+                    }
+                    generation.createVideoEditNodeFromVideo(source, operation, options);
+                }}
                 onAngle={(node) => { setDialogNodeId(null); setAngleNodeId((current) => (current === node.id ? null : node.id)); }}
                 onLighting={(node) => { setDialogNodeId(null); setLightingNodeId((current) => (current === node.id ? null : node.id)); }}
                 onPanorama={openPanoramaConfig}

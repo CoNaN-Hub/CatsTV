@@ -196,10 +196,9 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
     ], [props.nodeStackOrder, props.visibleNodes]);
     const batchPreviews = useMemo(() => new Map(props.visibleNodes.filter((node) => node.metadata?.isBatchRoot).map((node) => [
         node.id,
-        (node.metadata?.batchChildIds || []).filter((id) => id !== node.metadata?.primaryImageId)
+        (node.metadata?.batchChildIds || [])
             .map((id) => props.nodeById.get(id))
-            .filter((child): child is CanvasNodeData => Boolean(child && child.metadata?.batchRootId === node.id))
-            .slice(0, 5),
+            .filter((child): child is CanvasNodeData => Boolean(child && child.metadata?.batchRootId === node.id)),
     ])), [props.visibleNodes, props.nodeById]);
     const framePreviewNodes = (node: CanvasNodeData) => {
         const assetFolderId = node.metadata?.folder?.assetFolderId;

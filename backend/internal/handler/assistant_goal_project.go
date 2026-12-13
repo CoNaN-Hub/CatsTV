@@ -37,7 +37,7 @@ func registerAssistantGoalImageUI(r gin.IRouter, svc assistantGoalImageUIService
 		// resolveAgentCapability chooses external credentials whenever this
 		// header is present. A registered write client is not the owner UI.
 		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
-			writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_image_owner_required"), "请在 BeefTV 界面授权模拟图片额度")
+			writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_image_owner_required"), "请在 Cat‘s TV 界面授权模拟图片额度")
 			return false
 		}
 		return true
@@ -81,7 +81,7 @@ func registerAssistantGoalTaskUI(r gin.IRouter, svc interface {
 			return false
 		}
 		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
-			writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_task_owner_required"), "请在 BeefTV 界面管理目标任务")
+			writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ErrorReason("goal_task_owner_required"), "请在 Cat‘s TV 界面管理目标任务")
 			return false
 		}
 		return true

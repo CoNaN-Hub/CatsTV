@@ -1,0 +1,51 @@
+.canvas-variants { position:absolute; inset:0; pointer-events:none; z-index:calc(var(--node-z-overlay) + 2); }
+.canvas-variants button { pointer-events:auto; cursor:pointer; }
+.canvas-variant-count {
+    position:absolute; bottom:10px; right:10px; display:flex; align-items:center; gap:6px;
+    padding:4px 11px; border-radius:999px; border:1px solid #ffffff26;
+    color:#fafafa; background:#151515eb; backdrop-filter:blur(12px);
+    font-size:14px; font-weight:600; line-height:19px;
+}
+.canvas-variant-count:hover { background:#252525; }
+.node-element:has(.canvas-variant-strip) { z-index:var(--z-node-toolbar); }
+.node-element .canvas-node-shell {
+    --node-radius: 18px;
+}
+.node-element .canvas-node-shell[data-node-selected="true"] {
+    outline: 1px solid var(--canvas-selected-rim);
+}
+.canvas-variants:has(.canvas-variant-strip)::after {
+    content:""; position:absolute; inset:100% 0 auto; height:10px; pointer-events:auto;
+}
+.canvas-node-generation-composer.canvas-node-composer .canvas-node-composer-footer {
+    background: transparent;
+    border: 0;
+    padding: 3px 5px;
+}
+.canvas-node-generation-composer .canvas-node-composer-actions .canvas-node-composer-model {
+    flex: 0 1 auto;
+    margin-left: auto;
+    min-width: 0;
+}
+.canvas-node-composer-editor > .canvas-node-composer-references { order: 2; flex-shrink: 0; }
+.canvas-variant-strip {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 10px);
+    transform: translateX(-50%);
+    display: flex;
+    pointer-events: auto;
+    overflow-x: auto;
+    max-width: 100%;
+    gap: 5px;
+    padding: 6px;
+    background: #191919;
+    border: 1px solid #ffffff24;
+    border-radius: 16px;
+}
+
+.canvas-variant-strip button { position:relative; width:36px; height:36px; padding:0; flex-shrink:0; border-radius:9px; }
+.canvas-variant-strip button[aria-pressed="true"]::after {
+    content:""; position:absolute; bottom:-4px; left:30%; width:40%; height:2px; border-radius:2px; background:white;
+}
+.canvas-variant-strip button:hover { outline:1px solid #fffb; }

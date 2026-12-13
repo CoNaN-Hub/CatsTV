@@ -2,6 +2,8 @@
 // their supported interfaces. It never uses a provider's account credentials directly.
 package localcreation
 
+const GeminiFlowShotExplorer = "gemini-flow-shot-explorer"
+
 type ProviderStatus struct {
 	UsesOfficialPluginClient bool                `json:"usesOfficialPluginClient,omitempty"`
 	Available                bool                `json:"available"`
@@ -11,6 +13,7 @@ type ProviderStatus struct {
 	AutomaticTabs            bool                `json:"automaticTabs,omitempty"`
 	AudioConnected           bool                `json:"audioConnected,omitempty"`
 	AudioRecovery            bool                `json:"audioRecovery,omitempty"`
+	GeminiImageEdit          bool                `json:"geminiImageEdit,omitempty"`
 	GeminiVideoRecovery      bool                `json:"geminiVideoRecovery,omitempty"`
 	FlowSettings             bool                `json:"flowSettings,omitempty"`
 	Detail                   string              `json:"detail"`
@@ -25,6 +28,7 @@ type ProviderStatus struct {
 	VIP                      *bool               `json:"vip,omitempty"`
 	AccountType              string              `json:"accountType,omitempty"`
 	ReasoningEfforts         map[string][]string `json:"reasoningEfforts,omitempty"`
+	DefaultReasoningEfforts  map[string]string   `json:"defaultReasoningEfforts,omitempty"`
 	libTVCLICatalog          map[string][]libTVModelOption
 }
 
@@ -36,6 +40,21 @@ type CreationSettings struct {
 	Thinking        string      `json:"thinking,omitempty"`
 	Voice           string      `json:"voice,omitempty"`
 	FirstFrame      *FirstFrame `json:"firstFrame,omitempty"`
+	ImageEdit       string      `json:"imageEdit,omitempty"`
+	ReferenceNodeID string      `json:"referenceNodeId,omitempty"`
+	ImageSizes      *[]int64    `json:"imageSizes,omitempty"`
+	FlowProjectURL  string      `json:"flowProjectUrl,omitempty"`
+}
+
+type BrowserImageReference struct {
+	Name string `json:"name"`
+	Mime string `json:"mime"`
+	Data []byte `json:"data"`
+}
+
+// AssistantImageBatch is only attached by the authenticated inference handler.
+type AssistantImageBatch struct {
+	Parts []BrowserImageReference
 }
 
 type FirstFrame struct {
@@ -45,34 +64,47 @@ type FirstFrame struct {
 
 func (s CreationSettings) valid() bool {
 	return len(s.Model) <= 100 && len(s.Ratio) <= 20 && len(s.Resolution) <= 20 &&
-		s.DurationSeconds >= 0 && s.DurationSeconds <= 60 && len(s.Thinking) <= 16 && len(s.Voice) <= 128
+		s.DurationSeconds >= 0 && s.DurationSeconds <= 60 && len(s.Thinking) <= 16 && len(s.Voice) <= 128 &&
+		len(s.ReferenceNodeID) <= 100 && len(s.FlowProjectURL) <= 512
+}
+
+// ModelActivity receives only stage identifiers, never model content or item details.
+type ModelActivity struct {
+	OnStage func(string)
 }
 
 type Request struct {
-	Owner                   string      `json:"-"`
-	Prompt                  string      `json:"prompt"`
-	Model                   string      `json:"model,omitempty"`
-	Kind                    string      `json:"kind"`
-	Ratio                   string      `json:"ratio,omitempty"`
-	Resolution              string      `json:"resolution,omitempty"`
-	DurationSeconds         int         `json:"durationSeconds,omitempty"`
-	Thinking                string      `json:"thinking,omitempty"`
-	Voice                   string      `json:"voice,omitempty"`
-	FirstFrame              *FirstFrame `json:"firstFrame,omitempty"`
+	Owner                   string                 `json:"-"`
+	Prompt                  string                 `json:"prompt"`
+	Model                   string                 `json:"model,omitempty"`
+	Kind                    string                 `json:"kind"`
+	Ratio                   string                 `json:"ratio,omitempty"`
+	Resolution              string                 `json:"resolution,omitempty"`
+	DurationSeconds         int                    `json:"durationSeconds,omitempty"`
+	Thinking                string                 `json:"thinking,omitempty"`
+	Voice                   string                 `json:"voice,omitempty"`
+	FirstFrame              *FirstFrame            `json:"firstFrame,omitempty"`
+	ImageEdit               string                 `json:"imageEdit,omitempty"`
+	ReferenceNodeID         string                 `json:"referenceNodeId,omitempty"`
+	BrowserReference        *BrowserImageReference `json:"-"`
+	AssistantImages         *AssistantImageBatch   `json:"-"`
 	firstFrameProviderJobID string
-	ExistingVideo           bool     `json:"existingVideo,omitempty"`
-	ExistingMedia           bool     `json:"existingMedia,omitempty"`
-	JobID                   string   `json:"-"`
-	ThinkingLevel           string   `json:"-"`
-	Confirm                 bool     `json:"-"`
-	ConfirmationCredits     *float64 `json:"-"`
+	ExistingVideo           bool           `json:"existingVideo,omitempty"`
+	ExistingMedia           bool           `json:"existingMedia,omitempty"`
+	JobID                   string         `json:"-"`
+	ThinkingLevel           string         `json:"-"`
+	Activity                *ModelActivity `json:"-"`
+	Confirm                 bool           `json:"-"`
+	ConfirmationCredits     *float64       `json:"-"`
 }
 
 func (r Request) settings() CreationSettings {
-	return CreationSettings{Model: r.Model, Ratio: r.Ratio, Resolution: r.Resolution, DurationSeconds: r.DurationSeconds, Thinking: r.Thinking, Voice: r.Voice, FirstFrame: r.FirstFrame}
+	return CreationSettings{Model: r.Model, Ratio: r.Ratio, Resolution: r.Resolution, DurationSeconds: r.DurationSeconds,
+		Thinking: r.Thinking, Voice: r.Voice, FirstFrame: r.FirstFrame, ImageEdit: r.ImageEdit, ReferenceNodeID: r.ReferenceNodeID}
 }
 
 type Result struct {
+	AnglePaths          []string
 	Text                string
 	Path                string
 	JobID               string

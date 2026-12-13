@@ -1,6 +1,6 @@
 {
   "name": "beeftv",
-  "interface": { "displayName": "BeefTV" },
+  "interface": { "displayName": "Cat‘s TV" },
   "plugins": [
     {
       "name": "beeftv-skills",

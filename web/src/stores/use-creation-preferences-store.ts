@@ -72,7 +72,7 @@ type CreationPreferencesStore = {
 };
 
 export const CREATION_PREFERENCES_STORE_KEY = "open_ai_canvas:creation_preferences";
-export const DEFAULT_PROMPT_FONT_SIZE = 12;
+export const DEFAULT_PROMPT_FONT_SIZE = 18;
 export const MIN_PROMPT_FONT_SIZE = 12;
 export const MAX_PROMPT_FONT_SIZE = 28;
 

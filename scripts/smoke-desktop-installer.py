@@ -395,10 +395,10 @@ def smoke(args):
                 import winreg
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV') as key:
                     assert winreg.QueryValueEx(key, 'InstallLocation')[0] == str(installed)
-                menu = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs/BeefTV'
-                assert (menu / 'BeefTV.lnk').is_file()
+                menu = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs/Cat‘s TV'
+                assert (menu / 'Cat‘s TV.lnk').is_file()
                 assert (menu / 'Uninstall.lnk').is_file()
-                desktop = Path(os.environ['USERPROFILE']) / 'Desktop/BeefTV.lnk'
+                desktop = Path(os.environ['USERPROFILE']) / 'Desktop/Cat‘s TV.lnk'
                 assert desktop.is_file()
             def uninstall():
                 # Normal NSIS uninstall runs a temporary copy so it can delete itself.

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button, InputNumber, Select, Segmented } from "antd";
@@ -6,7 +7,7 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState } from "@/lib/canvas/canvas-upscale";
 import { canRecoverUpscaleNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import {
     availableUpscaleModesForMedia,
@@ -33,7 +34,7 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
     const imageCount = inputs.filter(item => item.type === CanvasNodeType.Image).length;
     const videoCount = inputs.length - imageCount;
     const config = useEffectiveConfig();
-    const officialConnected = config.channels.some(channel => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel));
+    const officialConnected = config.channels.some(isActiveBeefTVChannel);
     const savedSettings = node.metadata?.upscale || createDefaultUpscaleSettings();
     const baseSettings = savedSettings.image.mode === "transparent"
         ? { ...savedSettings, image: { ...savedSettings.image, mode: "precision" as const, model: createDefaultUpscaleSettings().image.model } }
@@ -59,10 +60,14 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
     const channelId = officialConnected ? "beeftv" : "";
     const patch = (change: Partial<typeof settings>) => actions.updateMetadata?.(node.id, { upscale: { ...settings, channelId, ...change } });
     useEffect(() => {
+        if (!officialConnected) {
+            setCapabilities(undefined);
+            return;
+        }
         const controller = new AbortController();
         void getUpscaleCapabilities(controller.signal).then(value => { if (!controller.signal.aborted) setCapabilities(value); }).catch(cause => { if (!controller.signal.aborted) setNotice(cause instanceof Error ? cause.message : "读取超分能力失败"); });
         return () => { controller.abort(); };
-    }, []);
+    }, [officialConnected]);
     const resolveCapabilityModel = (mediaType: "image" | "video", mode: UpscaleMode, desired: string) =>
         resolveUpscaleCapabilityModel(capabilities, mediaType, mode, desired);
     const hasImageInput = imageCount > 0;
@@ -165,6 +170,9 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
 
         </div>
         <div className="absolute inset-x-0 top-full z-20 mt-3 w-full space-y-5 rounded-[var(--r-lg)] border p-4 text-[var(--fs-tiny)] shadow-lg" style={{ background: theme.node.panel, borderColor: theme.node.edge }} data-canvas-no-drag data-canvas-no-zoom onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+            {!officialConnected ? <p role="status" style={{ color: theme.node.muted }}>
+                当前未配置云端超分服务。{!hasVideoInput || hasImageInput ? "图片可用「调整尺寸」在本机放大。" : ""}
+            </p> : <>
             <div className="flex items-center justify-between gap-3"><span>超分倍率</span><InputNumber aria-label="超分倍率" min={1} max={4} step={1} precision={0} value={settings.scale} onChange={value => patch({ scale: value || 2 })} /></div>
             {imageCount > 0 || !videoCount ? renderMediaSettings("image") : null}
             {videoCount > 0 ? renderMediaSettings("video") : null}
@@ -174,9 +182,10 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
             </> : "提交前获取费用"}</div> : null}
             {Object.keys(estimates).length ? <details><summary className="cursor-pointer" style={{ color: theme.node.muted }}>超分后的分辨率</summary><div className="mt-2 space-y-1">{inputs.map(input => { const estimate = estimates[input.id]; return estimate ? <div key={input.id} className="flex gap-2"><span className="min-w-0 flex-1 truncate">{input.title}</span><span className="shrink-0 tabular-nums">{estimate.output.width} × {estimate.output.height}</span></div> : null; })}</div></details> : null}
             <div className="space-y-3">
-                <CanvasCatalogModelPicker capability="image" label="超分模型" placeholder="暂无可用超分模型" disabled={!officialConnected} value={channelId || undefined} options={officialConnected ? [{ label: "BeefTV超分模型", value: "beeftv", provider: "beeftv" }] : []} onChange={channelId => patch({ channelId })} />
-                {!officialConnected ? <p role="status" style={{ color: theme.node.muted }}>暂无可用超分模型，请连接 BeefTV 内置的官方算力。<a href="#/settings?section=channels" className="ml-1 underline">连接官方算力</a></p> : capabilities && !hasAvailableMode ? <p role="status" style={{ color: theme.node.muted }}>暂无可用超分模型，请刷新模型目录或更换输入素材类型。</p> : null}
+                <CanvasCatalogModelPicker capability="image" label="超分模型" value={channelId} options={[{ label: `${PRODUCT_NAME}超分模型`, value: "beeftv", provider: "beeftv" }]} onChange={channelId => patch({ channelId })} />
+                {capabilities && !hasAvailableMode ? <p role="status" style={{ color: theme.node.muted }}>暂无可用超分模型，请刷新模型目录或更换输入素材类型。</p> : null}
             </div>
+            </>}
             {notice ? <p role="alert" className="break-words" style={{ color: "var(--status-error)" }}>{notice}</p> : null}
             <Button type="primary" block loading={busy} disabled={!inputs.length || !channelId || !hasAvailableMode || !actions.startUpscaleBatch} onClick={() => void run()}>{batchButtonLabel}</Button>
         </div>

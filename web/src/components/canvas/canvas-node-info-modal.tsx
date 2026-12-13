@@ -6,6 +6,7 @@ import { getNodeLabel } from "@/lib/canvas/node-registry";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { configuredModelDisplayName } from "@/lib/model-selection";
 import { formatImageRatio, formatMimeShort } from "@/lib/image-display-format";
+import { flowTemplateProjectUrl } from "@/lib/creation-channels";
 import { useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { ASSET_CATEGORY_OPTIONS, type AssetCategory } from "@/lib/asset-category";
@@ -87,6 +88,7 @@ export function CanvasNodeInfoModal({
     if (!node) return null;
 
     const metadata = node.metadata;
+    const flowProject = flowTemplateProjectUrl(metadata?.externalCreation?.settings);
     const isImage = node.type === CanvasNodeType.Image;
     const isVideo = node.type === CanvasNodeType.Video;
     const width = activeImageHistoryItem?.naturalWidth ?? metadata?.naturalWidth;
@@ -120,6 +122,7 @@ export function CanvasNodeInfoModal({
                         <dl className="inspector-facts">
                             {rows.map(({ label, value }) => <InfoRow key={label} label={label} value={value} />)}
                         </dl>
+                        {flowProject && <a href={flowProject} target="_blank" rel="noreferrer">打开 Flow 项目</a>}
                     </section>
                 )}
                 {displayPrompt && (
@@ -202,6 +205,11 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 function nodeGenerationRows(node: CanvasNodeData, config: AiConfig, activeImageItem?: CanvasImageHistoryItem | null) {
     const metadata = node.metadata;
     if (!metadata) return [] as Array<{ label: string; value: string }>;
+    if (flowTemplateProjectUrl(metadata.externalCreation?.settings)) return [
+        { label: "渠道", value: "Gemini 网页 → Google Flow" },
+        { label: "模板", value: "镜头探索（Shot Explorer）" },
+        { label: "生成参数", value: "由 Google Flow 模板决定" },
+    ];
     const rows: Array<{ label: string; value: string }> = [];
     const add = (label: string, value: unknown) => {
         if (value === undefined || value === null || value === "") return;

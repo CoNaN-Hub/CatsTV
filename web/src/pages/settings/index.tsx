@@ -9,7 +9,7 @@ import { channelValidationError, isChannelReady } from "./channel-settings-pane"
 import { isModelCatalogKeyPreset } from "./settings-model-catalog-config";
 
 const AccountSettingsModal = lazy(() => import("@/components/account-settings/account-settings-modal").then(({ AccountSettingsModal }) => ({ default: AccountSettingsModal })));
-const configSections = ["channels", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "audio", "canvas-features", "network", "language"] as const;
+const configSections = ["general", "channels", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "audio", "canvas-features", "network"] as const;
 type ConfigSectionKey = typeof configSections[number];
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {
@@ -45,7 +45,7 @@ export default function SettingsPage() {
     };
 
     const finishConfig = () => {
-        const invalidChannel = customChannelsEnabled ? userChannels.find((channel) => channelValidationError(channel)) : undefined;
+        const invalidChannel = customChannelsEnabled ? userChannels.find((channel) => channel.enabled !== false && channelValidationError(channel)) : undefined;
         if (invalidChannel) {
             setInvalidChannelId(invalidChannel.id);
             selectSection("channels");
@@ -60,6 +60,12 @@ export default function SettingsPage() {
         message.success("配置已保存，正在返回创作页面");
         navigate(-1);
     };
+
+    if (requestedSection === "language" || requestedSection === "appearance") {
+        const next = new URLSearchParams(searchParams);
+        next.set("section", "general");
+        return <Navigate to={{ search: next.toString() }} replace />;
+    }
 
     if (requestedSection === "assistant") {
         return <Navigate to="/tools?tab=skills" replace />;

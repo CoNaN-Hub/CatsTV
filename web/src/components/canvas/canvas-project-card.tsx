@@ -1,5 +1,5 @@
 import { Check, Clapperboard, Download, FileText, Frame, HardDriveUpload, Image as ImageIcon, MoreHorizontal, Music2, Pencil, Plus, Settings2, Sparkles, Trash2, Video, Workflow, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { App, Dropdown, Input } from "antd";
 
@@ -169,19 +169,22 @@ export function CanvasProjectCard({ project, projectName, variant = "library", r
     );
 }
 
-export function ProjectPreview({ project, preferLatestImage = false, emptyVariant = "default" }: { project: Pick<CanvasProject, "id" | "nodes">; preferLatestImage?: boolean; emptyVariant?: "default" | "libtv" }) {
+export function ProjectPreview({ project, preferLatestImage = false, playVideo, emptyVariant = "default" }: { project: Pick<CanvasProject, "id" | "nodes">; preferLatestImage?: boolean; playVideo?: boolean; emptyVariant?: "default" | "libtv" }) {
     const syncProgress = useSyncProgressStore((state) => state.syncingProjects[canvasSyncProgressKey(project.id)]);
     const isSyncing = Boolean(syncProgress && (syncProgress.phase === "uploading" || syncProgress.phase === "saving"));
     const [failedMedia, setFailedMedia] = useState<string[]>([]);
-    const media = projectPreviewMediaCandidates(project.nodes, preferLatestImage).find((candidate) => !failedMedia.includes(`${candidate.node.id}:${candidate.kind}:${candidate.url}`));
+    const candidates = projectPreviewMediaCandidates(project.nodes, preferLatestImage);
+    const available = (candidate: ProjectPreviewMedia) => !failedMedia.includes(`${candidate.node.id}:${candidate.kind}:${candidate.url}`);
+    const media = (playVideo && candidates.find(candidate => candidate.kind === "video" && available(candidate)))
+        || candidates.find(available);
     const failMedia = () => { if (media) setFailedMedia((current) => [...current, `${media.node.id}:${media.kind}:${media.url}`]); };
 
     const content = media ? (
         <div className="canvas-project-media size-full">
             {media.kind === "video" ? (
-                <ProjectPreviewVideo key={`${media.node.id}:${media.url}`} media={media} onError={failMedia} />
+                <ProjectPreviewVideo key={`${media.node.id}:${media.url}`} media={media} onError={failMedia} playing={playVideo} />
             ) : (
-                <CachedResourceImage key={`${media.node.id}:${media.url}`} storageKey={media.storageKey} src={media.url} alt={media.node.title || "项目图片"} loading="lazy" decoding="async" className="size-full min-h-0 object-cover" fallback={emptyVariant === "libtv" ? <LibTvEmptyPreview /> : <MediaPlaceholder failed />} loadingFallback={<MediaPlaceholder label="正在读取封面" />} onError={failMedia} />
+                <CachedResourceImage key={`${media.node.id}:${media.url}`} storageKey={media.storageKey} src={media.url} alt={media.node.title || "项目图片"} loading="lazy" decoding="async" className="size-full min-h-0 object-cover" fallback={emptyVariant === "libtv" ? <LibTvEmptyPreview /> : <MediaPlaceholder failed />} loadingFallback={<MediaPlaceholder label="正在读取封面" />} onLoadError={failMedia} />
             )}
         </div>
     ) : emptyVariant === "libtv" ? (
@@ -289,19 +292,29 @@ export function projectPreviewMediaCandidates(nodes: CanvasNodeData[], preferLat
     return preferLatestImage ? cached.latest : cached.first;
 }
 
-function ProjectPreviewVideo({ media, onError }: { media: ProjectPreviewMedia; onError: () => void }) {
+function ProjectPreviewVideo({ media, onError, playing }: { media: ProjectPreviewMedia; onError: () => void; playing?: boolean }) {
     const [source, setSource] = useState("");
+    const video = useRef<HTMLVideoElement>(null);
+    const inlinePreview = playing !== undefined;
     useEffect(() => {
         let active = true;
         setSource("");
-        void resolveMediaUrl(media.storageKey, media.url).then((url) => {
+        void resolveMediaUrl(media.storageKey, media.url, { renderable: inlinePreview }).then((url) => {
             if (!active) return;
             if (url) setSource(url);
             else onError();
         }).catch(() => { if (active) onError(); });
         return () => { active = false; };
-    }, [media.storageKey, media.url]);
-    return source ? <video className="canvas-project-video size-full object-cover" src={source} muted playsInline preload="auto" aria-label={media.node.title || "项目视频"} onLoadedData={(event) => { event.currentTarget.currentTime = 0; }} onError={onError} /> : null;
+    }, [media.storageKey, media.url, inlinePreview]);
+    useEffect(() => {
+        const player = video.current;
+        if (!player || playing === undefined) return;
+        if (playing) void player.play().catch(() => { /* Autoplay may be disabled. Keep the poster frame. */ });
+        else player.pause();
+    }, [playing, source]);
+    return source ? <video ref={video} className="canvas-project-video size-full object-cover"
+        src={source} loop={playing} muted playsInline preload="auto" aria-label={media.node.title || "项目视频"}
+        onLoadedData={inlinePreview ? undefined : event => { event.currentTarget.currentTime = 0; }} onError={onError} /> : null;
 }
 
 function buildNodePreviewLayout(nodes: CanvasNodeData[]) {

@@ -346,6 +346,10 @@ func TestAgentClientSetupShapes(t *testing.T) {
 		wantInner string
 	}{
 		{"claude", "read-write", "command", "claude mcp add"},
+		{"workbuddy", "read-only", "json", "mcpServers"},
+		{"workbuddy", "read-write", "json", "mcpServers"},
+		{"antigravity", "read-only", "json", "mcpServers"},
+		{"antigravity", "read-write", "json", "mcpServers"},
 		{"claude-desktop", "read-only", "json", "mcpServers"},
 		{"cursor", "read-write", "json", "mcpServers"},
 		{"other", "read-only", "json", "mcpServers"},
@@ -356,6 +360,10 @@ func TestAgentClientSetupShapes(t *testing.T) {
 		}
 		data, _ := decodeEnvelope(t, recorder)
 		setup, _ := data["setup"].(map[string]any)
+		client, _ := data["client"].(map[string]any)
+		if setup["kind"] != item.kind || client["kind"] != item.kind || client["mode"] != item.mode || client["desktopIntegration"] != nil {
+			t.Fatalf("手动凭据类型或权限不符：%v", client)
+		}
 		value, _ := setup[item.wantKey].(string)
 		if !strings.Contains(value, item.wantInner) {
 			t.Fatalf("%s 的 setup.%s 不可用：%q", item.kind, item.wantKey, value)

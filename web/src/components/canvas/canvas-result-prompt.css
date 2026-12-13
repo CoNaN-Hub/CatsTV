@@ -1,0 +1,116 @@
+.canvas-result-badge,
+.canvas-result-settings {
+    position: absolute;
+    z-index: calc(var(--node-z-overlay) + 3);
+    color: #f6f6f6;
+    font:
+        500 calc(14px * var(--canvas-node-density, 1))/1.45 -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+}
+button.canvas-result-badge {
+    top: 8px;
+    right: 8px;
+    background: #111e;
+    border: 1px solid #ffffff28;
+    border-radius: 30px;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+@media (hover: hover) {
+    .node-element:not([data-node-hovered="true"]) .canvas-result-badge:not(:focus-visible) {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+button.canvas-result-badge:hover {
+    background: #303030;
+}
+.canvas-result-settings {
+    inset: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: #1c1c1c;
+    border-radius: inherit;
+    padding: 0 16px 12px;
+    user-select: text;
+    cursor: default;
+}
+.canvas-result-settings :is(header, button, .result-pair, .result-inputs) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.canvas-result-settings header {
+    position: sticky;
+    top: 0;
+    background: #1c1c1c;
+    padding: 10px 0;
+    z-index: 1;
+}
+.canvas-result-settings strong {
+    margin-right: auto;
+}
+.canvas-result-settings button {
+    border-radius: 8px;
+    padding: 5px;
+    cursor: pointer;
+}
+.canvas-result-settings button:hover {
+    background: #ffffff14;
+}
+.canvas-result-settings button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.canvas-result-settings svg {
+    width: 1.05em;
+    height: 1.05em;
+    flex: none;
+}
+.canvas-result-settings p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 8px 0;
+}
+.canvas-result-settings .result-pair {
+    justify-content: space-between;
+    padding: 4px 0;
+}
+.canvas-result-settings .result-pair span:first-child,
+.canvas-result-settings small {
+    color: #aaa;
+    flex: none;
+}
+.canvas-result-settings .result-pair span:last-child {
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+.canvas-result-settings .result-inputs {
+    overflow: auto;
+}
+.canvas-result-settings .result-inputs button {
+    flex: none;
+    max-width: 90%;
+    padding: 3px;
+}
+.canvas-result-settings .result-inputs span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.canvas-result-settings :is(img, video) {
+    width: 56px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex: none;
+}
+.canvas-result-settings .result-action {
+    margin-top: 10px;
+    width: 100%;
+    justify-content: space-between;
+    background: #ffffff0d;
+    padding: 8px 10px;
+}

@@ -271,7 +271,7 @@ for (const dark of [false, true]) {
                 await editor.waitFor();
                 const prompt = await page.getByTestId("prompt-value").textContent();
                 await panel.getByRole("button", { name: "更多工具" }).click();
-                for (let i = 0; i < 6; i++) await panel.getByRole("button", { name: "放大提示词字号" }).click();
+                for (let i = 0; i < 3; i++) await panel.getByRole("button", { name: "放大提示词字号" }).click();
                 expect(await editor.evaluate(element => getComputedStyle(element).fontSize)).toBe("24px");
                 expect(await page.getByTestId("config-composer").locator("[contenteditable]").evaluate(element => getComputedStyle(element).fontSize)).toBe("24px");
                 expect(await page.getByTestId("prompt-value").textContent()).toBe(prompt);
@@ -322,7 +322,7 @@ for (const mode of ["image", "video", "audio", "text"] as const) {
                 expect(await control.evaluate(element => {
                     const { fontSize, lineHeight } = getComputedStyle(element);
                     return { fontSize, lineHeight };
-                }), await control.textContent() ?? "").toEqual({ fontSize: "12px", lineHeight: "18px" });
+                }), await control.textContent() ?? "").toEqual(control === editor ? { fontSize: "18px", lineHeight: "27px" } : { fontSize: "15px", lineHeight: "22.5px" });
             }
             if (mode === "image") {
                 const summary = panel.getByRole("button", { name: "高级设置：1:1 · 1K · 低 · 1 张" }).locator(".truncate");
@@ -334,8 +334,8 @@ for (const mode of ["image", "video", "audio", "text"] as const) {
             await more.click();
             const prompt = await editor.innerText();
             await panel.getByRole("button", { name: "放大提示词字号" }).click();
-            expect(await editor.evaluate(element => getComputedStyle(element).fontSize)).toBe("14px");
-            expect(await controls[0].evaluate(element => getComputedStyle(element).fontSize)).toBe("12px");
+            expect(await editor.evaluate(element => getComputedStyle(element).fontSize)).toBe("20px");
+            expect(await controls[0].evaluate(element => getComputedStyle(element).fontSize)).toBe("15px");
             await more.click();
             expect(await editor.innerText()).toBe(prompt);
             expect(await panel.getByRole("group", { name: "提示词字号" }).isVisible()).toBe(false);
@@ -551,9 +551,9 @@ test("常规与放大生成框都把规格和生成放在主栏，输入斜杠�
             const footer = container.locator(".canvas-node-composer-footer");
             await footer.getByTestId("generation-cost-badge").waitFor();
             const controls = [
-                footer.getByRole("combobox", { name: "生成模型" }),
                 footer.getByRole("button", { name: "更多工具" }),
                 footer.getByRole("button", { name: /^高级设置/ }),
+                footer.getByRole("combobox", { name: "生成模型" }),
                 footer.getByRole("button", { name: "生成", exact: true }),
             ];
             const bounds = await Promise.all(controls.map(control => control.boundingBox()));

@@ -9,6 +9,7 @@ let requests: { message: string; sessionId: string; selectedNodeIds: string[]; a
 let turns: Record<string, unknown>[];
 let releaseClarification: (() => void) | undefined;
 let releaseDispatch: (() => void) | undefined;
+let releaseTool: (() => void) | undefined;
 
 const clarification = { questions: [
     { question: "方案形式", options: [{ label: "两个独立创意", desc: "各有开头和结尾" }, { label: "同一故事的两版" }], allowCustom: false },
@@ -29,12 +30,19 @@ function agentStream(request: typeof requests[number]) {
             const turnId = clarify ? "private-clarify-turn" : "dispatch-turn";
             line({ type: "session", sessionId: "live-dialogue", turnId });
             if (!clarify) {
+                line({ type: "lifecycle", phase: "model", stage: "started" });
+                line({ type: "lifecycle", phase: "model", stage: "reasoning" });
                 line({ type: "reasoning_snapshot", segments: [...reasoning, redactedReasoning] });
+                await new Promise<void>(resolve => { releaseTool = resolve; });
+                line({ type: "lifecycle", phase: "tool", toolName: "canvas_get", args: { private: "OPAQUE_PRIVATE_VALUE" } });
+                line({ type: "lifecycle", phase: "tool_end", toolName: "canvas_get", success: true });
                 line({ type: "text_snapshot", text: "我先把两份创意分开写，写好后会各放一张卡。" });
                 await new Promise<void>(resolve => { releaseDispatch = resolve; });
             }
             const end = {
                 type: "turn_end", turnId, sessionId: "live-dialogue", agentMode: "super",
+                metrics: { totalMs: clarify ? 400 : 65000, firstTokenMs: null, modelStages: clarify ? [] :
+                    [{ stage: "started", elapsedMs: 0 }, { stage: "reasoning", elapsedMs: 1200 }, { stage: "output", elapsedMs: 58200 }] },
                 reply: clarify ? "我先确认几个细节。" : "我先把两份创意分开写，写好后会各放一张卡。",
                 ...(clarify ? { clarification } : { goalProjectId: "race-goal", dispatchOpening: "我先把工作安排起来。", reasoning: [...reasoning.map(item => ({ ...item, status: "done" })), redactedReasoning] }),
                 toolCalls: [], error: null, cancelled: false,
@@ -150,7 +158,7 @@ test("澄清从实时回执进入对话并按同一会话发送，交付只定�
         const submit = page.getByRole("button", { name: "提交", exact: true });
         await submit.evaluate((element: HTMLButtonElement) => { element.click(); element.click(); });
 
-        await page.getByText("我先把两份创意分开写，写好后会各放一张卡。", { exact: true }).waitFor();
+        await page.getByTestId("assistant-reasoning").waitFor();
         expect(requests).toHaveLength(2);
         expect(requests[1].sessionId).toBe("live-dialogue");
         expect(requests[1].selectedNodeIds).toEqual(["private-node-ref"]);
@@ -174,8 +182,19 @@ test("澄清从实时回执进入对话并按同一会话发送，交付只定�
         await disclosure.click();
         await page.getByText("先对齐接下来要交付的内容。", { exact: true }).waitFor();
         expect(await page.getByText("OPAQUE_PRIVATE_VALUE").count()).toBe(0);
-        await page.waitForFunction(() => document.querySelector('[data-thinking-phrase][data-current="true"]')?.textContent === "梳理想法…");
-        expect(await page.getByRole("status", { name: "助手正在思考" }).innerText()).toMatch(/\(\d+s\)/);
+        const progress = page.getByRole("status", { name: "助手正在思考" });
+        await progress.getByText("正在思考", { exact: true }).waitFor();
+        await progress.getByText(/^[1-9]\d* 秒$/).waitFor();
+        releaseTool?.();
+        releaseTool = undefined;
+        await progress.getByText("正在组织回复", { exact: true }).waitFor();
+        await page.getByText("我先把两份创意分开写，写好后会各放一张卡。", { exact: true }).waitFor();
+        const steps = await page.getByRole("list", { name: "处理记录" }).innerText();
+        expect(steps).toContain("正在读取画布");
+        expect(steps).toContain("已读取画布");
+        expect(steps).not.toMatch(/canvas_get|OPAQUE_PRIVATE_VALUE/);
+        // Move away from the reasoning control before the delivery arrives in the same spot.
+        await page.mouse.move(2, 2);
         releaseDispatch?.();
         releaseDispatch = undefined;
 
@@ -187,11 +206,18 @@ test("澄清从实时回执进入对话并按同一会话发送，交付只定�
         expect(await page.getByLabel("已定位节点").getAttribute("data-highlight-ms")).toBe("600");
         expect(await page.getByRole("button", { name: "已经删除的卡" }).count()).toBe(0);
         await page.getByText("接下来可以为最后的超车镜头补一个声音节拍。", { exact: true }).waitFor();
+        await page.getByText("用时 1 分 5 秒", { exact: true }).waitFor();
         await page.reload();
+        await page.getByText("用时 1 分 5 秒", { exact: true }).waitFor();
+        await page.getByTestId("assistant-reasoning").getByRole("button").click();
+        await page.getByRole("list", { name: "处理记录" }).getByText("57 秒", { exact: true }).waitFor();
+        await page.getByRole("list", { name: "处理记录" }).getByText("6 秒", { exact: true }).waitFor();
         await page.getByText("夜赛分镜已放在画布上。", { exact: true }).waitFor();
         expect(await submit.count()).toBe(0);
         expect(await page.getByText(/@夜赛设定/).count()).toBe(1);
     } finally {
+        releaseTool?.();
+        releaseTool = undefined;
         releaseClarification?.();
         releaseClarification = undefined;
         releaseDispatch?.();

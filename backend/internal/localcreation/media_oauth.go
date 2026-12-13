@@ -76,7 +76,7 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		return "", errors.New("无法启动 BeefTV 本机授权回调")
+		return "", errors.New("无法启动 Cat‘s TV 本机授权回调")
 	}
 	redirect := "http://" + listener.Addr().String() + "/callback"
 	account := mediaOAuthAccount{ClientID: p.lovartClientID, RedirectURL: redirect}
@@ -99,7 +99,7 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 		reply := r.URL.Query()
 		if subtle.ConstantTimeCompare([]byte(reply.Get("state")), []byte(state)) != 1 ||
 			(reply.Get("iss") != "" && reply.Get("iss") != provider.issuer && reply.Get("iss") != provider.issuer+"/") {
-			http.Error(w, "授权请求无法验证，请回到 BeefTV。", http.StatusBadRequest)
+			http.Error(w, "授权请求无法验证，请回到 Cat‘s TV。", http.StatusBadRequest)
 			return
 		}
 		handled := false
@@ -108,7 +108,7 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 			defer cancel()
 			code := reply.Get("code")
 			if code == "" || reply.Get("error") != "" {
-				http.Error(w, provider.label+" 授权未完成。请回到 BeefTV。", http.StatusBadRequest)
+				http.Error(w, provider.label+" 授权未完成。请回到 Cat‘s TV。", http.StatusBadRequest)
 				return
 			}
 			exchange, done := context.WithTimeout(context.WithValue(lifetime, oauth2.HTTPClient, p.http), 15*time.Second)
@@ -124,10 +124,10 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 				err = errors.New("invalid token")
 			}
 			if err != nil {
-				http.Error(w, "无法保存 "+provider.label+" 授权。请回到 BeefTV 重试。", http.StatusBadGateway)
+				http.Error(w, "无法保存 "+provider.label+" 授权。请回到 Cat‘s TV 重试。", http.StatusBadGateway)
 				return
 			}
-			_, _ = io.WriteString(w, provider.label+" 授权成功。请回到 BeefTV。")
+			_, _ = io.WriteString(w, provider.label+" 授权成功。请回到 Cat‘s TV。")
 		})
 		if !handled {
 			http.Error(w, "此授权链接已使用。", http.StatusGone)
@@ -152,7 +152,7 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 
 func (p *MediaProviders) registerLibTV(ctx context.Context, redirect string) (mediaOAuthAccount, error) {
 	payload, err := json.Marshal(map[string]any{
-		"client_name": "BeefTV", "redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"},
+		"client_name": "Cat‘s TV", "redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"},
 		"response_types": []string{"code"}, "token_endpoint_auth_method": "none",
 	})
 	if err != nil {
@@ -175,7 +175,7 @@ func (p *MediaProviders) registerLibTV(ctx context.Context, redirect string) (me
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || json.NewDecoder(io.LimitReader(resp.Body, 128<<10)).Decode(&registered) != nil ||
 		registered.ClientID == "" || (len(registered.Redirects) > 0 && (len(registered.Redirects) != 1 || registered.Redirects[0] != redirect)) {
-		return mediaOAuthAccount{}, errors.New("LibTV 未接受 BeefTV 的本机客户端注册")
+		return mediaOAuthAccount{}, errors.New("LibTV 未接受 Cat‘s TV 的本机客户端注册")
 	}
 	return mediaOAuthAccount{ClientID: registered.ClientID, ClientSecret: registered.ClientSecret, RedirectURL: redirect}, nil
 }
@@ -192,7 +192,7 @@ func (p *MediaProviders) mediaToken(ctx context.Context, owner string, provider 
 	var account mediaOAuthAccount
 	if err := p.readCredential(owner, provider.id, &account); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, errors.New("请先在 BeefTV 登录并授权 " + provider.label + " 账号")
+			return nil, errors.New("请先在 Cat‘s TV 登录并授权 " + provider.label + " 账号")
 		}
 		return nil, errors.New("无法读取本机 " + provider.label + " 授权，请重新连接")
 	}

@@ -10,6 +10,29 @@
     padding: 3px 5px;
 }
 .canvas-native-node-selectors :is(select, input):focus-visible { outline: 2px solid var(--user-accent, var(--ring)); }
+@supports (appearance: base-select) {
+    .canvas-native-node-selectors select,
+    .canvas-native-node-selectors select::picker(select) { appearance: base-select; }
+    .canvas-native-node-selectors select::picker(select) {
+        margin-block: 4px;
+        padding: 5px;
+        border: 1px solid var(--menu-border);
+        border-radius: 10px;
+        color: var(--foreground);
+        background: var(--popover);
+        box-shadow: var(--menu-shadow);
+    }
+    .canvas-native-node-selectors option {
+        border-radius: 6px;
+        padding: 5px 9px;
+        gap: 6px;
+    }
+    .canvas-native-node-selectors option + option { margin-top: 3px; }
+    .canvas-native-node-selectors option:is(:hover, :focus-visible, :checked) {
+        color: inherit;
+        background: color-mix(in srgb, currentColor 9%, transparent);
+    }
+}
 .canvas-native-node-original {
     display: grid;
     min-width: 0;

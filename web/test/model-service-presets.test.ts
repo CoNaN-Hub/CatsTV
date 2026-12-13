@@ -10,6 +10,7 @@ import { clearTransientPartnerRetryForTest, nextTransientPartnerRetryDelayMs, re
 import { MODEL_SERVICE_PRESETS, builtinPresetIntro, createPluginServiceChannel, createServicePresetChannel, ll2ProtocolsAvailable, ysduiProtocolsAvailable, partnerServicePresets, pluginServices, mergeSavedServiceChannel, presetCatalogFor, presetKeysUrl, presetPluginId, presetPromoText, serviceConnectionError, serviceModelProfile, servicePresetFor, standardServicePresets } from "../src/lib/model-service-presets";
 import { modelConnectionResultDetail, testChannelModelConnection } from "../src/lib/model-connection-test";
 import { channelValidationError, modelConfigChannelStatusLabel } from "../src/pages/settings/channel-settings-pane";
+import { refreshServiceDirectory } from "../src/pages/settings/service-model-directory";
 import { refreshNewBuiltinDraftProfiles, removeManualModelEntry, updateManualModelEntry } from "../src/pages/settings/model-service-editor";
 import "../src/lib/plugins/plugin-client-loader";
 import { backendProviderConfig } from "../src/services/api/generation-task";
@@ -24,6 +25,24 @@ const protocols = [
     ["chat-completion", "text"], ["gemini-generate-content", "text"], ["gemini-image", "image"],
     ["volcengine-ark-video", "video"], ["newapi", "video"],
 ].map(([value, capability]) => ({ value, capability, enabled: true } as ModelProtocolDefinition));
+
+test("refreshing a service adds newly discovered models in the off state without losing manual models or earlier choices", () => {
+    const channel = createModelChannel({
+        id: "custom", name: "Custom", baseUrl: "https://studio.test/v1",
+        models: ["manual", "paused"], disabledModels: ["paused"],
+    });
+    const result = {
+        models: ["paused", "new-chat", "transcriber"],
+        catalog: [{ id: "transcriber", supportedEndpointTypes: ["audio.transcriptions"] }],
+    };
+    const next = refreshServiceDirectory(channel, result, protocols);
+    expect(next.models).toEqual(["manual", "paused", "new-chat"]);
+    expect(next.disabledModels).toEqual(["paused", "new-chat"]);
+    expect(next.modelProfiles?.find(p => p.model === "new-chat")?.protocol).toBe("chat-completion");
+    const again = refreshServiceDirectory(next, result, protocols);
+    expect(again.models).toEqual(next.models);
+    expect(again.disabledModels).toEqual(next.disabledModels);
+});
 
 test("the Google API catalog routes Omni and Lyria to their installed Interactions adapters", () => {
     const google = createServicePresetChannel("gemini", "google", protocols);
@@ -410,6 +429,17 @@ test("LL2 service preset resolves all 7 LL2 protocols when plugin is enabled and
     const switched = createServicePresetChannel("compatible", "ll2-test", ll2Protocols);
     expect(switched.models).toEqual([]);
     expect(presetCatalogFor("compatible")).toEqual([]);
+});
+
+test("custom services on the same partner host keep separate credentials and model selections", () => {
+    const first = createModelChannel({ id: "account-one", baseUrl: "https://api.ll2.cn", apiKey: "k1", models: ["demo"] });
+    const second = createModelChannel({ id: "account-two", baseUrl: first.baseUrl, apiKey: "k2", models: ["demo"] });
+    const config = { ...defaultConfig, channels: [first], assistantModel: "account-one::demo" };
+    const added = mergeSavedServiceChannel(config, second, "compatible");
+    expect(added.channels).toEqual([first, second]);
+    const updated = mergeSavedServiceChannel({ ...config, channels: added.channels }, { ...second, apiKey: "k3" }, "compatible");
+    expect(updated.channels).toEqual([first, { ...second, apiKey: "k3" }]);
+    expect(updated.baseConfig.assistantModel).toBe("account-one::demo");
 });
 
 test("mergeSavedServiceChannel prioritizes exact channel id, collapses duplicate LL2 channels, and remaps model selections", () => {

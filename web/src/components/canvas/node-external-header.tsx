@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ChangeEvent, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
-import { BookOpenCheck, CircleAlert, CircleCheck, CircleHelp, CirclePause, Clapperboard, ClipboardCheck, FileText, GripVertical, Image as ImageIcon, LoaderCircle, Lock, Move3d, Music2, Pencil, Settings2, Video } from "lucide-react";
+import { BookOpenCheck, CircleAlert, CircleCheck, CircleHelp, CirclePause, Clapperboard, ClipboardCheck, FileText, GripVertical, Image as ImageIcon, LoaderCircle, Lock, Move3d, Music2, Pencil, Settings2, SquarePlay, AlignLeft } from "lucide-react";
 
 import { CANVAS_VIEWPORT_PREVIEW_EVENT } from "@/lib/canvas/canvas-live-viewport";
 import type { canvasThemes } from "@/lib/canvas-theme";
@@ -133,7 +133,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                 "--canvas-node-width": `${node.width}px`,
                 "--canvas-node-header-width": `min(240px, max(112px, calc(var(--canvas-node-width) * var(--canvas-live-scale, ${scale}))))`,
                 borderRadius: "var(--r-sm)",
-                color: active ? theme.node.text : theme.node.label,
+                color: editing ? theme.node.text : theme.node.label,
                 transform: editing && isImage
                     ? `scale(var(--canvas-live-inverse-scale, ${inverseScale})) translateX(var(--canvas-title-editor-shift-x, 0px))`
                     : `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
@@ -172,7 +172,8 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                 >
                     {node.metadata?.locked ? <Lock className="size-3" /> : <GripVertical className="size-3" strokeWidth={1.8} />}
                 </button>
-                <Icon className="canvas-node-title-type-icon size-3 shrink-0" strokeWidth={1.8} data-node-header-icon={isDirectorNode ? "director" : undefined} />
+                {node.metadata?.pinColor && <span aria-label="节点标记" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: node.metadata.pinColor }} />}
+                <Icon className="canvas-node-title-type-icon size-3 shrink-0" strokeWidth={1.85} data-node-header-icon={isDirectorNode ? "director" : undefined} />
                 {editing && isImage ? (
                     <span className="canvas-image-title-editor text-xs font-medium">
                         <span aria-hidden="true" className="canvas-image-title-sizer">{draft}{"\u00a0"}</span>
@@ -193,7 +194,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                     <button
                         type="button"
                         className="group flex min-w-0 flex-1 items-center gap-1 rounded px-0.5 text-left text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1"
-                        style={{ opacity: active ? 1 : 0.78, outlineColor: theme.node.muted }}
+                        style={{ outlineColor: theme.node.muted }}
                         onClick={isImage ? (event) => {
                             if (event.detail === 0 || (event.target instanceof Element && Boolean(event.target.closest(".canvas-node-title-edit-icon")))) {
                                 onEdit();
@@ -207,7 +208,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                         <Pencil className="canvas-node-title-edit-icon size-2.5 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
                     </button>
                 ) : (
-                    <span className="canvas-node-title-text min-w-0 flex-1 truncate text-xs font-medium" title={isImage ? undefined : node.title} style={{ opacity: active ? 1 : 0.78 }}>{node.title}</span>
+                    <span className="canvas-node-title-text min-w-0 flex-1 truncate text-xs font-medium" title={isImage ? undefined : node.title}>{node.title}</span>
                 )}
             </div>
             {badge && openGoalProgress ? <button type="button" className="canvas-goal-progress-badge"
@@ -229,7 +230,9 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
 
 function nodeTypeIcon(type: CanvasNodeTypeId) {
     if (type === CanvasNodeType.Image) return ImageIcon;
-    if (type === CanvasNodeType.Video) return Video;
+    if (type === CanvasNodeType.Video) return SquarePlay;
+    if (type === CanvasNodeType.Text) return AlignLeft;
+    if (type === CanvasNodeType.Sequence) return Clapperboard;
     if (type === CanvasNodeType.Audio) return Music2;
     if (type === CanvasNodeType.Drawing) return Pencil;
     if (type === CanvasNodeType.Script) return Clapperboard;

@@ -1,4 +1,5 @@
 import { canvasBehaviorDefaults } from "@/lib/canvas/canvas-behavior";
+import { subscribeDevicePixelRatio } from "@/lib/canvas/canvas-image-preview-blob";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import { useShallow } from "zustand/react/shallow";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -122,8 +123,9 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
         const grid = gridRef.current;
         if (!container || !grid || gridMode !== "dots") return;
         let previousScale = NaN;
+        let dpr = window.devicePixelRatio || 1;
         const updateGrid = ({ x, y, k }: ViewportTransform) => {
-            const spacing = Math.max(6, behavior.gridSpacing * k);
+            const spacing = Math.max(8.32, behavior.gridSpacing * k);
             // Center the repeat on the world origin. Wrap the offset to keep
             // background positions small even on a deeply panned canvas.
             const originOffset = spacing / 2;
@@ -133,11 +135,25 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             const normal = dotGridEase(k, 0.3, 0.85);
             const close = dotGridEase(k, 0.85, 1.55);
             grid.style.setProperty("--canvas-grid-spacing", `${spacing}px`);
-            grid.style.setProperty("--canvas-dot-radius", `${((0.32 + 0.4 * normal + 0.08 * close) * behavior.gridDotSize / 0.8).toFixed(3)}px`);
-            grid.style.setProperty("--canvas-dot-opacity", String(0.32 + 0.39 * normal + 0.08 * close));
+            // At a pixel corner the nearest samples are √½ device pixels away.
+            // Keep the gradient visible there and fade smaller user-selected dots.
+            const density = Math.min(dpr, 2);
+            const minRadius = 0.77 / density;
+            const size = canvasBehaviorDefaults.gridDotSize;
+            const radius = (minRadius + (size - minRadius) * (0.8 * normal + 0.2 * close)) * behavior.gridDotSize / size;
+            const opacity = 0.34 * density * (1 - normal) + 0.71 * normal + 0.08 * close;
+            grid.style.setProperty("--canvas-dot-radius", `${Math.max(minRadius, radius).toFixed(3)}px`);
+            grid.style.setProperty("--canvas-dot-opacity", String(opacity * Math.min(1, radius / minRadius)));
         };
         updateGrid(viewportRef.current);
-        return subscribeCanvasGraphicsViewportPreview(container, updateGrid);
+        const unsubscribeViewport = subscribeCanvasGraphicsViewportPreview(container, updateGrid);
+        const unsubscribeDpr = subscribeDevicePixelRatio(next => {
+            if (next === dpr) return;
+            dpr = next;
+            previousScale = NaN;
+            updateGrid(viewportRef.current);
+        });
+        return () => { unsubscribeViewport(); unsubscribeDpr(); };
     }, [behavior.gridDotSize, behavior.gridSpacing, gridMode, containerRef]);
 
     useEffect(() => {

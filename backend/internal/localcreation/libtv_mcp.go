@@ -42,7 +42,7 @@ func (p *MediaProviders) startMediaMCP(ctx context.Context, owner string, provid
 }
 
 func connectMediaMCP(ctx context.Context, endpoint, label string, httpClient *http.Client) (*mediaMCPSession, mediaMCPStatus, error) {
-	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "BeefTV", Version: "1"}, nil)
+	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "BeefTV", Title: "Cat‘s TV", Version: "1"}, nil)
 	conn, err := mcpClient.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: httpClient, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
 	if err != nil {
 		return nil, mediaMCPStatus{}, errors.New(label + " 官方服务暂不可用或授权已失效，请刷新状态")

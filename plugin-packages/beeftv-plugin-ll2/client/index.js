@@ -1,4 +1,4 @@
-// BeefTV 内置插件：LL2 (DMC) 算力与视频渠道（beeftv-plugin-ll2）
+// Cat‘s TV 内置插件：LL2 (DMC) 算力与视频渠道（beeftv-plugin-ll2）
 // 通过 app.settings 插槽提供一键 BYOK 配置面板，将 LL2 API Key 与预置协议模型一键同步至宿主「设置 -> 模型服务」。
 
 import {
@@ -245,7 +245,7 @@ function createLL2SettingsPanel(host) {
               lineHeight: 1.6,
             },
           },
-          "只需填写一个 LL2 API Key，即可一键配置 DeepSeek V4.1、Wan 3.0、Seedance 2.0/2.5、Vidu Q3、MiniMax H3、Super Vega 1.0/1.5 与 Auto HD 视频超分共 7 套模型协议，不改动 BeefTV 原有默认模型配置。",
+          "只需填写一个 LL2 API Key，即可一键配置 DeepSeek V4.1、Wan 3.0、Seedance 2.0/2.5、Vidu Q3、MiniMax H3、Super Vega 1.0/1.5 与 Auto HD 视频超分共 7 套模型协议，不改动 Cat‘s TV 原有默认模型配置。",
         ),
       ),
 

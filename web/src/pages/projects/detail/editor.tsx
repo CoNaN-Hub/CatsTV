@@ -17,6 +17,7 @@ import {
 
 import type { ProjectAsset, ProjectDetail, ShotArtifact } from "@/services/api/projects";
 import { linkProjectAsset, listProjectAssets } from "@/services/api/projects";
+import "@/lib/plugins/builtin/editor/editor-shell";
 import { useEditorSlots, type EditorSlotRegistration } from "@/lib/plugins/editor-slot-registry";
 import { pluginMayRenderEditorSlot } from "@/lib/plugins/plugin-permission-check";
 import { EditorStoreProvider } from "@/components/editor/editor-context";

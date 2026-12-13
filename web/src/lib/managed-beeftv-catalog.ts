@@ -1,4 +1,4 @@
-import { canonicalChannelModel, filterModelsByCapability, modelOptionsFromChannels, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { canonicalChannelModel, defaultConfig, filterModelsByCapability, isChannelModelEnabled, modelOptionsFromChannels, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 
 export function shouldRefreshBeefTVCatalog(previous: string | undefined, next: string) {
     if (next === "connected" && previous !== "connected") return true;
@@ -49,6 +49,7 @@ export function withChannels(config: AiConfig, channels: ModelChannel[]): AiConf
     const videoModels = filterModelsByCapability(models, "video", channels);
     const textModels = filterModelsByCapability(models, "text", channels);
     const audioModels = filterModelsByCapability(models, "audio", channels);
+    const primary = channels.find(channel => channel.models.some(model => isChannelModelEnabled(channel, model)));
     return {
         ...config,
         channels,
@@ -56,9 +57,9 @@ export function withChannels(config: AiConfig, channels: ModelChannel[]): AiConf
         model: normalizeDefaultModel(config.model, models),
         assistantModel: config.channels.some((channel) => !channels.some((item) => item.id === channel.id) && config.assistantModel?.startsWith(`${channel.id}::`)) ? "" : config.assistantModel,
         mediaReviewModel: config.channels.some((channel) => !channels.some((item) => item.id === channel.id) && config.mediaReviewModel?.startsWith(`${channel.id}::`)) ? "" : config.mediaReviewModel,
-        baseUrl: channels[0]?.baseUrl || config.baseUrl,
-        apiKey: channels[0]?.apiKey || config.apiKey,
-        apiFormat: channels[0]?.apiFormat || config.apiFormat,
+        baseUrl: primary?.baseUrl ?? defaultConfig.baseUrl,
+        apiKey: primary?.apiKey ?? "",
+        apiFormat: primary?.apiFormat ?? defaultConfig.apiFormat,
         imageModels,
         videoModels,
         textModels,

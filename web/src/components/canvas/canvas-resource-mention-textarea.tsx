@@ -133,7 +133,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             }
         };
     }, []);
-    const canvasReferences = useResolvedCanvasResourceReferences(references);
+    // All Agent nodes are selectable. Only inline mentions need a decoder here.
+    // The @ menu and attachment strip request their own visible previews.
+    const inlineTokens = value.match(/@\[node:[^\]]+\]/g)?.join("\x00") ?? "";
+    const canvasReferences = useResolvedCanvasResourceReferences(references, { inlineTokens });
     const activeAssetIdsKey = includeAssetLibrary && highlightLabels ? referencedAssetIdsInPrompt(value).join("\x00") : "";
     const rawAssetReferences = useMemo(() => {
         if (!includeAssetLibrary) return EMPTY_REFERENCES;

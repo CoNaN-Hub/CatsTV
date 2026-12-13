@@ -68,14 +68,10 @@ func launchSpec(cliPath, dataDir string, mode agentops.ClientMode, clientID, tok
 // one-click connection. Identity never depends on the display label, so a
 // manual connection that happens to be called "Claude Code" stays manual.
 func IntegrationOrigin(kind agentops.ClientKind) string {
-	switch kind {
-	case agentops.ClientKindClaude:
-		return "one-click:claude"
-	case agentops.ClientKindCodex:
-		return "one-click:codex"
-	default:
+	if DisplayName(kind) == "" {
 		return ""
 	}
+	return "one-click:" + string(kind)
 }
 
 // IsIntegrationOrigin reports whether a registration came from one-click.

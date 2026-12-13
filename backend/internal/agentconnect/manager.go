@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	// ErrAgentNotFound means no usable official CLI was found.
+	// ErrAgentNotFound means no usable official CLI or profile was found.
 	ErrAgentNotFound = errors.New("agent not found")
 	// ErrUnsupported means the kind has no one-click integration.
 	ErrUnsupported = errors.New("unsupported agent")
@@ -76,7 +76,7 @@ func (execRunner) Run(ctx context.Context, name string, args []string, env []str
 	return nil
 }
 
-// Manager finds and invokes the official agent CLIs under one home directory
+// Manager configures MCP clients under one home directory
 // and owns BeefTV's one-click records and token files.
 type Manager struct {
 	Home           string
@@ -103,8 +103,21 @@ func (m *Manager) Available() bool {
 	return m != nil && strings.TrimSpace(m.Home) != "" && strings.TrimSpace(m.DataDir) != ""
 }
 
-func displayName(kind agentops.ClientKind) string {
+// IntegrationKinds lists clients supported by desktop one-click setup, in UI order.
+func IntegrationKinds() []agentops.ClientKind {
+	return []agentops.ClientKind{
+		agentops.ClientKindWorkBuddy, agentops.ClientKindCodex,
+		agentops.ClientKindAntigravity, agentops.ClientKindClaude,
+	}
+}
+
+// DisplayName returns an empty name for clients without one-click setup.
+func DisplayName(kind agentops.ClientKind) string {
 	switch kind {
+	case agentops.ClientKindWorkBuddy:
+		return "WorkBuddy"
+	case agentops.ClientKindAntigravity:
+		return "Antigravity"
 	case agentops.ClientKindClaude:
 		return "Claude Code"
 	case agentops.ClientKindCodex:
@@ -178,9 +191,12 @@ func executableFile(path string) bool {
 	return runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0
 }
 
-// Detected reports whether the official CLI is present and safely executable
-// on its own. Validate additionally checks the full launch.
+// Detected checks for the client profile or CLI. Validate checks the full launch.
 func (m *Manager) Detected(kind agentops.ClientKind) bool {
+	if usesJSONConfig(kind) {
+		_, err := m.jsonConfigPath(kind)
+		return err == nil
+	}
 	return m.Available() && m.executable(kind) != ""
 }
 
@@ -189,6 +205,13 @@ func (m *Manager) Detected(kind agentops.ClientKind) bool {
 // Batch shims are validated even on non-Windows hosts so tests can exercise
 // the same rules.
 func (m *Manager) Validate(kind agentops.ClientKind, spec LaunchSpec) error {
+	if usesJSONConfig(kind) {
+		_, err := m.readJSONConfig(kind)
+		if err == nil && !m.validJSONLaunch(kind, spec) {
+			return ErrInvalidConfig
+		}
+		return err
+	}
 	cli := m.executable(kind)
 	if cli == "" {
 		return ErrAgentNotFound
@@ -206,12 +229,15 @@ func validateCommand(cli string, args []string) error {
 	return nil
 }
 
-// Connect writes the MCP entry through the official CLI, confirms it once with
-// `mcp get`, and installs the canvas skill. The caller owns credential
+// Connect writes and verifies the MCP entry. CLI-based connections also
+// install the canvas skill. The caller owns credential
 // issuance, the token file and the persisted record.
 func (m *Manager) Connect(kind agentops.ClientKind, spec LaunchSpec) error {
-	if !m.Available() || displayName(kind) == "" {
+	if !m.Available() || DisplayName(kind) == "" {
 		return ErrUnsupported
+	}
+	if usesJSONConfig(kind) {
+		return m.updateJSONConfig(kind, &spec)
 	}
 	if err := m.Validate(kind, spec); err != nil {
 		return err
@@ -224,10 +250,10 @@ func (m *Manager) Connect(kind agentops.ClientKind, spec LaunchSpec) error {
 		if errors.Is(err, ErrUnsafeCommand) {
 			return err
 		}
-		return fmt.Errorf("写入 %s 配置失败：%w", displayName(kind), err)
+		return fmt.Errorf("写入 %s 配置失败：%w", DisplayName(kind), err)
 	}
 	if err := m.run(cli, getArgs()); err != nil {
-		return fmt.Errorf("%s 配置没有生效：%w", displayName(kind), err)
+		return fmt.Errorf("%s 配置没有生效：%w", DisplayName(kind), err)
 	}
 	// A skill ownership conflict must not fail the connection. The status
 	// reports whether the usage note was actually installed.
@@ -238,8 +264,11 @@ func (m *Manager) Connect(kind agentops.ClientKind, spec LaunchSpec) error {
 // RemoveConfig attempts to remove the beeftv entry. Callers use its error as a
 // user-visible warning after access has already been cut.
 func (m *Manager) RemoveConfig(kind agentops.ClientKind) error {
-	if displayName(kind) == "" {
+	if DisplayName(kind) == "" {
 		return ErrUnsupported
+	}
+	if usesJSONConfig(kind) {
+		return m.updateJSONConfig(kind, nil)
 	}
 	cli := m.executable(kind)
 	if cli == "" {
@@ -255,6 +284,9 @@ func (m *Manager) RemoveConfig(kind agentops.ClientKind) error {
 func (m *Manager) RemoveSkill(kind agentops.ClientKind) error {
 	if !m.Available() {
 		return ErrUnsupported
+	}
+	if usesJSONConfig(kind) {
+		return nil // No separate skill files in these integrations.
 	}
 	return m.removeSkill(kind)
 }

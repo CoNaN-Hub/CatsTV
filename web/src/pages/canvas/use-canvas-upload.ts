@@ -447,7 +447,7 @@ export function useCanvasUpload({
             workflowDescription: `第 ${chapter.position + 1} 章`,
             chapterId: chapter.id,
             chapterTitle: chapter.title,
-            fontSize: 14,
+            fontSize: 17,
         });
         node.title = `章节 · ${chapter.title}`;
         node.width = 460;
@@ -618,6 +618,21 @@ export function useCanvasUpload({
                         nodesRef.current = next;
                         return next;
                     });
+                    const links = nodes.flatMap(node => {
+                        const settings = node.metadata?.externalCreation?.settings;
+                        const frame = settings?.firstFrame;
+                        const fromNodeId = settings?.referenceNodeId ?? (frame && nodesRef.current.find(source =>
+                            source.metadata?.externalCreation?.provider === "lovart" &&
+                            source.metadata.externalCreation.runId === frame.jobId)?.id);
+                        return fromNodeId && fromNodeId !== node.id && nodesRef.current.some(source => source.id === fromNodeId)
+                            ? [{ id: `external-${node.id}`, fromNodeId, toNodeId: node.id }] : [];
+                    });
+                    if (links.length) setConnections(current => {
+                        const next = [...current, ...links.filter(link => !current.some(edge =>
+                            edge.fromNodeId === link.fromNodeId && edge.toNodeId === link.toNodeId))];
+                        connectionsRef.current = next;
+                        return next;
+                    });
                     pageUi.getState().setSelectedNodeIds(new Set(nodes.map((node) => node.id)));
                     pageUi.getState().setSelectedConnectionId(null);
                     pageUi.getState().setDialogNodeId(null);
@@ -648,7 +663,7 @@ export function useCanvasUpload({
             message.error(error instanceof Error ? error.message : failureMessage);
             throw error;
         }
-    }, [pageUi, canvasId, createAssetPayloadNodes, lifetime, message, nodesRef, persistMediaNode, setNodes]);
+    }, [pageUi, canvasId, createAssetPayloadNodes, connectionsRef, setConnections, lifetime, message, nodesRef, persistMediaNode, setNodes]);
 
     const handleAssetsInsert = useCallback(async (payloads: InsertAssetPayload[]): Promise<CanvasNodeData[]> => {
         const origin = assetInsertPositionRef.current || getCanvasCenter();

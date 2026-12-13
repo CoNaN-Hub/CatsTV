@@ -1,0 +1,107 @@
+.canvas-assistant-composer {
+    position: relative;
+    flex: none;
+    min-width: 0;
+    margin: 0 16px;
+}
+.assistant-greeting {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-inline: 12px;
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 20px;
+}
+.assistant-greeting .super-agent-face { transform: translateY(1px); }
+.assistant-message-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+    background: color-mix(in srgb, var(--foreground) 3.6%, var(--agent-panel-bg));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 5%, transparent);
+    border-radius: 13px;
+    max-height: 48dvh;
+    overflow-y: auto;
+}
+.assistant-message-box:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent); }
+.assistant-message-box > .assistant-reference-strip { padding: 5px 6px 5px 4px; }
+.assistant-message-box > .canvas-assistant-chip { justify-self: start; }
+.assistant-write-row, .canvas-assistant-composer-footer, .canvas-assistant-composer-actions {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.assistant-write-row { align-items: flex-end; gap: 2px; }
+.canvas-assistant-input { flex: 1; min-width: 0; position: relative; }
+.canvas-assistant-input [role="textbox"]:focus-visible { outline: none; box-shadow: none; }
+.assistant-example {
+    position: absolute; inset: 4px 2px; display: block; overflow: hidden;
+    white-space: nowrap; text-overflow: ellipsis; pointer-events: none;
+    width: max-content; max-width: 100%; font-size: 14px; line-height: 21px;
+    color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .assistant-example { animation: assistant-type 5.3s steps(12, end) both; }
+}
+@keyframes assistant-type {
+    0% { clip-path: inset(0 100% 0 0); }
+    34%, 84% { clip-path: inset(0); }
+    100% { clip-path: inset(0 100% 0 0); }
+}
+.canvas-assistant-composer-actions { flex: none; margin: 0 0 1px 4px; }
+.canvas-assistant-send, .canvas-assistant-tool {
+    display: inline-grid; place-items: center; width: 28px; height: 28px;
+    padding: 0; border: 0; flex: none; cursor: pointer; border-radius: 7px;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-tool:hover:not(:disabled), .canvas-assistant-tool[aria-expanded="true"] {
+    color: var(--foreground); background: var(--surface-hover);
+}
+.canvas-assistant-send { border-radius: 50%; color: var(--sidebar); background: var(--foreground); }
+.canvas-assistant-panel .canvas-assistant-send:disabled {
+    color: color-mix(in srgb, var(--foreground) 26%, transparent);
+    background: color-mix(in srgb, var(--foreground) 6%, transparent); opacity: 1;
+}
+.canvas-assistant-composer-footer { min-height: 40px; padding: 4px 8px; justify-content: space-between; }
+.canvas-assistant-composer-settings { min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+.canvas-assistant-composer-settings .channel-model-trigger[data-variant="assistant"] {
+    border: none; background: transparent; color: var(--muted-foreground);
+    font-size: 12px; height: 28px; border-radius: 7px; padding: 0 6px;
+}
+.canvas-assistant-composer-settings .channel-model-trigger[data-variant="assistant"]:hover {
+    background: var(--surface-hover); color: var(--foreground);
+}
+.assistant-add-menu { width: min(242px, calc(100vw - 24px)); }
+.ant-dropdown .assistant-add-menu .ant-dropdown-menu {
+    max-height: calc(100dvh - 78px);
+    overflow-y: auto;
+    padding: 8px 6px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+}
+.assistant-add-menu .ant-dropdown-menu :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title) {
+    display: flex; align-items: center; min-height: 35px; font-size: 13px; font-weight: 400; padding-inline: 11px; border-radius: 7px;
+}
+.assistant-add-menu .ant-dropdown-menu svg.ant-dropdown-menu-item-icon {
+    width: 16px; height: 16px; flex: none; margin-inline-end: 9px; color: var(--muted-foreground);
+}
+.assistant-add-menu .ant-dropdown-menu .ant-dropdown-menu-title-content {
+    display: flex; justify-content: space-between; align-items: center; line-height: 20px;
+}
+.assistant-add-menu kbd { font: 500 11px/18px system-ui; color: var(--muted-foreground); padding-inline: 4px; background: var(--surface-hover); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--menu-border); }
+.assistant-add-menu .ant-dropdown-menu .ant-dropdown-menu-item-divider { margin: 6px 11px; }
+.assistant-folder-list { display: grid; max-height: 45vh; overflow-y: auto; gap: 8px; margin-block: 12px; }
+.assistant-folder-list label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.assistant-capture, .assistant-capture button { display: flex; align-items: center; gap: 6px; padding: 4px; font-size: 12px; }
+.assistant-capture { justify-content: space-between; }
+.assistant-capture button { color: var(--destructive); }
+.assistant-pick-banner {
+    position: absolute; inset: 52px auto auto 50%; transform: translateX(-50%);
+    z-index: var(--z-popover); display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px 7px 14px; border-radius: 12px; background: #3677e5;
+    color: white; font-size: 13px; line-height: 18px; box-shadow: var(--shadow-lg); white-space: nowrap;
+}
+.assistant-pick-banner small { display: block; opacity: .85; font-size: 11px; line-height: 15px; }
+.assistant-pick-banner button { border-radius: 7px; background: rgb(255 255 255 / 18%); padding: 5px 9px; font-size: 12px; }
+[data-reference-picking] [data-node-id]:hover { outline: 3px solid #569cff; outline-offset: 3px; cursor: copy; }
+[data-reference-picking] [data-node-id] > * { pointer-events: none; }

@@ -1,12 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img" aria-labelledby="title desc">
-  <title id="title">BeefTV</title>
-  <desc id="desc">White BeefTV italic wordmark with the Beef symbol on a black background.</desc>
-  <rect width="1200" height="240" fill="#050505"/>
-  <g fill="#fff" transform="translate(255 38)">
-    <path d="M0 0h104c46 0 72 22 72 58 0 18-8 32-22 42 18 11 28 28 28 50 0 40-30 64-80 64H0V0Zm44 39v43h59c18 0 27-8 27-21 0-14-9-22-27-22H44Zm0 82v53h62c20 0 30-10 30-26 0-17-10-27-30-27H44Z" transform="scale(.76)"/>
-    <path d="M118 2h124l-24 40H146c-5-16-14-30-28-40Zm28 80h96l-24 40h-72c-1-14-6-28-14-40Z"/>
-  </g>
-  <g transform="translate(570 0) skewX(-8)">
-    <text x="0" y="164" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="128" font-weight="800" font-style="italic" letter-spacing="-8">BeefTV</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img">
+  <title>Cat‘s TV</title>
+  <rect width="1200" height="240" fill="#101012"/>
+  <g fill="#fff">
+    <path transform="translate(268 42) scale(1.72)" d="M90 34H44C32 34 24 41 24 51S32 68 44 68H92L81 85H43C19 85 5 71 5 51C5 44 7 37 11 31V6Q11 1 16 4L36 16Q50 13 65 16L85 4Q90 1 90 6Z M44 41Q44 38 47 39.5L69 50Q71 51 69 52L47 62.5Q44 64 44 61Z M72 44H100L91 58H72L82 51Z"/>
+    <text x="477" y="169" font-family="Helvetica Neue,Arial,sans-serif" font-weight="800" font-style="italic" font-size="132" letter-spacing="-5">Cat‘s TV</text>
   </g>
 </svg>

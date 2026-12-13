@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { canvasKey } from './session-owner.mjs';
+import { createGoalExtensions } from './goal-extensions.mjs';
 import { serveEmptyHostState } from './test-support/skill-context-fixture.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -116,6 +117,17 @@ async function withHost(run, envExtra = {}, options = {}) {
     res.setHeader('content-type', 'application/json');
     if (req.headers['x-beeftv-agent-token'] !== hostToken) { res.writeHead(403).end('{}'); return; }
     opsRequests.push(`${req.method} ${req.url}`);
+    if (req.url === '/api/assistant/runtime/local-inference' && options.localInference) {
+      await options.localInference(req, res);
+      return;
+    }
+    if (options.attachment && ['/api/ops/media.overview', '/api/ops/media.inspect'].includes(req.url)) {
+      const { params } = await jsonBody(req);
+      const source = { resourceId: params.resourceId, version: 'sample-v1' };
+      const content = params.expectedVersion === source.version ? [options.attachment] : [];
+      res.end(JSON.stringify({ code: 0, data: { result: { source, content } } }));
+      return;
+    }
     if (serveEmptyHostState(req, res)) return;
     if (req.url === '/api/ops') {
       res.end(JSON.stringify({ code: 0, data: { ops: [{ id: 'canvas.get', summary: 'Read', readOnly: true, scope: 'canvas', assistantModes: ['full-access', 'read-only', 'canvas'], params: { type: 'object', properties: { canvasId: { type: 'string' } }, required: ['canvasId'] } }] } }));
@@ -455,6 +467,110 @@ test('真实宿主：旧会话交接首轮断线，重启后重发原请求复�
     expect(getModelCalls()).toBe(2);
   });
 }, 35000);
+
+test('真实宿主：本机媒体偏好只为当轮模型提供类型，历史保留原文和确认参数', async () => {
+  const canvasId = 'native-media';
+  const image = { model: 'local-codex::private-model', size: 'private-size', resolution: 'private-res', thinking: 'private-level' };
+  const audio = { model: 'local-libtv::private-audio', voice: 'private-voice' };
+  const video = { model: 'local-google-flow::private-video', durationSeconds: 7 };
+  await withHost(async ({ api, getModelPayloads, restart, waitFor }) => {
+    const { sessionId } = (await api('/sessions', { canvasId })).payload;
+    const turn = async (turnId, message, nativeMedia) => {
+      await waitFor(async () => (await api(`/history?canvasId=${canvasId}`)).payload.active === null, 5000);
+      const response = await api('/chat', { canvasId, sessionId, turnId, message, nativeMedia, agentMode: 'super', revisionBefore: 1 });
+      if (response.status !== 200) throw new Error(response.text);
+      const end = response.text.trim().split('\n').map(line => JSON.parse(line)).find(line => line.type === 'turn_end');
+      expect(end?.userText).toBe(message);
+      expect(end?.nativeMedia).toEqual(nativeMedia);
+      const payload = getModelPayloads().at(-1);
+      expect(JSON.stringify(payload)).not.toContain('private-');
+      return payload.messages.filter(item => ['system', 'developer'].includes(item.role)).map(item => item.content).join('\n');
+    };
+    const first = await turn('native1', '做一张海报并生成配音', { image, audio });
+    expect(first).toContain('本轮本机媒体类型为 image、audio');
+    expect(first).toContain('只用 canvas_nodes_create');
+    const second = await turn('native2', '视频文案怎么写？只讨论', { video });
+    expect(second).toContain('本轮本机媒体类型为 video');
+    expect(second).not.toContain('本轮本机媒体类型为 image');
+    expect(await turn('native3', '改一下文案')).not.toContain('本轮本机媒体类型为');
+    await restart();
+    const history = (await api(`/history?canvasId=${canvasId}`)).payload;
+    expect(history.turns.map(item => item.nativeMedia)).toEqual([{ image, audio }, { video }, undefined]);
+  }, {}, { canvasId, slowFirstModel: false });
+}, 30000);
+
+test('本机媒体不能进入工程或 API 生成单，同一回合的其他媒体与文字可正常交付', async () => {
+  const entry = { superAgent: true, input: { nativeMedia: { image: { model: 'local-codex::photo' } } }, turn: {} };
+  const goal = createGoalExtensions({ entry, canvasId: 'canvas', state: async () => ({ active: {} }) });
+  for (const [name, args] of [
+    ['goal_project_start', { tasks: [{ kind: 'video' }, { kind: 'image' }] }],
+    ['goal_project_mutate', { addTasks: [{ kind: 'image' }] }],
+    ['goal_project_mutate', { amendTasks: [{ kind: 'image' }] }],
+    ['goal_project_revise_image', {}],
+    ['goal_team_run', { tasks: [{ media: { kind: 'image' } }] }],
+  ]) await expect(goal.beforeTool({ name }, args)).rejects.toThrow('canvas_nodes_create');
+  await expect(goal.beforeCanvasWrite('canvas.generation.propose', { kind: 'image' })).rejects.toThrow('canvas_nodes_create');
+  await goal.beforeTool({ name: 'goal_project_start' }, { tasks: [{ kind: 'video' }, { kind: 'text' }] });
+  await goal.beforeCanvasWrite('canvas.generation.propose', { kind: 'audio', nodeIds: ['sample'] });
+  await goal.beforeCanvasWrite('canvas.nodes.create', { nodes: [{ type: 'image', title: '封面', prompt: '夏日树荫' }] });
+});
+
+test('真实宿主：Codex 接收经素材检查获得的图片，图片数据不进入文字和公开回执', async () => {
+  const canvasId = 'codex-image';
+  const attachment = { type: 'image', mimeType: 'image/png',
+    data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/MbkAAAAASUVORK5CYII=' };
+  let request;
+  await withHost(async ({ api }) => {
+    const { sessionId } = (await api('/sessions', { canvasId })).payload;
+    const chat = await api('/chat', { canvasId, sessionId, agentMode: 'super', message: '描述这张图', turnId: 'codeximage1',
+      revisionBefore: 1, attachments: [{ kind: 'image', resourceId: 'sample', nodeId: 'a' }] });
+    expect(chat.text).toContain('收到图片');
+    expect(request.images).toEqual([`data:image/png;base64,${attachment.data}`]);
+    expect(request.prompt).toContain('[Image #1]');
+    expect(request.prompt).not.toContain(attachment.data);
+    expect(chat.text).not.toContain(attachment.data);
+    expect((await api(`/history?canvasId=${canvasId}`)).text).not.toContain(attachment.data);
+  }, { BEEFTV_AGENT_LOCAL_RUNTIME: 'codex', BEEFTV_AGENT_BASE_URL: 'https://beeftv-local-model.invalid/v1' }, {
+    canvasId, attachment,
+    async localInference(req, res) {
+      let body = '';
+      for await (const part of req) body += part;
+      request = JSON.parse(body);
+      res.end(JSON.stringify({ code: 0, data: { text: '收到图片' } }));
+    },
+  });
+}, 30000);
+
+test('真实宿主：Codex 活动同步到当前回合，处理耗时在重开历史后保留', async () => {
+  const finish = Promise.withResolvers();
+  const canvasId = 'codex-activity';
+  await withHost(async ({ api, waitFor, restart }) => {
+    const { sessionId } = (await api('/sessions', { canvasId })).payload;
+    const chat = api('/chat', { canvasId, sessionId, agentMode: 'super', message: '写一句话', turnId: 'codexprogress1', revisionBefore: 1 });
+    try {
+      await waitFor(async () => (await api(`/history?canvasId=${canvasId}`)).payload.active?.lifecycle?.stage === 'reasoning', 5000);
+    } finally { finish.resolve(); }
+    const records = (await chat).text.trim().split('\n').map(line => JSON.parse(line));
+    expect(records.filter(line => line.phase === 'model').map(line => line.stage)).toEqual(['started', 'reasoning', 'output']);
+    expect(JSON.stringify(records)).not.toContain(THINKING_SIGNATURE);
+    const end = records.find(line => line.type === 'turn_end');
+    expect(end.reply).toBe('风吹过树梢。');
+    expect(end.metrics.totalMs).toBeGreaterThan(0);
+    expect(end.metrics.modelStages.map(item => item.stage)).toEqual(['started', 'reasoning', 'output']);
+    await restart();
+    const history = (await api(`/history?canvasId=${canvasId}`)).payload;
+    expect(history.turns.at(-1).metrics).toEqual(end.metrics);
+  }, { BEEFTV_AGENT_LOCAL_RUNTIME: 'codex', BEEFTV_AGENT_BASE_URL: 'https://beeftv-local-model.invalid/v1' }, {
+    canvasId,
+    async localInference(req, res) {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.write(`{"stage":"started"}\n{"stage":"reasoning","private":"${THINKING_SIGNATURE}"}\n`);
+      await finish.promise;
+      res.end('{"stage":"output"}\n{"code":0,"data":{"text":"风吹过树梢。"}}\n');
+    },
+  });
+}, 30000);
 
 test('真实宿主：运行中反复读取历史不重放恢复写入，也不重写当前指针', async () => {
   await withHost(async ({ api, waitFor, directory, getModelCalls, getOpsRequests }) => {

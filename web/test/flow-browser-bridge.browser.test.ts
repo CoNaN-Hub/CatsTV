@@ -134,6 +134,145 @@ test("Flow reads the original batch settings and reapplies them to the revised p
     } finally { await browser.close(); }
 }, 15000);
 
+test("Flow can reuse the fixed Nano Banana 2 Lite image resolution", async () => {
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    const browser = await chromium.launch({ headless: true, executablePath });
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`<!doctype html>
+            <div role="textbox" contenteditable="true" style="min-height:2em"></div>
+            <button aria-label="设置触发器" onclick="settings.hidden = !settings.hidden">图片</button>
+            <button aria-label="开始生成" onclick="document.body.dataset.sent = 'yes'; document.querySelector('[contenteditable]').textContent = ''">开始生成</button>
+            <div id="settings" hidden>
+                <button role="radio" aria-checked="true">图片</button>
+                <button aria-label="宽高比：16:9">16:9</button>
+                <button aria-label="选择模型系列">🍌 Nano Banana 2 Lite</button>
+                <button role="radio" aria-checked="true">x1</button>
+            </div>`);
+        const submit = (resolution: string) => page.evaluate(({ source, resolution }) =>
+            new Function(`return (${source})`)()("submit", {
+                kind: "image", prompt: "A mint-green ceramic teapot", model: "🍌 Nano Banana 2 Lite", ratio: "16:9", resolution,
+            }), { source: flowPage.toString(), resolution });
+        expect(await submit("2k")).toEqual({ outcome: "controls" });
+        expect(await page.locator("body").getAttribute("data-sent")).toBeNull();
+        expect(await submit("1k")).toEqual({ submitted: true });
+        expect(await page.locator("body").getAttribute("data-sent")).toBe("yes");
+    } finally { await browser.close(); }
+}, 15000);
+
+test("Flow reports an unaccepted image submission without clicking again or clearing the draft", async () => {
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    const browser = await chromium.launch({ headless: true, executablePath });
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`<!doctype html>
+            <div role="textbox" contenteditable="true" style="min-height:2em"></div>
+            <button aria-label="设置触发器" onclick="settings.hidden = !settings.hidden">图片</button>
+            <button aria-label="开始生成">开始生成</button>
+            <div id="settings" hidden>
+                <button role="radio" aria-checked="true">图片</button>
+                <button role="radio" aria-checked="true">x1</button>
+            </div>
+            <script>
+                document.querySelector('[aria-label="开始生成"]').onclick = event => {
+                    document.body.dataset.clicks = String(Number(document.body.dataset.clicks || 0) + 1);
+                    if (event.isTrusted) document.querySelector('[contenteditable]').textContent = '';
+                };
+            </script>`);
+        const prompt = "A studio image of a tiny origami robin";
+        const result = await page.evaluate(({ source, prompt }) =>
+            new Function(`return (${source})`)()("submit", { kind: "image", prompt }), { source: flowPage.toString(), prompt });
+        expect(result).toEqual({ outcome: "flow_image_unacknowledged" });
+        expect(await page.getByRole("textbox").innerText()).toBe(prompt);
+        expect(await page.locator("body").getAttribute("data-clicks")).toBe("1");
+    } finally { await browser.close(); }
+}, 15000);
+
+test("Gemini opens a fresh conversation for new media and preserves the saved route for recovery", async () => {
+    const saved = { tabId: 17, url: "https://gemini.google.com/app/previous-conversation" };
+    const opened: string[] = [];
+    const tabs = {
+        get: async (id: number) => {
+            if (id === saved.tabId) throw new Error("The tab was closed");
+            return { id, url: opened[id - 1] };
+        },
+        create: async ({ url }: { url: string }) => {
+            opened.push(url);
+            return { id: opened.length, url };
+        },
+    };
+    const open = (request: object) => openCreationTab(tabs, {
+        channel: "gemini-web", task: { request }, saved, managed: saved,
+        ready: async () => true, createProject: async () => "unsupported",
+    });
+    expect((await open({ kind: "image" })).binding?.url).toBe("https://gemini.google.com/app");
+    expect((await open({ kind: "video" })).binding?.url).toBe("https://gemini.google.com/app");
+    expect((await open({ kind: "video", existingMedia: true })).binding?.url).toBe(saved.url);
+    expect((await open({ kind: "text" })).binding?.url).toBe(saved.url);
+});
+
+test("Gemini sends the Flow template with the selected image and verifies a Flow project result", async () => {
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    const browser = await chromium.launch({ headless: true, executablePath });
+    try {
+        const page = await browser.newPage();
+        await page.route("https://lh3.googleusercontent.com/template-output*", route => route.fulfill({
+            contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+        }));
+        await page.setContent(`<div class="ql-editor" contenteditable="true" style="min-height:2em"></div>
+            <button aria-haspopup="menu" aria-label="上传和工具" aria-expanded="false">Tools</button>
+            <div id="menu" hidden><input type="file" accept="image/*,video/*"></div>
+            <button id="flow" role="menuitem" hidden>Google Flow, linked</button>
+            <button aria-label="发送">Send</button>
+            <script>
+                const root = document.querySelector('body');
+                const editor = document.querySelector('[contenteditable]');
+                const tools = document.querySelector('[aria-haspopup]');
+                const mention = document.getElementById('flow');
+                tools.onclick = () => { menu.hidden = !menu.hidden; tools.setAttribute('aria-expanded', String(!menu.hidden)); };
+                editor.oninput = () => { mention.hidden = editor.textContent !== '@'; };
+                mention.onclick = () => {
+                    editor.innerHTML = '<span contenteditable="false" data-at-mention-chip="true" data-mention-tool-name="flow_mcp">Google Flow</span> ';
+                    editor.focus();
+                    document.getSelection().collapse(editor, editor.childNodes.length);
+                    mention.hidden = true;
+                };
+                document.querySelector('input').onchange = event => {
+                    const name = event.target.files[0].name;
+                    root.dataset.reference = name;
+                    const chip = document.createElement('img');
+                    chip.className = 'gem-attachment-style-img';
+                    chip.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                    root.append(chip);
+                };
+                document.querySelector('[aria-label="发送"]').onclick = () => {
+                    if (!editor.querySelector('[data-mention-tool-name="flow_mcp"]')) return;
+                    root.dataset.prompt = editor.textContent;
+                    root.insertAdjacentHTML('beforeend', '<div class="conversation-container"><user-query><p class="query-text-line"></p></user-query><model-response><generated-image><img src="https://lh3.googleusercontent.com/template-output" alt="生成的图片"></generated-image></model-response></div>');
+                    root.querySelector('.query-text-line').textContent = root.dataset.prompt;
+                };
+            </script>`);
+        const request = { kind: "image", model: "gemini-flow-shot-explorer", prompt: "A single right-front view",
+            reference: { name: "beeftv-flow-reference.png", mime: "image/png", data: "AA==" } };
+        const run = (action: string) => page.evaluate(({ fn, action, request }) =>
+            new Function(`return (${fn})`)()(action, request), { fn: geminiPage.toString(), action, request });
+        expect(await run("submit")).toEqual({ submitted: true });
+        expect(await page.locator("body").getAttribute("data-reference")).toBe(request.reference.name);
+        expect(await page.locator("body").getAttribute("data-prompt")).toMatch(/Google Flow\s+Use the official Shot Explorer template/);
+        await page.locator(".ql-editor").evaluate(element => element.remove());
+        expect(await run("observe")).toEqual({});
+        await page.waitForFunction(() => Boolean(document.querySelector("model-response img")?.naturalWidth));
+        await page.locator("model-response").evaluate(e => e.insertAdjacentHTML("beforeend",
+            '<a href="https://flow.google.com/project/beeftv-test">Open in Google Flow</a>'));
+        expect(await run("observe")).toMatchObject({ source: "https://lh3.googleusercontent.com/template-output",
+            flowProjectURL: "https://flow.google.com/project/beeftv-test" });
+        await page.locator("generated-image").evaluate(e => e.insertAdjacentHTML("beforeend",
+            '<img src="https://lh3.googleusercontent.com/template-output"><img src="https://lh3.googleusercontent.com/template-output2">'));
+        await page.waitForFunction(() => [...document.querySelectorAll("generated-image img")].every(i => (i as HTMLImageElement).naturalWidth));
+        expect((await run("observe")).sources).toEqual(["https://lh3.googleusercontent.com/template-output", "https://lh3.googleusercontent.com/template-output2"]);
+    } finally { await browser.close(); }
+}, 15000);
+
 test("Gemini matches the visible query instead of the duplicated screen-reader title", async () => {
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
     const browser = await chromium.launch({ headless: true, executablePath });

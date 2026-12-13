@@ -1,6 +1,5 @@
 .canvas-assistant-clarification-header,
-.canvas-assistant-thinking-status,
-.canvas-assistant-dispatch-task {
+.canvas-assistant-thinking-status {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -72,7 +71,6 @@
 
 .canvas-assistant-clarification-option small,
 .canvas-assistant-clarification-file,
-.canvas-assistant-dispatch-task,
 .canvas-assistant-thinking-status,
 .canvas-assistant-next-step {
     color: var(--user-ink-muted, var(--muted-foreground));
@@ -138,49 +136,91 @@
 }
 
 .canvas-assistant-thinking-status {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 28px;
+    border: 0;
+    background: transparent;
+    text-align: left;
     padding: 4px 8px;
 }
 
 .canvas-assistant-thinking-status > svg {
-    animation: canvas-assistant-thinking-breathe 2.8s ease-in-out infinite;
+    flex: none;
 }
 
-.canvas-assistant-thinking-caption {
-    display: inline-flex;
-    align-items: center;
+button.canvas-assistant-thinking-status {
+    cursor: pointer;
+}
+
+button.canvas-assistant-thinking-status:hover {
+    color: var(--user-ink, var(--foreground));
+}
+
+button.canvas-assistant-thinking-status:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.canvas-assistant-thinking-status[aria-expanded="true"] > svg:last-child {
+    transform: rotate(180deg);
+}
+
+.canvas-assistant-thinking-label {
+    overflow-wrap: anywhere;
+}
+
+.canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-status > svg:first-child {
+    animation: canvas-assistant-thinking-breathe 2s ease-in-out infinite;
+}
+
+.canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-label {
+    animation: canvas-assistant-thinking-arrive 180ms ease-out;
+}
+
+.canvas-assistant-thinking-details {
+    margin: 5px 8px 10px 15px;
+    padding-left: 14px;
+    border-left: 1px solid var(--user-border-strong, var(--border));
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.canvas-assistant-thinking-details ol {
+    display: grid;
     gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.canvas-assistant-thinking-phrases {
-    display: inline-grid;
+.canvas-assistant-thinking-details li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
 }
 
-.canvas-assistant-thinking-phrases > span {
-    grid-area: 1 / 1;
-    opacity: 0;
-    transition: opacity 220ms ease-in-out;
-}
-
-.canvas-assistant-thinking-phrases > [data-current="true"] {
-    opacity: 1;
+.canvas-assistant-thinking-details p {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: pre-wrap;
 }
 
 .canvas-assistant-thinking-time {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@keyframes canvas-assistant-thinking-arrive {
+    from { opacity: 0.6; transform: translateY(2px); }
 }
 
 @keyframes canvas-assistant-thinking-breathe {
     50% { opacity: 0.55; }
-}
-
-.canvas-assistant-dispatch-opening {
-    display: grid;
-    gap: 6px;
-}
-
-.canvas-assistant-dispatch-task {
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
 
 .canvas-assistant-delivery-chips {
@@ -243,6 +283,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .canvas-assistant-thinking-status > svg { animation: none; }
-    .canvas-assistant-thinking-phrases > span { transition: none; }
+    .canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-status > svg:first-child,
+    .canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-label { animation: none; }
 }

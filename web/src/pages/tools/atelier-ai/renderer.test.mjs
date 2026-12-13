@@ -1,8 +1,76 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { attachAtelierGeneration } from "./renderer.mjs";
+import { installScriptGeneration, loadScriptModels } from "../../../../atelier-tools-runtime/script-generation.js";
 
 describe("Atelier renderer generation adapter", () => {
+    it("keeps the chosen channel id when multiple script models have the same label", async () => {
+        const originalFetch = globalThis.fetch;
+        const originalLocation = globalThis.location;
+        const submitted = [];
+        try {
+            globalThis.location = new URL("http://localhost:39001/atelier-tools/");
+            const request = async (action, payload) => {
+                if (action === "models") return [
+                    { id: "one::writer/v1", label: "Script" },
+                    { id: "two::writer/v1", label: "Script", preferred: true },
+                ];
+                if (action === "generate-submit") {
+                    submitted.push(payload.model);
+                    return { id: "test" };
+                }
+                if (action === "generate-result") return { text: "ok" };
+                throw new Error(action);
+            };
+            const [chosen] = await loadScriptModels(request);
+            installScriptGeneration(request);
+            const response = await fetch(chosen.url + "/chat/completions", {
+                method: "POST", body: JSON.stringify({ model: chosen.modelName, messages: [{ role: "user", content: "Write a scene." }] }),
+            });
+            assert.equal(response.status, 200);
+            assert.deepEqual(submitted, ["two::writer/v1"]);
+        } finally {
+            globalThis.fetch = originalFetch;
+            if (originalLocation === undefined) delete globalThis.location;
+            else globalThis.location = originalLocation;
+        }
+    });
+
+    it("uses only live layer-capable workspace models, even after an old renderer selection is restored", async () => {
+        const submitted = [];
+        const task = { id: "layer-fixture", status: "succeeded" };
+        const base = { ratios: [], resolutions: [], supportsImageReference: true };
+        const generation = attachAtelierGeneration({
+            toolId: "character-parts",
+            request: async (action, payload) => {
+                if (action === "models") return payload.mode === "image" ? [
+                    { ...base, id: "studio::normal", label: "Standard" },
+                    { ...base, id: "studio::layers", label: "Separate", supportsImageLayers: true },
+                ] : [];
+                if (action === "generate-submit") {
+                    submitted.push(payload.model);
+                    return task;
+                }
+                if (action === "generate-result") return {
+                    task, images: [{ blob: new Blob(["character"]) }, { blob: new Blob(["ground"]) }],
+                    imageLayers: [{ imageIndex: 0, name: "Character" }, { imageIndex: 1, type: "background" }],
+                };
+                throw new Error(action);
+            },
+        });
+        const models = await generation.listModels();
+        const menu = generation.layerPicker([...models, { id: "old-provider", supportsImageLayers: true }], "old-provider");
+        assert.deepEqual(menu.options, [{ value: "studio::layers", label: "Separate" }]);
+        const input = { imageUrl: "https://example.test/layers.png" };
+        await assert.rejects(generation.splitArtwork({ ...input, channel: "old-provider" }), /图层拆分/);
+        const layers = await generation.splitArtwork({ ...input, channel: menu.value });
+        assert.deepEqual(await Promise.all(layers.map(blob => blob.text())), ["character"]);
+        generation.installModelCatalog({ notifyListeners() {} }, []);
+        assert.equal(generation.layerPicker(models, menu.value).value, "");
+        await assert.rejects(generation.splitArtwork({ ...input, channel: menu.value }), /图层拆分/);
+        assert.deepEqual(submitted, ["studio::layers"]);
+    });
+
     it("sends the primary image and later references in order and returns an original-compatible URL array", async () => {
         const calls = [];
         const file = new Blob(["reference"], { type: "image/png" });

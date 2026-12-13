@@ -63,7 +63,7 @@ export function canvasUnconfirmedDiagnostic(state: CanvasUnconfirmedState) {
 export type CanvasDocumentPersistPatch = Partial<
     Pick<
         CanvasProject,
-        "nodes" | "connections" | "timeline" | "chatSessions" | "activeChatId" | "appearance" | "backgroundMode" | "showImageInfo" | "title" | "folderId" | "directorScenes"
+        "nodes" | "connections" | "timeline" | "chatSessions" | "activeChatId" | "appearance" | "backgroundMode" | "showImageInfo" | "title" | "canvasTitle" | "workspaceProjectId" | "folderId" | "directorScenes"
     >
 >;
 

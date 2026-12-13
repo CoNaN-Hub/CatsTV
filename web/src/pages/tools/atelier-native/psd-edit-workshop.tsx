@@ -4,11 +4,11 @@ import { FileUp } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { cancelAtelierGeneration, listAtelierModels, readAtelierGeneration, submitAtelierGeneration } from "../atelier-ai/bridge";
+import { cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration } from "../atelier-ai/bridge";
 import { createAtelierResultSaver } from "../atelier/transfer";
 import { toolCanvasResultPath } from "../tools-delivery";
 import { exportGameToolFile } from "./game-tool-delivery";
-import { FileButton, LayeredPreview, useLayeredToolOperation } from "./layered-tool-common";
+import { FileButton, LayeredPreview, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
 import { canvasPng, createRasterCanvas, inspectUiPsd, renderLayerComposition, type UiLayer, type UiPsdProject } from "./psd-project";
 
 type WorkshopDocument = { original: File; inspection: UiPsdProject };
@@ -39,12 +39,10 @@ export function PsdEditWorkshop({ projectId }: { projectId?: string }) {
     const [composite, setComposite] = useState<File>();
     const [previewMode, setPreviewMode] = useState<"composite" | "layer">("composite");
     const [prompt, setPrompt] = useState("");
-    const [model, setModel] = useState<string>();
     const [saver] = useState(createAtelierResultSaver);
     const activeTask = useRef<string | undefined>(undefined);
     const operation = useLayeredToolOperation();
-    const models = listAtelierModels("image").filter((item) => item.supportsImageReference);
-    const selectedModel = models.find((item) => item.id === model) ?? models.find((item) => item.preferred) ?? models[0];
+    const { model: selectedModel, picker: modelPicker } = useLayeredModel("image", true);
     const viewedLayer = document?.inspection.layers.find((layer) => layer.id === viewed);
 
     function openPsd(file: File) {
@@ -145,9 +143,8 @@ export function PsdEditWorkshop({ projectId }: { projectId?: string }) {
             if (file && /\.psd$/i.test(file.name)) openPsd(file);
         }}>
             <FileUp aria-hidden="true" size={30} />
-            <h2>选择 PSD 文件</h2>
-            <p>查看原图及图层，替换指定图层并导出一份 PSD 副本。</p>
-            <FileButton label="打开 PSD" accept=".psd,image/vnd.adobe.photoshop" disabled={operation.busy} onFile={openPsd} />
+            <h2>拖入 PSD 文件编辑图层</h2>
+            <FileButton primary label="打开 PSD" accept=".psd,image/vnd.adobe.photoshop" disabled={operation.busy} onFile={openPsd} />
         </section>
         {operation.error ? <p className="tools-error" role="alert">{operation.error}</p> : null}
         {operation.message ? <p role="status">{operation.message}</p> : null}
@@ -207,8 +204,7 @@ export function PsdEditWorkshop({ projectId }: { projectId?: string }) {
                     setComposite(undefined);
                 }}>恢复原始图层</Button> : null}
                 <label>图层处理要求<Input.TextArea value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={operation.busy} rows={4} /></label>
-                <Select aria-label="图层重绘模型" placeholder="选择支持参考图的模型" value={selectedModel?.id} onChange={setModel} disabled={operation.busy}
-                    options={models.map((item) => ({ value: item.id, label: item.label }))} />
+                <Select aria-label="图层重绘模型" {...modelPicker} disabled={operation.busy || !selectedModel} />
                 <Button type="primary" disabled={!document || !selected.length || !selectedModel || !prompt.trim() || operation.busy}
                     onClick={produceVariants}>批量重绘所选图层</Button>
             </section>

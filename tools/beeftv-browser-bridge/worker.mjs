@@ -38,7 +38,7 @@ async function workerRequest(origin, path, secret, body, mime = 'application/jso
         headers: { 'Content-Type': mime, ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
             ...(settings ? { 'X-Beeftv-Creation-Settings': encodeURIComponent(JSON.stringify(settings)) } : {}) }, body,
     });
-    if (!response.ok) throw Object.assign(new Error(`BeefTV ${response.status}`), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(`Cat‘s TV ${response.status}`), { status: response.status });
     return (await response.json()).data;
 }
 
@@ -100,13 +100,28 @@ async function tick() {
         const entry = checks[index] && boundCatalog(provider, tabs[index])?.value || modelCatalog[provider];
         return entry && (checks[index] || launch[provider]) ? [[provider, entry]] : [];
     }));
+    if (catalog['gemini-web'] && launch['gemini-web']) {
+        const gemini = catalog['gemini-web'];
+        catalog['gemini-web'] = { ...gemini, imageModels: [...(gemini.imageModels || []), 'gemini-flow-shot-explorer'] };
+    }
     const { task } = await workerRequest(connection.origin, 'poll', connection.secret, JSON.stringify({
         flow: checks[0], gemini: checks[1], flowAudio: checks[2], flowRecovery: true, mediaRecovery: true,
-        audioRecovery: true, geminiVideoRecovery: true, flowSettings: true, modelCatalog: catalog, launch,
+        audioRecovery: true, geminiImageEdit: true, geminiVideoRecovery: true, flowSettings: true, modelCatalog: catalog, launch,
     }));
     if (task && active?.task.id !== task.id) {
         const channel = task.provider === 'google-flow' && task.request.kind === 'audio' ? 'flow-music' : task.provider;
-        const previous = flowRetrySources.get(task.id);
+        let previous = flowRetrySources.get(task.id);
+        if (task.request.existingMedia && task.request.model === 'gemini-flow-shot-explorer') {
+            // A single managed tab cannot identify older rounds. Only accept a
+            // unique conversation with the exact submitted template prompt.
+            const matches = new Map();
+            for (const tab of await chrome.tabs.query({ url: 'https://gemini.google.com/app/*' })) {
+                const observed = await onTab(tab.id, tab.url, geminiPage, ['observe', task.request, []]).catch(() => null);
+                if (observed?.flowProjectURL && observed.sources?.length) matches.set(tab.url, { tabId: tab.id, url: tab.url });
+            }
+            if (matches.size > 1) return finish(connection, task, 'existing_missing');
+            previous = matches.values().next().value || previous;
+        }
         active = { task, channel, original: previous, phase: 'opening', started: Date.now() };
         await updateActive(active);
     }
@@ -149,6 +164,15 @@ async function tick() {
     if (current.action === "check") return finish(connection, current, 'completed');
     if (Date.now() - active.started > waitLimit) return finish(connection, current, 'timeout');
     const channel = active.channel || current.provider;
+    if ((current.request.model === 'gemini-flow-shot-explorer' || current.request.imageEdit) && active.phase === 'observing') {
+        const tab = await chrome.tabs.get(active.binding.tabId).catch(() => null);
+        if (tab?.url !== active.binding.url && /^https:\/\/gemini\.google\.com\/app\/[a-z\d]+(?:[?#].*)?$/i.test(tab?.url || '')) {
+            const binding = { tabId: tab.id, url: tab.url };
+            active = { ...active, binding };
+            await updateActive(active);
+            await chrome.storage.local.set({ managedTabs: { ...managedTabs, [channel]: binding } });
+        }
+    }
     if (active.phase !== 'new' && accessible[providers.indexOf(channel)] &&
         !await chrome.tabs.get(active.binding.tabId).catch(() => null)) {
         const reopened = await openCreationTab(chrome.tabs, {
@@ -160,7 +184,10 @@ async function tick() {
         await updateActive(active);
     }
     const followChannel = channel === 'google-flow' ? undefined : channel;
-    const call = (action, ...extra) => onTab(active.binding.tabId, active.binding.url, pages[channel], [action, { ...current.request, previousQueries: active.previousQueries, bridgeTaskId: current.id }, ...extra], { followChannel });
+    const call = (action, ...extra) => onTab(active.binding.tabId, active.binding.url, pages[channel], [action, {
+        ...current.request, ...(action === 'submit' && current.reference ? { reference: current.reference } : {}),
+        previousQueries: active.previousQueries, bridgeTaskId: current.id,
+    }, ...extra], { followChannel });
     const flowSettings = async () => (await call('settings', active.previous || []).catch(() => null))?.settings;
     if (current.action === 'settings' && channel === 'google-flow') {
         const settings = await flowSettings();
@@ -176,7 +203,8 @@ async function tick() {
         if (!prepared?.previous) return finish(connection, current, prepared?.outcome || 'controls');
         // Persist intent before clicking. A service-worker restart can observe
         // this request, but must never click Generate a second time.
-        active = { ...active, phase: 'observing', previous: prepared.previous, previousQueries: prepared.previousQueries };
+        const { reference: _reference, ...task } = active.task;
+        active = { ...active, task, phase: 'observing', previous: prepared.previous, previousQueries: prepared.previousQueries };
         await updateActive(active);
         const submitted = await call('submit').catch(() => null);
         if (submitted?.outcome) return finish(connection, current, submitted.outcome);
@@ -188,10 +216,10 @@ async function tick() {
         }
         return;
     }
-    const saveMedia = async encoded => finish(connection, current, 'completed', Uint8Array.from(atob(encoded), c => c.charCodeAt(0)),
-        'application/octet-stream', channel === 'google-flow' ? await flowSettings() : undefined);
-    const originalMedia = trackPath => onTab(active.binding.tabId, active.binding.url, downloadPageMedia,
-        [current.request.prompt, active.previous || [], active.phase === 'retrieving', current.request.kind, channel, trackPath ?? null], { world: 'MAIN', followChannel }).catch(() => ({ outcome: 'media' }));
+    const saveMedia = async (encoded, flowProjectURL) => finish(connection, current, 'completed', Uint8Array.from(atob(encoded), c => c.charCodeAt(0)),
+        'application/octet-stream', channel === 'google-flow' ? await flowSettings() : flowProjectURL ? { flowProjectUrl: flowProjectURL } : undefined);
+    const originalMedia = (trackPath, submittedPrompt) => onTab(active.binding.tabId, active.binding.url, downloadPageMedia,
+        [submittedPrompt || current.request.prompt, active.previous || [], active.phase === 'retrieving', current.request.kind, channel, trackPath ?? null], { world: 'MAIN', followChannel }).catch(() => ({ outcome: 'media' }));
     if (channel === 'google-flow' && current.request.kind === 'video') {
         const original = await originalMedia();
         if (original?.encoded) return saveMedia(original.encoded);
@@ -209,14 +237,31 @@ async function tick() {
         });
         return finish(connection, current, 'completed', result.text);
     }
+    if ((result?.flowProjectURL || current.request.imageEdit === 'layers') && result?.sources?.length) {
+        if (result.sources.length > 32) return finish(connection, current, 'media');
+        const signature = JSON.stringify(result.sources);
+        if (active.gallery !== signature) return updateActive({ ...active, gallery: signature });
+        const images = [];
+        let total = 0;
+        for (const source of result.sources) {
+            const data = await onTab(active.binding.tabId, active.binding.url, readPageMedia, [source], { followChannel }).catch(() => null);
+            if (!data) return finish(connection, current, 'media');
+            const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+            total += bytes.length;
+            if (total > 80 * 1024 * 1024) return finish(connection, current, 'media');
+            images.push(bytes);
+        }
+        return finish(connection, current, 'completed', new Blob(images), 'application/octet-stream',
+            { flowProjectUrl: result.flowProjectURL, imageSizes: images.map(image => image.length) });
+    }
     if (result?.source) {
         const encoded = await onTab(active.binding.tabId, active.binding.url, readPageMedia, [result.source], { followChannel }).catch(() => null);
-        if (encoded) return saveMedia(encoded);
+        if (encoded) return saveMedia(encoded, result.flowProjectURL);
     }
     if ((channel === 'google-flow' && (result?.source || active.phase === 'retrieving')) ||
         (channel === 'gemini-web' && result?.download) || (channel === 'flow-music' && result?.trackPath)) {
-        const original = await originalMedia(result?.trackPath);
-        if (original?.encoded) return saveMedia(original.encoded);
+        const original = await originalMedia(result?.trackPath, result?.submittedPrompt);
+        if (original?.encoded) return saveMedia(original.encoded, result?.flowProjectURL);
         if (original?.outcome) return finish(connection, current, original.outcome);
     }
     if (result?.source) return finish(connection, current, 'media');

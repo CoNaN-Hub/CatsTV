@@ -1,18 +1,22 @@
-import { ArrowUp, Crosshair, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Crosshair, Mic, Paperclip, Square, SquareDashedMousePointer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
-import { canvasResourceMentionToken, canvasSkillMentionToken, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { canvasResourceDisplayName, canvasResourceMentionToken, canvasSkillMentionToken, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
-import { uploadAssistantAttachment } from "@/services/assistant-attachments";
+import { attachmentRangeError, uploadAssistantAttachment } from "@/services/assistant-attachments";
+import { AssistantReferenceStrip } from "./assistant-reference-strip";
 import { CanvasAssistantMarkOverlay, appendCanvasAssistantMark, type CanvasAssistantMark } from "./canvas-assistant-mark";
 import { CanvasLauncherReferences, CanvasLauncherSkillPicker } from "./canvas-launcher-context";
+import { SuperAgentAvatar } from "./super-agent-avatar";
 import { useCanvasAssistantDictation } from "./use-canvas-assistant-dictation";
 import type { CanvasAssistantController } from "./use-canvas-assistant";
 
 type Props = {
+    mediaEditor?: boolean;
+    hideAgent?: boolean;
     value: string;
     onChange: (value: string) => void;
     onDictation: (text: string, nodeId?: string) => void;
@@ -33,7 +37,7 @@ type Props = {
     onMarkChange: (mark: CanvasAssistantMark | null) => void;
 };
 
-export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictationAvailabilityChange, onSent, assistant, references, referenceIds, selectedNodeIds, onOpen,
+export function CanvasAssistantLauncher({ mediaEditor, hideAgent, value, onChange, onDictation, onDictationAvailabilityChange, onSent, assistant, references, referenceIds, selectedNodeIds, onOpen,
     onRemoveReference, onLocateReferences, onRemoveCanvasSelection, scope, attachments, onAttachmentsChange, mark, onMarkChange }: Props) {
     const form = useRef<HTMLFormElement>(null);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -41,6 +45,7 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
     const uploadInProgress = useRef(false);
     const mounted = useRef(false);
     const [focused, setFocused] = useState(false);
+    const [toolsBelow, setToolsBelow] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
     const [markViewport, setMarkViewport] = useState<HTMLElement | null>(null);
@@ -96,20 +101,34 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
         onDictationAvailabilityChange?.(voiceEnabled && voice.supported);
         return () => onDictationAvailabilityChange?.(false);
     }, [onDictationAvailabilityChange, voice.supported, voiceEnabled]);
-    const canSend = Boolean(value.trim() && !uploading && !busy && voice.state === "idle" && !markViewport);
-    const multi = attachedReferences.length > 1;
-    const showEditorTools = focused || Boolean(value) || multi || skillsOpen || voice.state !== "idle";
-    const idle = !showEditorTools && !attachments.length && !mark;
-    const suggestedReference = focused && !value && !mark && !multi
-        ? attachedReferences[0] || references.find(item => item.nodeId && item.previewUrl && (item.kind === "image" || item.kind === "video"))
+    const invalidRange = attachments.some(attachmentRangeError);
+    const canSend = Boolean(value.trim() && !invalidRange && !uploading && !busy && voice.state === "idle" && !markViewport);
+    // Multiple selected nodes share one stack. Keep the same thumbnails mounted when focus moves them to the top row.
+    const tiles = Number(attachedReferences.length > 0) + attachments.length;
+    const hasContext = Boolean(tiles || mark || uploading);
+    const idle = !focused && !skillsOpen && !markViewport && !uploading && !mark && tiles <= 1 && voice.state === "idle";
+    const layout = idle ? (hasContext ? "linked" : "compact") : (hasContext ? "context" : "expanded");
+    const hardBreak = !idle && value.includes("\n");
+    // Flex line breaks depend on the rendered widths of mentions and tools, not the number of characters.
+    useEffect(() => {
+        const row = form.current?.querySelector<HTMLElement>(".canvas-launcher-writing");
+        const editor = row?.querySelector<HTMLElement>(".canvas-launcher-editor");
+        const actions = row?.querySelector<HTMLElement>(".canvas-launcher-actions");
+        if (!row || !editor || !actions) return;
+        const observer = new ResizeObserver(() => {
+            setToolsBelow(editor.offsetHeight > 0 && actions.offsetTop >= editor.offsetTop + editor.offsetHeight);
+        });
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, []);
+    const showShortcuts = idle && !value;
+    const suggestedReference = focused && !value && !hasContext && !mediaEditor && !skillsOpen
+        ? references.find(item => item.nodeId && item.previewUrl && (item.kind === "image" || item.kind === "video"))
         : undefined;
-    const showShortcuts = idle;
-    const layout = multi || attachments.length || mark || uploading ? "context"
-        : attachedReferences.length && idle ? "linked"
-        : idle ? "compact" : "expanded";
+    const suggestion = (name: string) => `把 ${name} ${suggestedReference?.kind === "video" ? "剪短一点" : "调暖一点"}`;
     const nodeReferences = <CanvasLauncherReferences references={attachedReferences} scope={scope} onLocate={onLocateReferences} onRemove={nodeId => {
         onRemoveReference(nodeId);
-        onRemoveCanvasSelection(nodeId);
+        if (!mediaEditor) onRemoveCanvasSelection(nodeId);
     }} />;
     const addFiles = async (files: File[]) => {
         if (!files.length || uploadInProgress.current) return;
@@ -172,23 +191,31 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
             pending.current = false;
         }
     };
-    return <form className="canvas-assistant-launcher" ref={form} data-layout={layout}
+    const composer = <form className="canvas-assistant-launcher" ref={form} data-layout={layout}
+        data-multiline={hardBreak ? "explicit" : !idle && toolsBelow ? "wrapped" : undefined}
         data-state={markViewport ? "marking" : voice.state !== "idle" ? voice.state : idle ? "idle" : "editing"}
         data-canvas-no-zoom data-canvas-wheel-scroll
         onFocus={event => { if (event.target instanceof Element && event.target.closest(".canvas-launcher-editor")) setFocused(true); }}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
-        onPointerDown={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); void submit(); }}
+        onPointerDown={event => {
+            event.stopPropagation();
+            if (event.button !== 0 || !(event.target instanceof Element) ||
+                event.target.closest("button, input, textarea, [contenteditable], [role='dialog'], .canvas-launcher-references")) return;
+            event.preventDefault();
+            focusEditor();
+        }}
+        onSubmit={event => { event.preventDefault(); void submit(); }}
         onKeyDown={event => {
             if (event.key === "Escape" && markViewport) { event.stopPropagation(); closeMark(); }
         }}
         onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); event.stopPropagation(); } }}
         onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); event.stopPropagation(); void addFiles(Array.from(event.dataTransfer.files)); } }}
         onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void addFiles(Array.from(event.clipboardData.files)); } }}>
-        {!markViewport && (multi || mark || attachments.length > 0 || uploading) ? <div className="canvas-launcher-references">
-            {multi ? nodeReferences : null}
-            {attachments.map(item => <span key={item.assetId || item.resourceId} title={item.name}><span>{item.name}</span>
-                <button type="button" aria-label={`移除 ${item.name}`} onClick={() => onAttachmentsChange(items => items.filter(source => source !== item))}><X size={13} /></button>
-            </span>)}
+        {!markViewport && hasContext ? <div className="canvas-launcher-references">
+            {nodeReferences}
+            {attachments.length > 0 && <AssistantReferenceStrip attachments={attachments} references={[]}
+                onChange={(index, value) => onAttachmentsChange(items => items.map((item, i) => i === index ? value : item))}
+                onRemove={index => onAttachmentsChange(items => items.filter((_, i) => i !== index))} />}
             {mark ? <span><Crosshair size={14} /><span>画布标记{mark.nodes.length ? ` · ${mark.nodes.length} 个节点` : ""}</span>
                 <button type="button" aria-label="移除画布标记" onClick={() => onMarkChange(null)}><X size={13} /></button>
             </span> : null}
@@ -202,30 +229,33 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
             }} />
             {!markViewport ? <div className="canvas-launcher-start">
                 <button type="button" className="canvas-launcher-tool" aria-label="添加画布对话附件" title="添加附件" disabled={uploading} onClick={() => fileInput.current?.click()}><Paperclip size={17} /></button>
-                {attachedReferences.length === 1 ? nodeReferences : null}
             </div> : null}
             <div className="canvas-launcher-writing">
                 <div className="canvas-launcher-editor">
                     <CanvasResourceMentionTextarea value={value} onChange={onChange} onSubmit={() => void submit()} references={mentionReferences}
                         onSelectReference={reference => reference} includeAssetLibrary aria-label="输入创作目标" aria-keyshortcuts="/"
-                        placeholder={showShortcuts || suggestedReference ? "" : "描述创意，或 @ 引用素材"}
+                        placeholder={showShortcuts || suggestedReference ? "" : "描述创意..."}
                         className="canvas-assistant-launcher-input" containerClassName="canvas-assistant-launcher-field"
                         caretRequest={caretRequest} onSelectionRangeChange={range => { caret.current = range; }}
                         onKeyDown={event => {
+                            if (event.nativeEvent.isComposing) return;
                             if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.blur(); }
-                            if (event.key === "/" && !value.trim() && !event.nativeEvent.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                            if (event.key === "/" && !value.trim() && !event.ctrlKey && !event.metaKey && !event.altKey) {
                                 event.preventDefault();
                                 setSkillsOpen(true);
                             }
                             if (event.key === "Tab" && !event.shiftKey && suggestedReference) {
                                 event.preventDefault();
-                                const next = `基于 ${canvasResourceMentionToken(suggestedReference)} `;
+                                const next = suggestion(canvasResourceMentionToken(suggestedReference));
                                 insertWithCaret(next, next.length);
                             }
                         }} />
-                    {showShortcuts && <div aria-hidden="true" className="canvas-launcher-idle-hint"><span>{voice.supported ? <>按住 <kbd>空格</kbd> 说话</> : "描述创作目标"}</span><span><kbd>/</kbd> 打字</span></div>}
+                    {showShortcuts && <div aria-hidden="true" className="canvas-launcher-idle-hint">
+                        {voice.supported ? <span>按住 <kbd>空格</kbd> 说话</span> : <span>{mediaEditor ? "描述想要的修改" : "描述创作目标"}</span>}
+                        {!mediaEditor && <span>，按 <kbd>/</kbd> 打字</span>}
+                    </div>}
                     {suggestedReference && <div className="canvas-launcher-idle-hint canvas-launcher-suggestion" role="status">
-                        <span title={suggestedReference.title}>基于 @{suggestedReference.title}</span><kbd>Tab</kbd>
+                        <span title={suggestedReference.title}>{suggestion("@" + canvasResourceDisplayName(suggestedReference))}</span><kbd>Tab</kbd>
                     </div>}
                 </div>
                 {markViewport ? <span className="canvas-launcher-mode" role="status">点一下、圈一圈，或拖个箭头</span> : null}
@@ -235,11 +265,11 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
                     <button type="button" className="canvas-launcher-tool" aria-label="取消听写" title="取消听写" onClick={voice.cancel}><X size={16} /></button>
                 </span> : null}
                 <div className="canvas-launcher-actions">
-                    {!markViewport && (multi || (focused && !suggestedReference) || skillsOpen) && voice.state === "idle" ?
+                    {!markViewport && !value && !idle && !suggestedReference && voice.state === "idle" ?
                         <button type="button" className="canvas-launcher-tool canvas-launcher-skills-trigger" aria-label="技能" aria-haspopup="dialog"
                             aria-expanded={skillsOpen} onClick={() => setSkillsOpen(open => !open)}><kbd>/</kbd><span>技能</span></button> : null}
-                    <button type="button" className="canvas-launcher-tool" title={markViewport ? "退出圈画" : "圈画给 Agent"} aria-label={markViewport ? "退出圈画" : "圈画给 Agent"} aria-pressed={Boolean(markViewport)} onClick={toggleMark}><Crosshair size={17} /></button>
-                    {!markViewport && showEditorTools ? <button type="button" className="canvas-launcher-tool" aria-label={voice.state === "listening" ? "停止听写" : "听写"} title={voice.state === "listening" ? "停止听写" : "听写到草稿"} disabled={voice.state === "transcribing" || skillsOpen} onClick={() => void voice.toggle()}>{voice.state === "listening" ? <Square size={14} /> : <Mic size={16} />}</button> : null}
+                    <button type="button" className="canvas-launcher-tool" title={markViewport ? "退出圈画" : "圈画给 Agent"} aria-label={markViewport ? "退出圈画" : "圈画给 Agent"} aria-pressed={Boolean(markViewport)} onClick={toggleMark}><SquareDashedMousePointer size={16} /></button>
+                    {!markViewport && (!idle || mediaEditor) ? <button type="button" className="canvas-launcher-tool" aria-label={voice.state === "listening" ? "停止听写" : "听写"} title={voice.state === "listening" ? "停止听写" : "听写到草稿"} disabled={voice.state === "transcribing" || skillsOpen} onClick={() => void voice.toggle()}>{voice.state === "listening" ? <Square size={14} /> : <Mic size={16} />}</button> : null}
                     {value.trim() && !markViewport ? <button type="submit" aria-label="发送创作目标" disabled={!canSend}><ArrowUp size={17} /></button> : null}
                 </div>
             </div>
@@ -252,4 +282,12 @@ export function CanvasAssistantLauncher({ value, onChange, onDictation, onDictat
             closeMark();
         }} /> : null}
     </form>;
+    if (mediaEditor || hideAgent) return composer;
+    return <>
+        <button className="super-agent-launch" data-canvas-no-zoom type="button" aria-label="打开 Super Agent"
+            title="Super Agent（⌘ / Ctrl + J）" onClick={onOpen}>
+            <SuperAgentAvatar size={32} />
+        </button>
+        {composer}
+    </>;
 }

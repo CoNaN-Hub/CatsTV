@@ -78,13 +78,14 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
                 cancelLatest();
                 return;
             }
-            if (!speech.supported || event.code !== "Space" || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || hasCanvasKeyboardHost()) return;
+            const editor = scope.current?.matches("[data-media-editor]");
+            if (!speech.supported || event.code !== "Space" || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || (!editor && hasCanvasKeyboardHost())) return;
             const target = event.target;
             const voiceButton = target instanceof Element
                 ? target.closest("[data-canvas-node-starter-action='agent']")?.closest<HTMLElement>("[data-canvas-node-voice-target]") ?? null
                 : null;
             if (target instanceof Element && target !== document.body && target !== document.documentElement &&
-                (!scope.current?.contains(target) || (!voiceButton && target.closest("input,textarea,select,button,[contenteditable],[role='menu'],[data-canvas-keyboard-scope]")))) return;
+                (!scope.current?.contains(target) || (!voiceButton && target.closest("input,textarea,select,button,[contenteditable],[role='menu']" + (editor ? "" : ",[data-canvas-keyboard-scope]"))))) return;
             if (voiceButton) event.preventDefault();
             if (event.repeat) return;
             if (current.current !== "idle") return;

@@ -1,4 +1,4 @@
-// BeefTV 内置插件：银盛云枢壹算 (OneAxis) 算力与多模态渠道（beeftv-plugin-ysdui）
+// Cat‘s TV 内置插件：银盛云枢壹算 (OneAxis) 算力与多模态渠道（beeftv-plugin-ysdui）
 // 通过 app.settings 插槽提供一键 BYOK 配置面板，将银盛云枢壹算 API Key 与预置协议模型一键同步至宿主「设置 -> 模型服务」。
 
 import {

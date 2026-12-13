@@ -31,15 +31,19 @@ export function createFlowProject() {
 export async function openCreationTab(tabs, { channel, task, saved, managed, original, ready, createProject,
     pause = () => new Promise(resolve => setTimeout(resolve, 400)), limit = 45_000 }) {
     const recovering = isRecoveryTask(task);
-    // Stored origins only locate previous results. A new Flow job uses a
-    // workspace opened by BeefTV and never requires a manually selected project.
+    const freshGeminiMedia = channel === 'gemini-web' && ['image', 'video'].includes(task.request.kind);
+    // Starting Gemini media from an old chat can send the prompt into a new
+    // conversation while the old chat is still loading in the worker tab.
     const route = recovering ? original || saved || managed :
-        managed || (channel === 'google-flow' ? undefined : saved);
+        freshGeminiMedia ? (managed?.url === homes[channel] ? managed : undefined) :
+            managed || (channel === 'google-flow' ? undefined : saved);
     if (recovering && !route) return { outcome: 'existing_missing' };
-    const url = channelForURL(route?.url) === channel ? route.url : homes[channel];
+    let url = channelForURL(route?.url) === channel ? route.url : homes[channel];
     if (!url) return { outcome: 'controls' };
 
     const old = route?.tabId != null ? await tabs.get(route.tabId).catch(() => null) : null;
+    if (recovering && task.request.model === 'gemini-flow-shot-explorer' && url === homes['gemini-web'] &&
+        /^https:\/\/gemini\.google\.com\/app\/[a-z\d]+(?:[?#].*)?$/i.test(old?.url || '')) url = old.url;
     const current = old?.url === url ? old :
         await tabs.create({ url, active: false });
     let created = false;

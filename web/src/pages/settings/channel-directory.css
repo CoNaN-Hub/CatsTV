@@ -1,31 +1,108 @@
-.channel-directory-columns { display: grid; grid-template-columns: minmax(165px, 225px) minmax(0, 1fr); gap: 22px; align-items: start; }
-.channel-directory-rail { min-width: 0; padding-inline-end: 16px; border-inline-end: 1px solid var(--account-dialog-border, var(--border)); }
-.channel-directory-search { display: flex; align-items: center; min-width: 0; min-height: 40px; padding: 0 4px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 11px; background: var(--account-dialog-card, var(--surface-hover)); }
-.channel-directory-search .ant-input-affix-wrapper { min-width: 0; border: 0; background: transparent; box-shadow: none; }
-.channel-directory-search input { background: transparent; }
-.channel-directory-search:focus-within { outline: 1px solid var(--ring); outline-offset: -1px; }
-.channel-directory-search .ant-btn { flex: none; border-inline-start: 1px solid var(--account-dialog-border, var(--border)); border-radius: 0; }
-.channel-directory p.channel-directory-count { margin: 14px 7px 8px; color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; }
-.channel-directory-providers { display: grid; gap: 5px; }
-.channel-directory-providers button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 48px; padding: 7px 9px; border-radius: 9px; background: var(--account-dialog-card, var(--surface-hover)); text-align: start; }
-.channel-directory-providers button:hover, .channel-directory-providers button[aria-current="true"] { background: var(--account-dialog-active, var(--surface-active)); }
-.channel-directory-providers button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.channel-directory-providers img { width: 22px; height: 22px; object-fit: contain; }
-.channel-directory-providers button > :first-child { flex-shrink: 0; }
-.channel-directory-providers button > span:last-child { display: grid; gap: 2px; min-width: 0; }
-.channel-directory-providers strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 550; }
-.channel-directory-providers small { color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; }
-.channel-directory-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 12px; }
-.channel-directory .channel-directory-detail { min-width: 0; padding: 17px 19px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 14px; background: var(--account-dialog-card, var(--surface-hover)); }
-.channel-directory-detail h3 { overflow-wrap: anywhere; }
-.channel-directory-models { margin-top: 17px; padding-top: 13px; border-top: 1px solid var(--account-dialog-border, var(--border)); }
-.channel-directory-models h4 { margin: 0 0 9px; font-size: 13px; font-weight: 550; }
-.channel-directory-models ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.channel-directory-models li { max-width: 100%; padding: 3px 8px; border: 1px solid var(--account-dialog-border, var(--border)); border-radius: 6px; color: var(--user-ink-muted, var(--muted-foreground)); font-size: 12px; overflow-wrap: anywhere; }
-.channel-directory .channel-directory-empty { padding: 17px; }
-@media (max-width: 780px) {
-    .channel-directory-columns { grid-template-columns: minmax(0, 1fr); gap: 13px; }
-    .channel-directory-rail { padding: 0 0 11px; border: 0; border-bottom: 1px solid var(--account-dialog-border, var(--border)); }
-    .channel-directory-providers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
-    .channel-directory-actions { flex-flow: row wrap; }
+.channel-directory { container-type: inline-size; color: var(--foreground); }
+.channel-directory-heading, .channel-model-toolbar, .channel-model-title, .channel-model-footer,
+.channel-model-footer > div, .channel-directory-actions { display: flex; align-items: center; gap: 10px; }
+.channel-directory-heading { flex-wrap: wrap; margin: 0 0 14px; }
+.channel-directory-heading h3, .channel-model-toolbar strong { margin-inline-end: auto; font-size: 14px; font-weight: 550; }
+.channel-directory-heading h3 span, .channel-model-toolbar strong span {
+    margin-inline-start: 4px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+}
+.channel-directory-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 186px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: var(--surface-hover);
+    color: var(--muted-foreground);
+    cursor: text;
+}
+.channel-directory-search input { width: 100%; min-width: 0; color: var(--foreground); background: none; font-size: 13px; border: 0; outline: none; }
+.channel-directory-search svg { flex: none; }
+.channel-directory-search:focus-within { border-color: var(--muted-foreground); }
+.channel-directory-providers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.channel-directory-row { display: flex; align-items: center; position: relative; border: 1px solid var(--account-dialog-border,var(--border)); border-radius: 16px; }
+.channel-directory-row:hover { background: var(--surface-hover); }
+.channel-directory-open {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 13px;
+    width: 100%;
+    min-height: 74px;
+    padding: 12px 100px 12px 16px;
+    border-radius: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.channel-directory-name { display: grid; min-width: 0; gap: 3px; }
+.channel-directory-name strong, .channel-directory-name small, .channel-model-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.channel-directory-name strong { font-size: 15px; font-weight: 550; line-height: 22px; }
+.channel-directory-name small { color: var(--muted-foreground); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.channel-directory-row[data-enabled=false] :is(.service-mark, strong) { opacity: .68; }
+.channel-directory-row > [role=switch] { position: absolute; inset-inline-end: 50px; }
+:is(.channel-directory-row, .channel-model-dialog) [role=switch][data-state=off] {
+    background: color-mix(in srgb, var(--foreground) 32%, transparent);
+}
+:is(.channel-directory-row, .channel-model-dialog) .sc-switch-thumb { background: var(--background); }
+.channel-directory-arrow { position: absolute; inset-inline-end: 17px; color: var(--muted-foreground); }
+.channel-directory-actions { flex-wrap: wrap; margin-top: 12px; }
+.channel-directory-actions .ant-btn { color: var(--muted-foreground); font-size: 12px; }
+.channel-directory-open:focus-visible, .channel-model-info button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.channel-model-dialog .ant-modal-container { max-height: calc(100dvh - 32px); display: flex; flex-direction: column; box-shadow: none; border-radius: 18px; border: 1px solid var(--border); }
+.channel-model-dialog .ant-modal-header { flex: none; padding: 21px 54px 0 22px; margin: 0; background: transparent; }
+.channel-model-title .service-mark { width: 34px; height: 34px; border-radius: 10px; }
+.channel-model-title strong { font-size: 17px; font-weight: 600; }
+.channel-model-dialog .ant-modal-close { top: 22px; inset-inline-end: 18px; }
+.channel-model-dialog .ant-modal-body { display: flex; flex-direction: column; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.channel-model-body { padding: 12px 22px 0; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.channel-model-body > p, .channel-model-info { margin: 0; font-size: 12px; line-height: 19px; color: var(--muted-foreground); }
+.channel-model-info button { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; }
+.channel-model-info button:hover { color: var(--foreground); }
+.channel-model-info > div { max-height: 90px; overflow-y: auto; padding-block: 6px; overflow-wrap: anywhere; }
+.channel-model-info > div > span { margin-inline-end: 10px; }
+.channel-model-toolbar { justify-content: space-between; }
+.channel-model-toolbar .channel-directory-search { width: min(170px, 55%); }
+.channel-model-items {
+    margin: 0;
+    padding: 4px 16px;
+    list-style: none;
+    border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent);
+    border-radius: 14px;
+    min-height: 66px;
+    max-height: min(360px, 48dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.channel-model-items li { display: flex; gap: 11px; align-items: center; min-height: 55px; padding: 9px 0; }
+.channel-model-items li + li { border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); }
+.channel-model-items li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.channel-model-items li > svg { flex: none; }
+.channel-model-items strong { font-size: 14px; font-weight: 500; }
+.channel-model-items li > span, .channel-model-items small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.channel-model-items .channel-model-empty { justify-content: center; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+.channel-model-footer { flex: none; flex-wrap: wrap; justify-content: space-between; padding: 20px 22px; }
+.channel-model-footer > div:first-child { gap: 1px; margin-inline-start: -7px; }
+.channel-model-footer > div:first-child button { padding-inline: 7px; gap: 6px; color: var(--muted-foreground); font-size: 13px; }
+.channel-model-footer > div:first-child button:disabled { opacity: .5; }
+.channel-model-footer > div:last-child { margin-inline-start: auto; }
+@container (max-width: 480px) {
+    .channel-directory-heading .channel-directory-search { order: 2; width: 100%; }
+    .channel-directory-open { gap: 10px; padding-inline: 10px 82px; }
+    .channel-directory-name small span { display: none; }
+    .channel-directory-row > [role=switch] { inset-inline-end: 34px; }
+    .channel-directory-arrow { inset-inline-end: 9px; }
+}
+@media (max-width: 520px), (max-height: 470px) {
+    .channel-model-dialog .ant-modal-header { padding: 14px 42px 0 14px; }
+    .channel-model-dialog .ant-modal-close { top: 14px; inset-inline-end: 10px; }
+    .channel-model-body { min-height: auto; padding-inline: 14px; gap: 10px; }
+    .channel-model-items { padding: 4px 10px; }
+    .channel-model-items li > span { display: none; }
+    .channel-model-footer { padding: 12px 14px; }
 }

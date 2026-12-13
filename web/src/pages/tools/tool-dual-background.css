@@ -167,9 +167,8 @@
 }
 .tools-dual-stage-empty { padding: 22px; max-width: 440px; text-align: center; }
 .tools-dual-stage-empty svg { margin: 0 auto 16px; color: var(--dual-secondary); }
-.tools-dual-stage-empty h2 { margin: 0 0 10px; font-size: 19px; font-weight: 500; }
+.tools-dual-stage-empty h2 { margin: 0 0 10px; font-size: var(--fs-heading); font-weight: 500; line-height: 24px; }
 .tools-dual-stage-empty p { margin: 0; color: var(--dual-secondary); font-size: 12px; line-height: 1.8; }
-.tools-dual-stage-empty p + p { margin-block-start: 14px; }
 .tools-dual-processing {
     position: absolute;
     inset: 0;
@@ -205,7 +204,7 @@
     background: var(--dual-bg);
     color: var(--dual-ink);
 }
-.tools-dual-history-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.tools-dual-history-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
 .tools-dual-history-list p { margin: 0; color: var(--dual-secondary); }
 .tools-dual-history-item {
     display: flex;

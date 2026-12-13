@@ -198,7 +198,7 @@
 /* 参数弹窗挂在 body overlays，必须直接用用户表面 token；描边由 Ant inner 的 1px border 造成。 */
 .app-user-overlays .creation-control-popover,
 .app-product-overlays .creation-control-popover {
-    --popover: var(--user-surface-raised);
+    --popover: var(--user-surface-raised, var(--surface));
     --border: transparent;
     --creation-text: var(--user-ink);
     --creation-muted: var(--user-ink-muted);
@@ -210,28 +210,9 @@
 .app-user-overlays .creation-control-popover .ant-popover-arrow,
 .app-product-overlays .creation-control-popover .ant-popover-arrow { display: none; }
 
-.app-user-overlays .creation-control-popover.ant-popover,
-.app-user-overlays .creation-control-popover .ant-popover-container,
-.app-user-overlays .creation-control-popover .ant-popover-inner,
-.app-user-overlays .creation-control-popover-surface,
-.app-product-overlays .creation-control-popover.ant-popover,
-.app-product-overlays .creation-control-popover .ant-popover-container,
-.app-product-overlays .creation-control-popover .ant-popover-inner,
-.app-product-overlays .creation-control-popover-surface {
-    border: 0 !important;
-    outline: 0 !important;
-    background: var(--user-surface-raised) !important;
-    background-image: none !important;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, .36) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border-radius: 16px !important;
-}
-
-.app-user-overlays .creation-control-popover .ant-popover-inner,
-.app-product-overlays .creation-control-popover .ant-popover-inner {
-    overflow: hidden;
-    padding: 0 !important;
+:is(.app-user-overlays, .app-product-overlays) .creation-control-popover-surface {
+    background: var(--user-surface-raised, var(--surface));
+    border-radius: var(--r-lg);
 }
 
 .app-user-overlays .creation-parameter-menu,
@@ -333,17 +314,6 @@
     border: 0 !important;
     background: currentColor;
     opacity: .55;
-}
-
-html:not(.dark) .app-user-overlays .creation-control-popover.ant-popover,
-html:not(.dark) .app-user-overlays .creation-control-popover .ant-popover-container,
-html:not(.dark) .app-user-overlays .creation-control-popover .ant-popover-inner,
-html:not(.dark) .app-user-overlays .creation-control-popover-surface,
-html:not(.dark) .app-product-overlays .creation-control-popover.ant-popover,
-html:not(.dark) .app-product-overlays .creation-control-popover .ant-popover-container,
-html:not(.dark) .app-product-overlays .creation-control-popover .ant-popover-inner,
-html:not(.dark) .app-product-overlays .creation-control-popover-surface {
-    box-shadow: 0 16px 40px rgba(25, 25, 30, .12) !important;
 }
 
 .creation-demo-banner {

@@ -87,7 +87,10 @@ export type TimelineDirectMedia = {
     mimeType?: string;
 };
 
+export type VideoFrameSettings = { x: number; y: number; sx: number; sy: number; angle: number; fill: boolean };
+
 export type TimelineClip = {
+    frame?: VideoFrameSettings;
     id: string;
     kind: TimelineClipKind;
     nodeId: string;
@@ -111,6 +114,7 @@ export type TimelineClip = {
 };
 
 export type TimelineProject = {
+    sequenceFree?: boolean;
     version: 2;
     tracks: TimelineTrack[];
     clips: TimelineClip[];

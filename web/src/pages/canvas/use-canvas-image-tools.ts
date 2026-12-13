@@ -1,5 +1,11 @@
+import { isLocalExecutorSessionStop } from "@/lib/plugins/builtin/editor/local-executor-session";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { useAppProps } from "antd/es/app/context";
+import { interruptedEdits, trackImageEdit } from "@/services/image-edit-session";
+import type { ImageEdit } from "@/lib/canvas/image-edit";
+import { generateEdit } from "@/services/canvas-image-edit";
+import { placeEditResults, storeEditOutput } from "./canvas-image-edit-results";
+import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
 import { nanoid } from "nanoid";
 
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -49,7 +55,7 @@ export function buildReversePromptNodePair(node: CanvasNodeData, textModel?: str
     const resultSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Text];
     const centerY = node.position.y + node.height / 2;
     const textNode: CanvasNodeData = {
-        ...createCanvasNode(CanvasNodeType.Text, { x: node.position.x + node.width + gap + textSpec.width / 2, y: centerY }, { content: reverseInstruction, status: NODE_STATUS_SUCCESS, fontSize: 14 }),
+        ...createCanvasNode(CanvasNodeType.Text, { x: node.position.x + node.width + gap + textSpec.width / 2, y: centerY }, { content: reverseInstruction, status: NODE_STATUS_SUCCESS, fontSize: 17 }),
         title: isVideo ? "视频反推提示词" : "反推提示词",
     };
     const resultNode: CanvasNodeData = {
@@ -80,6 +86,10 @@ export type UseCanvasImageToolsOptions = {
     persistMediaNodes: (mediaNodes: CanvasNodeData[], mediaConnections?: CanvasConnection[], options?: { signal?: AbortSignal }) => Promise<Map<string, string>>;
     message: useAppProps["message"];
 };
+
+function imageToolPosition(nodes: CanvasNodeData[], node: CanvasNodeData, size: Pick<CanvasNodeData, "width" | "height">) {
+    return findAvailableGenerationGroupPosition(nodes, { x: node.position.x + node.width + 96, y: node.position.y }, size);
+}
 
 export function useCanvasImageTools({
     pageUi, projectId, nodesRef, setNodes, setConnections, setRunningNodeId,
@@ -172,7 +182,7 @@ export function useCanvasImageTools({
             const image = await operation.wait(uploadImage(cropped));
             const size = fitNodeSize(image.width, image.height, node.width, node.height);
             const childId = nanoid();
-            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · 裁剪`, position: { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id,
+            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · 裁剪`, position: imageToolPosition(nodesRef.current, node, size), width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id,
                 workflowOperation: { id: "image.crop", version: 1, config: { x: crop.x, y: crop.y, width: crop.width, height: crop.height }, inputs: [{ nodeId: node.id, port: "image" }] },
             }) };
             const connection = { id: nanoid(), fromNodeId: node.id, toNodeId: childId };
@@ -186,29 +196,69 @@ export function useCanvasImageTools({
             if (!operation.isCurrent()) return;
             message.error(error instanceof Error ? `裁切失败：${error.message}` : "裁切失败，请重试");
         }
-    }, [beginMediaOperation, pageUi, projectId, message, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
-    const saveAnnotatedImageNode = useCallback(async (node: CanvasNodeData, dataUrl: string) => {
+    const saveAnnotatedImageNode = useCallback(async (node: CanvasNodeData, dataUrl: string, operationName = "标注", sources: string[] = []) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
         try {
             const image = await operation.wait(uploadImage(dataUrl));
             const size = fitNodeSize(image.width, image.height, node.width, node.height);
             const childId = nanoid();
-            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · 标注`, position: { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id }) };
-            const connection = { id: nanoid(), fromNodeId: node.id, toNodeId: childId };
+            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · ${operationName}`, position: imageToolPosition(nodesRef.current, node, size), width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id }) };
+            const sourceIds = new Set([node.id, ...sources]);
+            const connections = nodesRef.current.filter(n => sourceIds.has(n.id)).map(n => ({ id: nanoid(), fromNodeId: n.id, toNodeId: childId }));
             setNodes((current) => [...current, child]);
-            setConnections((current) => [...current, connection]);
+            setConnections((current) => [...current, ...connections]);
             pageUi.getState().setSelectedNodeIds(new Set([childId]));
             pageUi.getState().setSelectedConnectionId(null);
             pageUi.getState().setDialogNodeId(null);
             setAnnotationNodeId(null);
-            await operation.wait(persistMediaNodes([child], [connection], {}));
-            message.success("标注图片已保存为新节点");
+            await operation.wait(persistMediaNodes([child], connections, {}));
+            message.success(`${operationName}图片已保存为新节点`);
         } catch (error) {
             if (operation.isCurrent()) throw error;
         }
-    }, [beginMediaOperation, pageUi, projectId, message, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
+
+    const runImageEdit = useCallback(async (node: CanvasNodeData, request: ImageEdit, progress: (text: string) => void, resumeId?: string) => {
+        const op = beginMediaOperation();
+        const sourceKey = mediaConversionSourceFingerprint(node);
+        try {
+            if (!op.isCurrent()) return [];
+            return await trackImageEdit(projectId, node, request, op.signal, async id => {
+                const outputs = await op.wait(generateEdit(projectId, node, request, progress, op.signal, id, !!resumeId));
+                progress("正在保存图片和来源连线…");
+                const images = await op.wait(Promise.all(outputs.map(async output => ({
+                    label: output.label, image: await storeEditOutput(output, op.signal),
+                }))));
+                const current = nodesRef.current.find(n => n.id === node.id);
+                if (!current || mediaConversionSourceFingerprint(current) !== sourceKey) throw Error("原图已更换或移除，已停止写入画布");
+                const { results, connections } = placeEditResults(current, nodesRef.current, request, images, id);
+                setNodes(list => [...list, ...results]);
+                setConnections(list => [...list, ...connections]);
+                await op.wait(persistMediaNodes(results, connections, { signal: op.signal }));
+                pageUi.getState().setSelectedNodeIds(new Set(results.map(result => result.id)));
+                pageUi.getState().setSelectedConnectionId(null);
+                pageUi.getState().setDialogNodeId(null);
+                message.success(results.length > 1 ? `已保存 ${results.length} 个独立图层` : `${outputs[0].label}已保存为新节点`);
+                return results;
+            }, resumeId);
+        } finally {
+            op.dispose();
+        }
+    }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
+
+    const recoverImageEdits = useCallback(async () => {
+        for (const { node, edit, id } of interruptedEdits(projectId, nodesRef.current)) {
+            try {
+                await runImageEdit(node, edit, () => {}, id);
+            } catch (error) {
+                if (isLocalExecutorSessionStop(error)) return;
+                message.error(error instanceof Error ? error.message : "未能恢复图片任务");
+            }
+        }
+    }, [projectId, nodesRef, runImageEdit, message]);
 
     const splitImageNode = useCallback(async (node: CanvasNodeData, params: CanvasImageSplitParams) => {
         const operation = beginMediaOperation();
@@ -221,13 +271,19 @@ export function useCanvasImageTools({
                 const image = await operation.wait(uploadImage(piece.dataUrl));
                 return { piece, image, size: fitNodeSize(image.width, image.height) };
             })));
-            const positions = layoutGridSplitCells(
-                { x: node.position.x + node.width + 96, y: node.position.y },
+            if (!sizedPieces.length) return;
+            const offsets = layoutGridSplitCells(
+                { x: 0, y: 0 },
                 sizedPieces.map(({ piece, size }) => ({ row: piece.row, column: piece.column, width: size.width, height: size.height })),
             );
+            const origin = imageToolPosition(nodesRef.current, node, {
+                width: Math.max(...offsets.map((p, i) => p.x + sizedPieces[i].size.width)),
+                height: Math.max(...offsets.map((p, i) => p.y + sizedPieces[i].size.height)),
+            });
+            const positions = offsets.map(({ x, y }) => ({ x: origin.x + x, y: origin.y + y }));
             const childNodes = sizedPieces.map(({ piece, image, size }, index) => ({
                 id: nanoid(), type: CanvasNodeType.Image, title: `${node.title || "图片"} · 宫格 ${piece.row + 1}-${piece.column + 1}`,
-                position: positions[index] || { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height,
+                position: positions[index], width: size.width, height: size.height,
                 metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, manualSize: true, generatedFromNodeId: node.id }),
             } satisfies CanvasNodeData));
             const connections = childNodes.map((child) => ({ id: nanoid(), fromNodeId: node.id, toNodeId: child.id }));
@@ -241,7 +297,7 @@ export function useCanvasImageTools({
         } catch (error) {
             if (operation.isCurrent()) throw error;
         }
-    }, [beginMediaOperation, pageUi, projectId, message, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
     const maskEditImageNode = useCallback(async (node: CanvasNodeData, payload: CanvasImageMaskEditPayload) => {
         const operation = beginMediaOperation();
@@ -406,7 +462,7 @@ export function useCanvasImageTools({
             const image = await operation.wait(uploadImage(upscaled));
             const size = fitNodeSize(image.width, image.height);
             const childId = nanoid();
-            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · 放大`, position: { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id,
+            const child: CanvasNodeData = { id: childId, type: CanvasNodeType.Image, title: `${node.title || "图片"} · 放大`, position: imageToolPosition(nodesRef.current, node, size), width: size.width, height: size.height, metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id,
                 workflowOperation: { id: "image.resize", version: 1, config: { longEdge: params.targetLongEdge, algorithm: params.algorithm }, inputs: [{ nodeId: node.id, port: "image" }] },
             }) };
             setNodes((current) => [...current, child]);
@@ -417,7 +473,7 @@ export function useCanvasImageTools({
         } catch (error) {
             if (operation.isCurrent()) throw error;
         }
-    }, [beginMediaOperation, pageUi, projectId, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, pageUi, projectId, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
     const generateAngleNode = useCallback(async (node: CanvasNodeData, params: CanvasImageAngleParams) => {
         const operation = beginMediaOperation();
@@ -440,7 +496,7 @@ export function useCanvasImageTools({
         const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [source]);
         setAngleNodeId(null);
         setRunningNodeId(childId);
-        setNodes((current) => [...current, { id: childId, type: CanvasNodeType.Image, title, position: { x: node.position.x + node.width + 96, y: node.position.y }, width: imageSpec.width, height: imageSpec.height, metadata: { prompt: effectivePrompt, status: NODE_STATUS_LOADING, ...generationMetadata, ...styleMetadata } }]);
+        setNodes((current) => [...current, { id: childId, type: CanvasNodeType.Image, title, position: imageToolPosition(nodesRef.current, node, imageSpec), width: imageSpec.width, height: imageSpec.height, metadata: { prompt: effectivePrompt, status: NODE_STATUS_LOADING, ...generationMetadata, ...styleMetadata } }]);
         setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
         pageUi.getState().setSelectedNodeIds(new Set([childId]));
         pageUi.getState().setDialogNodeId(childId);
@@ -480,7 +536,7 @@ export function useCanvasImageTools({
         const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [source]);
         setLightingNodeId(null);
         setNodes((current) => [...current, {
-            id: childId, type: CanvasNodeType.Image, title, position: { x: node.position.x + node.width + 96, y: node.position.y },
+            id: childId, type: CanvasNodeType.Image, title, position: imageToolPosition(nodesRef.current, node, imageSpec),
             width: imageSpec.width, height: imageSpec.height,
             metadata: { prompt, status: NODE_STATUS_IDLE, generationMode: "image", ...generationMetadata },
         }]);
@@ -488,7 +544,7 @@ export function useCanvasImageTools({
         pageUi.getState().setSelectedNodeIds(new Set([childId]));
         pageUi.getState().setSelectedConnectionId(null);
         pageUi.getState().setDialogNodeId(childId);
-    }, [pageUi, projectId, effectiveConfig, setConnections, setLightingNodeId, setNodes]);
+    }, [pageUi, projectId, effectiveConfig, nodesRef, setConnections, setLightingNodeId, setNodes]);
 
     const generateEmotionNode = useCallback(async (node: CanvasNodeData, payload: CanvasImageEmotionPayload) => {
         const operation = beginMediaOperation();
@@ -518,7 +574,7 @@ export function useCanvasImageTools({
         if (editPlan.notice) message.info(editPlan.notice);
         setEmotionNodeId(null);
         setRunningNodeId(childId);
-        setNodes((current) => [...current, { id: childId, type: CanvasNodeType.Image, title: `${payload.characterName} · ${payload.label}`, position: { x: node.position.x + node.width + 96, y: node.position.y }, width: node.width, height: node.height, metadata: { prompt: providerPrompt, status: NODE_STATUS_LOADING, ...generationMetadata, ...styleMetadata, emotionEdit } }]);
+        setNodes((current) => [...current, { id: childId, type: CanvasNodeType.Image, title: `${payload.characterName} · ${payload.label}`, position: imageToolPosition(nodesRef.current, node, node), width: node.width, height: node.height, metadata: { prompt: providerPrompt, status: NODE_STATUS_LOADING, ...generationMetadata, ...styleMetadata, emotionEdit } }]);
         setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
         pageUi.getState().setSelectedNodeIds(new Set([childId]));
         pageUi.getState().setSelectedConnectionId(null);
@@ -555,7 +611,7 @@ export function useCanvasImageTools({
     return {
         clearDeletedImageNodes, angleNodeId, lightingNodeId, emotionNodeId, annotationNodeId,
         createImageReversePromptNodes, openPortraitTextureEditor, cropImageNode, cropNodeId,
-        generateAngleNode, generateLightingNode, maskEditImageNode, maskEditNodeId, saveAnnotatedImageNode,
+        generateAngleNode, generateLightingNode, maskEditImageNode, maskEditNodeId, saveAnnotatedImageNode, runImageEdit, recoverImageEdits,
         setAngleNodeId, setLightingNodeId, generateEmotionNode, setEmotionNodeId, setAnnotationNodeId,
         setCropNodeId, setMaskEditNodeId, setUpscaleNodeId, splitImageNode, upscaleImageNode, upscaleNodeId,
     };

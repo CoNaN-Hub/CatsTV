@@ -164,7 +164,6 @@ export function ToolFileConversion({ source, busy, sourceControls, onBrowseSourc
         onDrop={(event) => { event.preventDefault(); addLocalFiles(Array.from(event.dataTransfer.files)); }}>
         <input ref={upload} type="file" accept="image/*" multiple hidden aria-label="选择要转换的图片"
             onChange={(event) => { addLocalFiles(Array.from(event.currentTarget.files || [])); event.currentTarget.value = ""; }} />
-        <div className="tools-file-conversion-mode"><span>图片</span><small>本地处理</small></div>
         <div className="tools-file-conversion-body">
             <section className="tools-file-conversion-panel tools-file-conversion-inputs" aria-label="待处理文件">
                 <header className="tools-file-conversion-head">
@@ -187,7 +186,7 @@ export function ToolFileConversion({ source, busy, sourceControls, onBrowseSourc
                         </div>
                     </li>)}</ul> : <button className="tools-file-conversion-drop" type="button" disabled={busy} onClick={() => upload.current?.click()}>
                         <Upload size={28} strokeWidth={1.4} aria-hidden="true" />
-                        <strong>拖入图片，或点击选择</strong><small>支持多选，可为一批图片统一转换格式</small>
+                        <strong>拖入或选择图片（可多选）</strong>
                     </button>}
                 </div>
                 <div className="tools-file-conversion-input-actions">
@@ -208,7 +207,7 @@ export function ToolFileConversion({ source, busy, sourceControls, onBrowseSourc
                     {format === "jpg" ? <label className="tools-file-conversion-color">
                         <span>透明区域底色</span><input type="color" aria-label="透明区域底色" disabled={busy} value={background} onChange={(event) => setBackground(event.currentTarget.value)} />
                     </label> : null}
-                    <p>保持图片比例与原始文件。动态图片转换为静态图。</p>
+                    <p>在本机等比转换，保留原文件。动图将转为静态图。</p>
                 </div>
                 <div className="tools-file-conversion-convert">
                     <Button type="primary" block icon={<FileInput size={16} />} disabled={importing || !available.length} loading={busy} onClick={convert}>开始转换</Button>
@@ -219,7 +218,7 @@ export function ToolFileConversion({ source, busy, sourceControls, onBrowseSourc
                 <header className="tools-file-conversion-head"><h2>转换结果 <small>{outputs.length}</small></h2></header>
                 <div className="tools-file-conversion-preview">{active && outputUrl ? <img src={outputUrl} alt="转换结果预览" /> : <div className="tools-file-conversion-empty">
                     <FileInput size={34} strokeWidth={1.3} aria-hidden="true" />
-                    <strong>结果会显示在这里</strong><small>选择文件和目标格式，开始本地转换</small>
+                    <strong>暂无转换结果</strong>
                 </div>}</div>
                 {outputs.length ? <ul className="tools-file-conversion-outputs">
                     {outputs.map((output) => <li key={output.id}><button type="button" aria-pressed={output.id === activeId}

@@ -8,7 +8,7 @@ export type AssistantSettings = {
 
 /**
  * 判断错误是否源于当前页面/客户端无权访问创作助手会话（如非本机只读访问或 401/403）。
- * 这类场景下技能页不应常驻报错，而应隐藏仅本机助手可用的脚本自动运行开关。
+ * 这类场景下通用设置不应常驻报错，而应隐藏仅本机助手可用的脚本自动运行开关。
  */
 export function isAssistantSettingsUnavailableError(error: unknown): boolean {
     if (error instanceof ApiError) {

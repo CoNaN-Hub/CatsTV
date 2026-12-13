@@ -203,7 +203,7 @@ export function spreadCanvasNodes(nodes: CanvasNodeData[], options?: { scale?: n
 }
 
 export function canvasLayoutLane(node: CanvasNodeData): CanvasLayoutLane {
-    if (node.type === CanvasNodeType.Video) return "video";
+    if (node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Sequence) return "video";
     if (node.type === CanvasNodeType.Audio) return "audio";
     if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Panorama || node.type === CanvasNodeType.Compare || node.type === CanvasNodeType.ColorGrade) return "image";
     return "text";

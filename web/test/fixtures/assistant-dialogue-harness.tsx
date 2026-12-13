@@ -27,7 +27,7 @@ function Harness() {
     return <App>
         <div style={{ height: "85vh", display: "flex" }}>
             <CanvasAssistantSidebar assistant={assistant} canvasTitle="Phase 1 对话" dockable readOnly={false}
-                nodes={nodes} selectedNodeIds={[]} references={references} onOpenDispatch={() => {}}
+                nodes={nodes} selectedNodeIds={[]} references={references}
                 onLocateNodes={(ids, options) => setLocated({ ids, highlightMs: options?.highlightMs })} onRunProposal={() => {}} onOpenModelSettings={() => {}} />
         </div>
         <button type="button" onClick={() => void assistant.send("帮我想两份赛车剧本", [], [], { agentMode: "super" })}>发送测试需求</button>

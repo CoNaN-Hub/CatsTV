@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { scopedLocalStorage, onStorageNamespaceChange } from "@/lib/user-scope";
 
-export const onboardingSteps = ["official", "project", "node", "generate", "assets", "return"] as const;
+export const onboardingSteps = ["project", "node", "generate", "assets", "return"] as const;
 export type OnboardingStep = typeof onboardingSteps[number];
 type Progress = {
     status: "new" | "active" | "paused" | "finished";
@@ -18,7 +18,8 @@ const initial: Progress = { status: "new", step: 0, skipped: [] };
 function read(): Progress {
     try {
         const value = JSON.parse(scopedLocalStorage.getItem(key) || "null");
-        if (!value || !["new", "active", "paused", "finished"].includes(value.status) || !Number.isInteger(value.step) || value.step < 0 || value.step >= onboardingSteps.length) return { ...initial };
+        if (value?.status === "finished") return { ...initial, status: "finished", step: onboardingSteps.length - 1 };
+        if (!value || !["new", "active", "paused"].includes(value.status) || !Number.isInteger(value.step) || value.step < 0 || value.step >= onboardingSteps.length) return { ...initial };
         if (value.status === "active" || value.status === "paused") return { ...initial, status: "paused" };
         return { ...initial, ...value, skipped: Array.isArray(value.skipped) ? value.skipped.filter((step: OnboardingStep) => onboardingSteps.includes(step)) : [] };
     } catch { return { ...initial }; }

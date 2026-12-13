@@ -447,7 +447,7 @@
         border-radius: var(--r-lg);
         background: var(--canvas-composer-surface);
         color: var(--cn-text);
-        box-shadow: var(--elevation-overlay);
+        box-shadow: var(--menu-shadow);
         transform-origin: top left;
     }
 

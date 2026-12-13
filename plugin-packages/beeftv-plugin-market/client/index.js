@@ -1,31 +1,62 @@
-// BeefTV 预装的插件市场：通过 pluginCenter.section 插槽在插件中心挂一栏「插件市场」。
-// 推荐列表和 npm 搜索都由 BeefTV 后端 /api/plugins/market/search 合并返回（推荐列表联网读 GitHub，断网用内置副本）；
-// 安装与更新统一走宿主的确认框，市场插件自己不安装任何东西。
+// Cat‘s TV 预装的插件市场：通过 pluginCenter.section 插槽在插件中心挂一栏「插件市场」。
+// 插件目录同时用于已安装包的更新校验，展示规则只应用于市场，保留用户已安装的插件。
 
 const REGISTRY_MIRRORS = [
   { value: "https://registry.npmmirror.com", label: "国内镜像（npmmirror，默认）" },
   { value: "https://registry.npmjs.org", label: "npm 官方源（npmjs.org）" },
 ];
 
-const recommendationCache = new Map();
+const FEATURED_IDS = [
+  "beeftv-plugin-comfyui",
+  "beeftv-plugin-runninghub",
+  "beeftv-plugin-eagle-asset-connector",
+  "beeftv-plugin-media-conversion",
+];
+const HIDDEN_IDS = new Set([
+  "character-replacement",
+  "prompt-optimizer",
+  "ai-art-critique",
+  // 社区搜索也会返回本机安装的系统组件。
+  "infistar",
+  "ll2",
+  "ysdui",
+  "editor-shell",
+  "market",
+]);
+const catalogCache = new Map();
 
-async function fetchRecommendations(registry, cached) {
-  const params = new URLSearchParams({ registry, cached: cached ? "1" : "0" });
-  const response = await fetch(`/api/plugins/market/curated?${params}`);
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body || body.code !== 0) {
-    throw new Error(body?.msg || "推荐列表暂时打不开");
-  }
-  return (body.data?.items || []).filter(item => item.recommended);
+function hiddenPlugin(value) {
+  const id = String(value || "").trim().toLowerCase()
+    .replace(/^(?:@beeftv\/|beeftv-)plugin-/, "").replace(/@[^/]+$/, "");
+  return HIDDEN_IDS.has(id);
 }
 
-async function fetchMarket(query, registry, signal) {
-  const q = encodeURIComponent(String(query || "").trim());
-  const reg = registry ? `&registry=${encodeURIComponent(String(registry).trim())}` : "";
-  const response = await fetch(`/api/plugins/market/search?q=${q}${reg}`, { signal });
+// 缓存、在线目录和社区搜索共用同一份展示规则，远端的 recommended 不改变本地精选。
+export function marketCatalog(items) {
+  const visible = new Map();
+  for (const item of items) {
+    const id = item?.id || item?.packageName;
+    if (!id || hiddenPlugin(id) || hiddenPlugin(item.packageName) || visible.has(id)) continue;
+    visible.set(id, item);
+  }
+  const featured = FEATURED_IDS.map(id => visible.get(id)).filter(Boolean);
+  for (const id of FEATURED_IDS) visible.delete(id);
+  return { featured, community: [...visible.values()] };
+}
+
+function searchFeatured(items, query) {
+  if (!query) return items;
+  const term = query.toLowerCase();
+  return items.filter(item => [item.name, item.id, item.packageName, item.description, ...(item.tags || [])]
+    .some(value => value?.toLowerCase().includes(term)));
+}
+
+async function fetchCatalog(endpoint, params, signal) {
+  const response = await fetch(`/api/plugins/market/${endpoint}?${new URLSearchParams(params)}`, { signal });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body || body.code !== 0) throw new Error(body?.msg || `插件市场暂时打不开（HTTP ${response.status}）`);
-  return Array.isArray(body.data?.items) ? body.data.items : [];
+  const items = Array.isArray(body.data?.items) ? body.data.items : [];
+  return marketCatalog(items);
 }
 
 async function fetchReadme(item, registry) {
@@ -46,22 +77,21 @@ async function fetchReadme(item, registry) {
   return typeof body?.data?.readme === "string" ? body.data.readme : "";
 }
 
-export function activate(host) {
-  const React = host.React;
+export function createMarketView(React, fallbackInstall = undefined) {
   const h = React.createElement;
 
   function PluginMarketView(props) {
-    const [selectedTab, setSelectedTab] = React.useState("curated");
-    const integratedQuery = props?.search?.value.trim();
-    const activeTab = integratedQuery ? "npm" : selectedTab;
-    const [registryMirror, setRegistryMirror] = React.useState(
-      REGISTRY_MIRRORS[0].value,
-    );
-    const [curatedPlugins, setCuratedPlugins] = React.useState(() => recommendationCache.get(REGISTRY_MIRRORS[0].value) || []);
-    const [loadingCurated, setLoadingCurated] = React.useState(false);
+    const [activeTab, setActiveTab] = React.useState("curated");
+    const [moreOpen, setMoreOpen] = React.useState(false);
+    const [registryMirror, setRegistryMirror] = React.useState(REGISTRY_MIRRORS[0].value);
+    const [catalog, setCatalog] = React.useState(() => catalogCache.get(registryMirror));
+    const [loadingCurated, setLoadingCurated] = React.useState(!catalog);
     const [curatedError, setCuratedError] = React.useState("");
 
     const [searchQuery, setSearchQuery] = React.useState("");
+    const community = activeTab === "npm";
+    const query = (props.search?.value ?? (community ? searchQuery : "")).trim();
+    const searchCommunity = community && Boolean(query);
     const [searchResults, setSearchResults] = React.useState([]);
     const [searching, setSearching] = React.useState(false);
     const [searchError, setSearchError] = React.useState("");
@@ -79,85 +109,57 @@ export function activate(host) {
 
     const installedMap = React.useMemo(() => {
       const map = new Map();
-      const list = Array.isArray(props?.installedPlugins)
-        ? props.installedPlugins
-        : [];
-      for (const item of list) {
-        const id = item?.id || item?.manifest?.id || item?.packageName;
-        const version = item?.version || item?.manifest?.version;
-        if (id) map.set(id, { version, item });
+      for (const item of props.installedPlugins || []) {
+        const id = item.id || item.manifest?.id || item.packageName;
+        if (id) map.set(id, { id, version: item.version || item.manifest?.version });
       }
       return map;
-    }, [props?.installedPlugins]);
+    }, [props.installedPlugins]);
 
     React.useEffect(() => {
-      let cancelled = false;
-      const previous = recommendationCache.get(registryMirror) || [];
-      setCuratedPlugins(previous);
+      const controller = new AbortController();
+      const { signal } = controller;
+      const previous = catalogCache.get(registryMirror);
+      setCatalog(previous);
       setCuratedError("");
-      setLoadingCurated(previous.length === 0);
-      const publish = (items, final = false) => {
-        if (cancelled) return;
-        recommendationCache.set(registryMirror, items);
-        setCuratedPlugins(items);
-        if (items.length > 0 || final) {
-          setCuratedError("");
-          setLoadingCurated(false);
-        }
+      setLoadingCurated(!previous);
+      const refresh = async cached => {
+        const items = await fetchCatalog("curated", { registry: registryMirror, cached }, signal);
+        if (signal.aborted) return;
+        if (items.featured.length || items.community.length) catalogCache.set(registryMirror, items);
+        else if (cached === "1") return;
+        else catalogCache.delete(registryMirror);
+        setCatalog(items);
+        setLoadingCurated(false);
       };
       const load = async () => {
+        // 本地目录不可用时，继续尝试在线刷新。
+        if (!previous) await refresh("1").catch(() => {});
+        if (signal.aborted) return;
         try {
-          if (previous.length === 0) publish(await fetchRecommendations(registryMirror, true));
+          await refresh("0");
         } catch (error) {
-          // A remote refresh can still recover when the local catalog is unavailable.
-        }
-        try {
-          publish(await fetchRecommendations(registryMirror, false), true);
-        } catch (error) {
-          if (!cancelled && !recommendationCache.get(registryMirror)?.length) {
+          if (!signal.aborted && !catalogCache.has(registryMirror)) {
             setCuratedError(error.message || "插件市场暂时打不开");
           }
         } finally {
-          if (!cancelled) setLoadingCurated(false);
+          if (!signal.aborted) setLoadingCurated(false);
         }
       };
       void load();
-      return () => {
-        cancelled = true;
-      };
+      return () => controller.abort();
     }, [registryMirror]);
 
-    const handleSearch = React.useCallback(
-      async (event) => {
-        if (event?.preventDefault) event.preventDefault();
-        setSearching(true);
-        setSearchError("");
-        try {
-          const items = await fetchMarket(searchQuery, registryMirror);
-          setSearchResults(items);
-        } catch (err) {
-          setSearchError(
-            err?.message || "连接 npm 搜索服务失败，请检查网络后重试。",
-          );
-        } finally {
-          setSearching(false);
-        }
-      },
-      [searchQuery, registryMirror],
-    );
-
     React.useEffect(() => {
-      if (integratedQuery === undefined) return;
+      if (!searchCommunity) return;
       setSearchResults([]);
       setSearchError("");
-      setSearching(Boolean(integratedQuery));
-      if (!integratedQuery) return;
-
+      setSearching(true);
       const controller = new AbortController();
       const timer = setTimeout(async () => {
         try {
-          const items = await fetchMarket(integratedQuery, registryMirror, controller.signal);
-          if (!controller.signal.aborted) setSearchResults(items);
+          const items = await fetchCatalog("search", { q: query, registry: registryMirror }, controller.signal);
+          if (!controller.signal.aborted) setSearchResults(items.community);
         } catch (err) {
           if (!controller.signal.aborted) setSearchError(err?.message || "连接 npm 搜索服务失败，请检查网络后重试。");
         } finally {
@@ -168,77 +170,100 @@ export function activate(host) {
         clearTimeout(timer);
         controller.abort();
       };
-    }, [integratedQuery, registryMirror]);
+    }, [searchCommunity, query, registryMirror]);
 
-    const handleOpenDetail = React.useCallback(
-      (item) => {
-        const reqId = readmeReqIdRef.current + 1;
-        readmeReqIdRef.current = reqId;
-        setSelectedPlugin(item);
-        setDetailReadme("");
-        if (!item?.id && !item?.packageName) {
-          setLoadingReadme(false);
-          return;
-        }
-        setLoadingReadme(true);
-        fetchReadme(item, registryMirror)
-          .then((text) => {
-            if (readmeReqIdRef.current === reqId) {
-              setDetailReadme(text);
-            }
-          })
-          .catch(() => {
-            // 未能读取远程 README 时回退使用包描述展示
-          })
-          .finally(() => {
-            if (readmeReqIdRef.current === reqId) {
-              setLoadingReadme(false);
-            }
-          });
-      },
-      [registryMirror],
-    );
+    const handleOpenDetail = async item => {
+      const requestId = ++readmeReqIdRef.current;
+      setSelectedPlugin(item);
+      setDetailReadme("");
+      setLoadingReadme(true);
+      const readme = await fetchReadme(item, registryMirror).catch(() => "使用说明暂时无法读取。");
+      if (readmeReqIdRef.current !== requestId) return;
+      setDetailReadme(readme);
+      setLoadingReadme(false);
+    };
 
-    const triggerInstall = React.useCallback(
-      (item, isUpdate = false) => {
-        host.ui.requestInstallPlugin({
-          source: item.packageName || item.id,
-          name: item.name,
-          version: item.version,
-          description: item.description,
-          author: item.author,
-          registry: registryMirror,
-          isUpdate,
-        });
-      },
-      [registryMirror],
-    );
+    const triggerInstall = (item, isUpdate = false) => {
+      const install = props.requestInstallPlugin || fallbackInstall;
+      install({
+        source: item.packageName || item.id,
+        name: item.name,
+        version: item.version,
+        description: item.description,
+        author: item.author,
+        registry: registryMirror,
+        isUpdate,
+      });
+    };
 
-    const visibleList = activeTab === "curated" ? curatedPlugins : searchResults;
-    const visibleError = activeTab === "curated" ? curatedError : searchError;
+    const pluginActions = (item, detail = false) => {
+      const id = item.id || item.packageName;
+      const installed = installedMap.get(id) || installedMap.get(item.packageName);
+      const manage = installed && props.onManagePlugin;
+      const action = manage ? "manage" : "install";
+      const label = manage ? (detail ? "管理插件" : "管理") : installed ? "重新安装" : (detail ? "安装此插件" : "安装");
+      const button = h(detail ? "button" : props.Button, {
+        type: detail ? "button" : undefined,
+        className: detail ? "plugin-market-button plugin-market-install" : "plugin-settings-button",
+        "data-testid": detail ? `market-detail-${action}-btn` : `market-${action}-btn-${id}`,
+        onClick: () => {
+          if (detail) closeDetailModal();
+          if (manage) manage(installed.id);
+          else triggerInstall(item);
+        },
+      }, label);
+      // 新版宿主在已安装页提供更新，独立市场保留原来的更新入口。
+      if (manage || detail || !installed?.version || !item.version || installed.version === item.version) return button;
+      return h(React.Fragment, null,
+        h(props.Button, {
+          className: "plugin-settings-button",
+          "data-testid": `market-update-btn-${id}`,
+          onClick: () => triggerInstall(item, true),
+        }, "更新"),
+        button,
+      );
+    };
+
+    const items = community
+      ? (searchCommunity ? searchResults : catalog?.community || [])
+      : searchFeatured(catalog?.featured || [], query);
+    const visibleList = props.formatCatalogCopy
+      ? items.map(item => ({ ...item, description: props.formatCatalogCopy(item.description || "") }))
+      : items;
+    const visibleError = searchCommunity ? searchError : curatedError;
 
     const metadata = (label, value) => h("div", { key: label }, h("dt", null, label), h("dd", null, value));
-    const loading = activeTab === "curated" ? loadingCurated : searching;
+    const loading = searchCommunity ? searching : loadingCurated;
     if (!props?.Card || !props?.Button || !props?.DetailsModal || !props?.Markdown || !props?.RegistrySelect) {
       return null;
     }
 
     return h("div", { className: "plugin-market", "data-testid": "beeftv-plugin-market-view" },
       h("div", { className: "plugin-market-toolbar" },
-        h("div", { className: "plugin-market-tabs", role: "group", "aria-label": "市场来源" },
-          [["curated", "精选推荐"], ["npm", "社区搜索"]].map(([value, label]) =>
+        moreOpen || community ? h("div", { className: "plugin-market-tabs", role: "group", "aria-label": "市场来源" },
+          [["curated", "精选推荐"], ["npm", "社区插件"]].map(([value, label]) =>
             h("button", {
               key: value,
               type: "button",
               "aria-pressed": activeTab === value,
               "data-testid": `market-tab-${value}`,
-              onClick: () => {
-                setSelectedTab(value);
-                if (value === "curated" && integratedQuery) props.search.onClear();
-              },
+              onClick: () => setActiveTab(value),
             }, label),
           ),
+        ) : h("h2", { className: "plugin-market-title" }, "精选推荐"),
+        h("div", { className: "plugin-market-actions" },
+          h("button", {
+            type: "button",
+            className: "plugin-market-button",
+            "aria-expanded": moreOpen,
+            "data-testid": "market-more",
+            onClick: () => setMoreOpen(open => !open),
+          }, "更多"),
+          props.actions,
         ),
+      ),
+      moreOpen ? h("div", { className: "plugin-market-options" },
+        h("span", null, "安装下载源"),
         h(props.RegistrySelect, {
           className: "plugin-market-registry",
           "aria-label": "安装下载源",
@@ -247,8 +272,8 @@ export function activate(host) {
           onChange: setRegistryMirror,
           options: REGISTRY_MIRRORS,
         }),
-      ),
-      activeTab === "npm" && !props.search ? h("form", { className: "plugin-market-search", onSubmit: handleSearch },
+      ) : null,
+      community && !props.search ? h("div", { className: "plugin-market-search" },
         h("input", {
           type: "search",
           "aria-label": "搜索社区插件",
@@ -257,28 +282,24 @@ export function activate(host) {
           value: searchQuery,
           onChange: event => setSearchQuery(event.target.value),
         }),
-        h("button", { type: "submit", className: "plugin-market-button", disabled: searching, "data-testid": "market-npm-search-button" }, searching ? "搜索中…" : "搜索"),
       ) : null,
       visibleError ? h("p", { role: "alert", className: "plugin-market-error" }, visibleError) : null,
       loading ? h("p", { role: "status", className: "plugin-market-empty" }, "正在读取插件…") : null,
-      !loading && !visibleError && !visibleList.length ? h("p", { className: "plugin-market-empty" }, activeTab === "npm" ? (integratedQuery ? "没有匹配的社区插件" : "搜索社区插件，查找可安装的扩展。") : "暂无推荐插件") : null,
+      !loading && !visibleError && !visibleList.length ? h("p", { className: "plugin-market-empty" }, community
+        ? (query ? "没有匹配的社区插件" : "搜索社区插件，查找可安装的扩展。")
+        : (query ? "没有匹配的精选插件" : "暂无推荐插件")) : null,
       h("div", { className: "plugins-grid", "data-testid": "market-plugin-grid" },
         visibleList.map(item => {
           const id = item.id || item.packageName;
-          const installed = installedMap.get(id) || installedMap.get(item.packageName);
-          const hasUpdate = installed?.version && item.version && installed.version !== item.version;
           return h(props.Card, {
             key: id,
+            pluginId: id,
             "data-testid": `market-plugin-card-${id}`,
             name: item.name || id,
             description: item.description || "暂无简介",
             sourceLabel: item.bundled ? "官方" : "第三方",
-            status: installed ? "已安装" : "未安装",
             onOpen: () => handleOpenDetail(item),
-            actions: h(React.Fragment, null,
-              hasUpdate ? h(props.Button, { className: "plugin-settings-button", "data-testid": `market-update-btn-${id}`, onClick: () => triggerInstall(item, true) }, "更新") : null,
-              h(props.Button, { className: "plugin-settings-button", "data-testid": `market-install-btn-${id}`, onClick: () => triggerInstall(item) }, installed ? "重新安装" : "安装"),
-            ),
+            actions: pluginActions(item),
           });
         }),
       ),
@@ -291,15 +312,10 @@ export function activate(host) {
         title: selectedPlugin?.name || selectedPlugin?.packageName,
         open: Boolean(selectedPlugin),
         onCancel: closeDetailModal,
-        footer: selectedPlugin ? h("button", {
-          type: "button",
-          className: "plugin-market-button plugin-market-install",
-          "data-testid": "market-detail-install-btn",
-          onClick: () => { const item = selectedPlugin; closeDetailModal(); triggerInstall(item); },
-        }, "安装此插件") : null,
+        footer: selectedPlugin ? pluginActions(selectedPlugin, true) : null,
       }, selectedPlugin ? h("article", { className: "plugin-details-content", tabIndex: 0, "aria-label": "市场插件详情" },
         h("div", { className: "plugin-details-overview" },
-          h("dl", { className: "plugin-details-metadata" }, metadata("版本", selectedPlugin.version || "未提供"), metadata("作者", selectedPlugin.author || "未提供")),
+          h("dl", { className: "plugin-details-metadata" }, metadata("版本", selectedPlugin.version || "未提供"), metadata("作者", props.formatCatalogCopy?.(selectedPlugin.author || "", "author") || selectedPlugin.author || "未提供")),
           h("p", null, selectedPlugin.description),
         ),
         h("div", { className: "plugin-details-sections" },
@@ -322,11 +338,16 @@ export function activate(host) {
     );
   }
 
+  PluginMarketView.marketCatalogVersion = 3;
+  return PluginMarketView;
+}
+
+export function activate(host) {
   return host.contribute("pluginCenter.section", {
     id: "market",
     label: "插件市场",
     description: "发现推荐插件与社区扩展",
-    render: PluginMarketView,
+    render: createMarketView(host.React, host.ui?.requestInstallPlugin),
   });
 }
 

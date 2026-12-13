@@ -1,32 +1,29 @@
+import { PRODUCT_NAME } from "@/lib/product-brand";
 import { useEffect, useRef, useState } from "react";
 import { Button, Select } from "antd";
-import { FolderOpen, Save, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { AssetLibraryPickerModal, ASSET_PICKER_MEDIA_KIND_LABELS } from "@/components/assets/asset-library-picker-modal";
 import { ASSET_CATEGORY_LABELS } from "@/lib/asset-category";
 import { creationCanvasHandoffPath } from "@/lib/canvas/canvas-asset-handoff";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { loadWorkspaceAssetLibraryPage } from "@/services/workspace-asset-read";
 
-import { ToolLocalModelButton } from "../tool-local-model-button";
+import { useEffectiveToolConfig } from "../atelier-ai/model-policy";
+import { ToolLocalModelDetails } from "../tool-local-model-button";
 import { toolLocalModels, type ToolLocalModelStatus } from "../tool-local-models";
 import type { ToolSource } from "../tools-ai-contract";
 import { toolCanvasResultPath } from "../tools-delivery";
-import type { AtelierTool, AtelierToolId } from "./catalog";
+import type { AtelierTool } from "./catalog";
 import { createAtelierResultSaver, getAtelierInputFile, readOutputFiles } from "./transfer";
-import { AtelierToolTabs } from "./tool-tabs";
 
 type RelayContext = { signal: AbortSignal; canvasId?: string; toolId: string };
 export type ToolRelay = (action: string, payload: unknown, context: RelayContext) => Promise<unknown>;
-
-const toolsWithLibraryPicker = new Set<AtelierToolId>([
-    "gif-merge", "sprite-sheet-adjust", "tile-adjust", "image-matte", "video-frames", "map-stitch",
-    "layer-composer", "image-process", "pixel-optimize", "asset-flow", "frame-tween",
-]);
 
 function availableAssets(assets: readonly Asset[] = useAssetStore.getState().assets) {
     return assets.flatMap((asset) => asset.kind === "image" || asset.kind === "video" || asset.kind === "audio"
@@ -71,29 +68,34 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
     const [picker, setPicker] = useState(false);
     const [sourceError, setSourceError] = useState("");
     const [saveStatus, setSaveStatus] = useState("");
-    const [exportable, setExportable] = useState(false);
-    const [savingResult, setSavingResult] = useState(false);
+    const [showModels, setShowModels] = useState(false);
+    // Keep the iframe URL stable so switching theme never discards a work in progress.
+    const [initialTheme] = useState(() => useThemeStore.getState().theme);
     const [refresh, setRefresh] = useState(0);
     const [modelStatus, setModelStatus] = useState<ToolLocalModelStatus>({});
     const [saver] = useState(createAtelierResultSaver);
     const toolId = `atelier:${tool.id}`;
     const localModels = toolLocalModels(toolId);
-    const connection = useRef<{ close(): void; sendSource(source: ToolSource): Promise<void>; saveLatest(): void }>(undefined);
+    const config = useEffectiveToolConfig();
+    const connection = useRef<{ close(): void; refreshModels(): void; sendSource(source: ToolSource): Promise<void> }>(undefined);
+    useEffect(() => { connection.current?.refreshModels(); }, [config]);
     useEffect(() => () => connection.current?.close(), []);
 
     const connect = async (frame: HTMLIFrameElement) => {
         connection.current?.close();
-        setExportable(false);
-        setSavingResult(false);
+        setShowModels(false);
         setSaveStatus("");
         setModelStatus({});
         const { port1, port2 } = new MessageChannel();
         const controller = new AbortController();
         let connected = false;
         const timeout = window.setTimeout(() => { if (!connected) setState("error"); }, 25_000);
+        const unsubscribe = useThemeStore.subscribe((next, previous) => {
+            if (next.theme !== previous.theme) port1.postMessage({ type: "theme", theme: next.theme });
+        });
         connection.current = {
-            close() { controller.abort(); port1.close(); window.clearTimeout(timeout); },
-            saveLatest() { port1.postMessage({ type: "save-latest" }); },
+            close() { unsubscribe(); controller.abort(); port1.close(); window.clearTimeout(timeout); },
+            refreshModels() { port1.postMessage({ type: "models-changed" }); },
             async sendSource(source) {
                 const file = await getAtelierInputFile(source, controller.signal);
                 controller.signal.throwIfAborted();
@@ -114,7 +116,7 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
             if (action === "asset") {
                 const id = (payload as { id?: unknown } | null)?.id;
                 const source = toolAssetSource(useAssetStore.getState().assets.find((entry) => entry.id === id));
-                if (!source) throw new Error("找不到所选的 BeefTV 素材。");
+                if (!source) throw new Error(`找不到所选的 ${PRODUCT_NAME} 素材。`);
                 return getAtelierInputFile(source, controller.signal);
             }
             if (action === "save" || action === "send") {
@@ -129,24 +131,25 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
             if (relay) {
                 return await relay(action, payload, { signal: controller.signal, canvasId: originCanvasId, toolId: tool.id });
             }
-            throw new Error("这项操作未连接到 BeefTV。");
+            throw new Error(`这项操作未连接到 ${PRODUCT_NAME}。`);
         };
 
         port1.onmessage = (event: MessageEvent<unknown>) => {
             if (controller.signal.aborted || !event.data || typeof event.data !== "object") return;
-            const data = event.data as { type?: unknown; id?: unknown; action?: unknown; payload?: unknown; ok?: unknown; error?: unknown; available?: unknown };
+            const data = event.data as { type?: unknown; id?: unknown; action?: unknown; payload?: unknown; ok?: unknown; error?: unknown };
             if (data.type === "ready") { connected = true; window.clearTimeout(timeout); setState("ready"); return; }
             if (data.type === "back") { onBack(); return; }
             if (data.type === "load-error") { setState("error"); return; }
             if (data.type === "source-unavailable") { setSourceError("请在当前工具内选择素材入口，再添加这份文件。"); return; }
-            if (data.type === "exportable") { setExportable(data.available === true); return; }
+            if (data.type === "return-canvas" && originCanvasId) { navigate('/canvas/' + encodeURIComponent(originCanvasId)); return; }
+            if (data.type === "pick-asset" && tool.kinds.length) { setSourceError(""); setPicker(true); return; }
+            if (data.type === "model-info" && localModels.length) { setShowModels(true); return; }
             if (data.type === "local-model-status" && data.payload && typeof data.payload === "object") {
                 const status = data.payload as Record<string, unknown>;
                 setModelStatus(Object.fromEntries(localModels.flatMap(({ id }) => typeof status[id] === "boolean" ? [[id, status[id]]] : [])));
                 return;
             }
             if (data.type === "save-result") {
-                setSavingResult(false);
                 setSaveStatus(data.ok === true ? "结果已保存到素材库。" : typeof data.error === "string" ? data.error : "素材保存失败。");
                 return;
             }
@@ -163,29 +166,22 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
             return undefined;
         }) : undefined;
         if (!controller.signal.aborted) frame.contentWindow?.postMessage({
-            type: "beeftv:atelier:connect", toolId: tool.id, initialSource: file, localModels: localModels.map(({ id }) => id),
+            type: "beeftv:atelier:connect", toolId: tool.id, theme: useThemeStore.getState().theme, initialSource: file,
+            canPick: tool.kinds.length > 0, hasCanvas: Boolean(originCanvasId), localModels: localModels.map(({ id }) => id),
         }, runtime.origin, [port2]);
     };
 
     const frameUrl = new URL(runtime);
     frameUrl.searchParams.set("tool", tool.id);
+    frameUrl.searchParams.set("theme", initialTheme);
     return <div className="tools-atelier-workbench">
-        <AtelierToolTabs title={tool.title} canvasId={originCanvasId} onClose={onBack} className="tools-atelier-bar">
-            <ToolLocalModelButton toolId={toolId} status={modelStatus} />
-            {tool.kinds.length ? <Button className="tools-atelier-library-button" type="text" icon={<FolderOpen size={15} />}
-                title="打开完整素材库" aria-label="从素材库选取" disabled={state !== "ready"} onClick={() => { setSourceError(""); setPicker(true); }}>
-                {toolsWithLibraryPicker.has(tool.id) ? null : "从素材库选取"}
-            </Button> : null}
-            {exportable ? <Button className="tools-atelier-save-button" type="text" icon={<Save size={15} />} loading={savingResult} onClick={() => {
-                setSaveStatus("");
-                setSavingResult(true);
-                connection.current?.saveLatest();
-            }}>保存到素材库</Button> : null}
-        </AtelierToolTabs>
+        {showModels && <AppModal open title="本地模型" width={400} onCancel={() => setShowModels(false)} footer={null}>
+            <ToolLocalModelDetails toolId={toolId} status={modelStatus} />
+        </AppModal>}
         {sourceError ? <p className="tools-atelier-status" role="alert">{sourceError}</p> : null}
         {saveStatus ? <p className="tools-atelier-status" role="status">{saveStatus}<Button type="text" onClick={() => setSaveStatus("")} aria-label="关闭保存提示"><X size={14} /></Button></p> : null}
         {state === "loading" ? <p className="tools-atelier-status" role="status">正在打开{tool.title}…</p> : null}
-        {state === "error" ? <div className="tools-atelier-status" role="alert">工作台未能启动。<Button onClick={() => { setState("loading"); setRefresh((previous) => previous + 1); }}>重试</Button></div> : null}
+        {state === "error" ? <div className="tools-atelier-status" role="alert">工作台未能启动。<Button onClick={onBack}>返回工具列表</Button><Button onClick={() => { setState("loading"); setRefresh((previous) => previous + 1); }}>重试</Button></div> : null}
         <iframe key={refresh} title={tool.title} src={frameUrl.href} className="tools-atelier-frame" referrerPolicy="origin"
             sandbox="allow-scripts allow-same-origin allow-downloads" onLoad={(event) => void connect(event.currentTarget)} />
         {picker ? <AssetLibraryPickerModal open remoteLibrary title="从素材库选取" multiple={false} mediaKinds={[...tool.kinds]}

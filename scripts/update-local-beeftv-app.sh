@@ -20,7 +20,7 @@ quit_installed_app() {
     sleep 1
   done
   pgrep -f '^/Applications/BeefTV.app/Contents/MacOS/BeefTV$' >/dev/null || return 0
-  echo "BeefTV is still running. Save your work and quit before updating." >&2
+  echo "Cat‘s TV is still running. Save your work and quit before updating." >&2
   return 1
 }
 

@@ -172,6 +172,35 @@
         isolation: isolate;
         overflow: hidden;
     }
+    /* 原生参数滑杆保留操作高度，专用的播放进度与波形样式仍由各组件控制。 */
+    @media (forced-colors: none) {
+        :where(input[type="range"]) {
+            appearance: none;
+            height: 18px;
+            border: 0;
+            background: linear-gradient(color-mix(in srgb, currentColor 18%, transparent) 0 0) center / 100% 3px no-repeat;
+            cursor: pointer;
+        }
+        :where(input[type="range"])::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border: 0;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        :where(input[type="range"])::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border: 0;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        :where(input[type="range"]:disabled) {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+    }
     textarea {
         resize: none;
     }

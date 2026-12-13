@@ -124,7 +124,7 @@ func populateReleaseCompatibility(r *skillhub.Release) {
 	}
 	if !marketClientCompatible(buildinfo.Current().Version, r.MinClientVersion) {
 		status = "unsupported"
-		reasons = appendUniqueReason(reasons, "请先更新 BeefTV，再安装这个技能")
+		reasons = appendUniqueReason(reasons, "请先更新 Cat‘s TV，再安装这个技能")
 	}
 	if status == "unsupported" || len(reasons) > 0 || r.Compatibility != nil {
 		r.Compatibility = &skillhub.Compatibility{Status: status, Reasons: reasons}
@@ -153,7 +153,7 @@ func (s *Service) InstallMarket(ctx context.Context, user, id, version string) (
 		return nil, e
 	}
 	if !marketClientCompatible(buildinfo.Current().Version, r.MinClientVersion) {
-		return nil, kernel.BadAuthRequest("请先更新 BeefTV，再安装这个技能")
+		return nil, kernel.BadAuthRequest("请先更新 Cat‘s TV，再安装这个技能")
 	}
 	c, e := marketClient()
 	if e != nil {

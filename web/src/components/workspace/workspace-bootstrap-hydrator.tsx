@@ -1,3 +1,4 @@
+import { isBackendInterruption } from "@/services/backend-interruption";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -11,7 +12,7 @@ import { applyUserSession, localWorkspaceConfig } from "@/lib/user-session";
 import { getWorkspaceBootstrap, type WorkspaceBootstrapPayload } from "@/services/api/workspace";
 import { getCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { hydrateLocalCanvasProjectsFromBackend } from "@/services/local-workspace-repository";
-import { commitModelConfig, flushModelConfig, hydrateModelConfig } from "@/services/model-config-repository";
+import { commitModelConfig, flushModelConfig, getCanonicalModelConfig, hydrateModelConfig } from "@/services/model-config-repository";
 import {
     clearWorkspaceStartupFailure,
     consumePrimedWorkspaceBootstrap,
@@ -30,6 +31,7 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
     const modelConfigReady = useRef(false);
     const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
     const [startupFailure, setStartupFailure] = useState<WorkspaceStartupFailure | null>(null);
+    const [attempt, setAttempt] = useState(0);
     const [retrying, setRetrying] = useState(false);
 
     const runHydration = useCallback(async (isRetry: boolean, isCancelled: () => boolean) => {
@@ -74,6 +76,10 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
             // over the existing workspace when the backend comes back.
             modelConfigReady.current = false;
             useUserStore.getState().setHydrated(true);
+            if (!bootstrapLoaded && isBackendInterruption(error)) {
+                setAttempt((n) => n + 1);
+                if (attempt < 4) return;
+            }
             const stage = bootstrapLoaded ? "session_hydration" : undefined;
             const recorded = recordWorkspaceStartupFailure(error, stage);
             setStartupFailure(recorded);
@@ -81,20 +87,24 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
         } finally {
             if (!isCancelled()) setRetrying(false);
         }
-    }, []);
+    }, [attempt]);
 
     useEffect(() => {
         let cancelled = false;
-        void runHydration(false, () => cancelled);
+        const run = () => void runHydration(attempt > 0, () => cancelled);
+        const timer = attempt ? window.setTimeout(run, Math.min(500 * 2 ** (attempt - 1), 8000)) : undefined;
+        if (!attempt) run();
         return () => {
             cancelled = true;
+            window.clearTimeout(timer);
         };
-    }, [runHydration]);
+    }, [runHydration, attempt]);
 
     useEffect(() => {
         let ready = false;
         const unsubscribe = useConfigStore.subscribe((state) => {
-            if (applyingHydratedModelConfig || !shouldSaveLocalModelConfig({ subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length })) return;
+            // A repository mutation has already persisted this exact snapshot.
+            if (applyingHydratedModelConfig || state.config === getCanonicalModelConfig() || !shouldSaveLocalModelConfig({ subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length })) return;
             void commitModelConfig(state.config);
         });
         const flush = () => { void flushModelConfig(); };
@@ -116,7 +126,8 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
                 failure={activeFailure}
                 retrying={retrying}
                 onRetry={() => {
-                    void runHydration(true, () => false);
+                    if (attempt) setAttempt(0);
+                    else void runHydration(true, () => false);
                 }}
             />
         );

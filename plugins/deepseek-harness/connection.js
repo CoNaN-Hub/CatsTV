@@ -12,7 +12,7 @@ import {
 
 const mcpToolName = id => `mcp__beeftv__${id.replace(/[^A-Za-z0-9_-]/g, '_')}`
 
-// BeefTV 的 MCP 服务端按操作目录写入 readOnlyHint。DSH 不会把 MCP 注解传给插件，
+// Cat‘s TV 的 MCP 服务端按操作目录写入 readOnlyHint。DSH 不会把 MCP 注解传给插件，
 // 所以 Host 自己读同一份目录。business.list 是 CLI 自己的发现工具，始终只读。
 function readOnlyToolNames(operations) {
   return new Set([mcpToolName('business.list'), ...operations.filter(operation => operation.readOnly === true).map(operation => mcpToolName(operation.id))])
@@ -158,7 +158,7 @@ export function createConnection({ ctx, pluginHome, runner, stepLimit, awaitingR
   async function connect(mode, reconnect = false) {
     // 设置和上次留下的提示先读完，第一次工具调用就按用户的真实选择执行。
     await Promise.all([pluginSettingsReady, settingsReady, awaitingReady])
-    if (!['standalone', 'local'].includes(mode)) throw new Error('请选择独立工作区或本地 BeefTV')
+    if (!['standalone', 'local'].includes(mode)) throw new Error('请选择独立工作区或本地 Cat‘s TV')
     if (switching) throw new Error('正在连接工作区，请稍后重试')
     // 健康检查失败时 current 会先被清空，这里先记下旧连接，切换窗口仍能认出原来的工作区。
     const source = current
@@ -233,7 +233,7 @@ export function createConnection({ ctx, pluginHome, runner, stepLimit, awaitingR
         contexts.clear()
         runner.dispatch({ type: 'workspaceLost' })
         void runner.abandonForRuntime(runtime)
-        error = 'BeefTV 工作区已关闭，请重新连接'
+        error = 'Cat‘s TV 工作区已关闭，请重新连接'
       })
       await writeSettings()
       // 换到别的工作区时丢掉旧工作区还没送进模型的完成通知，并只按当前工作区核对离开时的任务。
@@ -267,7 +267,7 @@ export function createConnection({ ctx, pluginHome, runner, stepLimit, awaitingR
           if (current !== previous || switching) return status()
           current = null
           contexts.clear()
-          error = 'BeefTV 连接已中断，等待本机应用恢复'
+          error = 'Cat‘s TV 连接已中断，等待本机应用恢复'
           runner.dispatch({ type: 'workspaceLost' })
           await release(previous)
         }

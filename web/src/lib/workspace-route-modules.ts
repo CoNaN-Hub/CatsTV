@@ -1,28 +1,27 @@
 const workspaceRouteLoaders = {
-    agents: () => import("@/pages/agents"),
+    chat: () => import("@/pages/chat"),
     home: () => import("@/pages/home"),
     assets: () => import("@/pages/assets"),
     tools: () => import("@/pages/tools"),
     canvas: () => import("@/pages/canvas"),
-    create: () => import("@/pages/create"),
     projects: () => import("@/pages/projects"),
     projectDetail: () => import("@/pages/projects/detail"),
 };
 
-export const loadAgentsPage = workspaceRouteLoaders.agents;
 export const loadAssetsPage = workspaceRouteLoaders.assets;
 export const loadToolsPage = workspaceRouteLoaders.tools;
+export const loadChatPage = workspaceRouteLoaders.chat;
 export const loadHomePage = workspaceRouteLoaders.home;
 export const loadCanvasPage = workspaceRouteLoaders.canvas;
 export const loadCanvasProjectPage = () => import("@/pages/canvas/project");
-export const loadCreatePage = workspaceRouteLoaders.create;
 export const loadProjectDetailPage = workspaceRouteLoaders.projectDetail;
 export const loadProjectsPage = workspaceRouteLoaders.projects;
 
 export function preloadWorkspaceRoute(pathnameOrSlug: string) {
     const segments = pathnameOrSlug.split(/[?#]/)[0].split("/").filter(Boolean);
-    const slug = segments[0] === "project" ? "canvas" : segments[0] || "home";
-    if (slug === "canvas" && segments.length > 1) {
+    const [first = "home"] = segments;
+    const slug = first === "project" ? "canvas" : first === "create" ? "home" : first;
+    if ((slug === "canvas" || slug === "chat") && segments.length > 1) {
         void loadCanvasProjectPage();
         return;
     }

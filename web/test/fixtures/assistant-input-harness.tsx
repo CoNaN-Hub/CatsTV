@@ -7,10 +7,12 @@ import { AgentConnectPanel } from "@/pages/agents/agent-connect-panel";
 import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-context";
 import { CanvasNodeStarter } from "@/components/canvas/canvas-node-starter";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
+import type { GoalTaskLocation } from "@/pages/canvas/canvas-goal-progress";
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
+import type { ChatNativeGeneration } from "@/pages/chat/chat-native-drafts";
 import { CanvasAssistantLauncher, useCanvasAssistantLauncher } from "@/pages/canvas/canvas-workbench-assistant";
 import { useCanvasNodeHandoff } from "@/pages/canvas/use-canvas-node-handoff";
-import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNativeCreationRun, type CanvasNodeData } from "@/types/canvas";
 import { configureApiRuntime } from "@/services/api/request";
 import { hydrateModelConfig } from "@/services/model-config-repository";
 import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
@@ -29,9 +31,10 @@ configureApiRuntime(location.origin + "/api", "synthetic-desktop-preview");
 await hydrateModelConfig();
 if (new URLSearchParams(location.search).has("generationPreferences")) {
     const channel = createModelChannel({ id: "prefs-fixture", name: "测试", enabled: true,
-        apiKey: "fixture", baseUrl: "https://example.invalid", models: ["偏好图片", "偏好视频"] });
+        apiKey: "fixture", baseUrl: "https://example.invalid", models: ["偏好图片", "偏好视频", "偏好声音"] });
     const video = defaultModelCapabilityConfig("openai-videos").video!;
     channel.modelProfiles = [
+        { model: "偏好声音", capability: "audio", protocol: "openai-audio", capabilityConfig: defaultModelCapabilityConfig("openai-audio") },
         { model: "偏好图片", capability: "image", protocol: "openai-image", capabilityConfig: defaultModelCapabilityConfig("openai-image") },
         { model: "偏好视频", capability: "video", protocol: "openai-videos", capabilityConfig: {
             version: 1, video: { ...video, ratios: ["16:9", "9:16"], resolutions: ["720p", "1080p"] },
@@ -51,6 +54,37 @@ const handoffNodes: CanvasNodeData[] = [
     { id: "n3", type: CanvasNodeType.Text, title: "文字" },
     { id: "n4", type: CanvasNodeType.Audio, title: "音频" },
 ].map(node => ({ ...node, position: { x: 0, y: 0 }, width: 240, height: 180 }));
+const nativeCalls: unknown[] = [];
+function useNativeDraftFixture(enabled: boolean) {
+    const [run, setRun] = useState<CanvasNativeCreationRun>();
+    if (!enabled) return {};
+    const nativeGeneration: ChatNativeGeneration = {
+        enabled,
+        async submit(nodeId, input) {
+            nativeCalls.push({ action: "submit", nodeId, input });
+            setRun({ ...input, id: "video-quote", sourceMedia: "", state: "awaiting_confirmation", confirmationCredits: 12 });
+            return true;
+        },
+        async resume(nodeId, run) { nativeCalls.push({ action: "resume", nodeId, run }); },
+        async confirm(nodeId, run) {
+            nativeCalls.push({ action: "confirm", nodeId, run });
+            setRun({ ...run, state: "running" });
+        },
+    };
+    const completed: CanvasNodeData = { ...handoffNodes[0], title: "雨夜海报", metadata: {
+        status: "success", storageKey: resourceStorageKey("existing"),
+        nativeCreation: { id: "poster", provider: "codex", kind: "image", state: "completed", sourceMedia: "" },
+        externalCreation: { provider: "codex", runId: "poster" },
+    } };
+    const nodes: CanvasNodeData[] = [
+        completed,
+        { ...completed, id: "replaced", title: "已替换的作品", metadata: { ...completed.metadata, externalCreation: { provider: "codex", runId: "another-run" } } },
+        { ...handoffNodes[1], metadata: { prompt: "雨夜中的霓虹缓慢亮起", nativeCreation: run } },
+        { ...handoffNodes[1], id: "foreign", metadata: { prompt: "跨画布同名节点" } },
+        { ...handoffNodes[1], id: "existing", metadata: { prompt: "旧草稿" } },
+    ];
+    return { nodes, nativeGeneration };
+}
 appQueryClient.setQueryData(initialAssetQuery, { total: 0 });
 Object.assign(window, { assistantInputFixture: {
     assets: () => useAssetStore.getState().assets.map(asset => ({ id: asset.id, title: asset.title, kind: asset.kind, data: asset.data })),
@@ -60,12 +94,15 @@ Object.assign(window, { assistantInputFixture: {
     changedCanvases: () => [...changedCanvases],
     changedNodes: () => [...changedNodes],
     locatedNodes: () => [...locatedNodes],
+    nativeCalls: () => nativeCalls,
 } });
 function Harness() {
     const [externalOpen, setExternalOpen] = useState(false);
     const [selection, setSelection] = useState<string[]>([]);
+    const [taskDiscussion, setTaskDiscussion] = useState<GoalTaskLocation>();
     const [nodeDictationAvailable, setNodeDictationAvailable] = useState(false);
     const params = new URLSearchParams(location.search);
+    const nativeDraft = useNativeDraftFixture(params.has("nativeDraft"));
     const inline = params.has("inline");
     const workbench = params.has("workbench");
     const assistant = useCanvasAssistant({ canvasId: params.has("otherCanvas") ? "other-canvas" : "input-canvas", initialOpen: !inline, onCanvasChanged: (canvasId, nodeIds) => { changedCanvases.push(canvasId); changedNodes.push(nodeIds); } });
@@ -74,6 +111,9 @@ function Harness() {
     const handoff = useCanvasNodeHandoff(assistant, open, () => {});
     const launch = useCanvasAssistantLauncher(surface, inline, open, "input-canvas", selection);
     const { send, reloadHistory } = assistant;
+    useEffect(() => {
+        Object.assign((window as any).assistantInputFixture, { locateTask: setTaskDiscussion, goalTeam: assistant.goalTeam });
+    }, [assistant.goalTeam]);
     useEffect(() => {
         Object.assign((window as any).assistantInputFixture, { reloadHistory, sendIfIdle: (sessionId: string) =>
             send("核对已绑定节点", [], [], { agentMode: "super" }, { onlyWhenIdleInSession: sessionId }) });
@@ -89,6 +129,12 @@ function Harness() {
         onLocateReferences={nodeIds => { locatedNodes.push(nodeIds); }}
         onRemoveCanvasSelection={nodeId => setSelection(current => current.filter(id => id !== nodeId))} />;
     return <App><div ref={surface} data-workbench-controls={workbench || undefined} style={{ height: "100vh", width: "100%", display: "flex" }}>
+        {params.has("pickCanvas") && <div id="canvas-main" style={{ position: "absolute", inset: "0 0 0 460px" }}>
+            <div data-canvas-editor style={{ position: "relative", height: "100%" }}>
+                <button type="button" data-node-id="n1" onClick={() => setSelection(["n1"])} aria-pressed={selection.includes("n1")}
+                    style={{ position: "absolute", top: 120, left: 50 }}>画布人像</button>
+            </div>
+        </div>}
         {params.has("handoff") ? <div style={{ position: "absolute", right: 0, zIndex: 20 }}>
             <CanvasNodeActionContext.Provider value={{ askAboutNode: handoff }}>
                 {handoffNodes.map(node => <div role="group" aria-label={node.title} key={node.id}>
@@ -96,12 +142,12 @@ function Harness() {
                 </div>)}
             </CanvasNodeActionContext.Provider>
         </div> : null}
-        {assistant.open ? <CanvasAssistantSidebar assistant={assistant} canvasTitle="附件流程验证" dockable readOnly={false}
-            nodes={params.has("handoff") ? handoffNodes : undefined}
-            onOpenDispatch={params.has("handoff") ? () => {} : undefined}
+        <CanvasAssistantSidebar chat={params.has("chat")} hidden={!assistant.open} assistant={assistant} canvasTitle="附件流程验证" dockable readOnly={false}
+            taskDiscussion={taskDiscussion}
+            nodes={params.has("handoff") ? handoffNodes : nativeDraft.nodes} nativeGeneration={nativeDraft.nativeGeneration}
             selectedNodeIds={[]} references={references}
             onLocateNodes={nodeIds => { locatedNodes.push(nodeIds); }} onRunProposal={() => {}} onOpenModelSettings={() => {}} />
-            : <>
+        {!assistant.open && <>
                 <div data-canvas-viewport style={{ position: "absolute", inset: 0 }} onClick={event => { if (event.target === event.currentTarget) setSelection([]); }}>
                     <div data-node-id="n1" onClick={event => setSelection(current => event.shiftKey ? [...new Set([...current, "n1"])] : ["n1"])} style={{ position: "absolute", top: 100, left: 100, width: 180, height: 100 }}>画布人像</div>
                     <div data-node-id="n2" className="node-element" data-node-selected={selection.includes("n2")}
@@ -113,7 +159,10 @@ function Harness() {
                     </div>
                 </div>
                 {workbench ? <div className="canvas-main-toolbar canvas-workbench-toolbar" style={{ position: "absolute", insetInline: 16, bottom: 16 }}>
-                    <div className="canvas-workbench-create">{launcher}</div>
+                    <div className="canvas-workbench-create">
+                        {launcher}
+                        <button type="button" className="canvas-workbench-add" aria-label="添加节点">+</button>
+                    </div>
                 </div> : launcher}
             </>}
     </div>

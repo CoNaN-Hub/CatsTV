@@ -2,13 +2,18 @@ const gatewayPath = "/beeftv-tool-text/";
 
 export async function loadScriptModels(request) {
     const models = await request("models", { mode: "text" });
-    return models.map((model) => ({
+    return [...models].sort((a, b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred))).map((model) => ({
         id: model.id,
         label: model.label,
         name: model.label,
-        modelName: model.id,
+        modelName: model.label,
+        provider: model.label,
+        enabled: true,
+        beeftv: true,
         type: "Chat",
-        url: `${location.origin}${gatewayPath}v1`,
+        // Preserve the qualified id across the writer's OpenAI-compatible fetch
+        // without presenting internal channel ids as model display names.
+        url: `${location.origin}${gatewayPath}${encodeURIComponent(model.id)}/v1`,
         key: "workspace-model",
     }));
 }
@@ -22,12 +27,14 @@ export function installScriptGeneration(request) {
         signal?.throwIfAborted();
         try {
             const body = JSON.parse(init?.body || "{}");
+            const model = decodeURIComponent(url.pathname.slice(gatewayPath.length).split("/")[0]);
+            if (!model) return new Response("请选择剧本模型。", { status: 400 });
             const history = (Array.isArray(body.messages) ? body.messages : []).filter((message) =>
                 ["system", "user", "assistant"].includes(message?.role) && typeof message.content === "string");
             const current = history.pop();
             if (current?.role !== "user" || !current.content.trim()) return new Response("缺少剧本指令。", { status: 400 });
             const task = await request("generate-submit", {
-                mode: "text", model: body.model, prompt: current.content, textHistory: history,
+                mode: "text", model, prompt: current.content, textHistory: history,
                 clientOperationId: crypto.randomUUID(),
             });
             const cancel = () => { void request("generate-cancel", { taskId: task.id }).catch(() => {}); };

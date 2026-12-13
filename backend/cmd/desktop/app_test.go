@@ -573,18 +573,18 @@ func TestSaveDiagnosticBundleWritesUniqueFileInDownloadsAndReveals(t *testing.T)
 		return nil
 	}
 
-	firstPath, err := app.SaveDiagnosticBundle("../beeftv-diagnostics.zip", []byte("PK-ONE"))
+	firstPath, err := app.SaveDiagnosticBundle("../cats-tv-diagnostics.zip", []byte("PK-ONE"))
 	if err != nil {
 		t.Fatalf("first SaveDiagnosticBundle failed: %v", err)
 	}
-	if firstPath != filepath.Join(downloads, "beeftv-diagnostics.zip") {
+	if firstPath != filepath.Join(downloads, "cats-tv-diagnostics.zip") {
 		t.Fatalf("firstPath = %q", firstPath)
 	}
-	secondPath, err := app.SaveDiagnosticBundle("beeftv-diagnostics.zip", []byte("PK-TWO"))
+	secondPath, err := app.SaveDiagnosticBundle("cats-tv-diagnostics.zip", []byte("PK-TWO"))
 	if err != nil {
 		t.Fatalf("second SaveDiagnosticBundle failed: %v", err)
 	}
-	if secondPath != filepath.Join(downloads, "beeftv-diagnostics-2.zip") {
+	if secondPath != filepath.Join(downloads, "cats-tv-diagnostics-2.zip") {
 		t.Fatalf("secondPath = %q, want deduplicated -2.zip", secondPath)
 	}
 	firstBytes, _ := os.ReadFile(firstPath)
@@ -606,7 +606,7 @@ func TestSaveDiagnosticBundleFallsBackToDialogWhenDownloadsUnavailable(t *testin
 	app.downloadsDir = filepath.Join(t.TempDir(), "missing-downloads")
 	dialogTarget := filepath.Join(t.TempDir(), "chosen-diag.zip")
 	app.chooseSavePath = func(_ context.Context, name string) (string, error) {
-		if name != "beeftv-diagnostics.zip" {
+		if name != "cats-tv-diagnostics.zip" {
 			t.Fatalf("dialog fileName = %q", name)
 		}
 		return dialogTarget, nil
@@ -617,7 +617,7 @@ func TestSaveDiagnosticBundleFallsBackToDialogWhenDownloadsUnavailable(t *testin
 		return nil
 	}
 
-	saved, err := app.SaveDiagnosticBundle("beeftv-diagnostics", []byte("PK-DIALOG"))
+	saved, err := app.SaveDiagnosticBundle("cats-tv-diagnostics", []byte("PK-DIALOG"))
 	if err != nil || saved != dialogTarget || revealed != dialogTarget {
 		t.Fatalf("SaveDiagnosticBundle fallback = (%q, %v), revealed=%q", saved, err, revealed)
 	}
@@ -650,12 +650,12 @@ func TestPlatformDownloadsProductionBranchWindowsDeviceNamesAndRevealFallback(t 
 		t.Fatalf("openedDirs = %v, want [%s]", openedDirs, dataDir)
 	}
 
-	// Windows reserved device name (CON.zip) is rejected and sanitized to beeftv-diagnostics.zip.
+	// Windows reserved device name (CON.zip) is rejected and sanitized to cats-tv-diagnostics.zip.
 	saved, err := app.SaveDiagnosticBundle("CON.zip", []byte("PK-PROD"))
 	if err != nil {
 		t.Fatalf("SaveDiagnosticBundle with usePlatformDownloads failed: %v", err)
 	}
-	wantSaved := filepath.Join(downloads, "beeftv-diagnostics.zip")
+	wantSaved := filepath.Join(downloads, "cats-tv-diagnostics.zip")
 	if saved != wantSaved {
 		t.Fatalf("saved = %q, want %q", saved, wantSaved)
 	}

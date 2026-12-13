@@ -6,13 +6,13 @@ import { MemoryRouter } from "react-router";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
+import { FirstCreationGuide } from "@/components/onboarding/first-creation-guide";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
-import { WorkspaceSidebarSocialLinks } from "@/components/layout/workspace-sidebar-social-links";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
-import { applySkinTheme, DEFAULT_CLASSIC_SKIN, duplicateSkinDefinition, type SkinModeTokens } from "@/lib/skin-themes";
+import { applySkinTheme } from "@/lib/skin-themes";
 import { PluginCard } from "@/pages/plugins/plugin-card";
-import { normalizePublicAppearance, useAppearanceStore } from "@/stores/use-appearance-store";
+import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import rawGlobalsCss from "@/styles/globals.css?raw";
@@ -39,17 +39,6 @@ globalsStyle.textContent += ".sr-only { position: absolute; width: 1px; height: 
 document.head.prepend(globalsStyle);
 
 const workspaceTheme = getWorkspaceAntThemeConfig();
-
-(window as unknown as { __setTestSkin?: (overrides: { light?: Partial<SkinModeTokens>; dark?: Partial<SkinModeTokens> } | null) => void }).__setTestSkin = (overrides) => {
-    if (!overrides) {
-        useAppearanceStore.getState().setAppearance(normalizePublicAppearance({ activeSkin: DEFAULT_CLASSIC_SKIN }));
-        return;
-    }
-    const custom = duplicateSkinDefinition(DEFAULT_CLASSIC_SKIN, ["classic"], "测试皮肤");
-    custom.tokens.light = { ...custom.tokens.light, ...overrides.light };
-    custom.tokens.dark = { ...custom.tokens.dark, ...overrides.dark };
-    useAppearanceStore.getState().setAppearance(normalizePublicAppearance({ activeSkin: custom }));
-};
 
 let MarketSection: PluginCenterSectionContribution["render"] | undefined;
 activate({
@@ -112,14 +101,14 @@ function Harness() {
                                     <AppWorkspaceShell><span>工作区内容</span></AppWorkspaceShell>
                                 ) : showFullSidebar ? (
                                     <div style={{ width: 240, height: 680, display: "flex" }}>
-                                        <WorkspaceSidebarNav collapsed={collapsed} assetsOpen={false} onNavigate={() => {}} onOpenSearch={() => {}} onOpenAssets={() => {}} onExpand={() => setCollapsed(false)} onCollapse={() => setCollapsed(true)} />
+                                        <WorkspaceSidebarNav collapsed={collapsed} assetsOpen={false} onNavigate={() => {}} onOpenSearch={() => {}} onOpenAssets={() => {}} onOpenAgents={() => {}} onExpand={() => setCollapsed(false)} onCollapse={() => setCollapsed(true)} />
                                     </div>
                                 ) : (
                                     <>
                                         <Button onClick={() => setCollapsed((value) => !value)}>切换侧栏收起</Button>
                                         <div style={{ width: collapsed ? 56 : 240 }}>
-                                            <WorkspaceSidebarSocialLinks collapsed={collapsed} onExpand={() => setCollapsed(false)} />
                                             <WorkspaceSidebarAccount collapsed={collapsed} />
+                                            <FirstCreationGuide />
                                         </div>
                                     </>
                                 )}

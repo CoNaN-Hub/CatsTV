@@ -227,7 +227,7 @@ export const SKIN_COLOR_GROUPS: readonly SkinColorGroup[] = [
         key: "scenes",
         label: "业务场景表面",
         fields: [
-            { key: "workspace", label: "创作工作区", help: "工作区卡片和画布承载面" },
+            { key: "workspace", label: "工作区背景", help: "工作区卡片和画布承载面" },
             { key: "workspaceGrid", label: "画布网格", help: "画布网格与空间辅助线" },
             { key: "adminBackground", label: "后台底层", help: "管理后台页面底色" },
             { key: "adminSurface", label: "后台卡片", help: "管理后台主卡片" },
@@ -490,6 +490,7 @@ const MANAGED_VARIABLES = [
     "--elevation-card",
     "--elevation-card-hover",
     "--elevation-overlay",
+    "--menu-shadow",
     "--theme-admin-card-shadow",
 ] as const;
 
@@ -764,8 +765,8 @@ export function skinCSSVariables(skin: SkinDefinition, mode: SkinThemeMode): Rec
     };
 }
 
-function skinShadowVariables(style: SkinShadowStyle, mode: SkinThemeMode) {
-    if (style === "none") return { "--elevation-card": "none", "--elevation-card-hover": "none", "--elevation-overlay": "none", "--theme-admin-card-shadow": "none" };
+function skinShadowVariables(style: SkinShadowStyle, mode: SkinThemeMode): Record<string, string> {
+    if (style === "none") return { "--elevation-card": "none", "--elevation-card-hover": "none", "--elevation-overlay": "none", "--menu-shadow": "none", "--theme-admin-card-shadow": "none" };
     if (style === "strong") {
         return mode === "dark"
             ? { "--elevation-card": "0 5px 16px #00000080", "--elevation-card-hover": "0 18px 44px #000000a6", "--elevation-overlay": "0 30px 90px #000000c2", "--theme-admin-card-shadow": "0 5px 16px #00000070" }

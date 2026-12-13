@@ -2,6 +2,7 @@ import { imageQualityLabel } from "@/components/image-settings-panel";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatImageRatio, formatMimeShort } from "@/lib/image-display-format";
 import { formatBytes } from "@/lib/image-utils";
+import { geminiFlowShotExplorer } from "@/lib/creation-channels";
 import { configuredModelDisplayName } from "@/lib/model-selection";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasImageHistoryItem, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
@@ -52,7 +53,9 @@ export function CanvasImageInfoSidebar({
     const height = item.naturalHeight || supplemented?.height || 0;
     const bytes = item.bytes || supplemented?.bytes || 0;
     const mimeShort = formatMimeShort(item.mimeType || supplemented?.mimeType, item.content);
-    const modelText = item.model ? configuredModelDisplayName(config, item.model) : "本地图片 / 未记录";
+    const shot = item.model === geminiFlowShotExplorer || (node?.metadata?.externalCreation?.settings?.model === geminiFlowShotExplorer
+        && node.metadata.externalCreation.anglesSaved && item.prompt && item.prompt === node.metadata.prompt && !item.model);
+    const modelText = shot ? "Google Flow · 镜头探索（Shot Explorer）" : item.model ? configuredModelDisplayName(config, item.model) : "本地图片 / 未记录";
     const ratioText = formatImageRatio(item.size, width, height);
     const qualityText = item.quality ? imageQualityLabel(item.quality) : "";
     const pixelText = width > 0 && height > 0 ? `${Math.round(width)} × ${Math.round(height)} px` : "读取中";
@@ -68,7 +71,7 @@ export function CanvasImageInfoSidebar({
         && (promptText || item.model || item.size || item.quality)
         && (
             (promptText && promptText !== currentComposerPrompt)
-            || (item.model && item.model !== node.metadata?.model)
+            || (!shot && item.model && item.model !== node.metadata?.model)
             || (item.size && item.size !== node.metadata?.size)
             || (item.quality && item.quality !== node.metadata?.quality)
         ),
@@ -78,7 +81,7 @@ export function CanvasImageInfoSidebar({
         Boolean(inCompareMode && comparePartner && (item[key] || "") !== (comparePartner[key] || ""));
 
     const specRows: Array<{ label: string; value: string; changed?: boolean }> = [
-        { label: "模型", value: modelText, changed: diffFromPartner("model") },
+        { label: shot ? "模板" : "模型", value: modelText, changed: diffFromPartner("model") },
         { label: "比例", value: ratioText, changed: diffFromPartner("size") },
         ...(qualityText ? [{ label: "分辨率", value: qualityText, changed: diffFromPartner("quality") }] : []),
         { label: "像素尺寸", value: pixelText },
@@ -96,7 +99,7 @@ export function CanvasImageInfoSidebar({
             rows={specRows}
             onRestore={canRestoreToComposer && node && onApplyParameters ? () => onApplyParameters(node.id, {
                 ...(promptText ? { composerContent: promptText } : {}),
-                ...(item.model ? { model: item.model } : {}),
+                ...(!shot && item.model ? { model: item.model } : {}),
                 ...(item.size ? { size: item.size } : {}),
                 ...(item.quality ? { quality: item.quality } : {}),
             }) : undefined}

@@ -9,7 +9,7 @@ beforeAll(async () => {
         "@/stores/use-user-store": 'import { create } from "zustand"; export const useUserStore = create(set => ({ hydrated: false, setHydrated: hydrated => set({ hydrated }) }));',
         "@/stores/use-config-store": 'import { create } from "zustand"; export const useConfigStore = create(set => ({ config: { channels: [] }, replaceConfig: config => set({config}) })); export const normalizeConfigSnapshot = value => value;',
         "@/lib/user-session": 'import { useUserStore } from "@/stores/use-user-store"; export const localWorkspaceConfig = value => value; export async function applyUserSession(payload) { window.activeScope = payload.workspace.id; window.canvasProjects = []; useUserStore.getState().setHydrated(true); window.sessionReady = true; }',
-        "@/services/api/workspace": 'export async function getWorkspaceBootstrap() { if (new URL(location.href).searchParams.has("fail-bootstrap")) throw new Error("unavailable"); return {workspace:{id:"canonical-workspace"}}; }',
+        "@/services/api/workspace": 'export async function getWorkspaceBootstrap() { if (location.search === "?restart" && !window.interrupted) { window.interrupted = true; throw Object.assign(new Error("gateway"), {name:"ApiError", status:502}); } if (new URL(location.href).searchParams.has("fail-bootstrap")) throw new Error("unavailable"); return {workspace:{id:"canonical-workspace"}}; }',
         "@/services/local-workspace-repository": 'import { beginCanvasHydration, finishCanvasHydration } from "@/services/canvas-hydration-health"; export async function hydrateLocalCanvasProjectsFromBackend() { window.projectionCalls = (window.projectionCalls || 0) + 1; window.projectionScope = window.activeScope; const id = beginCanvasHydration(); await new Promise(resolve => { window.finishProjection = () => { window.canvasProjects = ["server-canvas"]; finishCanvasHydration(id, ""); resolve(); }; }); }',
         "@/services/model-config-repository": 'export const commitModelConfig = async () => { window.writes = (window.writes || 0) + 1; }; export const flushModelConfig = async () => {}; export const hydrateModelConfig = () => new Promise((resolve, reject) => { window.finishRestore = () => resolve({config:{channels:[{id:"fixture",apiKey:"restored"}]},health:"ready"}); window.failRestore = () => reject(new Error("read failed")); });',
         "@/lib/app-routing": 'export const appPathname = () => "/";',
@@ -133,5 +133,18 @@ test("retry skips duplicate canvas hydration when canvases are already hydrated"
     await page.evaluate(() => (window as any).finishRestore());
     await page.getByRole("button", { name: "开始创作" }).waitFor();
     expect(await page.evaluate(() => (window as any).projectionCalls || 0)).toBe(0);
+    await page.close();
+});
+
+test("bootstrap recovers from a gateway interruption without reloading", async () => {
+    const page = await browser.newPage();
+    await page.goto(server.url + "?restart");
+    await page.waitForFunction(() => (window as any).interrupted && (window as any).finishRestore);
+    await page.evaluate(() => { (window as any).finishRestore(); delete (window as any).finishRestore; });
+    await page.waitForFunction(() => (window as any).finishProjection);
+    await page.evaluate(() => (window as any).finishProjection());
+    await page.waitForFunction(() => (window as any).sessionReady && (window as any).finishRestore);
+    await page.evaluate(() => (window as any).finishRestore());
+    await page.getByRole("button", { name: "开始创作" }).waitFor();
     await page.close();
 });

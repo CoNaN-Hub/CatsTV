@@ -4,26 +4,6 @@
     font-size: 13px;
 }
 
-.tools-file-conversion-mode {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-block-end: 14px;
-}
-
-.tools-file-conversion-mode span {
-    padding: 8px 18px;
-    border-radius: var(--user-radius-control);
-    background: var(--user-surface-hover);
-}
-
-.tools-file-conversion-mode small {
-    padding: 5px 11px;
-    color: var(--user-ink-muted);
-    border: 1px solid var(--user-border);
-    border-radius: 20px;
-}
-
 .tools-file-conversion-body {
     display: grid;
     gap: 14px;
@@ -88,7 +68,6 @@
 }
 .tools-file-conversion-drop:hover:not(:disabled) { background: var(--user-surface-hover); }
 .tools-file-conversion-drop strong, .tools-file-conversion-empty strong { font-weight: 500; }
-.tools-file-conversion-drop small, .tools-file-conversion-empty small { color: var(--user-ink-muted); }
 
 .tools-file-conversion-rows, .tools-file-conversion-outputs {
     margin: 0;

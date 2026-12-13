@@ -49,6 +49,8 @@ type UseCanvasRenderModelOptions = {
     lodPinnedNodeIds?: ReadonlySet<string>;
     /** True while a camera gesture is still in flight. */
     viewportInteracting?: boolean;
+    /** Chat shares node inputs but has no overview surface to draw. */
+    prewarmThumbnails?: boolean;
 };
 
 const EMPTY_LOD_NODES: CanvasNodeData[] = [];
@@ -110,6 +112,7 @@ export function useCanvasRenderModel({
     dialogNodeId,
     lodPinnedNodeIds = EMPTY_PINNED_NODE_IDS,
     viewportInteracting = false,
+    prewarmThumbnails = true,
 }: UseCanvasRenderModelOptions) {
     const reduceMediaEffects = useMemo(() => shouldReduceCanvasMediaEffects(mediaPerformanceMode, nodes), [mediaPerformanceMode, nodes]);
     const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
@@ -305,8 +308,8 @@ export function useCanvasRenderModel({
         domNodeIdsRef.current = new Set(visibleNodes.map((node) => node.id));
         // Enter/retain hysteresis tracks what is displayed in the camera window.
         renderedNodeIdsRef.current = retainedNodeIdsRef.current;
-        if (!viewportInteracting && visibleNodes.length > 0) prewarmCanvasLodThumbnails(visibleNodes);
-    }, [lodNodes, viewportInteracting, visibleNodes]);
+        if (prewarmThumbnails && !viewportInteracting && visibleNodes.length > 0) prewarmCanvasLodThumbnails(visibleNodes);
+    }, [lodNodes, prewarmThumbnails, viewportInteracting, visibleNodes]);
 
     const imageAssets = useMemo(() => assets.filter((asset): asset is ImageAsset => asset.kind === "image" && asset.status !== "archived"), [assets]);
     const semanticNodesRef = useRef(nodes);

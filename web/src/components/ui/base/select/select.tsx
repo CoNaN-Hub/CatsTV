@@ -124,8 +124,8 @@ export function Select<V extends string = string>({ value, onChange, options = [
                 )}
                 <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
             </AriaButton>
-            <AriaPopover ref={popoverRef} isNonModal placement="bottom" offset={4} style={popoverWidth ? { width: popoverWidth } : undefined} className={cn("z-50 rounded-lg border border-border bg-surface-strong p-1 shadow-lg", "ra-pop-in")}>
-                <AriaListBox aria-label={ariaLabel ?? placeholder ?? "选项"} className="max-h-60 overflow-auto outline-none">
+            <AriaPopover ref={popoverRef} isNonModal placement="bottom" offset={4} style={popoverWidth ? { width: popoverWidth } : undefined} className={cn("z-50 rounded-lg border border-[var(--menu-border)] bg-surface-strong p-1 shadow-[var(--menu-shadow)]", "ra-pop-in")}>
+                <AriaListBox aria-label={ariaLabel ?? placeholder ?? "选项"} className="grid max-h-60 gap-[var(--menu-item-gap)] overflow-auto outline-none">
                     {options.map((option) => (
                         <AriaListBoxItem
                             key={option.value}

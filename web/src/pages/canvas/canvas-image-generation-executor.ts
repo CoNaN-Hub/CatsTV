@@ -203,7 +203,7 @@ export async function executeImageGeneration({
                 title: promptNodeTitle(node, prompt),
                 width: parentConfig.width,
                 height: parentConfig.height,
-                metadata: { ...node.metadata, content: prompt, richText: undefined, prompt, composerContent: prompt, status: NODE_STATUS_SUCCESS, fontSize: 14, errorDetails: undefined },
+                metadata: { ...node.metadata, content: prompt, richText: undefined, prompt, composerContent: prompt, status: NODE_STATUS_SUCCESS, fontSize: 17, errorDetails: undefined },
             };
         }),
         ...(reuseSourceNode ? [] : [rootNode]),

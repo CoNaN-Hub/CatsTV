@@ -1,133 +1,141 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { AlertCircle, LoaderCircle, Pause, Play } from "lucide-react";
-
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { FastForward, LoaderCircle, Pause, Play, Rewind, Volume2, VolumeX } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { AudioWaveform } from "./audio-waveform";
+import { PlaybackRange, PlaybackSelect } from "./nodes/sequence-controls";
+import { useAudioWaveform } from "./use-audio-waveform";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
-import { getCanvasAudioPlaybackSnapshot, seekCanvasAudio, stopCanvasAudio, subscribeCanvasAudioNode, toggleCanvasAudio } from "@/services/canvas-audio-playback";
+import { CanvasNodeGraphContext } from "./canvas-node-graph-context";
+import { MediaEditorShell, MediaInspector } from "./media-editor-shell";
+import { canvasAudioPlayback, getCanvasAudioPlaybackSnapshot, seekCanvasAudio, stopCanvasAudio, subscribeCanvasAudioNode, toggleCanvasAudio } from "@/services/canvas-audio-playback";
 import type { CanvasNodeData } from "@/types/canvas";
+import "./canvas-audio-player.css";
 
-type CanvasAudioPlayerProps = {
-    node: CanvasNodeData;
-    theme: CanvasTheme;
+function stopCanvasEvent(event: React.SyntheticEvent) {
+    event.stopPropagation();
+}
+
+const playerEvents = {
+    "data-canvas-no-drag": true,
+    "data-canvas-no-zoom": true,
+    onPointerDown: stopCanvasEvent,
+    onMouseDown: stopCanvasEvent,
+    onWheel: stopCanvasEvent,
+    onClick: stopCanvasEvent,
+    onDoubleClick: stopCanvasEvent,
 };
 
-export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
+function format(ms: number) {
+    const s = Math.floor(Math.max(0, ms) / 1000);
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+
+export function CanvasAudioPlayer({ node, theme, large = false, zoom = 100 }: { node: CanvasNodeData; theme?: CanvasTheme; large?: boolean; zoom?: number }) {
     const { updateMetadata } = useCanvasNodeActions();
-    const subscribe = useCallback((listener: () => void) => subscribeCanvasAudioNode(node.id, listener), [node.id]);
-    const getSnapshot = useCallback(() => getCanvasAudioPlaybackSnapshot(node.id), [node.id]);
-    const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-    const source = useMemo(
-        () => ({
-            nodeId: node.id,
-            content: node.metadata?.content || "",
-            storageKey: node.metadata?.storageKey,
-            mimeType: node.metadata?.mimeType,
-            durationMs: node.metadata?.durationMs,
-        }),
-        [node.id, node.metadata?.content, node.metadata?.durationMs, node.metadata?.mimeType, node.metadata?.storageKey],
-    );
-    const waveform = useMemo(() => createStableWaveform(node.id), [node.id]);
-    const syncedDurationRef = useRef(0);
-    const durationMs = snapshot.durationMs || node.metadata?.durationMs || 0;
-    const progress = durationMs > 0 ? Math.min(1, Math.max(0, snapshot.currentTimeMs / durationMs)) : 0;
-
+    const subscribe = useCallback((fn: () => void) => subscribeCanvasAudioNode(node.id, fn), [node.id]);
+    const get = useCallback(() => getCanvasAudioPlaybackSnapshot(node.id), [node.id]);
+    const snapshot = useSyncExternalStore(subscribe, get, get);
+    const m = node.metadata;
+    const { source, decoded } = useAudioWaveform(node);
+    const duration = snapshot.durationMs || decoded?.duration || source.durationMs || 0;
+    const current = snapshot.currentTimeMs;
+    const progress = duration ? Math.min(1, current / duration) : 0;
+    const seek = (ms: number) => void seekCanvasAudio(node.id, Math.max(0, Math.min(ms, duration)), { ...source, durationMs: duration });
+    const synced = useRef(0);
+    const [volume, setVolume] = useState(1);
+    const [rate, setRate] = useState(1);
+    const name = node.title || "音频";
+    const playing = snapshot.phase === "playing";
     useEffect(() => {
-        if (!snapshot.durationMs || snapshot.durationMs === node.metadata?.durationMs || syncedDurationRef.current === snapshot.durationMs) return;
-        syncedDurationRef.current = snapshot.durationMs;
+        if (!snapshot.durationMs || snapshot.durationMs === m?.durationMs || synced.current === snapshot.durationMs) return;
+        synced.current = snapshot.durationMs;
         updateMetadata?.(node.id, { durationMs: snapshot.durationMs });
-    }, [node.id, node.metadata?.durationMs, snapshot.durationMs, updateMetadata]);
-
-    useEffect(() => () => stopCanvasAudio(node.id), [node.id]);
-
-    const stopCanvasEvent = (event: React.SyntheticEvent) => event.stopPropagation();
-    const togglePlayback = () => {
-        void toggleCanvasAudio(source);
-    };
-    const seek = (event: React.ChangeEvent<HTMLInputElement>) => {
-        seekCanvasAudio(node.id, Number(event.target.value), source);
-    };
-    const label = node.title || "音频";
-    const isPlaying = snapshot.phase === "playing";
-    const isLoading = snapshot.phase === "loading";
-    const isError = snapshot.phase === "error";
-
+    }, [snapshot.durationMs, m?.durationMs, node.id, updateMetadata]);
+    useEffect(() => () => stopCanvasAudio(node.id), [node.id, m?.content, m?.storageKey, large]);
+    useEffect(() => {
+        if (large || volume !== 1) canvasAudioPlayback.setControls(node.id, volume, rate);
+    }, [large, node.id, volume, rate, snapshot.phase]);
     return (
-        <div role="group" aria-label={`${label}播放控件`} className="flex h-full w-full min-w-0 flex-col justify-center gap-2.5 px-4" style={{ color: theme.node.text }}>
-            <div className="flex min-w-0 items-center gap-3">
-                <button
-                    type="button"
-                    aria-label={isPlaying ? `暂停${label}` : `播放${label}`}
-                    className="grid size-10 shrink-0 place-items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                    style={{ borderColor: `${theme.node.activeStroke}80`, background: `${theme.node.activeStroke}18`, color: theme.node.activeStroke }}
-                    disabled={isLoading || (!source.content && !source.storageKey)}
-                    onPointerDown={stopCanvasEvent}
-                    onMouseDown={stopCanvasEvent}
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        togglePlayback();
-                    }}
-                >
-                    {isLoading ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : isPlaying ? <Pause className="size-4" aria-hidden="true" /> : <Play className="ml-0.5 size-4" aria-hidden="true" />}
-                </button>
-                <div className="relative min-w-0 flex-1">
-                    <div className="relative mb-1 flex items-center gap-2 text-[var(--fs-label)] tabular-nums" style={{ color: theme.node.muted }}>
-                        <span>{formatAudioTime(snapshot.currentTimeMs)}/{durationMs ? formatAudioTime(durationMs) : "--:--"}</span>
-                    </div>
-                    <input
-                        type="range"
-                        min={0}
-                        max={Math.max(1, durationMs)}
-                        step={1}
-                        value={Math.min(Math.max(0, snapshot.currentTimeMs), Math.max(1, durationMs))}
-                        aria-label={`${label}播放进度`}
-                        className="h-3 w-full cursor-pointer accent-[var(--canvas-accent)]"
-                        style={{ accentColor: theme.node.activeStroke }}
-                        disabled={!durationMs || isError}
-                        onPointerDown={stopCanvasEvent}
-                        onMouseDown={stopCanvasEvent}
-                        onClick={stopCanvasEvent}
-                        onWheel={stopCanvasEvent}
-                        onChange={seek}
-                    />
+        <div className={"canvas-audio" + (large ? " audio-large" : "")} style={{ color: theme?.node.text }} role="group" aria-label={name + "播放控件"}>
+            <div
+                className="audio-scrub"
+                style={large ? { width: Math.max(25, zoom) + "%" } : undefined}
+                {...playerEvents}
+            >
+                {decoded ? <AudioWaveform decoded={decoded} points={large ? Math.max(100, Math.round(zoom * 3)) : 104} progress={progress} /> : <div className="audio-line" />}
+                {progress > 0 && progress < 1 && <span style={{ left: progress * 100 + "%" }} />}
+                <input type="range" min="0" step="1" max={Math.max(duration, 1)} aria-label={name + "播放进度"} aria-valuetext={format(current)} value={Math.min(current, duration)} disabled={!duration} onChange={(e) => seek(+e.target.value)} />
+            </div>
+            <div className="audio-controls" {...playerEvents}>
+                <time>
+                    {format(current)} <span>/ {duration ? format(duration) : "--:--"}</span>
+                </time>
+                <div className="audio-transport">
+                    <button aria-label="后退 5 秒" disabled={!current} onClick={() => seek(current - 5000)}>
+                        <span>
+                            <Rewind fill="currentColor" />
+                        </span>
+                    </button>
+                    <button className="audio-play" aria-label={(playing ? "暂停" : "播放") + name} onClick={() => void toggleCanvasAudio(source)} disabled={!source.content && !source.storageKey}>
+                        <span>{snapshot.phase === "loading" ? <LoaderCircle className="animate-spin" /> : playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</span>
+                    </button>
+                    <button aria-label="前进 5 秒" disabled={current >= duration} onClick={() => seek(current + 5000)}>
+                        <span>
+                            <FastForward fill="currentColor" />
+                        </span>
+                    </button>
+                </div>
+                <div>
+                    {large && (
+                        <>
+                            <PlaybackSelect label="播放速度" value={rate} options={[0.5, 0.75, 1, 1.25, 1.5, 2]} suffix="×" onChange={setRate} />
+                            <PlaybackRange aria-label="音量" max={1} step={0.01} value={volume} onChange={(e) => setVolume(+e.target.value)} />
+                        </>
+                    )}
+                    <button
+                        aria-label={volume ? "静音" : "取消静音"}
+                        onClick={() => {
+                            const next = volume ? 0 : 1;
+                            setVolume(next);
+                            canvasAudioPlayback.setControls(node.id, next, rate);
+                        }}
+                    >
+                        <span>{volume ? <Volume2 /> : <VolumeX />}</span>
+                    </button>
                 </div>
             </div>
-
-            <div className="flex h-8 min-w-0 items-center gap-1 overflow-hidden" aria-hidden="true">
-                {waveform.map((height, index) => (
-                    <span
-                        key={`${node.id}-${index}`}
-                        className="min-w-0 flex-1 rounded-full transition-opacity duration-150"
-                        style={{ height: `${Math.max(18, Math.round(height * 100))}%`, background: theme.node.activeStroke, opacity: index / waveform.length <= progress ? 0.9 : 0.22 }}
-                    />
-                ))}
-            </div>
-
-            {isError ? (
-                <div role="status" className="flex min-w-0 items-center gap-1.5 truncate text-[var(--fs-tiny)]" style={{ color: theme.accent.danger || theme.node.muted }}>
-                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{snapshot.error || "音频播放失败"}</span>
-                </div>
-            ) : null}
+            {snapshot.phase === "error" && <small role="alert">{snapshot.error || "音频播放失败"}</small>}
         </div>
     );
 }
 
-function createStableWaveform(nodeId: string) {
-    let seed = 2166136261;
-    for (let index = 0; index < nodeId.length; index += 1) {
-        seed ^= nodeId.charCodeAt(index);
-        seed = Math.imul(seed, 16777619);
-    }
-    return Array.from({ length: 36 }, (_, index) => {
-        seed = Math.imul(seed ^ index, 16777619);
-        const normalized = ((seed >>> 0) % 100) / 100;
-        return 0.28 + normalized * 0.62;
-    });
-}
-
-function formatAudioTime(timeMs: number) {
-    const totalSeconds = Math.max(0, Math.floor(timeMs / 1000));
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+export function AudioWorkbench({ node, close, download }: { node: CanvasNodeData; close: () => void; download: () => void }) {
+    const graph = useContext(CanvasNodeGraphContext);
+    const actions = useCanvasNodeActions();
+    const edit = actions.canEditGenerationInput?.(node)
+        ? () => {
+              close();
+              actions.editGenerationInput?.(node);
+          }
+        : undefined;
+    return (
+        <MediaEditorShell
+            node={node}
+            title="音频"
+            index={0}
+            count={1}
+            close={close}
+            download={download}
+            sidebar={
+                <MediaInspector node={node} dimensions="" duration={node.metadata?.durationMs} inputs={graph.getUpstreamNodes?.(node.id) ?? []} edit={edit} initial="prompt" detail={null}>
+                    <div className="mw-card mw-tools">
+                        {edit && <button onClick={edit}>编辑生成提示词</button>}
+                        <button onClick={download}>下载音频</button>
+                    </div>
+                </MediaInspector>
+            }
+        >
+            {(view) => <CanvasAudioPlayer node={node} large zoom={view.zoom} />}
+        </MediaEditorShell>
+    );
 }

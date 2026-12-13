@@ -1,4 +1,4 @@
-import { EDITOR_SHELL_PLUGIN_ID } from "@/lib/plugins/builtin/editor/editor-shell";
+export const EDITOR_SHELL_PLUGIN_ID = "editor-shell";
 
 /**
  * Built-in official applications whose policy stays hardcoded in Go (`officialApplicationPolicies`).

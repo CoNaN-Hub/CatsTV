@@ -156,7 +156,7 @@ export function prepareBackendToolGenerationTask(options: BackendToolGenerationO
             imageKeys.add(key);
         }
     }
-    const requestConfig = resolveModelRequestConfig(options.config, options.config.model);
+    const requestConfig = resolveModelRequestConfig(options.config, options.config.model, { requireEnabled: true });
     if (!requestConfig.channelId && !requestConfig.interfaceType) throw new Error("当前模型还没选接口格式，请在模型设置里选择");
     const task: CreateTaskInput = {
         type: "canvas_text",
@@ -237,7 +237,7 @@ export function isGenerationTaskCancelled(error: unknown, signal?: AbortSignal) 
 }
 
 function assertBackendRuntimeConfigured(config: AiConfig) {
-    const requestConfig = resolveModelRequestConfig(config, config.model);
+    const requestConfig = resolveModelRequestConfig(config, config.model, { requireEnabled: true });
     if (!requestConfig.channelId && !requestConfig.interfaceType) throw new Error("当前模型还没选接口格式，请在模型设置里选择");
 }
 
@@ -445,7 +445,7 @@ function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media:
 }
 
 export function backendProviderConfig(config: AiConfig) {
-    const requestConfig = resolveModelRequestConfig(config, config.model);
+    const requestConfig = resolveModelRequestConfig(config, config.model, { requireEnabled: true });
     const seedream = Boolean(seedreamFamily(requestConfig.model || config.model));
     const generationOptions = {
         size: config.size,
@@ -472,10 +472,12 @@ export function backendProviderConfig(config: AiConfig) {
         audioInstructions: config.audioInstructions,
         systemPrompt: config.systemPrompt,
     };
-    const modelProfile = resolveModelChannel(config, config.model).modelProfiles?.find((item) => item.model === requestConfig.model);
+    const channel = resolveModelChannel(config, config.model);
+    const modelProfile = channel.modelProfiles?.find((item) => item.model === requestConfig.model);
     const hasDeclaredCapability = Boolean(modelProfile?.capabilityConfig || modelProfile?.imageCapabilitiesVersion || modelProfile?.videoCapabilitiesVersion);
     return {
         channelId: requestConfig.channelId,
+        localChannelId: channel.scope !== "system" && config.channels?.includes(channel) && channel.models.includes(requestConfig.model) ? channel.id : undefined,
         apiFormat: requestConfig.apiFormat,
         interfaceType: requestConfig.interfaceType,
         baseUrl: requestConfig.baseUrl,

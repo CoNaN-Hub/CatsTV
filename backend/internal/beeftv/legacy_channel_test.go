@@ -19,6 +19,18 @@ func channelIDs(t *testing.T, raw any) []string {
 	return ids
 }
 
+func TestManagedCredentialBeforeFirstCatalogFetch(t *testing.T) {
+	config := map[string]any{"channels": []any{map[string]any{"id": "custom"}}}
+	channels := RedactConfig(config, true)["channels"].([]any)
+	managed := findChannel(channels, ChannelID)
+	if len(channels) != 2 || managed["credentialRef"] != CredentialRef || managed["hasApiKey"] != true || managed["pinned"] != true {
+		t.Fatal("saved connection not available for a catalog retry")
+	}
+	if channels := RedactConfig(config, false)["channels"].([]any); len(channels) != 1 || findChannel(channels, ChannelID) != nil {
+		t.Fatal("unconnected workspace should only list custom services")
+	}
+}
+
 // A v2.1.x workspace saved the official channel as "beefapi". Reconnecting
 // must leave only the current official channel in front and keep the user's
 // own channels.

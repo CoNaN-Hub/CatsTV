@@ -1,0 +1,62 @@
+.media-workbench .smart-panel fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+}
+.smart-panel fieldset > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.smart-panel fieldset > div label {
+    flex: 1;
+    min-width: 74px;
+}
+.smart-panel select,
+.smart-panel textarea,
+.smart-panel input[type="number"] {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    background: #303030;
+    border: 1px solid #ffffff25;
+    border-radius: 8px;
+    color: inherit;
+    font-size: 13px;
+    color-scheme: dark;
+}
+.smart-panel textarea {
+    resize: vertical;
+}
+.media-workbench .smart-panel small {
+    font-size: 12px;
+    line-height: 20px;
+}
+.media-workbench .smart-panel [role="alert"] {
+    color: #ffb6a8;
+    font-size: 13px;
+    max-height: none;
+}
+.smart-panel .smart-gif-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+.smart-panel .smart-gif-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: white;
+}
+.smart-panel label input[type="range"] {
+    accent-color: white;
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+}
+.smart-panel label output {
+    float: right;
+}
