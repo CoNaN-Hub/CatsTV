@@ -41,6 +41,10 @@ func (s *Service) persistGoalSettlement(tx *gorm.DB, goal *model.AssistantGoal, 
 	for _, task := range tasks {
 		live = live || goalTaskLive(task.Status)
 	}
+	if !live && goal.Paused {
+		goal.Paused = false
+		fields["paused"] = false
+	}
 	switch {
 	case live && goal.SummaryStatus != "":
 		goal.SummaryStatus, goal.SummaryTurnID, goal.SummaryClaimedAt = "", "", nil
@@ -92,6 +96,8 @@ func (s *Service) ClaimGoalSummaries(userID string, limit int) ([]GoalProjectVie
 			if err != nil {
 				return err
 			}
+			s.auditGoalDeliveries(tx, row, view.Tasks)
+			flagDependentDeliveries(view.Tasks)
 			result = append(result, view)
 		}
 		return nil

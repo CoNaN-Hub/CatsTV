@@ -62,6 +62,8 @@ if (treeFixture) {
 }
 
 function Harness() {
+    const [notes, setNotes] = useState<CanvasNodeData[]>(params.has("memory") ?
+        [{ ...nodes[0], id: "memo", type: "text", title: "项目记忆：雾桥", metadata: { content: "雨衣：蓝色" } }] : []);
     const [search, setSearch] = useSearchParams();
     const conversation = dispatchFixture ? getCanvasDispatchRoute(search) : undefined;
     const route = conversation?.kind === "main" ? undefined : conversation;
@@ -83,12 +85,13 @@ function Harness() {
         {stream ? <button type="button" style={{ position: "absolute", right: 0 }}
             onClick={() => void assistant.send("制作开场素材", [], [], { agentMode: "super" })}>启动测试回合</button> : null}
         {assistant.open || conversation?.kind === "main" ? <CanvasAssistantSidebar assistant={assistant} canvasTitle="短片画布" dockable={false} readOnly={false}
-            hidden={Boolean(route)}
+            hidden={Boolean(route)} onManageTasks={() => go({kind:"hub"})}
             taskDiscussion={taskDiscussion} onGoalTaskLocated={dispatchFixture ? undefined : onGoalTaskLocated}
             goalProjects={goalData.projects} goalAdjustment={goalAdjustment} onClearGoalAdjustment={() => setGoalAdjustment(undefined)}
             selectedNodeIds={[selected]} references={[]} onLocateNodes={ids => setSelected(ids[0])}
             onRunProposal={() => {}} onOpenModelSettings={() => {}} /> : null}
-        {route ? <CanvasDispatchPanel route={route} data={dispatch} assistant={assistant} goalData={goalData} dockable={false} readOnly={false} nodes={nodes}
+        {route ? <CanvasDispatchPanel route={route} data={dispatch} assistant={assistant} goalData={goalData} dockable={false} readOnly={false} nodes={[...nodes,...notes]}
+            onSaveNote={(node,content)=>setNotes([{...node,metadata:{content}}])} onDeleteNote={()=>setNotes([])}
             onNavigate={go} onMain={openMain} onLocateNodes={ids => setSelected(ids[0])} /> : null}
         <CanvasNodeActionContext.Provider value={nodeActions}>
             <div data-fixture-viewport="" data-selection={selected} data-delivered={delivered.join(",")} style={{ position: "absolute", transform: "translate(47px, 36px) scale(1.11)" }}>

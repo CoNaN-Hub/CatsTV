@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { createProjectReserves } from './request-budget.mjs';
 import { mediaToolResult } from './media-content.mjs';
 import { createModelDispatch } from './model-dispatch.mjs';
 
@@ -24,11 +25,12 @@ function geminiTextDispatch(t, provider) {
   const dispatch = createModelDispatch({ dataDir: directory, runId: 'runtime', api: 'google-generative-ai',
     modelId: 'gemini-3.5-flash-lite', turnBudgetContext: new AsyncLocalStorage(), ops: {} });
   const entry = { turn: { turnId: 'goal:draft:1' }, budgetDirectory: directory, generation: { durable: true } };
-  const infer = signal => dispatch.runWithBudget(entry, () => fetch(`${base}/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, {
+  const send = signal => fetch(`${base}/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, {
     method: 'POST', body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: '写一份人物动机便条' }] }] }), signal,
-  }), 'goal');
+  });
+  const infer = signal => dispatch.runWithBudget(entry, () => send(signal), 'goal');
   const ledger = () => fs.readFileSync(path.join(directory, 'agent-requests.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  return { dispatch, entry, infer, ledger };
+  return { dispatch, entry, infer, ledger, send };
 }
 
 const busyGemini = (seconds = '0') => Response.json({ error: { code: 503, status: 'UNAVAILABLE', message: 'Temporary provider overload' } },
@@ -226,4 +228,29 @@ test('media review sends bytes from the leased receipt before the model can choo
   currentResource = 'different';
   assert.equal((await infer()).status, 400);
   assert.equal(requests.length, 1);
+});
+
+test('a transport retry cannot consume the shared slots of the reviewer and joint gate', async t => {
+  const previous = process.env.BEEFTV_AGENT_EVAL_REMAINING;
+  t.after(() => {
+    if (previous === undefined) delete process.env.BEEFTV_AGENT_EVAL_REMAINING;
+    else process.env.BEEFTV_AGENT_EVAL_REMAINING = previous;
+  });
+  process.env.BEEFTV_AGENT_EVAL_REMAINING = '4';
+  let calls = 0;
+  const { dispatch, entry, ledger, send } = geminiTextDispatch(t, async () => {
+    calls++;
+    return busyGemini();
+  });
+  const reserves = createProjectReserves();
+  const [draft] = reserves.refresh([{ lease: { goalId: 'g', taskId: 'a' }, requestFloors: { a: 2, gate: 1 } }]);
+  await dispatch.runWithBudget(entry, () => reserves.run(draft, entry.budget.goal, async () => {
+    entry.budget.goal.reserveReview = true;
+    await assert.rejects(send(), { reason: 'goal_request_budget_exhausted' });
+    assert.equal(entry.budget.goal.sharedRemaining(), 1);
+  }), 'goal');
+  assert.equal(calls, 2);
+  assert.equal(dispatch.sharedRemaining(), 2);
+  assert.equal(entry.budget.goal.requests, 2);
+  assert.equal(ledger().length, 2);
 });

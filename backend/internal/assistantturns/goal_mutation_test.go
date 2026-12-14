@@ -78,12 +78,12 @@ func TestGoalAmendmentSuppliesCurrentTaskIntentOnEveryClaim(t *testing.T) {
 	openGoalSource(t, fx, followup, assistantturns.PermissionCanvas)
 	updated := "分镜改成两镜，每镜 6 秒。"
 	if _, err := fx.turns.MutateGoalProject(fx.userID, project.ID, assistantturns.GoalProjectMutation{TurnID: followup, IdempotencyKey: "updated-duration",
-		Reason: "改镜头数与时长", AmendTasks: []assistantturns.GoalTaskAmend{{TaskID: "script", Instruction: &updated}}}); err != nil {
+		Reason: "改镜头数与时长", AmendTasks: []assistantturns.GoalTaskAmend{{TaskID: "script", Instruction: &updated}, {TaskID: "line", Acceptance: json.RawMessage(`{"checks":["保留钟声"]}`)}}}); err != nil {
 		t.Fatal(err)
 	}
 	claims := claimGraphTasks(t, fx, 2, "script", "line")
 	if claims["script"].UserRequest != updated || claims["line"].UserRequest != original {
-		t.Fatalf("changed and untouched task intents: %q, %q", claims["script"].UserRequest, claims["line"].UserRequest)
+		t.Fatalf("instruction and acceptance-only task intents: %q, %q", claims["script"].UserRequest, claims["line"].UserRequest)
 	}
 	if err := fx.turns.FinishGoalTask(fx.userID, claims["script"].Lease, nil, "审稿暂未完成"); err != nil {
 		t.Fatal(err)
@@ -407,5 +407,89 @@ func TestGoalMutationInvalidatesClaimedSummaryAndWaitsForPlanningTurn(t *testing
 	current, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
 	if err != nil || len(current) != 1 || current[0].SummaryTurnID == old.SummaryTurnID {
 		t.Fatalf("new summary claim: %+v, %v", current, err)
+	}
+}
+
+func TestGoalPeerExchange(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("sound"), graphTask("writer", "sound"), graphTask("later", "writer")})
+	finish := func(job assistantturns.GoalTaskClaim, text string) {
+		if err := fx.turns.FinishGoalTask(fx.userID, job.Lease, json.RawMessage(text), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish(claimGraphTasks(t, fx, 1, "sound")["sound"], `{"text":"第八秒潮铃"}`)
+	writer := claimGraphTasks(t, fx, 1, "writer")["writer"]
+	if len(writer.Peers) != 1 || writer.Peers[0].ID != "sound" {
+		t.Fatal(writer.Peers)
+	}
+	ask := func(peer string) error {
+		task := graphTask("reply", peer)
+		task.ReplyAs = peer
+		task.Instruction = "响铃时间？"
+		_, err := fx.turns.RequestGoalPrerequisite(fx.userID, assistantturns.GoalPrerequisiteRequest{Lease: writer.Lease, IdempotencyKey: "ask-" + peer, Reason: "核对声音", ResumeHint: "更新旁白", Tasks: []assistantturns.GoalTaskSpec{task}})
+		return err
+	}
+	for _, bad := range []string{"unknown", "writer", "later"} {
+		if ask(bad) == nil {
+			t.Fatal("accepted invalid or cyclic recipient", bad)
+		}
+	}
+	if err := ask("sound"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask("sound"); err != nil {
+		t.Fatal(err)
+	}
+	reply := claimGraphTasks(t, fx, 1, "reply")["reply"]
+	if len(reply.Correspondence) != 1 || reply.Correspondence[0].From != "writer" || reply.Correspondence[0].To != "sound" || reply.Correspondence[0].Assignment == "" || len(reply.Inputs["sound"]) == 0 {
+		t.Fatal(reply)
+	}
+	finish(reply, `{"text":"第八秒"}`)
+	resumed := claimGraphTasks(t, fx, 1, "writer")["writer"]
+	if len(resumed.Correspondence) != 1 || resumed.Correspondence[0].ID != "reply" || string(resumed.Inputs["reply"]) != `{"text":"第八秒"}` {
+		t.Fatal(resumed)
+	}
+	follow := graphTask("follow", "sound", "reply")
+	follow.ReplyAs = "sound"
+	follow.Instruction = "哪一镜？"
+	_, err := fx.turns.RequestGoalPrerequisite(fx.userID, assistantturns.GoalPrerequisiteRequest{Lease: resumed.Lease, IdempotencyKey: "follow", Reason: "追问镜号", ResumeHint: "继续", Tasks: []assistantturns.GoalTaskSpec{follow}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := claimGraphTasks(t, fx, 1, "follow")["follow"]
+	if len(next.Correspondence) != 2 || next.Inputs["reply"] == nil {
+		t.Fatal("lost previous round")
+	}
+	finish(next, `{"text":"第二镜"}`)
+	resumed = claimGraphTasks(t, fx, 1, "writer")["writer"]
+	if len(resumed.Correspondence) != 2 || resumed.Inputs["follow"] == nil {
+		t.Fatal("missing follow-up")
+	}
+	finish(resumed, `{"text":"已经核对"}`)
+	later := claimGraphTasks(t, fx, 1, "later")["later"]
+	if len(later.Correspondence) > 0 || later.Inputs["reply"] != nil {
+		t.Fatal("unrelated task received reply")
+	}
+}
+
+func TestGoalDirectBriefOnDraftClaim(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	const original = "写开场。声画必须同步。"
+	project, err := fx.turns.CreateGoalProject(fx.userID, continuationSource, assistantturns.GoalProjectSpec{Goal: "制作开场", UserRequest: original,
+		Tasks: []assistantturns.GoalTaskSpec{{ID: "opening", Title: "开场", Instruction: "写开场", Kind: "text", DeliverToCanvas: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := "将「声画必须同步」改为「声音提前一秒」"
+	_, err = fx.turns.MutateGoalProject(fx.userID, project.ID, assistantturns.GoalProjectMutation{IdempotencyKey: "timing", Reason: "改时间", AmendTasks: []assistantturns.GoalTaskAmend{{TaskID: "opening", Instruction: &edit}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := claimGraphTasks(t, fx, 1, "opening")["opening"]
+	if job.OriginalBrief != original || job.UserRequest != edit {
+		t.Fatal("missing original or current direction")
 	}
 }

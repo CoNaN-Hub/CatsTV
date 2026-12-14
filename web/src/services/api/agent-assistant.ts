@@ -432,6 +432,7 @@ export type AssistantGoalScriptRow = {
 };
 
 export type AssistantGoalTask = {
+    replyAs?: string;
     id: string;
     kind: "analysis" | "text" | "markdown" | "script" | "image" | "video" | "audio";
     revision?: number;
@@ -443,6 +444,8 @@ export type AssistantGoalTask = {
     requestedByTaskId?: string;
     spawnDepth: number;
     prerequisiteIds?: string[];
+    offlineRetryAt?: string;
+    hasRevisionDraft?: boolean;
     mediaProposalId?: string;
     mediaStatus?: "pending" | "submitted";
     mediaOperation?: "synthesize" | "generate";
@@ -461,6 +464,7 @@ export type AssistantGoalTask = {
 };
 
 export type AssistantGoalProject = {
+    paused?: boolean;
     id: string;
     canvasId: string;
     sessionId: string;
@@ -504,6 +508,10 @@ function assistantGoalProjectPath(goalId: string) {
 
 export async function readAssistantGoalProject(goalId: string, signal?: AbortSignal) {
     return readAssistant<AssistantGoalProject>(assistantGoalProjectPath(goalId), signal);
+}
+
+export async function controlAssistantGoalProject(goalId: string, action: "pause" | "resume" | "cancel") {
+    return http.post<AssistantGoalProject>(`${assistantGoalProjectPath(goalId)}/${action}`, {}, await assistantMutationConfig());
 }
 
 export async function updateAssistantGoalTask(goalId: string, taskId: string, action: "retry" | "cancel") {

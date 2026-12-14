@@ -39,7 +39,7 @@ const projectTask = (id: string, title: string, fields: Record<string, unknown> 
 });
 const makeEngineProject = () => ({
     id: "goal", canvasId: "engine", sessionId: "stream-session", sourceTurnId: "goal-source", latestTurnId: "goal-source",
-    goal: "交付短片方案", status: "running", summaryStatus: "", summaryTurnId: "",
+    goal: "交付短片方案", paused: false, status: "running", summaryStatus: "", summaryTurnId: "",
     planVersion: 1, mutationCount: 0, mutations: [] as { id: string; planVersion: number; actor: string; actorTitle?: string; reason: string;
         createdAt: string; turnId?: string; addedTaskIds: string[]; addedTasks: { id: string; title: string }[] }[],
     tasks: [
@@ -57,6 +57,7 @@ let engineHistoryPlan: Record<string, unknown> | undefined;
 let omitSummaryFromNextHistory = false;
 let engineHistory: Record<string, unknown>[] = [];
 let engineMutations: string[] = [];
+const steering: Array<{ canvasId: string; revision: number; instruction: string; requestId: string }> = [];
 let engineAdjustment: Record<string, unknown> | undefined;
 let mediaOrder: Record<string, unknown> | undefined;
 let laterMediaOrder: Record<string, unknown> | undefined;
@@ -77,6 +78,7 @@ beforeAll(async () => {
         } }],
     });
     if (!build.success) throw new Error(build.logs.join("\n"));
+    const images = new Map(build.outputs.filter(o => o.path.endsWith(".png")).map(o => [o.path.split("/").pop(), o]));
     const script = await build.outputs.find(output => output.path.endsWith(".js"))!.text();
     const css = await build.outputs.find(output => output.path.endsWith(".css"))!.text();
     const ok = (data: unknown) => Response.json({ code: 0, data });
@@ -87,6 +89,11 @@ beforeAll(async () => {
         if (/^\/api\/assistant\/canvases\/[^/]+\/goals$/.test(url.pathname)) {
             return ok(url.pathname.includes("/engine/") && !engineListHidden ? [engineProject] : []);
         }
+        if (/^\/api\/assistant\/goals\/goal\/(pause|resume|cancel)$/.test(url.pathname) && request.method === "POST") {
+            engineProject = { ...engineProject, paused: url.pathname.endsWith("/pause"),
+                status: url.pathname.endsWith("/cancel") ? "failed" : "running" };
+            return ok(engineProject);
+        }
         if (url.pathname === "/api/assistant/goals/goal") return ok(engineProject);
         if (url.pathname === "/api/assistant/generation-orders" && engine) return ok({orders: [mediaOrder, laterMediaOrder].filter(Boolean)});
         if (url.pathname === "/api/assistant/generation-orders/goal-media-test/approve" && request.method === "POST") {
@@ -94,6 +101,14 @@ beforeAll(async () => {
             mediaOrder = { ...mediaOrder, status: "submitted", taskIds: ["local-media"] };
             engineProject = { ...engineProject, tasks: engineProject.tasks.map(item => item.id === "media" ? { ...item, mediaStatus: "submitted" } : item) };
             return ok({ order: mediaOrder, taskIds: ["local-media"] });
+        }
+        if (url.pathname === "/api/assistant/goals/goal/tasks/voice/steer" && request.method === "POST") {
+            const input = await request.json() as typeof steering[number];
+            steering.push(input);
+            if (steering.length === 1) return Response.json({ code: 409, msg: "暂时无法修改" }, { status: 409 });
+            engineProject = { ...engineProject, planVersion: 2, tasks: engineProject.tasks.map(t => t.id === "voice"
+                ? { ...t, status: "queued", instruction: input.instruction, revision: 2 } : t) };
+            return ok(engineProject);
         }
         const action = url.pathname.match(/^\/api\/assistant\/goals\/goal\/tasks\/([^/]+)\/(retry|cancel)$/);
         if (action && request.method === "POST") {
@@ -114,6 +129,8 @@ beforeAll(async () => {
         const live = url.searchParams.get("canvasId") === "live";
         const stream = url.searchParams.get("canvasId") === "stream";
         const media = url.searchParams.get("canvasId") === "media";
+        const image = images.get(url.pathname.split("/").pop());
+        if (image) return new Response(image, { headers: { "content-type": "image/png" } });
         if (url.pathname === "/harness.js") return new Response(script, { headers: { "content-type": "application/javascript" } });
         if (url.pathname === "/harness.css") return new Response(css, { headers: { "content-type": "text/css" } });
         if (url.pathname.endsWith("/assistant/ui-session")) return ok({ token: "fixture", expiresAt: new Date(Date.now() + 600_000).toISOString() });
@@ -558,6 +575,62 @@ test("a running plan shows local prerequisite waiting, its source and its mutati
     } finally { await page.close(); }
 }, 20000);
 
+test("dispatch steers one running specialist and preserves the draft and request ID on retry", async () => {
+    engineProject = makeEngineProject();
+    steering.length = 0;
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByText("已完成 0 / 4").waitFor();
+        await hub.getByRole("button", { name: /^口播文案/ }).click();
+        const detail = page.getByRole("complementary", { name: "子 Agent 会话" });
+        await detail.getByRole("button", { name: "补充要求" }).click();
+        const input = detail.getByLabel("给「口播文案」补充要求");
+        await input.fill("开场缩到十秒");
+        await input.press("Enter");
+        await detail.getByRole("alert").waitFor();
+        expect(await input.inputValue()).toBe("开场缩到十秒");
+        await input.press("Enter");
+        await detail.getByText("补充要求已送达，任务已重新排队。").waitFor();
+        expect(steering.length).toBe(2);
+        expect(steering[1]).toEqual(steering[0]);
+        expect(steering[1]).toMatchObject({ canvasId: "engine", revision: 1, instruction: "开场缩到十秒" });
+    } finally {
+        await page.close();
+        engineProject = makeEngineProject();
+    }
+});
+
+test("directed consultation displays the actual owner, question and saved answer only", async () => {
+    engineProject = { ...makeEngineProject(), tasks: [
+        projectTask("script", "开场分镜", { kind: "script", dependsOn: ["reply"], prerequisiteIds: ["reply"] }),
+        projectTask("sound", "音效方案", { kind: "audio", status: "completed" }),
+        projectTask("reply", "音效答复", { kind: "analysis", spawnDepth: 1, requestedByTaskId: "script", replyAs: "sound",
+            instruction: "铃声何时响起？", status: "running" }),
+    ] };
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(6000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
+        const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
+        await hub.getByText("等待答复：音效方案", { exact: true }).waitFor();
+        await hub.getByText("协作问答 · 1 条").click();
+        const record = hub.locator(".canvas-dispatch-exchanges");
+        await record.getByText("铃声何时响起？").waitFor();
+        expect(await record.locator('[data-role="sound"]').count()).toBe(1);
+        engineProject = { ...engineProject, tasks: engineProject.tasks.map(t => t.id === "reply"
+            ? { ...t, status: "completed", output: { text: "第八秒响铃" } } : t) };
+        await record.getByText("第八秒响铃").waitFor();
+        await record.getByRole("button", { name: "「开场分镜」向「音效方案」提问" }).click();
+        await page.getByRole("complementary", { name: "子 Agent 会话" }).getByText("第八秒响铃").waitFor();
+    } finally {
+        await page.close();
+        engineProject = makeEngineProject();
+    }
+});
+
 test("adjusting a running project opens its main conversation and submits a project-bound turn", async () => {
     engineProject = makeEngineProject();
     engineHistory = [];
@@ -716,3 +789,37 @@ test("an automatic summary can be recognized by its turn ID without restoring th
         await page.close();
     }
 }, 16000);
+
+test("manage a background project and its live memory cards from the assistant", async () => {
+    engineProject = makeEngineProject();
+    engineListHidden = false;
+    const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("/canvas/engine?engine&dispatchFixture&memory&dispatch=main", server.url).href);
+        const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+        await click("任务与项目记忆");
+        const avatars = page.locator(".canvas-dispatch-project-task img");
+        await avatars.first().waitFor();
+        expect(await avatars.evaluateAll(async images => {
+            await Promise.all(images.map(image => (image as HTMLImageElement).decode()));
+            return images.length;
+        })).toBe(engineProject.tasks.length);
+        await click("暂停");
+        await page.getByText(/暂停领取新任务/).waitFor();
+        await click("恢复");
+        await click("取消");
+        await click("确认取消");
+        await page.getByText(/计划 V1 · 未完成/).waitFor();
+        await click("项目记忆 · 1");
+        await click("编辑");
+        await page.getByRole("textbox", { name: "编辑记忆" }).fill("雨衣：红色");
+        await click("保存修改");
+        await page.getByText("雨衣：红色").waitFor();
+        await click("定位");
+        expect(await page.locator("[data-fixture-viewport]").getAttribute("data-selection")).toBe("memo");
+        await click("删除");
+        await click("确认删除");
+        await page.getByText(/还没有项目记忆/).waitFor();
+    } finally { await page.close(); }
+}, 20000);

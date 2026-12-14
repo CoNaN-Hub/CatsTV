@@ -133,6 +133,8 @@ func TestGoalProjectOfficialHostAndCanvasEndToEnd(t *testing.T) {
 		reason := "stop"
 		if json.Unmarshal([]byte(input), &brief) == nil && brief.Deliverable.Phase != "" {
 			switch brief.Deliverable.Phase {
+			case "joint-review":
+				delta = map[string]any{"content": `{"findings":[{"id":"note","status":"pass","quote":"钥匙在窗台"},{"id":"voice","status":"pass","quote":"欢迎品尝"},{"id":"script","status":"pass","quote":"慢慢喝。"}],"missing":[]}`}
 			case "work":
 				if brief.Deliverable.Kind == "script" {
 					scriptInput <- string(brief.UpstreamRefs)

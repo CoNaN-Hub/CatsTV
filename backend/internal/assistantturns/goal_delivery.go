@@ -23,6 +23,7 @@ type goalCanvasSession interface {
 type goalCanvasDocument struct {
 	Revision int64 `json:"revision"`
 	Nodes    []struct {
+		Position *goalGroupPosition         `json:"position"`
 		ID       string                     `json:"id"`
 		Title    string                     `json:"title"`
 		Type     string                     `json:"type"`
@@ -234,4 +235,46 @@ func classifyGoalDeliveryError(err error) (string, error) {
 		return business.Message, nil
 	}
 	return "", err
+}
+
+func auditDraft(task GoalTaskView) bool {
+	return task.DeliverToCanvas && (task.Kind == "text" || task.Kind == "markdown" || task.Kind == "script")
+}
+
+// Check all receipts against one snapshot. Keep task history intact and never
+// replay a write merely because the user changed the canvas.
+func (s *Service) auditGoalDeliveries(tx *gorm.DB, goal model.AssistantGoal, tasks []GoalTaskView) *goalCanvasDocument {
+	var doc goalCanvasDocument
+	loaded, available := false, false
+	for i := range tasks {
+		t := &tasks[i]
+		if t.Status != goalCompleted || !auditDraft(*t) {
+			continue
+		}
+		if !loaded && s.canvas != nil {
+			loaded = true
+			raw, err := s.canvas.BoundTo(tx).UserCanvasProject(goal.UserID, goal.CanvasID)
+			available = err == nil && json.Unmarshal(raw, &doc) == nil && doc.Nodes != nil
+		}
+		var receipt struct {
+			NodeID string `json:"nodeId"`
+		}
+		if !available || json.Unmarshal(t.Output, &receipt) != nil || receipt.NodeID == "" {
+			t.DeliveryIssue = "无法核对当前画布上的交付卡片"
+			continue
+		}
+		hash := goalTextFingerprint(doc, receipt.NodeID, t.Kind)
+		switch {
+		case hash == "":
+			t.DeliveryIssue = "原卡片已移除或类型已改变"
+		case t.deliveryFingerprint == "":
+			t.DeliveryIssue = "缺少原稿记录，需确认当前版本"
+		case hash != t.deliveryFingerprint:
+			t.DeliveryIssue = "内容已更新，保留画布上的当前版本"
+		}
+	}
+	if !available {
+		return nil
+	}
+	return &doc
 }

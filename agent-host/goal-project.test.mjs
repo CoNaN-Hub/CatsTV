@@ -255,7 +255,7 @@ test('a 249-character final revision is supplemented in place before independent
   assert.equal(result.review.draftNumber, 3);
   assert.deepEqual(calls.map(({ deliverable }) => deliverable.phase), ['work', 'supplement', 'review']);
   assert.equal(calls.at(-1).deliverable.draft, completed);
-  assert.deepEqual(saved, [{ version: 3, text: draft }, { version: 3, text: completed }]);
+  assert.deepEqual(saved, [{ version: 3, text: draft, corrections: ['expand'] }, { version: 3, text: completed, corrections: ['expand'] }]);
 });
 
 test('a resumed short revision can fit a real addition with only one character of headroom', async () => {
@@ -425,6 +425,8 @@ test('a goal summary in the original durable chat cites persisted failures witho
           return [{ id: 'goal', canvasId: 'canvas', sessionId: entry.sessionId, summaryTurnId: 'goal-summary',
             summaryClaimedAt: 'clock', goal: '交付分镜', tasks: [
               { id: 'still', kind: 'image', title: '未审剧照', status: 'completed', output: { nodeId: 'still-node', resourceId: 'img' } },
+              { id: 'adopted', kind: 'text', title: '服装设定', status: 'completed', output: { canvasEdit: true, nodeId: 'costume', text: '用户改稿内容' } },
+              { id: 'edited', kind: 'text', title: '开场', status: 'completed', deliveryIssue: '内容已更新', output: { nodeId: 'old', text: '过期内容' } },
               { id: 'note', kind: 'text', title: '氛围便条', status: 'completed', output: { nodeId: 'note-node', text: '黄昏灯亮了。' } },
               { id: 'script', kind: 'script', title: '两镜分镜', status: 'failed', failure: '分镜稿须为包含 rows 的 JSON', output: { nodeId: 'not-delivered' } },
               { id: 'hand-off', title: '后续交付', status: 'blocked', dependsOn: ['script'] },
@@ -438,6 +440,9 @@ test('a goal summary in the original durable chat cites persisted failures witho
     });
     worker.wake();
     assert.equal((await finished.promise).failed, false);
+    assert.match(record.reply, /开场.*内容已更新/u);
+    assert.match(record.reply, /沿用的画布修改[\s\S]*服装设定/u);
+    assert.doesNotMatch(record.reply, /过期内容|用户改稿内容/u);
     assert.match(record.reply, /氛围便条.*画布/u);
     assert.match(record.reply, /未审剧照.*内容尚未核实/u);
     assert.deepEqual(record.deliveredNodes, [{ nodeId: 'note-node', title: '氛围便条', kind: 'text', snippet: '黄昏灯亮了。' }]);
@@ -556,7 +561,7 @@ test('a persisted goal releases the main chat and two specialist jobs can overla
       return { reply: '主对话可以继续。' };
     }, {
       readCanvas: async () => ({ revision: 1, nodes: [
-        { id: 'note1', type: 'text', title: '项目记忆', metadata: { content: '用粤语口播' } },
+        { id: 'note1', type: 'text', title: '项目记忆', metadata: { content: '背景'.repeat(400) + '用粤语口播' } },
       ] }),
       goalProjects: {
         async start(entry, spec) {
@@ -677,4 +682,465 @@ test('review discovers missing canvas evidence, pauses only this draft and reque
   await assert.rejects(runTaskWithReplies(task, reply, { checkpoint: { prerequisiteIds: [requests[0].tasks[0].id] } }, options).outcome,
     error => error.reason !== 'goal_task_requeued');
   assert.equal(requests.length, 1);
+});
+
+test('whole-film brief rejects wrong length before independent review even if planner omitted rules', async () => {
+  const { calls, outcome } = runTaskWithReplies({ kind: 'script', instruction: '写开场', title: '落雪' },
+    (brief, n) => brief.deliverable.phase === 'review' ? JSON.stringify({ pass: true, reasons: [], unchecked: [],
+      citations: brief.acceptance.filter(c => c.fromUser).map(({ id }) => ({ id, quote: '落雪' })) }) : JSON.stringify({ rows:
+      [1, 2].map(i => ({ plotDescription: '落雪', durationSeconds: n === 1 ? 3 : 5 })) }),
+    { userRequest: '总时长10秒，2个镜头，前5秒不能出现行人', singleStoryboard: true });
+  assert.equal((await outcome).rows.length, 2);
+  assert.deepEqual(calls.map(x => x.deliverable.phase), ['work', 'work', 'review']);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /总时长/);
+  assert.match(JSON.stringify(calls[2].acceptance), /不能出现行人/);
+});
+
+test('literal omissions and forbidden words return together before model review', async () => {
+  const { calls, outcome } = runTaskWithReplies(
+    { kind: 'text', title: '口播', instruction: '写口播' },
+    (brief, attempt) => brief.deliverable.phase === 'review' ? grantText(brief) : attempt === 1 ? '桥上有雨。' : '桥上有雾。',
+    { singleText: true, userRequest: '写口播，必须逐字包含「桥」、「雾」，不得出现「雨」。' });
+  assert.equal((await outcome).text, '桥上有雾。');
+  assert.deepEqual(calls.map(b => b.deliverable.phase), ['work', 'work', 'review']);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /雾.*雨/u);
+});
+
+test('a missing user criterion repairs the affected card before independent acceptance', async () => {
+  const { calls, outcome } = runTaskWithReplies(
+    { kind: 'text', title: '旁白', instruction: '写一句话' },
+    (brief, n) => brief.deliverable.phase === 'review' ? grantText(brief) : n === 1 ? '等天亮。' : '在桥头等天亮。',
+    { userRequest: '《旁白》：必须包含「桥头」\n《音乐》：必须包含「钢琴」' });
+  assert.equal((await outcome).text, '在桥头等天亮。');
+  assert.deepEqual(calls.map(c => c.deliverable.phase), ['work', 'work', 'review']);
+  assert.deepEqual(calls.at(-1).acceptance.filter(c => c.id.startsWith('user-')).map(c => c.instruction), ['必须包含「桥头」']);
+});
+
+test('only a pre-connection failure signals recoverable offline work', async () => {
+  for (const code of ['ECONNREFUSED','ETIMEDOUT']) {
+    const { outcome } = runTaskWithReplies({ kind:'text', title:'标题', instruction:'写一句话' },
+      () => ({stopReason:'error',body:'',errorMessage:'connect ' + code}));
+    await assert.rejects(outcome, e => (e.reason === 'goal_offline') === (code === 'ECONNREFUSED'));
+  }
+});
+
+test('the last two requests go to drafting and independent review, without optional tools', async () => {
+  const budget = createTurnBudget({ maxRequests: 10 });
+  budget.sharedRemaining = () => 2 - budget.requests;
+  const tools = [{ name: 'canvas_get', description: 'read', parameters: { type: 'object' }, execute: () => assert.fail() }];
+  const seen = [];
+  const { outcome } = runTaskWithReplies({ kind: 'text', title: '开场', instruction: '拟一句开场' }, (brief, _, available) => {
+    seen.push([brief.deliverable.phase, available.length]);
+    budget.requests++;
+    return brief.deliverable.phase === 'review' ? grantText(brief) : '桥上起雾。';
+  }, {}, { budget, authorTools: tools, reviewerTools: tools });
+  assert.equal((await outcome).review.approved, true);
+  assert.deepEqual(seen, [['work', 0], ['review', 0]]);
+});
+
+test('consultations leave room for both specialist and parent reviews', async () => {
+  const { goalPrerequisiteTool } = await import('./goal-project-tool.mjs');
+  let remaining = 5, issued = 0;
+  const tool = goalPrerequisiteTool({ budget: { sharedRemaining: () => remaining }, request: async () => { issued++; } });
+  const tasks = [{ kind: 'analysis' }, { kind: 'analysis' }];
+  await tool.execute('two', { tasks });
+  assert.equal(issued, 0);
+  remaining = 4;
+  await assert.rejects(tool.execute('one', { tasks: tasks.slice(0, 1) }), { reason: 'goal_task_requeued' });
+  assert.equal(issued, 1);
+});
+
+test('review can dispatch one bounded arbitration from two direct citations and resume with a corrected draft', async () => {
+  const { goalPrerequisiteTool } = await import('./goal-project-tool.mjs');
+  const { consultTool } = await import('./goal-dialogue.mjs');
+  const task = { id: 'draft', kind: 'text', title: '旁白', instruction: '说明响铃时间' };
+  const inputs = { sound: { text: '第八秒响铃。' }, visual: { rows: [{ plotDescription: '第三秒响铃。' }] } };
+  const job = { task, inputs, runId: 'run-1' };
+  const requests = [];
+  const prerequisite = goalPrerequisiteTool({ request: async spec => requests.push(spec), lease: { taskId: task.id } });
+  const options = { authorTools: [consultTool(job, prerequisite)] };
+  const a = { id: 'sound', quote: '第八秒响铃' }, b = { id: 'visual', quote: '第三秒响铃' };
+  const reply = (conflict, extra = {}) => brief => brief.deliverable.phase === 'review' ? JSON.stringify({
+    checks: brief.acceptance.map(({ id }) => ({ id, status: 'unchecked', evidence: '哪一秒响铃？', conflict, ...extra })),
+  }) : '第三秒响铃。';
+  const paused = error => error.reason !== 'goal_task_requeued' && /哪一秒响铃/.test(error.goalFeedback);
+  for (const refs of [[a, a], [a, { ...b, quote: '第五秒响铃' }], [a, { ...b, id: 'alien' }], [a, null]]) {
+    await assert.rejects(runTaskWithReplies(task, reply(refs), job, options).outcome, paused);
+  }
+  await assert.rejects(runTaskWithReplies(task, reply([a, b], { needsCanvasResearch: true }), job, options).outcome, paused);
+  await assert.rejects(runTaskWithReplies(task, reply([a, b]), job, { ...options, budget: { maxRequests: 4, requests: 0 } }).outcome, paused);
+  assert.equal(requests.length, 0);
+  await assert.rejects(runTaskWithReplies(task, reply([a, b], { deliverToCanvas: true }), job, options).outcome, { reason: 'goal_task_requeued' });
+  const [expert] = requests[0].tasks;
+  assert.equal(expert.kind, 'analysis');
+  assert.equal(expert.deliverToCanvas, false);
+  assert.deepEqual(expert.dependsOn, ['sound', 'visual']);
+  assert.match(expert.instruction, /第八秒响铃.*第三秒响铃/);
+  const resumed = { ...job, peers: [expert], inputs: { ...inputs, [expert.id]: { text: '依据录音，第八秒响铃。' } },
+    checkpoint: { prerequisiteIds: [expert.id], revisionDraft: { output: '第三秒响铃。', feedback: '核对新依据' } } };
+  const resumedOptions = { authorTools: [consultTool(resumed, prerequisite)] };
+  await assert.rejects(runTaskWithReplies(task, reply([b, a], { evidence: '请再核对哪一秒响铃？' }), resumed, resumedOptions).outcome, paused);
+  const { outcome, calls } = runTaskWithReplies(task, brief => brief.deliverable.phase === 'review' ? grantText(brief) : '第八秒响铃。', resumed, resumedOptions);
+  assert.equal((await outcome).text, '第八秒响铃。');
+  assert.equal(calls[0].deliverable.revisionDraft.output, '第三秒响铃。');
+  assert.equal(requests.length, 1);
+});
+
+test('project review uses current assignments to revise only the inconsistent branch', async () => {
+  const task = { id: 'ending', title: '结尾', kind: 'text', instruction: '承接开场' };
+  const projectPlan = [{ id: 'intro', title: '开场', status: 'completed' },
+    { id: 'ending', title: '结尾', dependsOn: ['intro'], status: 'running' }];
+  const { calls, outcome } = runTaskWithReplies(task, brief => {
+    assert.deepEqual(brief.projectPlan, projectPlan);
+    const { phase, draft, revisionDraft } = brief.deliverable;
+    if (phase === 'work') {
+      if (!revisionDraft) return '他摘下红围巾。';
+      assert.match(revisionDraft.feedback, /开场为蓝色/u);
+      return '他摘下蓝围巾。';
+    }
+    if (draft.includes('蓝')) return grantText(brief);
+    return JSON.stringify({ checks: brief.acceptance.map(({ id }) => id === 'project-alignment'
+      ? { id, status: 'fail', evidence: '红围巾', reason: '开场为蓝色，围巾颜色冲突' }
+      : { id, status: 'pass', evidence: draft }) });
+  }, { projectPlan, inputs: { intro: { text: '他戴着蓝围巾。' } }, userRequest: '创作前后连贯的开场与结尾。' });
+  assert.equal((await outcome).text, '他摘下蓝围巾。');
+  assert.equal(calls.length, 4);
+});
+
+test('joint review reads only the actual drafts and has no tools', async () => {
+  const report = { findings: [{ id: 'a', status: 'pass', quote: '蓝围巾' },
+    { id: 'b', status: 'fail', quote: '红围巾', reason: '应为蓝色' }], missing: [] };
+  const { outcome, calls } = runTaskWithReplies({ id: 'joint_1', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['a', 'b'],
+      instruction: '对照两稿核对服装', acceptance: { checks: ['围巾颜色一致'] } },
+    brief => {
+      assert.deepEqual(brief.reviewChecks, ['围巾颜色一致']);
+      assert.equal(brief.deliverable.instruction, '对照两稿核对服装');
+      assert.deepEqual(brief.drafts.map(t => t.content), ['蓝围巾', [{ camera: '红围巾' }]]);
+      return JSON.stringify(report);
+    }, { inputs: { a: { text: '蓝围巾', review: { notes: 'private' } }, b: { rows: [{ camera: '红围巾' }] } } });
+  assert.deepEqual(await outcome, report);
+  assert.equal(calls.length, 1);
+});
+
+test('experience selects relevant writing techniques without carrying historical content into review', async () => {
+  const task = { kind: 'text', title: '开场', instruction: '写两句。', acceptance: { sentenceCount: 2 } };
+  const lessons = [{ method: 'sentences', outcome: 'failed', feedback: '旧稿秘密' },
+    { method: 'sentences', outcome: 'passed' }, { method: 'storyboard', outcome: 'passed' }];
+  for (const userRequest of ['写两句。', '写两句。不要参考历史经验。']) {
+    const { outcome, calls } = runTaskWithReplies(task,
+      brief => brief.deliverable.phase === 'review' ? grantText(brief) : '灯亮了。人走了。', { userRequest, lessons });
+    assert.equal((await outcome).review.method, 'sentences');
+    if (userRequest.includes('不要')) assert.equal(calls[0].experience, undefined);
+    else {
+      assert.equal(calls[0].experience.length, 1);
+      assert.match(calls[0].experience[0].suggestion, /句末标点/u);
+      assert.equal(calls[0].experience[0].outcome, 'failed');
+    }
+    assert.equal(calls.at(-1).experience, undefined);
+    assert.doesNotMatch(JSON.stringify(calls), /旧稿秘密/u);
+  }
+});
+
+test('shot repair combines only the cited replacement with the original before independent review', async () => {
+  const original = [{ durationSeconds: 5, plotDescription: '雨点落在玻璃上。' }, { durationSeconds: 5, plotDescription: '红围巾。' }];
+  const fixed = { durationSeconds: 5, plotDescription: '蓝围巾。' };
+  for (const answer of [[fixed], [{ durationSeconds: 5, plotDescription: '误改开场。' }, fixed]]) {
+    const { outcome, calls } = runTaskWithReplies({ kind: 'script', title: '两镜分镜', instruction: '写两镜分镜', repairShot: 2,
+      acceptance: { storyboard: { shotDurations: [5, 5] } } },
+    brief => brief.deliverable.phase === 'review' ? grantScript : JSON.stringify({ rows: answer }),
+    { checkpoint: { revisionDraft: { output: JSON.stringify({ rows: original }), feedback: '修正围巾颜色' } } });
+    const result = await outcome;
+    assert.equal(result.rows[0].plotDescription, original[0].plotDescription);
+    assert.equal(result.rows[1].plotDescription, fixed.plotDescription);
+    assert.deepEqual(JSON.parse(calls.at(-1).deliverable.draft).rows, result.rows);
+  }
+});
+
+test('the measured repair drives the next suggestion, including after resuming from a checkpoint', async () => {
+  const task = { kind: 'text', title: '结局', instruction: '写结局' };
+  const userRequest = '正文 6 至 10 字。';
+  for (const [first, code, expected] of [['灯灭。', 'expand', /过短/u], ['大雪在漫长的雨季里忽然降临。', 'condense', /超长/u]]) {
+    let checkpoint;
+    const { outcome } = runTaskWithReplies(task, (b, i) => b.deliverable.phase === 'review' ? grantText(b) : i === 1 ? first : '雨停了。雾散了。',
+      { userRequest }, { save: async value => { checkpoint = value; } });
+    assert.deepEqual((await outcome).review.corrections, [code]);
+    const resumed = runTaskWithReplies(task, b => grantText(b), { userRequest, checkpoint });
+    assert.deepEqual((await resumed.outcome).review.corrections, [code]);
+    const reuse = runTaskWithReplies(task, b => b.deliverable.phase === 'review' ? grantText(b) : '夜静了。门开了。',
+      { userRequest, lessons: [{ method: 'length', outcome: 'repaired', correction: code }] });
+    await reuse.outcome;
+    assert.match(reuse.calls[0].experience[0].suggestion, expected);
+  }
+});
+
+test('a single board cannot pass with wrong total, missing sound or a displaced final line', async () => {
+  const rows = [{ durationSeconds: 45, plotDescription: '窗外下雨。', audioEffects: '雨声', dialogue: '听到了吗？' },
+    { durationSeconds: 45, plotDescription: '她走到窗前。', audioEffects: '玻璃轻响', dialogue: '林夏：我听到了。' }];
+  const { outcome, calls } = runTaskWithReplies({ kind: 'script', title: '开场', instruction: '写分镜' },
+    (brief,i) => brief.deliverable.phase === 'review' ? grantScript : JSON.stringify({rows:i === 1
+      ? [rows[0], { ...rows[1], durationSeconds: 40, audioEffects: '', dialogue: '我听到了。等等。' }] : rows}),
+    { singleStoryboard: true, userRequest: '全片严格90秒，逐镜填写时长、画面和音效，最后一句对白是「我听到了」。' });
+  assert.equal((await outcome).review.draftNumber, 2);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /90 秒/u);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /audioEffects/u);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /最后一句/u);
+});
+
+test('a sole storyboard in a mixed project does not inherit the trailer timing or narration constraints', async () => {
+  const { calls, outcome } = runTaskWithReplies({ id: 'film', kind: 'script', instruction: '写开场', title: '落雪' },
+    (brief, n) => brief.deliverable.phase === 'review' ? grantScript : JSON.stringify({ rows:
+      [1, 2].map(() => ({ plotDescription: '落雪', durationSeconds: n === 1 ? 3 : 5 })) }),
+    { userRequest: '总时长10秒，2个镜头。\n验收标准：\n- 《预告》：总时长6秒，最后一句对白是「明天见」\n- 不得出现人名',
+      singleStoryboard: true, projectPlan: [{ id: 'film', title: '落雪' }, { id: 'other', title: '预告' }] });
+  assert.equal((await outcome).rows.length, 2);
+  assert.match(calls[1].deliverable.revisionDraft.feedback, /总时长/);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1).acceptance), /明天见|不得出现人名/);
+});
+
+test('limited author can still read the canvas without advertising unaffordable consultation', async () => {
+  const budget = { sharedRemaining: () => 4 };
+  const authorTools = ['goal_request_prerequisite', 'goal_consult', 'canvas_get'].map(name => ({
+    name, description: name, parameters: { type: 'object' }, execute: () => assert.fail(),
+  }));
+  const seen = [];
+  const { outcome } = runTaskWithReplies({ kind: 'text', title: '开场', instruction: '拟一句开场' }, (brief, _, tools) => {
+    seen.push(tools.map(t => t.name));
+    return brief.deliverable.phase === 'review' ? grantText(brief) : '桥上起雾。';
+  }, {}, { budget, authorTools });
+  assert.equal((await outcome).review.approved, true);
+  assert.deepEqual(seen[0], ['canvas_get']);
+});
+
+test('the conflict brief requires a separate cross-draft check and cannot pass on unsupported findings', async () => {
+  const { resolveSuperAgentScenarios } = await import('./eval/super-agent-scenarios.mjs');
+  const userRequest = resolveSuperAgentScenarios('fog-conflict')[0].turns[0].message;
+  const task = { id: 'audit', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['pic', 'audio'] };
+  const inputs = { pic: { text: '空桥定格于第五秒' }, audio: { text: '第五秒脚步停下' } };
+  for (const reason of ['', '声画同步。', '第五秒声音骤停，与画面定格对齐']) {
+    const { calls, outcome } = runTaskWithReplies(task, brief => {
+      assert.deepEqual(brief.reviewChecks, ['合拍时要能对得上']);
+      return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content, reason })), missing: [] });
+    }, { inputs, userRequest });
+    assert.deepEqual((await outcome).findings.map(f => f.status), Array(2).fill(reason.includes('第五秒') ? 'pass' : 'unchecked'));
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('a published prerequisite keeps its own original checks while internal research stays scoped', async () => {
+  const userRequest = '交付清单：\n- 文本卡《开场》：逐字保留「雾桥」\n- 文本卡《场记》：逐字保留「潮铃」';
+  const task = { id: 'notes', requestedByTaskId: 'intro', kind: 'text', title: '场记', instruction: '核实场景设定' };
+  const projectPlan = [{ id: 'intro', title: '开场' }, { id: 'notes', title: '场记' }];
+  for (const deliverToCanvas of [true, false]) {
+    const { calls, outcome } = runTaskWithReplies({ ...task, deliverToCanvas }, (brief, i) =>
+      brief.deliverable.phase === 'review' ? grantText(brief) : i === 1 ? '桥上有雾。' : '潮铃响了。',
+    { userRequest, projectPlan });
+    assert.equal((await outcome).text, deliverToCanvas ? '潮铃响了。' : '桥上有雾。');
+    for (const brief of calls) {
+      assert.equal(brief.goal, deliverToCanvas ? userRequest : task.instruction);
+      assert.deepEqual(brief.projectPlan, deliverToCanvas ? projectPlan : undefined);
+      assert.deepEqual(brief.acceptance.filter(c => c.fromUser).map(c => c.instruction),
+        deliverToCanvas ? ['逐字保留「潮铃」'] : []);
+    }
+  }
+});
+
+test('nested subtitle and common exclusions reject bad drafts even when the reviewer would pass them', async () => {
+  const userRequest = '交付清单：\n- 文本卡《开场》\n  - 字幕：逐字保留「雾桥」\n- 文本卡《场记》\n  - 逐字保留「潮铃」\n- 每张卡都不得出现「广告」';
+  const projectPlan = [{ id: 'intro', title: '开场' }, { id: 'notes', title: '场记' }];
+  for (const bad of ['桥上有雾。', '雾桥广告。']) {
+    const { outcome } = runTaskWithReplies({ ...projectPlan[0], kind: 'text', instruction: '写开场' },
+      (brief, i) => brief.deliverable.phase === 'review' ? grantText(brief) : i === 1 ? bad : '雾桥。',
+      { userRequest, projectPlan });
+    assert.equal((await outcome).text, '雾桥。');
+  }
+});
+
+test('one remaining call may review a saved draft but cannot fund a new draft or a retry', async () => {
+  const task = { kind: 'text', title: '开场', instruction: '拟一句开场' };
+  for (const start of [1, 2]) {
+    const budget = createTurnBudget({ maxRequests: start });
+    const saves = [];
+    const { outcome, calls } = runTaskWithReplies(task, () => {
+      budget.requests++;
+      return '灯灭了。';
+    }, { userRequest: '《开场》：必须包含「雾桥」' }, { budget, save: async data => saves.push(data) });
+    await assert.rejects(outcome, e => /起草.*审稿/.test(e.goalFeedback) && (start === 1 || e.goalFeedback.includes('雾桥')));
+    assert.equal(calls.length, start - 1);
+    if (start === 2) assert.equal(saves.at(-1).revisionDraft.output, '灯灭了。');
+  }
+  const { outcome, calls } = runTaskWithReplies(task, brief => grantText(brief),
+    { checkpoint: { version: 1, text: '雾桥。' } }, { budget: { sharedRemaining: () => 1 } });
+  assert.equal((await outcome).text, '雾桥。');
+  assert.deepEqual(calls.map(c => c.deliverable.phase), ['review']);
+});
+
+test('a sibling already drafting cannot double-charge its floor and starve the other first attempt', async () => {
+  const { createProjectReserves } = await import('./request-budget.mjs');
+  const ledger = createProjectReserves();
+  const [job] = ledger.refresh([{ lease: { goalId: 'g', taskId: 'b' }, requestFloors: { a: 2, b: 2, review: 1 } }]);
+  let balance = 4; // a spent its first of five shared calls but has not checkpointed
+  const budget = { sharedRemaining: () => balance };
+  await ledger.run(job, budget, async () => {
+    assert.equal(budget.sharedRemaining(), 1);
+    const { outcome, calls } = runTaskWithReplies({ kind: 'text', title: '开场', instruction: '写开场' }, brief => {
+      balance--;
+      return brief.deliverable.phase === 'work' ? '桥上起雾。' : grantText(brief);
+    }, {}, { budget });
+    assert.equal((await outcome).text, '桥上起雾。');
+    assert.equal(calls.length, 2);
+  });
+  assert.equal(budget.sharedRemaining(), 2);
+});
+
+test('a general alignment verdict cannot hide a second unchecked cross-draft constraint', async () => {
+  const userRequest = '声画必须同步。两稿的钟声次数必须一致。';
+  const task = { id: 'gate', title: '联合审查', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['pic', 'sound'] };
+  const inputs = { pic: { text: '第3秒，钟摆两次。' }, sound: { text: '第3秒钟响两声。' } };
+  for (const ids of [[], [1], [1, 1], [1, 2]]) {
+    const { outcome, calls } = runTaskWithReplies(task, brief => {
+      assert.deepEqual(brief.reviewChecks, ['声画必须同步', '两稿的钟声次数必须一致']);
+      return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content,
+        reason: '第3秒两声对应两次摆动', ruleIds: d.id === 'pic' ? [1, 2] : ids })), missing: [] });
+    }, { inputs, userRequest });
+    const report = await outcome;
+    assert.equal(report.findings.some(f => f.status === 'unchecked'), !ids.includes(2));
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('joint review sees current amendments and cancellations without replacing unrelated user requirements', async () => {
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['intro', 'ending'] };
+  const inputs = { intro: { text: '红围巾' }, ending: { text: '蓝围巾' } };
+  const userRequest = '开场保留红围巾，结尾也要红围巾。另做场记。';
+  const jointChanges = [{ id: 'ending', title: '结尾', instruction: '结尾改用蓝围巾', acceptance: { checks: ['只有蓝围巾'] } },
+    { id: 'notes', title: '场记', cancelled: true }];
+  const { outcome } = runTaskWithReplies(task, brief => {
+    assert.equal(brief.goal, userRequest);
+    assert.deepEqual(brief.jointChanges, jointChanges);
+    assert.deepEqual(brief.drafts.map(d => d.id), ['intro', 'ending']);
+    return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content })), missing: [] });
+  }, { userRequest, inputs, jointChanges });
+  assert.deepEqual((await outcome).missing, []);
+});
+
+test('copied text cannot satisfy two independent handoffs even with a positive review', async () => {
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['pic', 'sound'] };
+  const inputs = { pic: { text: '空镜下响起脚步声。' }, sound: { text: '# 空镜下响起脚步声。' } };
+  const { outcome } = runTaskWithReplies(task, brief => JSON.stringify({
+    findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: '响起脚步声', reason: '脚步声在空镜出现时同步响起' })),
+    missing: [],
+  }), { inputs, userRequest: '画面和声音各有一份可独立使用的方案。' });
+  assert.deepEqual((await outcome).findings.map(f => f.status), ['pass', 'fail']);
+});
+
+test('copied boards with different canvas IDs cannot authorize an arbitrary shot repair', async () => {
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['a', 'b'] };
+  const inputs = Object.fromEntries(task.dependsOn.map(id => [id, { rows: [{ id, plotDescription: '风吹树梢' }] }]));
+  const { outcome } = runTaskWithReplies(task, brief => JSON.stringify({
+    findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: '风吹树梢', reason: '均呈现风吹树梢的场景' })),
+    missing: [],
+  }), { inputs, userRequest: '摄影组和灯光组各有一份可独立使用的方案。' });
+  assert.equal((await outcome).findings[1].status, 'unchecked');
+});
+
+test('supplemental cards cannot mask duplicate active handoffs after an amendment or cancellation', async () => {
+  const userRequest = '摄影、录音和旁白各自成稿。';
+  const projectPlan = ['摄影', '录音', '场记'].map(title => ({ id: title, title, kind: 'text' }));
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: projectPlan.map(t => t.id) };
+  const jointChanges = [{ id: '旁白', title: '旁白', cancelled: true },
+    { id: '摄影', title: '摄影', instruction: '摄影改用远景' }];
+  for (const sound of ['远景中响起铃声', '录音先收铃声']) {
+    const inputs = { 摄影: { text: '远景中响起铃声' }, 录音: { text: sound }, 场记: { text: '第七场' } };
+    const { outcome } = runTaskWithReplies(task, brief => JSON.stringify({
+      findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content })), missing: [],
+    }), { inputs, userRequest, jointChanges, projectPlan });
+    assert.deepEqual((await outcome).findings.map(f => f.status),
+      ['pass', sound === inputs.摄影.text ? 'unchecked' : 'pass', 'pass']);
+  }
+});
+
+test('new alignment checks require the amended draft itself among the citing cards', async () => {
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['a', 'b', 'c'] };
+  const inputs = { a: { text: '钟响两声' }, b: { text: '摆动两次' }, c: { text: '闪光两次' } };
+  const rule = '各稿的次数必须一致';
+  const jointChanges = [{ id: 'c', instruction: '改为闪光', acceptance: { checks: [rule] } },
+    { id: 'd', cancelled: true, instruction: '各稿的颜色必须一致' }];
+  for (const include of [false, true]) {
+    const { outcome } = runTaskWithReplies(task, brief => {
+      assert.deepEqual(brief.reviewChecks, [rule]);
+      return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content,
+        reason: '两次闪光对应两次摆动和钟响', ruleIds: d.id !== 'c' || include ? [1] : [] })), missing: [] });
+    }, { inputs, jointChanges, userRequest: '请制作三个方案。' });
+    assert.equal((await outcome).findings.every(f => f.status === 'pass'), include);
+  }
+});
+
+test('only an explicit user amendment replaces an original shared requirement, keeping unrelated checks', async () => {
+  const old = '声画必须同步', next = '声音领先画面一秒', keep = '两稿的钟声次数必须一致';
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['a', 'b'], acceptance: { checks: [old] } };
+  const inputs = { a: { text: '摆动两次' }, b: { text: '钟响两声' } };
+  const edit = '将「' + old + '」改为「' + next + '」';
+  for (const [instruction, userInstruction, applied] of [[edit, true, true], [edit, false, false], ['台词『' + edit + '』', true, false]]) {
+    const jointChanges = [{ id: 'b', instruction, userInstruction, acceptance: { checks: [old] } }];
+    const { outcome } = runTaskWithReplies(task, brief => {
+      assert.deepEqual(brief.reviewChecks, [applied ? next : old, keep]);
+      assert.equal(brief.goal, (applied ? next : old) + '。' + keep);
+      assert.deepEqual(brief.replacedChecks, applied ? [{ old, next }] : undefined);
+      return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content,
+        reason: '钟响两声对应摆动两次', ruleIds: [1, 2] })), missing: [] });
+    }, { inputs, userRequest: old + '。' + keep, jointChanges });
+    await outcome;
+  }
+});
+
+test('incompatible current user edits do not select a winner by task order or spend a review call', async () => {
+  const task = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['a', 'b'] };
+  const inputs = { a: { text: '摆动两次' }, b: { text: '钟响两声' } };
+  const jointChanges = task.dependsOn.map((id, i) => ({ id, userInstruction: true,
+    instruction: '将「声画必须同步」改为「声音提前' + (i + 1) + '秒」' }));
+  const { outcome, calls } = runTaskWithReplies(task, () => assert.fail(), { inputs, userRequest: '声画必须同步', jointChanges });
+  await assert.rejects(outcome, /joint_review_conflict/);
+  assert.equal(calls.length, 0);
+});
+
+test('a direct timing change reaches the writer, retry and reviewer without rewriting dialogue', async () => {
+  const old = '声画必须同步', next = '声音提前一秒';
+  const originalBrief = '写一个开场。' + old + '。台词「声画必须同步」。';
+  const instruction = '将「' + old + '」改为「' + next + '」';
+  const task = { id: 'a', title: '开场', kind: 'text', instruction, acceptance: { checks: [old] } };
+  const draft = '先响铃，一秒后推门。他说「声画必须同步」。';
+  const { calls, outcome } = runTaskWithReplies(task, (brief, attempt) => {
+    assert.equal(brief.goal, '写一个开场。声音提前一秒。台词「声画必须同步」。');
+    assert.ok(brief.acceptance.some(c => c.instruction.includes(next)));
+    assert.ok(!brief.acceptance.some(c => c.instruction === old));
+    if (brief.deliverable.phase === 'review') return grantText(brief);
+    return attempt === 1 ? ' ' : draft;
+  }, { originalBrief, userRequest: instruction, singleText: true });
+  assert.equal((await outcome).text, draft);
+  assert.ok(calls.length >= 3);
+  assert.deepEqual(task.acceptance.checks, [old]);
+});
+
+test('successive canvas edits agree on the final clause in writing, review and joint review', async () => {
+  const old = '声画必须同步', first = '声音提前一秒', last = '声音提前两秒';
+  const marker = '\n\n用户最新补充（与先前要求冲突时以本条为准）\n';
+  const originalBrief = '写开场。' + old + '。';
+  for (const previous of [old, first]) {
+    const instruction = ['写摄影方案', '将「' + old + '」改为「' + first + '」', '将「' + previous + '」改为「' + last + '」'].join(marker);
+    const task = { id: 'pic', kind: 'text', title: '摄影', instruction, acceptance: { checks: [last] } };
+    const { outcome, calls } = runTaskWithReplies(task, brief =>
+      brief.deliverable.phase === 'review' ? grantText(brief) : '钟响两秒后，灯亮。',
+    { originalBrief, userRequest: instruction });
+    await outcome;
+    assert.ok(calls.length >= 2);
+    for (const brief of calls) assert.equal(brief.goal, '写开场。声音提前两秒。');
+    const gate = { id: 'gate', kind: 'analysis', qualityGate: 'joint-repair', dependsOn: ['pic','sound'] };
+    const inputs = { pic: { text: '灯亮了' }, sound: { text: '钟响两秒' } };
+    const jointChanges = gate.dependsOn.map(id => ({ id, userInstruction: true, instruction }));
+    await runTaskWithReplies(gate, brief => {
+      assert.deepEqual(brief.reviewChecks, [last]);
+      assert.deepEqual(brief.replacedChecks, [{ old, next: last }]);
+      return JSON.stringify({ findings: brief.drafts.map(d => ({ id: d.id, status: 'pass', quote: d.content, reason: '钟响后两秒灯亮' })), missing: [] });
+    }, { inputs, jointChanges, userRequest: originalBrief }).outcome;
+  }
 });

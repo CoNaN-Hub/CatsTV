@@ -56,3 +56,11 @@
 @keyframes agent-rework { 0%, 65% { transform: none; } 22% { transform: translate(-2px, -1px); } 42% { transform: translate(2px, -1px); } }
 @keyframes agent-scan { 0%, 82% { transform: translateX(-50%); } 42% { transform: translateX(-75%); } 74% { transform: translateX(-25%); } }
 @keyframes agent-ack { 0%, 75% { transform: none; } 30% { transform: translateY(-2px); } }
+
+.canvas-project-agent-avatar {
+    display: inline-flex;
+    vertical-align: middle;
+    margin-inline-end: 6px;
+}
+.canvas-project-agent-avatar .canvas-team-avatar { --sprite-size: 20px; }
+.canvas-dispatch-project-task .canvas-project-agent-avatar .canvas-team-avatar { --sprite-size: 24px; }

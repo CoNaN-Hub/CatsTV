@@ -14,6 +14,7 @@ export async function runGoalProjectImage(job, { models, author, reviewer, signa
   const { task, lease } = job;
   const run = (stage, model, prompt, data, image) => runGoalSpecialist({
     model, models, signal, budget, prompt, image, maxOutputTokens: 1500,
+    reserveReview: stage === 'image_prompt', finishAtToolLimit: true,
     tools: stage === 'image_prompt' ? authorTools : reviewerTools,
     guard: () => signal.throwIfAborted(), identity: [job.runId, stage],
     brief: { goal: job.userRequest || job.goal, context: job.context, upstreamRefs: job.inputs, resumeContext: goalResumeContext(job.checkpoint),

@@ -132,7 +132,11 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
   let reason = '';
   let model;
   let runtime;
+  const evalRemaining = Number(env.BEEFTV_AGENT_EVAL_REMAINING || Infinity);
   let dispatched = 0;
+  const sharedRemaining = () => Math.min(Number.isSafeInteger(evalRemaining) ? evalRemaining - dispatched : Infinity,
+    lifetimeBudget.limit > 0 ? lifetimeBudget.limit - lifetimeBudget.used : Infinity);
+
   let lastOutbound = null;
 
   async function initialize() {
@@ -181,7 +185,11 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
       turnId: entry.turn.turnId, canvasId: entry.canvasId, requestId: entry.input?.requestId,
       browserUserText: !goal && entry.input?.turnId === entry.turn.turnId && !entry.input?.attachments?.length
         ? entry.input?.userText : undefined });
-    if (goal) active.unpinnedSignatures = budget.unpinnedSignatures;
+    if (goal) {
+      active.localRuntime = localRuntime;
+      active.sharedRemaining = sharedRemaining;
+      active.unpinnedSignatures = budget.unpinnedSignatures;
+    }
     return turnBudgetContext.run(active, fn);
   }
 
@@ -281,6 +289,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         if (budget) { budget.requests -= 1; budget.failure = lifetime; }
         throw budgetError(lifetime);
       }
+      budget?.projectDispatched?.();
       lastOutbound = { at: new Date().toISOString(), dispatchIndex: ++dispatched, origin: parsed.origin, path: parsed.pathname,
         model: requestModel || modelId, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId,
         requestId: budget?.requestId, ...(retryAttempt ? { retryAttempt, retryFromStatus: 503 } : {}) };
@@ -306,6 +315,6 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         lifetimeBudget: lifetimeBudget.limit, lifetimeUsed: lifetimeBudget.used }, lastOutbound };
   }
 
-  return { initialize, getModels, status, runWithBudget, get reason() { return reason; },
+  return { initialize, getModels, status, runWithBudget, sharedRemaining, get reason() { return reason; },
     getModelRef: () => ({ provider: PROVIDER_ID, modelId }) };
 }

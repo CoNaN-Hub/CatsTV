@@ -7,6 +7,7 @@ import { publicPlan } from './plan.mjs';
 import { prependStudioChanges, supplementContent } from './durable-extensions.mjs';
 import { goalRevisionSource, validGoalRevision } from './goal-team-tool.mjs';
 import { clarifiedGoalRequest } from './goal-project-tool.mjs';
+import { memoryRequest, memoryFingerprint } from './project-memory-write.mjs';
 import { scopedTextHash } from './goal-delivery.mjs';
 import { bindGoalNode, goalNodeDirection, isTextGoalNode } from './goal-node-scope.mjs';
 import { isTerminalSubmissionStatus, rollbackSupplementsInDoc } from './durable-detached-reconciler.mjs';
@@ -285,8 +286,11 @@ export function createDurableTurnAdmission({
           } : undefined;
           delete entry.turn.textHandoffContext;
           delete entry.turn.textHandoffReferences;
+          delete admittedInput.memoryBaseHash;
+          const memory = memoryRequest(admittedInput);
+          const captureMemory = memory ? canvas => { admittedInput.memoryBaseHash = memoryFingerprint(canvas, memory); } : undefined;
           const studioDiff = admittedInput.goalSummaryId ? '' : await refreshStudioDigest(entry, admittedInput.turnId,
-            { selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, computeDiff: true });
+            { memoryQuery: admittedInput.userText || '', selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, captureMemory, computeDiff: true });
           const textHandoffContext = entry.turn.textHandoffContext;
           let submittedContent = prependStudioChanges(expansion.content, studioDiff);
           if (admittedInput.clarifiedGoal) {

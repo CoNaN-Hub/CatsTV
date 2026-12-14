@@ -158,7 +158,7 @@ export function createOperationBridge({
   }
 
   async function opsRequest(method, apiPath, body, signal, turnId, goalLease, onActivity) {
-    const timeoutMs = apiPath === '/assistant/runtime/local-inference' ? 155000
+    const timeoutMs = apiPath === '/assistant/runtime/local-inference' ? (goalLease && body?.provider === 'codex' ? 245000 : 155000)
       : apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const headers = {

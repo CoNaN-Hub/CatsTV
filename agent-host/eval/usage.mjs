@@ -41,6 +41,13 @@ function fromUsageObject(usage, anthropicHint = false) {
 const mergeUsage = (base, next) => (base ? { ...base, ...next } : next);
 
 function fromChunk(chunk) {
+  if (chunk?.usageMetadata) {
+    const u = chunk.usageMetadata;
+    const input = num(u.promptTokenCount);
+    const total = num(u.totalTokenCount);
+    return fromUsageObject({ input_tokens: input, cached_tokens: u.cachedContentTokenCount ?? 0,
+      output_tokens: total !== undefined && input !== undefined ? total - input : undefined });
+  }
   const anthropicHint = isAnthropicChunk(chunk);
   return fromUsageObject(chunk?.usage, anthropicHint) ?? fromUsageObject(chunk?.message?.usage, anthropicHint)
     ?? fromUsageObject(chunk?.choices?.[0]?.usage) ?? fromUsageObject(chunk?.response?.usage);

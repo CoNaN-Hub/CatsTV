@@ -247,6 +247,9 @@ func TestCodexServerFixture(t *testing.T) {
 				os.Exit(4)
 			}
 			var account any = map[string]any{"type": "chatgpt", "email": "private@example.test"}
+			if scenario == "api-login" {
+				account = map[string]any{"type": "apiKey"}
+			}
 			if scenario == "signed-out" {
 				account = nil
 			}
@@ -393,5 +396,13 @@ func TestCodexJobBelowHomeIsolatesUserConfigOnce(t *testing.T) {
 	}
 	if _, err := codexMCPOverrides(home, work); err == nil {
 		t.Fatal("project MCP must still be rejected")
+	}
+}
+
+func TestCodexChatGPTOnlyRejectsAPILogin(t *testing.T) {
+	command, work := codexFixture(t, "api-login")
+	_, err := runCodex(t.Context(), command, Request{Kind: "text", Prompt: "test", RequireChatGPT: true}, work)
+	if err == nil || !strings.Contains(err.Error(), "只允许使用 ChatGPT") {
+		t.Fatalf("expected login refusal, got %v", err)
 	}
 }

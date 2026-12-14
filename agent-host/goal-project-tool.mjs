@@ -1,3 +1,6 @@
+import { remainingRequests } from './request-budget.mjs';
+import { bindProjectBrief, compileOutcomes, verifyOutcomeLinks, outcomesSchema, outcomeInstruction } from './goal-outcomes.mjs';
+import { assignSpecialists, completeNamedDrafts, specialties, verifyCoverage } from './goal-contract.mjs';
 import { createHash } from 'node:crypto';
 import { GOAL_ACCEPTANCE_SCHEMA } from './goal-rule-checks.mjs';
 import { goalTaskTextLength, withoutPlannerSentenceCount } from './goal-text-review.mjs';
@@ -99,8 +102,8 @@ export function goalProjectInstruction(imageEnabled) {
   const common = '多步调研、文字、Markdown、分镜、实际媒体生成或需要独立审稿时，用 goal_project_start 立项；只有真实依赖才填 dependsOn，无依赖可并行。多场次或长分镜按场次、镜头组分成独立子任务，让无关镜头继续执行。运行中用 goal_project_mutate 按真实工程和任务 ID 增补、重连或调整未验收任务，保留已验收交付。稿件用 text、markdown 或 script，资料核对用 analysis。用户明确给出字数范围时，在适用的子任务保留原字数并填写 acceptance.minChars 和 acceptance.maxChars。只有用户明确指定句数时才填 acceptance.sentenceCount，禁止把字数换算为句数或将额外句数写进任务指令和验收项。新建文字卡时省略 targetNodeId，由宿主创建交付卡。分镜的逐镜秒数填 acceptance.storyboard.shotDurations，固定对白填 exactDialogue，必填行字段填 acceptance.requiredFields。仅在多个合理对象或缺少必要信息时问一句。';
   const media = '实际图片、视频、音频用 image/video/audio 和 mediaMode="confirm"，每项提供同类型原卡 targetNodeId（无卡时先创建空白卡）。配音的 mediaOperation 填 synthesize，音乐填 generate。配音有用户指定的固定台词时逐字复制到 speechText，只填写要朗读的原文。用户在调度总台查阅数量、费用与生成输入后确认，立项后等待实际素材回填，再跑依赖任务。';
   const grouping = '本次要新建两张或以上彼此相关的交付卡时（例如同一场景的方案 A 和 B），给这些任务填写完全相同的 groupTitle。用简短主题给分组命名。不同主题、用户要求分开摆放、资料核对和更新已有卡片的任务省略 groupTitle。';
-  const decisions = '按交付所需的信息决定分工。先核对现有成果，复用通过验收的产物。能从现有资料完成的独立目标并行，依赖同一份设定的任务共享上游。角色连续性等跨镜头约束需要将相关原卡共同交给一个 analysis 任务逐项比较，下游制作等待比较通过。单项媒体由宿主按能力补充验收。新信息改变计划时，只改受影响的依赖和未完成项，不重复启动整个工程。';
-  return `${goalClarificationInstruction} ${decisions} ${common} ${grouping} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
+  const decisions = '独立选择专业分工。缺少现有项目依据时用 assistance 指定专长和具体问题，共用资料的问题逐字一致。已有前置任务直接用 dependsOn。将用户每项验收要求分配给对应任务的 acceptance.checks，不遗漏交付物。按交付所需的信息决定分工。先核对现有成果，复用通过验收的产物。能从现有资料完成的独立目标并行，依赖同一份设定的任务共享上游。角色连续性等跨镜头约束需要将相关原卡共同交给一个 analysis 任务逐项比较，下游制作等待比较通过。单项媒体由宿主按能力补充验收。新信息改变计划时，只改受影响的依赖和未完成项，不重复启动整个工程。';
+  return `${goalClarificationInstruction} ${outcomeInstruction} ${decisions} ${common} ${grouping} 立项时可在工具调用前说一两句自然的分工开场白，或用 opening 提供这段话。说明谁先做什么、成果放在哪里，不预称任务已完成。` + media + (imageEnabled ? '本机模拟图片可省略 mediaMode，模拟图片原卡修改继续用 goal_project_revise_image。' : '');
 }
 
 const text = { type: 'string' };
@@ -133,7 +136,7 @@ function taskSchema(deliveryControl = false) {
   } };
 }
 
-export function goalPrerequisiteTool({ request, lease, imageEnabled }) {
+export function goalPrerequisiteTool({ request, lease, imageEnabled, budget, draftsUntilJoint = 0 }) {
   return {
     name: GOAL_REQUEST_PREREQUISITE, label: GOAL_REQUEST_PREREQUISITE,
     description: '为当前任务申请阻塞交付的前置资料。任务 ID 在工程内唯一。补料默认作为工程内资料，写回画布时显式设置 deliverToCanvas。媒体任务需要指定原卡和生成确认方式。',
@@ -143,11 +146,21 @@ export function goalPrerequisiteTool({ request, lease, imageEnabled }) {
       alsoWaitTaskIds: taskIds,
     } },
     async execute(id, spec, signal) {
+      // Each new specialist needs a draft and a review before the parent resumes.
+      const published = spec.tasks.filter(t => t.deliverToCanvas && ['text', 'markdown', 'script'].includes(t.kind));
+      const reviewCost = draftsUntilJoint > 0 && published.length >= draftsUntilJoint ? 1 : 0;
+      if (remainingRequests(budget) < 2 || budget?.sharedRemaining?.() < 2 + 2 * spec.tasks.length + reviewCost) {
+        return { content: [{ type: 'text', text: '剩余额度不足以增派并完成审查。使用已有依据，明确未核实项，不得虚构确认。' }] };
+      }
+      const settle = budget?.holdHelpers?.(spec.tasks, reviewCost);
+      if (budget?.holdHelpers && !settle) return { content: [{ type: 'text', text: '前置任务 ID 已在计划中，请核对已有资料。' }] };
       try {
         await request({ ...spec, lease, idempotencyKey: id, tasks: spec.tasks.map(task => ({
           ...goalProjectMediaDefaults(task, imageEnabled), deliverToCanvas: mediaKinds.includes(task.kind) || (task.deliverToCanvas ?? false),
         })) }, signal);
+        settle?.(true);
       } catch (error) {
+        settle?.(false);
         if (error?.reason === 'goal_lease_lost' || signal?.aborted ||
             !/^(goal_|invalid_goal_)/u.test(error?.reason || '')) throw error;
         return { content: [{ type: 'text', text: error.message }] };
@@ -197,14 +210,24 @@ export function goalProjectMutationTool({ entry, state, update, projects }) {
 }
 
 export function goalProjectTool({ entry, state, update, projects }) {
+  const capacity = projects.sharedRemaining?.();
+  const guidance = Number.isFinite(capacity)
+    ? '本轮开始时共享余额约' + Math.max(0, capacity) + '次，含规划。每个文字或调研任务至少起草、审稿各一次，并行稿件系统会追加联合审查。保留独立交付和必需核实，合并非必要调研，避免重复安排终审，留出返修次数。'
+    : '';
   return {
     name: GOAL_PROJECT_START, label: GOAL_PROJECT_START, readOnly: false, replay: 'unsafe',
-    description: '按依赖启动后台目标工程。支持调研、文字、Markdown、分镜，以及用户确认后生成的图片、视频、音频。',
-    parameters: { type: 'object', additionalProperties: false, required: ['goal', 'tasks'], properties: {
+    description: '按依赖启动后台目标工程。支持调研、文字、Markdown、分镜，以及用户确认后生成的图片、视频、音频。' + guidance,
+    parameters: { type: 'object', additionalProperties: false, required: ['goal'], properties: {
+      outcomes: outcomesSchema,
       goal: { ...text, description: '忠实引用用户本次的目标和关键约束' },
       opening: { ...text, maxLength: 180, description: '可选的一两句自然派工开场白，只介绍接下来如何分工。' },
       context: { ...text, description: '已核实的背景和参考资料，供子 Agent 使用' },
-      tasks: { type: 'array', minItems: 1, maxItems: 16, items: taskSchema() },
+      tasks: { type: 'array', minItems: 1, maxItems: 16, items: { ...taskSchema(), properties: { ...taskSchema().properties,
+        assistance: { type: 'array', maxItems: 2, description: '可选，只读协助；相同问题共用核对结果。',
+          items: { type: 'object', additionalProperties: false, required: ['specialty', 'question'], properties: {
+            specialty: { type: 'string', enum: Object.keys(specialties) }, question: { type: 'string', minLength: 1, maxLength: 500 },
+          } } },
+      } } },
     } },
     async execute(_id, spec, signal) {
       const { active } = await state(entry);
@@ -212,20 +235,26 @@ export function goalProjectTool({ entry, state, update, projects }) {
         throw new Error('当前回合不能另起一个工程');
       }
       if (active.clarification) throw new Error('先等待用户提交澄清答复');
-      const { opening, ...plan } = spec;
+      const { opening, outcomes, ...plan } = spec;
       const userRequest = active.clarifiedGoal || active.userText?.trim() || '';
       const note = entry.projectNote;
       if (note?.turnId === active.turnId && note?.memory) {
         const context = [plan.context, note.memory].filter(Boolean).join('\n');
         if (Buffer.byteLength(context) <= 24000) plan.context = context;
       }
-      const tasks = plan.tasks.map(task => {
+      if (Boolean(outcomes) === Boolean(plan.tasks)) throw Error('请选择 outcomes 或 tasks 其中一种计划');
+      if (outcomes) plan.tasks = compileOutcomes(outcomes, userRequest);
+      plan.tasks = completeNamedDrafts(userRequest, plan.tasks);
+      plan.tasks = bindProjectBrief(userRequest, plan.tasks);
+      verifyCoverage(userRequest, plan.tasks);
+      const tasks = assignSpecialists(plan.tasks, userRequest).map(task => {
         const range = goalTaskTextLength(userRequest, task);
         const planned = range && !range.sentenceCount ? withoutPlannerSentenceCount(task) : task;
         const { minChars, maxChars, ...acceptance } = planned.acceptance ?? {};
         if (range) return { ...planned, acceptance: { ...acceptance, minChars: range.min, maxChars: range.max } };
         return minChars !== undefined || maxChars !== undefined ? { ...planned, acceptance } : planned;
       });
+      if (outcomes) verifyOutcomeLinks(tasks);
       const project = await projects.start(entry, { ...plan, tasks, userRequest: userRequest || plan.goal }, signal);
       if (!project?.id) throw new Error('目标工程未能保存');
       await update(entry, doc => {

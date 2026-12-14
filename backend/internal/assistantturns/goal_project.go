@@ -39,24 +39,31 @@ type GoalProjectSpec struct {
 }
 
 type GoalTaskSpec struct {
-	RepairRevision   int             `json:"repairRevision,omitempty"`
-	QualityGate      string          `json:"qualityGate,omitempty"`
-	RepairResourceID string          `json:"repairResourceId,omitempty"`
-	ID               string          `json:"id"`
-	Title            string          `json:"title"`
-	GroupTitle       string          `json:"groupTitle,omitempty"`
-	Instruction      string          `json:"instruction"`
-	Kind             string          `json:"kind"`
-	MediaMode        string          `json:"mediaMode,omitempty"`
-	MediaOperation   string          `json:"mediaOperation,omitempty"`
-	SpeechText       string          `json:"speechText,omitempty"`
-	TargetNodeID     string          `json:"targetNodeId,omitempty"`
-	DeliverToCanvas  bool            `json:"deliverToCanvas,omitempty"`
-	DependsOn        []string        `json:"dependsOn,omitempty"`
-	Acceptance       json.RawMessage `json:"acceptance,omitempty"`
+	RepairShot        int             `json:"repairShot,omitempty"`
+	PreservedRowsHash string          `json:"preservedRowsHash,omitempty"`
+	ReplyAs           string          `json:"replyAs,omitempty"`
+	RepairRevision    int             `json:"repairRevision,omitempty"`
+	QualityGate       string          `json:"qualityGate,omitempty"`
+	RepairResourceID  string          `json:"repairResourceId,omitempty"`
+	ID                string          `json:"id"`
+	Title             string          `json:"title"`
+	GroupTitle        string          `json:"groupTitle,omitempty"`
+	Instruction       string          `json:"instruction"`
+	Kind              string          `json:"kind"`
+	MediaMode         string          `json:"mediaMode,omitempty"`
+	MediaOperation    string          `json:"mediaOperation,omitempty"`
+	SpeechText        string          `json:"speechText,omitempty"`
+	TargetNodeID      string          `json:"targetNodeId,omitempty"`
+	DeliverToCanvas   bool            `json:"deliverToCanvas,omitempty"`
+	DependsOn         []string        `json:"dependsOn,omitempty"`
+	Acceptance        json.RawMessage `json:"acceptance,omitempty"`
 }
 
 type GoalTaskView struct {
+	DeliveryIssue       string `json:"deliveryIssue,omitempty"`
+	deliveryFingerprint string
+	HasRevisionDraft    bool       `json:"hasRevisionDraft,omitempty"`
+	OfflineRetryAt      *time.Time `json:"offlineRetryAt,omitempty"`
 	GoalTaskSpec
 	DependsOn         []string        `json:"dependsOn"`
 	RequestedByTaskID string          `json:"requestedByTaskId,omitempty"`
@@ -75,6 +82,7 @@ type GoalTaskView struct {
 }
 
 type GoalProjectView struct {
+	Paused           bool               `json:"paused"`
 	ID               string             `json:"id"`
 	CanvasID         string             `json:"canvasId"`
 	SessionID        string             `json:"sessionId"`
@@ -100,18 +108,28 @@ type GoalTaskLease struct {
 }
 
 type GoalTaskClaim struct {
-	Lease          GoalTaskLease              `json:"lease"`
-	RunID          string                     `json:"runId"`
-	CanvasID       string                     `json:"canvasId"`
-	SessionID      string                     `json:"sessionId"`
-	SourceTurnID   string                     `json:"sourceTurnId"`
-	PermissionMode string                     `json:"permissionMode"`
-	Goal           string                     `json:"goal"`
-	UserRequest    string                     `json:"userRequest,omitempty"`
-	Context        string                     `json:"context,omitempty"`
-	Task           GoalTaskView               `json:"task"`
-	Inputs         map[string]json.RawMessage `json:"inputs"`
-	Checkpoint     json.RawMessage            `json:"checkpoint,omitempty"`
+	OriginalBrief    string                     `json:"originalBrief,omitempty"`
+	JointChanges     []GoalReviewChange         `json:"jointChanges,omitempty"`
+	DraftsUntilJoint int                        `json:"draftsUntilJoint,omitempty"`
+	RequestFloors    map[string]int             `json:"requestFloors,omitempty"`
+	Lessons          []GoalLesson               `json:"lessons,omitempty"`
+	ProjectPlan      []GoalAssignment           `json:"projectPlan,omitempty"`
+	Peers            []GoalPeer                 `json:"peers,omitempty"`
+	Correspondence   []GoalExchange             `json:"correspondence,omitempty"`
+	SingleText       bool                       `json:"singleText,omitempty"`
+	SingleStoryboard bool                       `json:"singleStoryboard,omitempty"`
+	Lease            GoalTaskLease              `json:"lease"`
+	RunID            string                     `json:"runId"`
+	CanvasID         string                     `json:"canvasId"`
+	SessionID        string                     `json:"sessionId"`
+	SourceTurnID     string                     `json:"sourceTurnId"`
+	PermissionMode   string                     `json:"permissionMode"`
+	Goal             string                     `json:"goal"`
+	UserRequest      string                     `json:"userRequest,omitempty"`
+	Context          string                     `json:"context,omitempty"`
+	Task             GoalTaskView               `json:"task"`
+	Inputs           map[string]json.RawMessage `json:"inputs"`
+	Checkpoint       json.RawMessage            `json:"checkpoint,omitempty"`
 }
 
 func goalError(reason, message string) error {
@@ -128,6 +146,9 @@ func validateGoal(spec GoalProjectSpec) error {
 		return invalidGoalProject()
 	}
 	for _, task := range spec.Tasks {
+		if task.ReplyAs != "" {
+			return invalidGoalProject()
+		}
 		if err := validateGoalTaskSpec(task, 6000); err != nil {
 			return err
 		}
@@ -136,7 +157,7 @@ func validateGoal(spec GoalProjectSpec) error {
 }
 
 func validateGoalTaskSpec(task GoalTaskSpec, instructionLimit int) error {
-	if task.QualityGate != "" && (task.Kind != "analysis" || task.DeliverToCanvas || len(task.DependsOn) == 0 || (task.QualityGate != "repair" && task.QualityGate != "review")) {
+	if task.QualityGate != "" && (task.Kind != "analysis" || task.DeliverToCanvas || len(task.DependsOn) == 0 || (!jointGate(task.QualityGate) && task.QualityGate != "repair" && task.QualityGate != "review")) {
 		return invalidGoalProject()
 	}
 	if !goalTaskKey.MatchString(task.ID) ||
@@ -352,6 +373,10 @@ func loadGoalTasks(tx *gorm.DB, goalID string) ([]model.AssistantGoalTask, error
 	return tasks, err
 }
 
+func (spec GoalTaskSpec) supportsRevisionDraft() bool {
+	return spec.MediaMode == "" && (spec.Kind == "text" || spec.Kind == "markdown" || spec.Kind == "script")
+}
+
 func goalTaskView(row model.AssistantGoalTask) (GoalTaskView, error) {
 	var spec GoalTaskSpec
 	if err := json.Unmarshal([]byte(row.SpecJSON), &spec); err != nil {
@@ -360,9 +385,26 @@ func goalTaskView(row model.AssistantGoalTask) (GoalTaskView, error) {
 	if spec.DependsOn == nil {
 		spec.DependsOn = []string{}
 	}
-	return GoalTaskView{GoalTaskSpec: spec, DependsOn: spec.DependsOn, Revision: row.Revision, Status: row.Status,
+	var retryAt *time.Time
+	if row.Status == goalRunning && strings.HasPrefix(row.LeaseToken, offlineLeasePrefix) {
+		retryAt = row.LeaseUntil
+	}
+	var saved struct {
+		Draft struct{ Output string } `json:"revisionDraft"`
+	}
+	hasDraft := row.Status == goalFailed && !row.TargetChanged && spec.supportsRevisionDraft() &&
+		json.Unmarshal([]byte(row.CheckpointJSON), &saved) == nil && saved.Draft.Output != ""
+	var receipt goalGroupCheckpoint
+	if row.Status == goalCompleted && row.CheckpointJSON != "" {
+		_ = json.Unmarshal([]byte(row.CheckpointJSON), &receipt)
+	}
+	output := json.RawMessage(row.OutputJSON)
+	if len(receipt.CanvasEdit) > 0 && receipt.Fingerprint != "" {
+		output = receipt.CanvasEdit
+	}
+	return GoalTaskView{deliveryFingerprint: receipt.Fingerprint, HasRevisionDraft: hasDraft, OfflineRetryAt: retryAt, GoalTaskSpec: spec, DependsOn: spec.DependsOn, Revision: row.Revision, Status: row.Status,
 		RequestedByTaskID: row.RequestedByTaskID, SpawnDepth: row.SpawnDepth, PrerequisiteIDs: readGoalResume(row.CheckpointJSON).PrerequisiteIDs,
-		Output: json.RawMessage(row.OutputJSON), Failure: row.Failure, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt}, nil
+		Output: output, Failure: row.Failure, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt}, nil
 }
 
 func readGoal(tx *gorm.DB, row model.AssistantGoal) (GoalProjectView, error) {
@@ -370,7 +412,7 @@ func readGoal(tx *gorm.DB, row model.AssistantGoal) (GoalProjectView, error) {
 	if err != nil {
 		return GoalProjectView{}, err
 	}
-	result := GoalProjectView{ID: row.ID, CanvasID: row.CanvasID, SessionID: row.SessionID,
+	result := GoalProjectView{Paused: row.Paused, ID: row.ID, CanvasID: row.CanvasID, SessionID: row.SessionID,
 		SourceTurnID: row.SourceTurnID, LatestTurnID: row.SourceTurnID, Goal: row.Intent, UserRequest: row.UserRequest, Status: goalCompleted,
 		SummaryStatus: row.SummaryStatus, SummaryTurnID: row.SummaryTurnID, SummaryClaimedAt: row.SummaryClaimedAt,
 		Tasks: make([]GoalTaskView, 0, len(tasks)), PlanVersion: row.PlanVersion, MutationCount: row.MutationCount}
@@ -470,6 +512,7 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 		if failure == "" && saved.TargetChanged {
 			output, failure = nil, goalTargetChanged
 		}
+		workerFailed := failure != ""
 		var checkpoint string
 		if failure == "" {
 			task, parseErr := goalTaskView(saved)
@@ -478,7 +521,11 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 			}
 			if task.QualityGate != "" {
 				var replanned bool
-				replanned, failure, err = s.settleMediaReview(tx, &goal, task, output, now)
+				if jointGate(task.QualityGate) {
+					replanned, failure, err = s.settleJointReview(tx, &goal, task, &output, now)
+				} else {
+					replanned, failure, err = s.settleMediaReview(tx, &goal, task, output, now)
+				}
 				if replanned || err != nil {
 					return err
 				}
@@ -487,13 +534,24 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 			} else if task.Kind == "image" && task.DeliverToCanvas {
 				output, failure, err = s.finishGoalImage(tx, goal, lease, output)
 			} else {
-				output, failure, err = s.deliverGoalDraft(tx, goal, saved, task, output)
+				if supervisedDraft(task) {
+					var replanned bool
+					replanned, failure, err = s.checkGoalAtCommit(tx, &goal, task, now)
+					if replanned || err != nil {
+						return err
+					}
+				}
+				if failure == "" {
+					output, failure, err = s.deliverGoalDraft(tx, goal, saved, task, output)
+				} else {
+					output = nil
+				}
 			}
 			if err != nil {
 				return err
 			}
 			if failure == "" {
-				checkpoint, err = s.recordGoalGroupPlacement(tx, goal, task, output)
+				checkpoint, err = s.recordGoalDelivery(tx, goal, task, output)
 				if err != nil {
 					return err
 				}
@@ -502,7 +560,14 @@ func (s *Service) FinishGoalTask(userID string, lease GoalTaskLease, output json
 		status := goalCompleted
 		if failure != "" {
 			status = goalFailed
-			checkpoint = goalResumeJSON(readGoalResume(saved.CheckpointJSON))
+			resume := readGoalResume(saved.CheckpointJSON)
+			checkpoint = goalResumeJSON(resume)
+			if workerFailed && !saved.TargetChanged {
+				var spec GoalTaskSpec
+				if json.Unmarshal([]byte(saved.SpecJSON), &spec) == nil && spec.supportsRevisionDraft() {
+					checkpoint = revisionDraftCheckpoint(resume, saved.CheckpointJSON, "针对未通过项修订，保留原稿中符合要求的内容。")
+				}
+			}
 		}
 		update := goalLeaseFilter(tx, lease, now).Updates(map[string]any{
 			"status": status, "output_json": string(output), "failure": failure, "finished_at": now, "lease_until": nil,
@@ -524,10 +589,22 @@ func (s *Service) SaveGoalTaskCheckpoint(userID string, lease GoalTaskLease, che
 	}
 	// Resume metadata belongs to the plan. Ordinary worker checkpoints
 	// can replace execution data while keeping the current resume context.
-	merge := gorm.Expr(`json_patch(json_remove(?, '$.resumeHint', '$.prerequisiteIds'),
+	merge := gorm.Expr(`json_patch(json_remove(?, '$.resumeHint', '$.prerequisiteIds', '$.yieldOffline'),
 		json_object('resumeHint', json_extract(NULLIF(checkpoint_json, ''), '$.resumeHint'),
 			'prerequisiteIds', json_extract(NULLIF(checkpoint_json, ''), '$.prerequisiteIds')))`, string(checkpoint))
-	return s.updateGoalTaskLease(userID, lease, map[string]any{"checkpoint_json": merge})
+	fields := map[string]any{"checkpoint_json": merge}
+	var retry struct {
+		Yield    bool            `json:"yieldOffline"`
+		Attempts int             `json:"offlineRetries"`
+		Receipt  json.RawMessage `json:"receipt"`
+	}
+	if json.Unmarshal(checkpoint, &retry) == nil && retry.Yield && retry.Receipt == nil && (retry.Attempts == 1 || retry.Attempts == 2) {
+		// Fence the previous worker atomically with the draft. Keep the same
+		// revision and run budget, and use lease_until only as a retry deadline.
+		fields["lease_token"] = offlineLeasePrefix + uuid.NewString()
+		fields["lease_until"] = s.now().Add(time.Duration(retry.Attempts*retry.Attempts) * 5 * time.Second)
+	}
+	return s.updateGoalTaskLease(userID, lease, fields)
 }
 
 func (s *Service) RenewGoalTask(userID string, lease GoalTaskLease) error {

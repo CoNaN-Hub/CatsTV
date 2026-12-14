@@ -1,6 +1,15 @@
-import { superAgentScenarios } from './super-agent-scenarios.mjs';
+import { openCases, resolveSuperAgentScenarios, superAgentScenarios } from './super-agent-scenarios.mjs';
 
-const scenarioIds = new Set(superAgentScenarios.map(({ id }) => id));
+const catalog = [...superAgentScenarios, ...openCases.flatMap(id => resolveSuperAgentScenarios(id)), ...resolveSuperAgentScenarios('team-dialogue'), ...resolveSuperAgentScenarios('fog-repair'), ...resolveSuperAgentScenarios('fog-memory'), ...resolveSuperAgentScenarios('fog-background')];
+const scenarioIds = new Set(catalog.map(({ id }) => id));
+// Only publish IDs constructed from the test specification, never tool output or model text.
+const checkIds = new Map(catalog.map(scenario => [scenario.id, new Set(scenario.turns.flatMap(turn => [
+  ...['official-turn', 'timing', 'motifs', 'project', 'parallel', 'dependencies', 'recovery', 'unique-cards', 'manual-review', 'manual-binding', 'downstream', 'scoped-rework'].map(key => turn.id + ':' + key),
+  ...(scenario.id.startsWith('fog-') && openCases.includes(scenario.id) ? [turn.id + ':visual-sound'] : []),
+  ...(scenario.id === 'fog-conflict' ? [turn.id + ':separate-plans'] : []),
+  ...(turn.directResult ? ['card', 'fresh-session', 'answer', 'unchanged'].map(key => turn.id + ':' + key) : []),
+  ...(turn.deliveries || []).flatMap(d => ['binding', 'structure'].map(key => turn.id + ':' + d.id + ':' + key)),
+]))]));
 const statuses = { pass: '通过', fail: '失败', unchecked: '待复核', blocked: '受阻' };
 const stopReasons = {
   aborted_budget: '累计费用达到预算上限',
@@ -13,6 +22,7 @@ const stopReasons = {
   budget_unconfigured: '人民币评测预算未配置',
   price_unconfigured: '模型计量单价未配置',
   eval_turn_incomplete: '未取得本轮官方结束回执',
+  eval_review_incomplete: '独立审稿未取得足够的可核验证据',
   eval_project_timeout: '等待目标工程或汇总超时',
   eval_project_invalid: '工程与当前画布、回合或计划版本不匹配',
   eval_turn_timeout: '等待本轮结束超时',
@@ -71,6 +81,18 @@ function meterCoverage(runs, requestField, readValue) {
  * A run records observed decisions and transport-metered token/cost subtotals.
  * Null or omitted values mean unknown. Request counts qualify whether a subtotal is complete.
  */
+const creativeLabels = { camera: '镜头', audio: '声音', motifs: '线索', cause: '因果', brief: '题意' };
+const syncIssues = new Map([
+  ['uncertain', '审稿人无法确认同步'], ['invalid_result', '判定格式或理由不完整'],
+  ['missing_quotes', '未附引文'], ['invalid_card', '卡片编号无效'],
+  ['invalid_quote', '引文过短或与原稿不符'], ['unlinked_cards', '引文未对应摄影与声音两张独立卡片'],
+]);
+
+function safeMarks(marks) {
+  return Object.keys(creativeLabels).filter(key => ['pass', 'fail', 'unchecked'].includes(marks?.[key]))
+    .map(key => [key, marks[key]]);
+}
+
 export function summarizeSuperAgentRuns(runs) {
   const firstPass = runs.map((run) => run.firstPass).filter((value) => typeof value === 'boolean');
   const prechecks = runs.flatMap((run) => run.prechecks ?? [])
@@ -90,14 +112,20 @@ export function summarizeSuperAgentRuns(runs) {
 
   return {
     runCount: runs.length,
-    cases: runs.map(({ id, status, reasonCode, checks, creativeReview }) => ({
+    cases: runs.map(({ id, status, reasonCode, checks, failedChecks, skippedTurns, creativeReview, creativeChecks }) => ({
       id: scenarioIds.has(id) ? id : null,
       status: hasLabel(statuses, status) ? status : 'unchecked',
       reasonCode: hasLabel(stopReasons, reasonCode) ? reasonCode : null,
+      ...(isCount(skippedTurns) && skippedTurns > 0 ? { skippedTurns } : {}),
+      ...(Array.isArray(failedChecks) && failedChecks.length ? { failedChecks: failedChecks.filter(key => checkIds.get(id)?.has(key)) } : {}),
       ...(checks ? { checks: Object.fromEntries(['pass', 'fail', 'unavailable'].filter(key => isCount(checks[key])).map(key => [key, checks[key]])) } : {}),
-      ...(creativeReview === 'unchecked' ? { creativeReview } : {}),
+      ...(id === 'fog-conflict' && syncIssues.has(creativeChecks?.syncIssue) ? { syncIssue: creativeChecks.syncIssue } : {}),
+      ...(creativeChecks ? { creativeChecks: Object.fromEntries(safeMarks(creativeChecks)) } : {}),
+      ...(['pass', 'fail', 'unchecked'].includes(creativeReview) ? { creativeReview } : {}),
     })),
     requestCount: requestCounts.known === runs.length ? requestCounts.total : null,
+    projectDrafts: Object.fromEntries(['first', 'revised', 'edited', 'unknown'].map(key =>
+      [key, summarizeCounts(runs.map(run => run.projectDrafts?.[key])).total])),
     oneShotPass: rate(firstPass.filter(Boolean).length, firstPass.length),
     draftAttempts: summarizeCounts(runs.map((run) => run.draftAttempts)),
     rework: summarizeCounts(runs.map((run) => run.reworkCount)),
@@ -146,13 +174,15 @@ function formatCoverage(meter, summary) {
   return `请求覆盖未知，${meter.knownRuns}/${summary.runCount} 轮有计量数据`;
 }
 
-export function renderSuperAgentMarkdown(summary, { mode, stopReason, freeLocal } = {}) {
+export function renderSuperAgentMarkdown(summary, { mode, stopReason, freeLocal, freeGemini, codex } = {}) {
   const { runCount, cases, oneShotPass, draftAttempts, rework, rulePrecheck, qa, usage, cost } = summary;
-  const modeLabel = mode === 'real' ? '真实模型评测' : mode === 'fixture' ? 'fixture（离线验证）' : '未知';
+  const simulated = codex && mode === 'fixture';
+  const modeLabel = simulated ? 'fixture（含模拟响应，实际 CLI 次数见运行日志）' : mode === 'real' ? '真实模型评测' : mode === 'fixture' ? 'fixture（离线验证）' : '未知';
   const stopLabel = hasLabel(stopReasons, stopReason) ? stopReasons[stopReason] : null;
   const formatMoney = (amount) => Number(amount.toFixed(8)) || amount;
+  const drafts = summary.projectDrafts;
   const reworkCount = formatObserved(rework.known === runCount ? rework.total : null, rework.total, '次');
-  const costMethod = freeLocal === true && mode === 'real'
+  const costMethod = codex ? 'Codex CLI 内部请求数、Token 和用量费用未知。' : freeGemini ? '按已确认的 Gemini 免费层级统计。' : freeLocal === true && mode === 'real'
     ? '本次使用声明为免费的本地模型。'
     : '模型费用按已计量请求的 Token 和配置单价估算。';
 
@@ -164,28 +194,40 @@ export function renderSuperAgentMarkdown(summary, { mode, stopReason, freeLocal 
     '',
     '| 指标 | 结果 | 统计样本 |',
     '| --- | --- | --- |',
-    `| 一次通过率 | ${formatRate(oneShotPass)} | ${oneShotPass.denominator}/${runCount} 轮有一次通过判定 |`,
+    ...(drafts && Object.values(drafts).some(Boolean) ? [
+      `| 后台文字与分镜最终回执 | 稿号 1 共 ${drafts.first} 份，稿号大于 1 共 ${drafts.revised} 份 | 人工编辑 ${drafts.edited} 份，稿号未确认 ${drafts.unknown} 份。重新派工可能重置稿号 |`,
+    ] : []),
+    `| 首稿内部审查通过率 | ${formatRate(oneShotPass)} | ${oneShotPass.denominator}/${runCount} 轮有首稿审查记录 |`,
     `| 平均每个场景草稿尝试次数 | ${draftAttempts.mean?.toFixed(2) ?? '未知'} | ${draftAttempts.known}/${runCount} 个场景有尝试次数 |`,
     `| 返工次数 | ${reworkCount}（平均 ${rework.mean?.toFixed(2) ?? '未知'}） | ${rework.known}/${runCount} 轮有返工次数 |`,
     `| 规则预检拦截率 | ${formatRate(rulePrecheck)} | ${rulePrecheck.denominator}/${rulePrecheck.eligible} 次适用预检有结果 |`,
     `| QA 误报率 | ${formatRate(qa.falsePositive)} | 人工判为通过且 QA 有结论 |`,
     `| QA 漏报率 | ${formatRate(qa.falseNegative)} | 人工判为失败且 QA 有结论 |`,
+    ...(simulated ? [`| 评测步骤 | ${summary.requestCount ?? '未知'} | 含模拟响应 |`] : codex ? [`| Codex CLI 调用 | ${summary.requestCount ?? '未知'} | 按本机调用计数 |`] : [
     `| 输入 Token | ${formatObserved(usage.promptTokens, usage.knownPromptTokens, 'token')} | ${formatCoverage(usage, summary)} |`,
     `| 输出 Token | ${formatObserved(usage.completionTokens, usage.knownCompletionTokens, 'token')} | ${formatCoverage(usage, summary)} |`,
-    `| 模型费用估算 | ${formatObserved(cost.totalCny, cost.knownCny, '元', formatMoney)} | ${formatCoverage(cost, summary)} |`,
+    `| 模型费用估算 | ${formatObserved(cost.totalCny, cost.knownCny, '元', formatMoney)} | ${formatCoverage(cost, summary)} |`]),
     '',
     `在 ${qa.labeled} 次人工标注中，有 ${qa.compared} 次取得了可比对的 QA 结论。${costMethod}`,
   ];
 
   if (cases.length > 0) {
     lines.push('', '| 场景 | 自动检查结论 | 通过 / 失败 / 缺证据 | 创作质量 |', '| --- | --- | --- | --- |');
-    for (const { id, status, reasonCode, checks, creativeReview } of cases) {
+    for (const { id, status, reasonCode, checks, skippedTurns, creativeReview } of cases) {
       const scenario = scenarioIds.has(id) ? id : '未识别场景';
       const statusLabel = hasLabel(statuses, status) ? statuses[status] : statuses.unchecked;
       const reason = hasLabel(stopReasons, reasonCode) ? `（${stopReasons[reasonCode]}）` : '';
       const evidence = checks ? `${checks.pass || 0} / ${checks.fail || 0} / ${checks.unavailable || 0}` : '未运行';
-      lines.push(`| ${scenario} | ${statusLabel}${reason} | ${evidence} | ${creativeReview === 'unchecked' ? '待人工评阅' : '—'} |`);
+      lines.push(`| ${scenario} | ${statusLabel}${reason}${skippedTurns ? `（未执行 ${skippedTurns} 轮）` : ''} | ${evidence} | ${creativeReview === 'pass' ? '模型评阅通过' : creativeReview === 'fail' ? '模型评阅未通过' : creativeReview === 'unchecked' ? '待人工评阅' : '—'} |`);
     }
+  }
+  for (const item of cases) {
+    const marks = safeMarks(item.creativeChecks);
+    if (marks.length && scenarioIds.has(item.id)) lines.push('', item.id + ' 创意评阅 ' + marks.map(([key, status]) =>
+      creativeLabels[key] + ({ pass: '通过', fail: '未通过', unchecked: '待核实' })[status]).join('、'));
+    if (item.id === 'fog-conflict' && syncIssues.has(item.syncIssue)) lines.push('', '声画同步待核实，' + syncIssues.get(item.syncIssue));
+    const failures = item.failedChecks?.filter(key => checkIds.get(item.id)?.has(key));
+    if (failures?.length) lines.push('', item.id + ' 未通过的检查包括 ' + failures.join('、'));
   }
   return lines.join('\n');
 }

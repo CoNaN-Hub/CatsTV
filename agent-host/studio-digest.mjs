@@ -328,7 +328,7 @@ function boundGenerationResult(node) {
   return `nodeId=${node.id} resourceId=${id} taskId=${taskId}`;
 }
 
-export function buildStudioDigest(canvas, { maxBytes = 3600, recentGoals, selectedNodeIds = [], continuation = false } = {}) {
+export function buildStudioDigest(canvas, { maxBytes = 3600, memoryQuery, recentGoals, selectedNodeIds = [], continuation = false } = {}) {
   const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : [];
   const connections = Array.isArray(canvas?.connections) ? canvas.connections : [];
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -353,7 +353,7 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, recentGoals, select
     const results = selected.slice(0, 8).map(boundGenerationResult).filter(Boolean);
     if (results.length) lines.push(`目标卡当前绑定的产物（按 taskId 核对本次任务；检查时直接给 media_overview 传 nodeId 和 resourceId）：${results.join('；')}`);
   }
-  const memory = projectNotePreview(nodes);
+  const memory = projectNotePreview(nodes, memoryQuery, selectedNodeIds);
   if (memory) lines.push(memory);
   if (recentGoals?.length) lines.push(historyPreview(recentGoals));
   const documents = nodes.filter(node => !isProjectNote(node) && !MEDIA.has(node.type) && node.type !== 'script');

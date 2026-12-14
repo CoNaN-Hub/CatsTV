@@ -44,7 +44,9 @@ if (!LISTEN_FD && !PORT_RAW && !LISTEN_PIPE) {
 }
 const PORT = Number(PORT_RAW || 0);
 const MODEL_ID = (process.env.BEEFTV_AGENT_MODEL || '').trim();
-const MODEL_API = (process.env.BEEFTV_AGENT_API || 'openai-completions').trim();
+import { agentApi } from './openai-route.mjs';
+const MODEL_API = agentApi((process.env.BEEFTV_AGENT_API || 'openai-completions').trim(),
+  process.env.BEEFTV_AGENT_BASE_URL?.trim(), MODEL_ID);
 const READ_ONLY_MODE = process.env.BEEFTV_AGENT_READ_ONLY === '1';
 
 for (const [name, value] of Object.entries({ BEEFTV_AGENT_HOST_TOKEN: HOST_TOKEN,
@@ -73,8 +75,23 @@ const ops = createOperationBridge({
 
 const modelDispatch = createModelDispatch({ dataDir: DATA_DIR, runId: RUN_ID, modelId: MODEL_ID, api: MODEL_API,
   ops, nativePartStore, turnBudgetContext });
+async function readLiveCanvas(entry, signal, turnId) {
+    const descriptor = ops.descriptors.get('canvas_get');
+    if (!descriptor || (entry.goalLease && (!descriptor.readOnly || !descriptor.goalTaskModes?.includes(entry.permissionMode)))) return null;
+    const { result } = await ops.opsRequest('POST', '/ops/canvas.get', { params: { canvasId: entry.canvasId } },
+      signal, entry.goalLease ? undefined : turnId || entry.turn.turnId, entry.goalLease);
+    const canvas = result?.canvas;
+    // Read the full Go document, not the operation wrapper or the paged model view.
+    // Stored empty documents may omit/null collections; other shapes are unknown.
+    if (result?.canvasId !== entry.canvasId || !canvas || typeof canvas !== 'object' || Array.isArray(canvas) ||
+        !Number.isSafeInteger(canvas.revision) || canvas.revision < 0 ||
+        (canvas.nodes != null && !Array.isArray(canvas.nodes)) ||
+        (canvas.connections != null && !Array.isArray(canvas.connections))) throw new Error('invalid_canvas_read_result');
+    return canvas;
+}
+
 const goalRuntime = READ_ONLY_MODE ? null : createGoalProjectRuntime({
-  ops, dataDir: DATA_DIR, modelDispatch, getDurable: () => durable, followTurn: followDurable,
+  ops, readLiveCanvas, dataDir: DATA_DIR, modelDispatch, getDurable: () => durable, followTurn: followDurable,
 });
 
 const legacy = createLegacyHistory({ sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT });
@@ -111,15 +128,8 @@ const durable = createDurableSessionStore({
     readCatalog:async (entry,signal,turnId,query={}) => (await ops.opsRequest('POST','/ops/skill.catalog',{params:query},signal,turnId || entry.turn.turnId)).result,
   },
   readCanvas: async (entry, signal, turnId) => {
-    if (!ops.descriptors.has('canvas_get')) return null;
-    const { result } = await ops.opsRequest('POST', '/ops/canvas.get', { params: { canvasId: entry.canvasId } }, signal, turnId || entry.turn.turnId);
-    const canvas = result?.canvas;
-    // Read the full Go document, not the operation wrapper or the paged model view.
-    // Stored empty documents may omit/null collections; other shapes are unknown.
-    if (result?.canvasId !== entry.canvasId || !canvas || typeof canvas !== 'object' || Array.isArray(canvas) ||
-        !Number.isSafeInteger(canvas.revision) || canvas.revision < 0 ||
-        (canvas.nodes != null && !Array.isArray(canvas.nodes)) ||
-        (canvas.connections != null && !Array.isArray(canvas.connections))) throw new Error('invalid_canvas_read_result');
+    const canvas = await readLiveCanvas(entry, signal, turnId);
+    if (!canvas) return null;
     const id = turnId || entry.turn.turnId;
     if (entry.superAgent && !entry.input?.goalNodeScope && !entry.input?.goalSummaryId && entry.goalHistory?.id !== id) {
       try {

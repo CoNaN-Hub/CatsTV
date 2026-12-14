@@ -35,11 +35,11 @@ function job(id, revision = 1, extra = {}) {
     task: { id, title: id, instruction: '核对依据', kind: 'analysis', dependsOn: [] }, inputs: {}, ...extra };
 }
 
-function startRuntime(t, { serve, dispatch, durable, followTurn }) {
+function startRuntime(t, { serve, dispatch, durable, followTurn, readLiveCanvas, sharedRemaining }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-mutation-'));
   const models = { getModel: () => model, streamSimple: (_model, context) => dispatch(context) };
   const runtime = createGoalProjectRuntime({
-    dataDir, getDurable: () => durable, followTurn,
+    dataDir, readLiveCanvas, getDurable: () => durable, followTurn,
     ops: {
       buildTools: () => [],
       opsRequest: (method, route, body, signal, turnId) => {
@@ -48,6 +48,7 @@ function startRuntime(t, { serve, dispatch, durable, followTurn }) {
       },
     },
     modelDispatch: {
+      sharedRemaining,
       getModels: () => models, getModelRef: () => ({ provider: 'fixture', modelId: 'fixture' }),
       runWithBudget(entry, execute) { entry.budget = {}; return execute(); },
     },
@@ -73,6 +74,13 @@ test('author requests prerequisite through Pi, releases its slot, then resumes w
   const sibling = '并行资料已核对。';
   const reunited = '口播按小雨天气设置。';
   const runtime = startRuntime(t, {
+    readLiveCanvas: async entry => {
+      const revision = entry.turn.turnId === 'goal:caller:2' ? 2 : 1;
+      return { revision, nodes: [
+        { id: 'voice', type: 'text', title: '项目记忆：口播', metadata: { content: revision === 1 ? '语气：轻快' : '语气：严肃' } },
+        { id: 'unused', type: 'text', title: '项目记忆：餐桌', metadata: { content: '材质：木头' } },
+      ] };
+    },
     async serve(route, body) {
       switch (route) {
         case 'goals/claim':
@@ -127,6 +135,10 @@ test('author requests prerequisite through Pi, releases its slot, then resumes w
     },
     dispatch({ messages }) {
       const brief = JSON.parse(messages.find(message => message.role === 'user').content);
+      if (brief.deliverable.title === 'caller') {
+        assert.match(brief.projectMemory.memory, brief.resumeContext ? /严肃/ : /轻快/);
+        assert.doesNotMatch(brief.projectMemory.memory, /木头/);
+      }
       const tools = getCurrentTools(messages);
       if (brief.deliverable.phase === 'review') return review(brief, tools);
       assert.ok(tools.some(tool => tool.name === authorTool));
@@ -285,4 +297,45 @@ test('a running project adjustment receives the current task graph and can only 
     await fixture?.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('dispatch checks the current balance after compiling the joint review and preserves exact-fit plans', async t => {
+  let remaining = 4;
+  const posted = [];
+  const runtime = startRuntime(t, { sharedRemaining: () => remaining, serve(route, body) {
+    if (route === 'goals/claim') return [];
+    posted.push(body);
+    return { id: 'g', tasks: body.tasks };
+  } });
+  const start = () => runtime.projects.start({ turn: { turnId: 't' } }, {
+    goal: '分别制作声画方案', tasks: ['摄影', '声音'].map((title, i) => ({ id: 'd' + i, title, kind: 'text', instruction: '成稿' })),
+  });
+  await assert.rejects(start(), /至少需要 5 次.*剩余 4 次/);
+  assert.equal(posted.length, 0);
+  remaining++;
+  await start();
+  assert.equal(posted[0].tasks[2].qualityGate, 'joint-repair');
+});
+
+test('a terminal cross-draft brief fits the five-call budget without duplicating review or losing checks', async t => {
+  const posted = [];
+  const runtime = startRuntime(t, { sharedRemaining: () => 5, serve(route, body) {
+    if (route === 'goals/claim') return [];
+    posted.push(body);
+    return { id: 'g', tasks: body.tasks };
+  } });
+  const drafts = ['摄影', '拟音'].map((title, i) => ({ id: 'd' + i, title, kind: 'text', instruction: '成稿' }));
+  const audit = { id: 'verify', title: '合拍把关', kind: 'analysis', dependsOn: ['d0', 'd1'],
+    instruction: '连续性监制。核对两稿的时间线与声画同步。', acceptance: { checks: ['脚步声先出现', '空桥时声音停止'] } };
+  const start = extra => runtime.projects.start({ turn: { turnId: 't' } }, {
+    goal: '分别制作声画方案', tasks: [...drafts, { ...audit, ...extra }],
+  });
+  await start({});
+  assert.equal(posted[0].tasks.length, 3);
+  assert.deepEqual(posted[0].tasks[2], { ...audit, deliverToCanvas: false, qualityGate: 'joint-repair' });
+  for (const extra of [{ instruction: '核对两稿后另写一份排期' }, { title: '终审后补写报告' },
+    { instruction: '梳理对白「核对两稿的时间线」' }, { instruction: '审查原始素材' }]) {
+    await assert.rejects(start(extra), /至少需要 7 次/);
+  }
+  assert.equal(posted.length, 1);
 });

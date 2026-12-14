@@ -101,7 +101,7 @@ export function useCanvasAgentMotion(
 
 export function useCanvasAgentSteering(canvasId: string) {
     const client = useQueryClient();
-    return useCallback(async (item: CanvasAgentWork, instruction: string, requestId: string) => {
+    return useCallback(async (item: Pick<CanvasAgentWork, "projectId" | "taskId" | "revision">, instruction: string, requestId: string) => {
         if (item.revision === undefined) throw new Error("任务状态已变化，请查看最新进度");
         const detailKey = assistantGoalProjectKey(item.projectId);
         const listKey = assistantGoalProjectsKey(canvasId);

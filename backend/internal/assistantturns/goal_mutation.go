@@ -130,17 +130,18 @@ func (a GoalTaskAmend) apply(spec *GoalTaskSpec) {
 }
 
 type GoalMutationView struct {
-	ID                 string                 `json:"id"`
-	TurnID             string                 `json:"turnId,omitempty"`
-	PlanVersion        int                    `json:"planVersion"`
-	Actor              string                 `json:"actor"`
-	ActorTitle         string                 `json:"actorTitle,omitempty"`
-	Reason             string                 `json:"reason"`
-	AddedTaskIDs       []string               `json:"addedTaskIds,omitempty"`
-	AddedTasks         []goalMutationTaskView `json:"addedTasks,omitempty"`
-	RewiredTaskIDs     []string               `json:"rewiredTaskIds,omitempty"`
-	CreatedAt          time.Time              `json:"createdAt"`
-	revisedTaskIntents []string
+	ID                  string                 `json:"id"`
+	TurnID              string                 `json:"turnId,omitempty"`
+	PlanVersion         int                    `json:"planVersion"`
+	Actor               string                 `json:"actor"`
+	ActorTitle          string                 `json:"actorTitle,omitempty"`
+	Reason              string                 `json:"reason"`
+	AddedTaskIDs        []string               `json:"addedTaskIds,omitempty"`
+	AddedTasks          []goalMutationTaskView `json:"addedTasks,omitempty"`
+	RewiredTaskIDs      []string               `json:"rewiredTaskIds,omitempty"`
+	CreatedAt           time.Time              `json:"createdAt"`
+	revisedTaskIntents  []string
+	revisedInstructions []string
 }
 
 type goalMutationTaskView struct {
@@ -179,6 +180,9 @@ func readGoalMutations(tx *gorm.DB, goal model.AssistantGoal) ([]GoalMutationVie
 				view.RewiredTaskIDs = append(view.RewiredTaskIDs, rewire.TaskID)
 			}
 			for _, amendment := range patch.AmendTasks {
+				if amendment.Instruction != nil {
+					view.revisedInstructions = append(view.revisedInstructions, amendment.TaskID)
+				}
 				if amendment.Instruction != nil || len(amendment.Acceptance) != 0 {
 					view.revisedTaskIntents = append(view.revisedTaskIntents, amendment.TaskID)
 				}
@@ -307,7 +311,10 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 			if err != nil {
 				return err
 			}
-			change.AmendTasks = []GoalTaskAmend{amendment}
+			change.AmendTasks, err = change.steer.sharedAmendments(goal.UserRequest, tasks, amendment)
+			if err != nil {
+				return err
+			}
 		}
 		change.Reason = strings.TrimSpace(change.Reason)
 		if change.Reason == "" || len(change.Reason) > 2400 || len(change.AddTasks) > goalMaxTasksPerMutation ||
@@ -321,7 +328,13 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 		if index := slices.IndexFunc(tasks, func(task goalTaskState) bool { return task.TaskID == caller.TaskID }); index >= 0 {
 			actorTitle = tasks[index].view.Title
 		}
+		if err := syncJointReview(tasks, &change); err != nil {
+			return err
+		}
 		if err := s.applyGoalGraphMutation(tx, goal, source, tasks, caller, change, now); err != nil {
+			return err
+		}
+		if err := s.reviewExpandedGoal(tx, goal, source, tasks, &change, now); err != nil {
 			return err
 		}
 		if err := s.recordGoalMutation(tx, &goal, change, actorTitle, now); err != nil {

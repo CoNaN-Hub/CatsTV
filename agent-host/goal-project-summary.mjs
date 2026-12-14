@@ -1,3 +1,4 @@
+import { isJointReview } from './goal-joint-review.mjs';
 import { projectAcceptance } from './goal-acceptance.mjs';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 
@@ -9,6 +10,7 @@ function deliveredNodeReceipts(tasks, assessments) {
   const seen = new Set();
   const delivered = [];
   for (const task of tasks) {
+    if (task.deliveryIssue || task.output?.canvasEdit) continue;
     if (assessments.has(task.id) && assessments.get(task.id).status !== 'pass') continue;
     const output = task.status === 'completed' && task.output;
     const nodeId = output?.nodeId;
@@ -24,8 +26,9 @@ function deliveredNodeReceipts(tasks, assessments) {
 }
 
 function summaryNextStep(tasks, deliveredNodes, assessments) {
+  if (tasks.some(task => task.deliveryIssue)) return '请先确认未交付或发生变化的卡片，画布上的修改已保留。';
   if (tasks.some(task => task.status !== 'completed')) return '可以先处理未交付的任务，已经交付的卡片可继续使用。';
-  if ([...assessments.values()].some(item => item.status !== 'pass')) return '请先处理未通过或尚未核实的素材。';
+  if ([...assessments.values()].some(item => item.status !== 'pass')) return '请先处理未通过或尚未核实的稿件和素材。';
   if (deliveredNodes.some(node => node.kind === 'script')) return '可以从这份分镜里挑一个镜头，继续细化画面和运镜。';
   if (deliveredNodes.length) return `可以从「${deliveredNodes[0].title}」继续细化。`;
   return undefined;
@@ -33,9 +36,14 @@ function summaryNextStep(tasks, deliveredNodes, assessments) {
 
 function summaryContent(project, deliveredNodes, assessments) {
   const snippets = new Map(deliveredNodes.map(node => [node.nodeId, node.snippet]));
-  const tasks = project.tasks.map(({ id, title, dependsOn, status, failure, output }) => ({
-    id, title, dependsOn, status, failure, assessment: assessments.get(id),
-    ...(status === 'completed' && output ? {
+  // Internal exchanges are inputs, not extra user deliveries. Keep failures
+  // visible so a blocked result still explains which evidence is missing.
+  const tasks = project.tasks.filter(t => !(t.status === 'completed' && t.kind === 'analysis' &&
+    (isJointReview(t) || t.replyAs || /^(?:expert_[a-f0-9]{20}|assist_\d+|outcome_\d+)$/.test(t.id))))
+    .map(({ id, title, dependsOn, status, failure, deliveryIssue, output }) => ({
+    id, title, dependsOn, status, failure, deliveryIssue, assessment: assessments.get(id),
+    ...(!deliveryIssue && status === 'completed' && output ? {
+      canvasEdit: output.canvasEdit === true,
       nodeId: output.nodeId,
       text: output.nodeId ? undefined : output.text?.slice(0, 1600),
       snippet: output.nodeId ? snippets.get(output.nodeId) : undefined,
@@ -51,10 +59,14 @@ function summaryContent(project, deliveredNodes, assessments) {
 
 function formatSummary(tasks) {
   const byId = new Map(tasks.map(task => [task.id, task]));
-  const delivered = [], incomplete = [];
+  const delivered = [], incomplete = [], reused = [];
   for (const task of tasks) {
     const title = inlineText(task.title);
-    if (task.assessment && task.assessment.status !== 'pass') {
+    if (task.deliveryIssue) {
+      incomplete.push(`- ${title} · ${inlineText(task.deliveryIssue)}`);
+    } else if (task.canvasEdit) {
+      reused.push(`- ${title}`);
+    } else if (task.status === 'completed' && task.assessment && task.assessment.status !== 'pass') {
       const issue = task.assessment.status === 'fail' ? '内容未通过核对 · ' + inlineText(task.assessment.evidence) : '内容尚未核实';
       incomplete.push(`- ${title}（已生成，${issue}）`);
     } else if (task.status === 'completed') {
@@ -68,10 +80,11 @@ function formatSummary(tasks) {
       incomplete.push(`- ${title} · ${inlineText(reason)}`);
     }
   }
-  const opening = delivered.length === 0 ? '这轮有几项工作还需要处理。' : incomplete.length
+  const opening = !delivered.length && reused.length && !incomplete.length ? '沿用了画布上的修改。' : delivered.length === 0 ? '这轮有几项工作还需要处理。' : incomplete.length
     ? `这次先交付了 ${delivered.length} 项，剩下的进度也一并记在这里。`
     : `这次的 ${delivered.length} 项工作都交付了。`;
   return [opening, delivered.length && `**已交付**\n\n${delivered.join('\n')}`,
+    reused.length && `**沿用的画布修改**\n\n${reused.join('\n')}`,
     incomplete.length && `**未交付或待验收**\n\n${incomplete.join('\n')}`].filter(Boolean).join('\n\n');
 }
 

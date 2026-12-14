@@ -275,8 +275,3 @@ func readCodexAccountType(ctx context.Context, p *codexProcess) (string, error) 
 		return "", nil
 	}
 }
-
-func codexAccountConnected(ctx context.Context, p *codexProcess) (bool, error) {
-	account, err := readCodexAccountType(ctx, p)
-	return account != "", err
-}

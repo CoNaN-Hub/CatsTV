@@ -1,3 +1,4 @@
+import { ProjectAgentAvatar } from "@/components/canvas/canvas-agent-avatar";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Button } from "antd";
 import { ChevronRight, Crosshair } from "lucide-react";
@@ -7,6 +8,8 @@ import {
     type AssistantGoalProject, type AssistantGoalTask,
 } from "@/services/api/agent-assistant";
 import { CanvasAssistantReply } from "./canvas-assistant-turn";
+import { TaskSteering } from "./canvas-dispatch-task-steering";
+import { GoalControls } from "./canvas-dispatch-management";
 import { CanvasDispatchMediaOrder } from "./canvas-dispatch-media-order";
 
 const statusLabels = { queued: "待执行", running: "进行中", completed: "已完成", failed: "未交付", blocked: "等待依赖" };
@@ -24,14 +27,18 @@ function taskProgress(task: AssistantGoalTask, tasks: AssistantGoalTask[]) {
     const supplements = waiting.filter(dependency => dependency && task.prerequisiteIds?.includes(dependency.id));
     const waitingForMaterials = task.status === "queued" && supplements.length > 0;
     const source = task.spawnDepth > 0 ? tasks.find(candidate => candidate.id === task.requestedByTaskId) : undefined;
-    const origin = source ? `运行中补料 · 由「${source.title}」请求` : undefined;
+    const recipient = task.replyAs ? tasks.find(candidate => candidate.id === task.replyAs) : undefined;
+    const origin = source && recipient ? `「${source.title}」向「${recipient.title}」提问` : source ? `运行中补料 · 由「${source.title}」请求` : undefined;
     const relation = awaitingDependencies
         ? `等待${names(waiting)}${completed.length ? ` · 前置已完成 ${names(completed)}` : ""}`
         : dependencies.length ? `依赖${names(dependencies)}` : undefined;
     const mediaStage = task.status === "queued" && (task.mediaStatus === "pending" ? "等待确认生成" : task.mediaStatus === "submitted" ? "生成中" : undefined);
-    const status = mediaStage || (waitingForMaterials ? `等待补料：${names(supplements)}`
+    const awaitingReply = supplements.find(item => item?.replyAs);
+    const status = task.hasRevisionDraft && task.canRetry ? "原稿待返修" : task.offlineRetryAt ? "连接中断，等待自动重试" : mediaStage || (waitingForMaterials && awaitingReply && supplements.length === 1
+        ? `等待答复：${tasks.find(item => item.id === awaitingReply.replyAs)?.title ?? awaitingReply.title}`
+        : waitingForMaterials ? `等待补料：${names(supplements)}`
         : awaitingDependencies ? statusLabels.blocked : ready ? "可执行" : statusLabels[task.status]);
-    return { ready, status, relation: waitingForMaterials && supplements.length === waiting.length && !completed.length ? undefined : relation, origin };
+    return { ready, status, recipient, relation: waitingForMaterials && supplements.length === waiting.length && !completed.length ? undefined : relation, origin };
 }
 
 function mutationActor(actor: string, title?: string) {
@@ -40,19 +47,37 @@ function mutationActor(actor: string, title?: string) {
     return title || (actor.startsWith("subagent:") ? `子 Agent ${actor.slice("subagent:".length)}` : "子 Agent");
 }
 
-export function CanvasDispatchGoalProject({ project, onTask, onAdjust }: { project: AssistantGoalProject; onTask: (taskId: string) => void; onAdjust?: () => void }) {
+export function CanvasDispatchGoalProject({ project, onTask, onAdjust, readOnly = false }: { readOnly?: boolean; project: AssistantGoalProject; onTask: (taskId: string) => void; onAdjust?: () => void }) {
     const rows = project.tasks.map(task => ({ task, ...taskProgress(task, project.tasks) }));
     const ready = rows.filter(row => row.ready).length;
-    const running = rows.filter(row => row.task.status === "running").length;
-    const parallel = running + ready > 1;
-    const summary = [running > 0 && `${running} 项${running > 1 ? "并行" : ""}进行中`, ready > 0 && `${ready} 项可并行执行`].filter(Boolean).join("，");
+    const retrying = rows.filter(row => row.task.offlineRetryAt).length;
+    const running = rows.filter(row => row.task.status === "running" && !row.task.offlineRetryAt).length;
+    const completed = rows.filter(row => row.task.status === "completed").length;
+    const summary = [retrying > 0 && `${retrying} 项等待自动重试`, running > 0 && `${running} 项${running > 1 ? "并行" : ""}进行中`, ready > 0 && `${ready} 项${running + ready > 1 ? "可并行执行" : "可执行"}`].filter(Boolean).join("，");
+    const exchanges = rows.filter(row => row.recipient && row.origin);
     return <section className="canvas-dispatch-goal">
         <h3>{project.goal}</h3>
+        <GoalControls project={project} readOnly={readOnly}/>
         {onAdjust ? <Button type="text" size="small" onClick={onAdjust}>调整此工程</Button> : null}
-        {parallel ? <p className="canvas-dispatch-project-progress">{summary}</p> : null}
-        <ul>{rows.map(({ task, status, relation, origin }) => <li key={task.id}>
+        {rows.length > 0 && <div className="dispatch-task-progress">
+            <span>已完成 {completed} / {rows.length}</span>
+            <progress aria-label="已完成任务" value={completed} max={rows.length} />
+        </div>}
+        {summary && !project.paused && project.status === "running" ? <p className="canvas-dispatch-project-progress">{summary}</p> : null}
+        {exchanges.length > 0 && <details className="canvas-dispatch-mutations canvas-dispatch-exchanges">
+            <summary>协作问答 · {exchanges.length} 条</summary>
+            <ol>{exchanges.map(({ task, recipient, origin, status }) => <li key={task.id}>
+                <button type="button" onClick={() => onTask(task.id)}>
+                    <ProjectAgentAvatar task={task} owner={recipient} />{origin}<ChevronRight size={14} aria-hidden />
+                </button>
+                <p>{task.instruction}</p>
+                <p>{task.status === "completed" && task.output?.text ? task.output.text : status}</p>
+            </li>)}</ol>
+        </details>}
+        <ul>{rows.map(({ task, status, relation, origin, recipient }) => <li key={task.id}>
             <button type="button" className="canvas-dispatch-task canvas-dispatch-project-task" onClick={() => onTask(task.id)}>
-                <strong>{task.title}</strong><small className="canvas-dispatch-project-status">{status}</small><ChevronRight size={14} aria-hidden />
+                <strong><ProjectAgentAvatar task={task} owner={recipient} />{task.title}</strong><small className="canvas-dispatch-project-status">{project.paused && (task.status === "queued" || task.offlineRetryAt) ? "已暂停" : status}</small><ChevronRight size={14} aria-hidden />
+                <small className="canvas-dispatch-dependencies">{({ analysis: "分析", text: "文案", markdown: "文档", script: "分镜", image: "绘图", video: "视频", audio: "音频" })[task.kind]} Agent · {task.instruction}</small>
                 {origin ? <small className="canvas-dispatch-prerequisite-origin">{origin}</small> : null}
                 {relation ? <small className="canvas-dispatch-dependencies">{relation}</small> : null}
             </button>
@@ -99,7 +124,7 @@ export function CanvasDispatchGoalTask({ project, task, readOnly, onLocateNodes 
             void client.invalidateQueries({ queryKey: listKey });
         },
     });
-    const { status, relation, origin } = taskProgress(task, project.tasks);
+    const { status, relation, origin, recipient } = taskProgress(task, project.tasks);
     const output = task.output;
     const nodeId = output?.nodeId || (task.mediaProposalId && task.targetNodeId);
     const actions = (["cancel", "retry"] as const).filter(action => (action === "cancel" ? task.canCancel : task.canRetry) || pendingAction === action);
@@ -109,7 +134,7 @@ export function CanvasDispatchGoalTask({ project, task, readOnly, onLocateNodes 
     };
 
     return <section className="canvas-dispatch-goal canvas-dispatch-project-detail" role="log" aria-label={`${task.title}的会话记录`}>
-        <p>{task.instruction}</p>
+        <p><ProjectAgentAvatar task={task} owner={recipient} />{task.instruction}</p>
         <p role="status">{status}{task.kind === "image" ? ` · 第 ${task.revision ?? 1} 版` : ""}</p>
         {origin ? <p className="canvas-dispatch-prerequisite-origin">{origin}</p> : null}
         {relation ? <p className="canvas-dispatch-project-progress">{relation}</p> : null}
@@ -133,11 +158,13 @@ export function CanvasDispatchGoalTask({ project, task, readOnly, onLocateNodes 
         {nodeId ? <button type="button" className="canvas-dispatch-locate" onClick={() => onLocateNodes([nodeId])}>
             <Crosshair size={14} aria-hidden />{output?.nodeId ? "在画布上查看交付" : "在画布上查看原卡"}
         </button> : null}
+        {!readOnly && <TaskSteering project={project} task={task} busy={Boolean(pendingAction)} />}
         {task.failure ? <p role="status">{task.failure}</p> : null}
+        {task.hasRevisionDraft && task.canRetry ? <p className="canvas-dispatch-project-progress">已保留原稿和反馈。返修后会重新审稿，已完成的其他任务保持不变。</p> : null}
         {!readOnly && actions.length ? <div className="canvas-dispatch-project-actions">
             {actions.map(action => <Button key={action} size="small" danger={action === "cancel"} disabled={Boolean(pendingAction)}
                 aria-busy={pendingAction === action || undefined} onClick={() => act(action)}>
-                {pendingAction === action ? pendingLabels[action] : actionLabels[action]}
+                {pendingAction === action ? pendingLabels[action] : action === "retry" && task.hasRevisionDraft ? "继续返修" : actionLabels[action]}
             </Button>)}
         </div> : null}
         {mutation.error ? <p role="alert">{mutation.variables === "cancel" ? "停止任务失败" : "重试任务失败"}。{mutation.error.message}</p> : null}

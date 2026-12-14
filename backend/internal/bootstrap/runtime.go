@@ -499,6 +499,7 @@ func (r *Runtime) Start() error {
 			if err := r.assistantHost.Start(opsURL, r.launchToken); err != nil {
 				log.Printf("内置创作助手宿主未启动（不影响应用启动）：%v", err)
 			}
+			go r.watchGoalHost(httpContext, opsURL)
 		}
 	}
 	if r.beefTV != nil {

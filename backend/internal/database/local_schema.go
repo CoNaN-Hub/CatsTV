@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 38
+const CurrentSchemaVersion int64 = 39
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -217,6 +217,9 @@ func canonicalLocalMigrations() []localMigration {
 		{version: 37, name: "assistant-goal-media-targets", apply: migrateAssistantGoalMediaTargets},
 		{version: 38, name: "assistant-generation-preferences", apply: func(tx *gorm.DB) error {
 			return ensureSQLiteColumn(tx, "assistant_turns", "generation_preferences_json", "TEXT")
+		}},
+		{version: 39, name: "assistant-goal-pause", apply: func(tx *gorm.DB) error {
+			return ensureSQLiteColumn(tx, "assistant_goals", "paused", "INTEGER NOT NULL DEFAULT 0")
 		}},
 	}
 }
@@ -677,6 +680,9 @@ func requireReconciledSchema(db *gorm.DB) error {
 		if err := requireAssistantGoalImages(db); err != nil {
 			return err
 		}
+	}
+	if version >= 39 && !db.Migrator().HasColumn(&model.AssistantGoal{}, "Paused") {
+		return fmt.Errorf("目标工程缺少暂停状态，请启用自动迁移")
 	}
 	if version >= 36 {
 		if err := requireAssistantGoalMutations(db); err != nil {

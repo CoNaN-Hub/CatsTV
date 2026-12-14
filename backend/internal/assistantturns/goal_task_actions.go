@@ -193,7 +193,11 @@ func endGoalTask(tx *gorm.DB, task *goalTaskState, status, failure string, now t
 func requeueGoalTask(tx *gorm.DB, task *goalTaskState) error {
 	fields := goalTaskResetFields(task.Revision + 1)
 	fields["status"] = goalQueued
-	fields["checkpoint_json"] = goalResumeJSON(readGoalResume(task.CheckpointJSON))
+	resume := readGoalResume(task.CheckpointJSON)
+	fields["checkpoint_json"] = goalResumeJSON(resume)
+	if task.Status == goalFailed && task.Failure != goalTaskCancelled && task.view.supportsRevisionDraft() {
+		fields["checkpoint_json"] = revisionDraftCheckpoint(resume, task.CheckpointJSON, "")
+	}
 	if err := tx.Model(&task.AssistantGoalTask).UpdateColumns(fields).Error; err != nil {
 		return err
 	}
@@ -257,4 +261,61 @@ func reopenGoalDescendants(tx *gorm.DB, tasks []goalTaskState, taskID string) er
 			return nil
 		}
 	}
+}
+
+// Pause drains existing leases. Their checkpoints remain available after a restart.
+func (s *Service) ControlGoalProject(userID, goalID, action string) (GoalProjectView, error) {
+	if !s.storeReady() {
+		return GoalProjectView{}, storeUnavailable()
+	}
+	var result GoalProjectView
+	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
+		goal, err := loadGoal(tx, userID, goalID)
+		if err != nil {
+			return err
+		}
+		tasks, err := loadGoalTaskStates(tx, goalID)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		live := false
+		for i := range tasks {
+			task := &tasks[i]
+			if !goalTaskLive(task.Status) {
+				continue
+			}
+			live = true
+			if action != "cancel" {
+				continue
+			}
+			if task.view.MediaMode == GoalMediaConfirm {
+				admitted, err := goalMediaAlreadySubmitted(tx, goal, *task)
+				if err != nil {
+					return err
+				}
+				if admitted {
+					return goalError("goal_task_cannot_cancel", "已有生成单提交，请先在原卡管理生成任务")
+				}
+			}
+			if err := endGoalTask(tx, task, goalFailed, goalTaskCancelled, now); err != nil {
+				return err
+			}
+		}
+		if !live || (action != "pause" && action != "resume" && action != "cancel") {
+			return goalError("goal_task_cannot_cancel", "当前工程没有可操作的任务")
+		}
+		goal.Paused = action == "pause"
+		if err := tx.Model(&goal).Update("paused", goal.Paused).Error; err != nil {
+			return err
+		}
+		if action == "cancel" {
+			if err := s.persistGoalSettlement(tx, &goal, tasks, now); err != nil {
+				return err
+			}
+		}
+		result, err = readGoal(tx, goal)
+		return err
+	})
+	return result, err
 }

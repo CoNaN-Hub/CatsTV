@@ -50,14 +50,15 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 	}
 	router := gin.New()
 	registerAssistantLocalInference(router, env.service, map[string]localcreation.Executor{"codex": run, "antigravity": run})
-	post := func(provider string, images []string) int {
+	send := func(provider string, images []string, turn, lease string) int {
 		data, err := json.Marshal(map[string]any{"provider": provider, "prompt": "look", "model": "model-a", "images": images})
 		if err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/assistant/runtime/local-inference", bytes.NewReader(data))
 		req.RemoteAddr = "127.0.0.1:12345"
-		req.Header.Set(assistantTurnHeader, turnID)
+		req.Header.Set(assistantTurnHeader, turn)
+		req.Header.Set("X-Beeftv-Goal-Lease", lease)
 		req.Header.Set(assistantHostTokenHeader, assistantTestHostToken)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -67,8 +68,13 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 		}
 		return rec.Code
 	}
+	post := func(provider string, images []string) int { return send(provider, images, turnID, "") }
 	if status := post("codex", []string{pngURL, jpegURL}); status != 200 || calls != 1 {
 		t.Fatalf("unexpected host response %d, calls %d", status, calls)
+	}
+	invalid := `{"goalId":"missing","taskId":"light","revision":1,"token":"expired"}`
+	if send("codex", nil, turnID, invalid) != http.StatusForbidden || send("codex", nil, "", invalid) < 400 || calls != 1 {
+		t.Fatal("invalid lease reached local model")
 	}
 	if _, err := os.Stat(workDir); !os.IsNotExist(err) {
 		t.Fatal("temporary inference directory survived the request")

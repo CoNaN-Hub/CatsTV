@@ -1,3 +1,4 @@
+import { memoryRequest, maintainMemory } from './project-memory-write.mjs';
 // 产品扩展、技能上下文与工具装配：与会话拥有者分离，只负责把业务工具、计划/现场/技能 section
 // 与模型请求前后的钩子装配进官方 Durable Registry。
 import crypto from 'node:crypto';
@@ -349,8 +350,8 @@ export async function installDurableExtensions({
   let selectedHostTools = tools;
   entry.pluginExtensions = [];
   entry.pluginTools = [];
-  entry.goalConfiguration = (scope = entry.input?.goalNodeScope, summary = Boolean(entry.input?.goalSummaryId), adjustment = Boolean(entry.input?.goalAdjustment)) =>
-    goal.configuration(scope, selectedHostTools, summary, adjustment);
+  entry.goalConfiguration = (scope = entry.input?.goalNodeScope, summary = Boolean(entry.input?.goalSummaryId), adjustment = Boolean(entry.input?.goalAdjustment), input = entry.input) =>
+    goal.configuration(scope, selectedHostTools, summary, adjustment, input);
 
   function wrapPluginExtensionForEntry(rawExtension) {
     if (!rawExtension || typeof rawExtension !== 'object') return null;
@@ -554,6 +555,20 @@ export async function installDurableExtensions({
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
         const doc = await state(entry);
         if (doc?.active?.stopped || doc?.active?.goalSummaryId) return;
+        if (memoryRequest(doc?.active)) {
+          const active = doc.active;
+          const signal = AbortSignal.timeout(10000);
+          const guard = async () => {
+            await authorization(entry, active.turnId);
+            const live = (await state(entry)).active;
+            if (live?.turnId !== active.turnId || live.stopped || live.supplementIds?.length || entry.generation.pendingInput ||
+                entry.generation.aborted || entry.generation.permissionMode === 'read-only') throw Error('memory write stopped');
+          };
+          try {
+            await maintainMemory({ active, read: () => readCanvas(entry, signal, active.turnId), tools: baseHostTools, signal, guard });
+          } catch { /* Final receipt is checked independently against the live canvas. */ }
+          return;
+        }
         const goalDecision = await goal.onYield(answer, doc?.active);
         if (goalDecision !== undefined) return goalDecision ?? undefined;
         if ((doc?.active?.supplementIds?.length || 0) > 0) return;

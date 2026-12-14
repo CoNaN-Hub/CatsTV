@@ -3,6 +3,7 @@ package model
 import "time"
 
 type AssistantGoal struct {
+	Paused           bool   `gorm:"not null;default:false"`
 	ID               string `gorm:"primaryKey"`
 	UserID           string `gorm:"not null;index:idx_assistant_goals_owner_canvas,priority:1"`
 	CanvasID         string `gorm:"not null;index:idx_assistant_goals_owner_canvas,priority:2"`

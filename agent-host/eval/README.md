@@ -296,3 +296,53 @@ BEEFTV_REAL_GEN_OUT=/tmp/real-gen go test ./internal/handler -run TestAssistantR
 - 第 3 轮的 `canvas.timeline.render` 是本地 ffmpeg 渲染任务（报告里显示 `timeline_render ffmpeg`），不调用付费上游，也不计入 `BEEFTV_REAL_GEN_MAX_TASKS`。收尾时先停宿主并等宿主进程退出，再查询、取消、再查询，避免宿主关闭后继续创建任务。
 - 已知限制：主模型图片检查走 `media.overview` / `media.inspect`，审片模型 `media.review` 只接受 MP4/WAV；真实网关若返回图片 URL，需保证该 URL 可被本地后端下载或被改写到代理。驱动不把密钥写入配置或报告。
 
+## 用本机 Codex CLI 评测 Super Agent
+
+默认回归使用模拟回答。在 backend 目录运行以下命令可离线检查两轮改稿、重复派工和次数上限。
+
+```sh
+go test ./internal/handler -run '^(TestSuperAgentRevisionRework|TestCodexEvalStoryboardReuse)$' -count=1
+```
+
+以下命令会使用真实 Codex 额度。先确认本机已用 ChatGPT 登录，替换模型 ID，并清除同前缀的 KEY、URL、BUDGET_CNY、FREE_LOCAL 和 GEMINI_FREE 环境变量。
+
+```sh
+BEEFTV_SUPER_AGENT_EVAL=1 \
+BEEFTV_SUPER_AGENT_EVAL_RUNTIME=codex \
+BEEFTV_SUPER_AGENT_EVAL_SCENARIO=revision-rework \
+BEEFTV_SUPER_AGENT_EVAL_MODEL='<本机可用模型 ID>' \
+BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS=20 \
+go test ./internal/handler -run '^TestSuperAgentLocalEvaluation$' -count=1 -timeout=20m
+```
+
+每次只跑一个场景一次。上限可设为 1–24，按宿主提交给 CLI 的推理调用串行计数。登录方式不符、调用失败或超过上限时停止，不回退到其他 API。报告中的 cli_invocation 无法反映 CLI 内部请求数、重试或实际费用。
+
+### 《雾桥档案》专项回归
+
+`revision-rework` 检查声音卡、分镜、色彩卡初稿和定向返修。15 项客观检查与待人工评阅的创作品质分开报告。失败时对照 `revision-diagnostics.json` 的版本和绑定，区分“已审未写回”和“尚未通过审核”。
+
+`fog-repair` 在隔离工程中先注入缺少场记的计划，再注入漏掉潮铃的场记初稿。8 项检查覆盖工程、两张卡的绑定与内容、依赖和唯一性。Go 另查灯光只写一次、场记写两次。运行 `go test ./internal/handler -run '^TestFogRepair$' -count=1` 可离线复测。选择 `TestFogRepairLive` 需设置 `BEEFTV_FOG_REPAIR_LIVE=1` 和上文的 MODEL、OUT，真实恢复最多 8 次 CLI 调用。混合模式报告含两次故障注入，真实调用以 Go 日志中的 `Codex CLI invocation` 为准。真实评测请求 low 推理强度，实际支持以 CLI 返回的模型能力为准。
+
+`fog-memory` 为单独选择的场景，不计入默认 P4 套件。第一次保存主角及雨衣，第二次只更改雨衣，第三次显式创建新会话，检查回答、节点唯一性和画布是否保持不变。检查总数为 9 项。
+
+`fog-background` 需单独选择 Codex 评测通道。12 项检查覆盖灯光与音效任务的执行时间重叠、场记依赖、三张卡的正文和审核绑定、工程汇总及中断恢复。评测在场记回执保存后、提交前强制停止隔离的 Agent 宿主，保留 Go 后端和数据库。重启后等待原租约自然到期（约 45 秒），检查新租约提交相同回执、调用次数不增长、画布没有重复卡片。CLI 请求仍按顺序执行。
+
+以下回归使用模拟模型、隔离的本地数据库和画布，不需要真实模型额度。在 backend 目录执行。
+
+```sh
+go test ./internal/handler -run '^(TestSuperAgentRevisionRework|TestFogMemoryAcrossSessions|TestFogBackground)$' -count=1
+go test ./internal/assistantturns -run '^TestGoalTaskExpiredLease' -count=1
+```
+
+在 agent-host 目录执行 `node --test goal-background.test.mjs project-memory-write.test.mjs` 检查失联、回执恢复和记忆写入冲突。模拟故障不计作真实模型成功次数。真实评测的调用上限只约束单次运行，跨场景复测应从总预算中扣除已用次数。
+
+后台回归还会在中断前调用调度总台的暂停接口，重启宿主后核对暂停状态，再恢复调度。暂停、恢复或状态核对失败均会中止回归。
+
+低额度下可单独运行混合回归。仅场记的撰写和审查使用 ChatGPT 登录的 Codex CLI，合计最多 2 次。规划、灯光和音效由固定测试数据提供。汇总报告保留 fixture 标记，requestCount 包含模拟步骤。真实 CLI 计数以 Go 测试日志中的 live recap Codex calls 为准。该模式不能替代全流程真实后台评测。
+
+```sh
+# 在 backend 目录执行，会消耗 Codex CLI 额度
+BEEFTV_FOG_LIVE_RECAP=1 BEEFTV_SUPER_AGENT_EVAL_MODEL='<本机可用模型 ID>' \
+BEEFTV_SUPER_AGENT_EVAL_OUT="$(mktemp -d)" \
+go test ./internal/handler -run '^TestFogBackgroundLiveRecap$' -v -count=1 -timeout=5m
+```

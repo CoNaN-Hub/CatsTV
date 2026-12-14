@@ -27,6 +27,9 @@ func (s *Service) goalMutationSource(tx *gorm.DB, goal model.AssistantGoal, turn
 }
 
 func (s *Service) applyGoalGraphMutation(tx *gorm.DB, goal model.AssistantGoal, source Record, tasks []goalTaskState, caller model.AssistantGoalTask, change goalGraphMutation, now time.Time) error {
+	if err := validateGoalQuestions(tasks, caller.TaskID, change); err != nil {
+		return err
+	}
 	patches, err := goalGraphPatches(tasks, caller, change)
 	if err != nil {
 		return err
@@ -167,6 +170,9 @@ func applyGoalTaskPatch(tx *gorm.DB, task *goalTaskState, patch *goalTaskPatch, 
 		}
 	}
 	fields["checkpoint_json"] = goalResumeJSON(resume)
+	if patch.waiting && task.Status == goalRunning && (patch.spec.Kind == "text" || patch.spec.Kind == "markdown") {
+		fields["checkpoint_json"] = revisionDraftCheckpoint(resume, task.CheckpointJSON, "核对新增依据后修订原稿，保留不受影响的内容。")
+	}
 	update := tx.Model(&task.AssistantGoalTask).Where("revision = ? AND status <> ?", task.Revision, goalCompleted).UpdateColumns(fields)
 	if update.Error != nil {
 		return update.Error
@@ -264,4 +270,35 @@ func (s *Service) validateGoalMutationTargets(tx *gorm.DB, goal model.AssistantG
 		}
 	}
 	return nil
+}
+
+// Keep only editable prose. A receipt or a ready-to-review draft from before
+// consultation must never bypass the author's reconciliation of new inputs.
+func revisionDraftCheckpoint(resume goalResumeCheckpoint, previous, guidance string) string {
+	type draft struct {
+		Output   string `json:"output"`
+		Feedback string `json:"feedback"`
+	}
+	var saved struct {
+		Text  string `json:"text"`
+		Draft draft  `json:"revisionDraft"`
+	}
+	if json.Unmarshal([]byte(previous), &saved) != nil {
+		return goalResumeJSON(resume)
+	}
+	if saved.Text != "" {
+		saved.Draft = draft{Output: saved.Text}
+	}
+	if saved.Draft.Output == "" {
+		return goalResumeJSON(resume)
+	}
+	saved.Draft.Feedback = guidance + saved.Draft.Feedback
+	raw, err := json.Marshal(struct {
+		goalResumeCheckpoint
+		Draft draft `json:"revisionDraft"`
+	}{resume, saved.Draft})
+	if err != nil || len(raw) > 64000 {
+		return goalResumeJSON(resume)
+	}
+	return string(raw)
 }

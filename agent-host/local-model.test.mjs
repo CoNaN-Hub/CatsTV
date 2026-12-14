@@ -82,3 +82,16 @@ test('Gemini web receives the current user text without local tools or workspace
   expect(inputs[0].prompt).toBe('仅回复连接通过');
   expect(await response.text()).not.toContain('"tool_calls"');
 });
+
+test('background inference sends only the lease as authority and keeps it out of the model prompt', async () => {
+  const goalLease = { goalId: 'g', taskId: 'recap', revision: 1, token: 'fixture-secret' };
+  const requests = [];
+  const ops = { async opsRequest(...args) { requests.push(args); return { text: 'done' }; } };
+  await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'codex',
+    model: payload.model, budget: { turnId: 'task-run', goalLease } });
+  expect(requests).toHaveLength(1);
+  const [, , input, , turn, lease] = requests[0];
+  expect(turn).toBeUndefined();
+  expect(lease).toEqual(goalLease);
+  expect(JSON.stringify(input)).not.toContain(goalLease.token);
+});

@@ -136,11 +136,14 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 		return Result{}, err
 	}
 	defer p.close()
-	connected, err := codexAccountConnected(ctx, p)
+	account, err := readCodexAccountType(ctx, p)
 	if err != nil {
 		return Result{}, err
 	}
-	if !connected {
+	if req.RequireChatGPT && account != "chatgpt" {
+		return Result{}, errors.New("本次评测只允许使用 ChatGPT 登录的 Codex")
+	}
+	if account == "" {
 		return Result{}, errors.New("请先在 Codex 中登录")
 	}
 	model := req.Model

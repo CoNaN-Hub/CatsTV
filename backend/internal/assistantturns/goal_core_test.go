@@ -225,3 +225,358 @@ func TestGoalScriptCreatesOneBoardBeyondInteractiveBatchSize(t *testing.T) {
 		t.Fatalf("canvas and storyboard receipt diverged: %#v, %#v", board, receipt)
 	}
 }
+
+func TestGoalSummaryAuditsLiveDraftsWithoutWriting(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "edited", Kind: "text", DeliverToCanvas: true, GroupTitle: "第一幕"},
+		{ID: "deleted", Kind: "markdown", DeliverToCanvas: true, GroupTitle: "第一幕"},
+		{ID: "kept", Kind: "script", DeliverToCanvas: true, GroupTitle: "第一幕"},
+	})
+	for range 3 {
+		claims, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(claims) != 1 {
+			t.Fatalf("claim: %v %v", claims, err)
+		}
+		output := json.RawMessage(`{"text":"原稿","review":{"approved":true}}`)
+		if claims[0].Lease.TaskID == "kept" {
+			output = json.RawMessage(`{"rows":[{"durationSeconds":5,"plotDescription":"走进房间"}],"review":{"approved":true}}`)
+		}
+		if err := fx.turns.FinishGoalTask(fx.userID, claims[0].Lease, output, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := fx.readCanvas(t)
+	var nodes []any
+	grouped := false
+	for _, v := range doc["nodes"].([]any) {
+		n := v.(map[string]any)
+		switch n["title"] {
+		case "第一幕":
+			grouped = true
+		case "edited":
+			n["metadata"].(map[string]any)["content"] = "修改后"
+		case "deleted":
+			continue
+		case "kept":
+			n["title"] = "重命名"
+		}
+		nodes = append(nodes, n)
+	}
+	if !grouped {
+		t.Fatal("expected automatic frame")
+	}
+	doc["nodes"] = nodes
+	fx.writeCanvas(t, doc)
+	before := fx.readCanvas(t)
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	got, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("summary: %v %v", got, err)
+	}
+	for _, task := range got[0].Tasks {
+		if task.Status != "completed" || (task.DeliveryIssue == "") != (task.ID == "kept") {
+			t.Errorf("%s: %s %s", task.ID, task.Status, task.DeliveryIssue)
+		}
+	}
+	if !reflect.DeepEqual(before, fx.readCanvas(t)) {
+		t.Fatal("audit changed canvas")
+	}
+}
+
+func TestGoalSupervisionStopsOnlyStaleDescendants(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "setting", Kind: "text", DeliverToCanvas: true},
+		{ID: "brief", DependsOn: []string{"setting"}},
+		{ID: "scene", Kind: "text", DeliverToCanvas: true, DependsOn: []string{"brief"}},
+		{ID: "final", DependsOn: []string{"scene"}},
+		{ID: "other", Kind: "text", DeliverToCanvas: true},
+	})
+	claim := func(id string) assistantturns.GoalTaskLease {
+		t.Helper()
+		got, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(got) != 1 || got[0].Lease.TaskID != id || len(got[0].ProjectPlan) != 3 {
+			t.Fatalf("expected %s, got %#v %v", id, got, err)
+		}
+		return got[0].Lease
+	}
+	draft := json.RawMessage(`{"text":"设定正文","review":{"approved":true}}`)
+	if err := fx.turns.FinishGoalTask(fx.userID, claim("setting"), draft, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, claim("brief"), json.RawMessage(`{"text":"原资料"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	doc := fx.readCanvas(t)
+	for _, v := range doc["nodes"].([]any) {
+		node := v.(map[string]any)
+		if node["title"] == "setting" {
+			node["metadata"].(map[string]any)["content"] = ""
+		}
+	}
+	fx.writeCanvas(t, doc)
+	claim("other")
+	got, err := fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := map[string]string{}
+	for _, task := range got.Tasks {
+		statuses[task.ID] = task.Status
+	}
+	if !reflect.DeepEqual(statuses, map[string]string{"setting": "completed", "brief": "completed", "scene": "failed", "final": "blocked", "other": "running"}) {
+		t.Fatal(statuses)
+	}
+}
+
+func TestGoalSupervisionRechecksSourcesAtCommit(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "setting", Kind: "text", DeliverToCanvas: true},
+		{ID: "scene", Kind: "markdown", DeliverToCanvas: true, DependsOn: []string{"setting"}},
+	})
+	claim := func() assistantturns.GoalTaskLease {
+		t.Helper()
+		jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("jobs %v, %v", jobs, err)
+		}
+		return jobs[0].Lease
+	}
+	draft := json.RawMessage(`{"text":"已审原稿","review":{"approved":true}}`)
+	if err := fx.turns.FinishGoalTask(fx.userID, claim(), draft, ""); err != nil {
+		t.Fatal(err)
+	}
+	lease := claim()
+	doc := fx.readCanvas(t)
+	nodes := doc["nodes"].([]any)
+	var kept []any
+	for _, node := range nodes {
+		if node.(map[string]any)["title"] != "setting" {
+			kept = append(kept, node)
+		}
+	}
+	doc["nodes"] = kept
+	fx.writeCanvas(t, doc)
+	before := fx.readCanvas(t)
+	for range 2 {
+		if err := fx.turns.FinishGoalTask(fx.userID, lease, draft, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil || got.Tasks[1].Status != "failed" || !got.Tasks[1].CanRetry || !reflect.DeepEqual(before, fx.readCanvas(t)) {
+		t.Fatalf("stale draft committed: %v %v", got.Tasks, err)
+	}
+	doc = fx.readCanvas(t)
+	doc["nodes"] = nodes
+	fx.writeCanvas(t, doc)
+	if _, err := fx.turns.RetryGoalTask(fx.userID, project.ID, "scene"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, claim(), draft, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err = fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil || got.Tasks[1].Status != "completed" {
+		t.Fatalf("retry failed: %v %v", got.Tasks, err)
+	}
+
+	// Even after a successful retry, a later change invalidates the dependent receipt.
+	doc = fx.readCanvas(t)
+	for _, node := range doc["nodes"].([]any) {
+		n := node.(map[string]any)
+		if n["title"] == "setting" {
+			n["metadata"].(map[string]any)["content"] = "用户修改"
+		}
+	}
+	fx.writeCanvas(t, doc)
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	summaries, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(summaries) != 1 || summaries[0].Tasks[1].DeliveryIssue != "上游《setting》需确认，请重新核对本项" {
+		t.Fatalf("missing dependent review %v %v", summaries, err)
+	}
+}
+
+func TestGoalRebaseFollowsNewCanvasSourceAcrossResearch(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "setting", Kind: "markdown", DeliverToCanvas: true},
+		{ID: "research", DependsOn: []string{"setting"}},
+		{ID: "scene", Kind: "text", DeliverToCanvas: true, DependsOn: []string{"research"}},
+		{ID: "other", Kind: "text", DeliverToCanvas: true},
+	})
+	claim := func(id string) assistantturns.GoalTaskClaim {
+		t.Helper()
+		got, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(got) != 1 || got[0].Lease.TaskID != id {
+			t.Fatalf("expected %s, got %#v %v", id, got, err)
+		}
+		return got[0]
+	}
+	finish := func(job assistantturns.GoalTaskClaim, text string) {
+		t.Helper()
+		output, _ := json.Marshal(map[string]any{"text": text, "review": map[string]any{"approved": true}})
+		if err := fx.turns.FinishGoalTask(fx.userID, job.Lease, output, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setting := claim("setting")
+	finish(setting, "红围巾")
+	old := claim("research")
+	finish(old, "主角戴红围巾")
+	doc := fx.readCanvas(t)
+	for _, v := range doc["nodes"].([]any) {
+		n := v.(map[string]any)
+		if n["title"] == "setting" {
+			n["metadata"].(map[string]any)["content"] = "蓝围巾"
+		}
+	}
+	fx.writeCanvas(t, doc)
+	before := fx.readCanvas(t)
+	research := claim("research")
+	var source struct {
+		Text       string
+		CanvasEdit bool
+		Review     json.RawMessage
+	}
+	if json.Unmarshal(research.Inputs["setting"], &source) != nil || !source.CanvasEdit || source.Text != "蓝围巾" || source.Review != nil || research.Lease.Revision != old.Lease.Revision+1 {
+		t.Fatalf("wrong source: %s", research.Inputs["setting"])
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, old.Lease, json.RawMessage(`{"text":"旧分析"}`), ""); err == nil {
+		t.Fatal("accepted old analysis")
+	}
+	finish(setting, "红围巾")
+	other := claim("other")
+	if other.Lease.Revision != 1 || !reflect.DeepEqual(before, fx.readCanvas(t)) {
+		t.Fatal("modified unrelated branch or canvas")
+	}
+	finish(research, "主角戴蓝围巾")
+	scene := claim("scene")
+	var input struct{ Text string }
+	if json.Unmarshal(scene.Inputs["research"], &input) != nil || input.Text != "主角戴蓝围巾" || scene.Lease.Revision != 2 {
+		t.Fatal("stale downstream input")
+	}
+	finish(scene, "他摘下蓝围巾。")
+	finish(other, "钟声响起。")
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	got, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(got) != 1 || got[0].ID != project.ID || got[0].MutationCount != 1 || got[0].Status != "completed" {
+		t.Fatalf("summary: %v %v", got, err)
+	}
+	for _, item := range got[0].Tasks {
+		if item.DeliveryIssue != "" {
+			t.Fatal(item.DeliveryIssue)
+		}
+	}
+}
+
+func TestGoalRebaseDuringReviewIsBoundedAndNeverWritesOldDraft(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "setting", Kind: "text", DeliverToCanvas: true},
+		{ID: "scene", Kind: "text", DeliverToCanvas: true, DependsOn: []string{"setting"}},
+	})
+	claim := func() assistantturns.GoalTaskClaim {
+		t.Helper()
+		jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("jobs %v, %v", jobs, err)
+		}
+		return jobs[0]
+	}
+	draft := json.RawMessage(`{"text":"红围巾","review":{"approved":true}}`)
+	if err := fx.turns.FinishGoalTask(fx.userID, claim().Lease, draft, ""); err != nil {
+		t.Fatal(err)
+	}
+	previous := "红围巾"
+	for i, color := range []string{"蓝围巾", "黄围巾", "白围巾", "绿围巾"} {
+		job := claim()
+		var input struct{ Text string }
+		if json.Unmarshal(job.Inputs["setting"], &input) != nil || input.Text != previous || job.Lease.Revision != i+1 {
+			t.Fatalf("input: %s r%d", job.Inputs["setting"], job.Lease.Revision)
+		}
+		doc := fx.readCanvas(t)
+		for _, v := range doc["nodes"].([]any) {
+			n := v.(map[string]any)
+			if n["title"] == "setting" {
+				n["metadata"].(map[string]any)["content"] = color
+			}
+		}
+		fx.writeCanvas(t, doc)
+		before := fx.readCanvas(t)
+		if err := fx.turns.FinishGoalTask(fx.userID, job.Lease, draft, ""); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(before, fx.readCanvas(t)) {
+			t.Fatal("stale scene wrote to canvas")
+		}
+		previous = color
+	}
+	got, err := fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil || got.MutationCount != 3 || got.Tasks[1].Status != "failed" || !got.Tasks[1].CanRetry {
+		t.Fatalf("unbounded revision: %+v %v", got, err)
+	}
+}
+
+func TestGoalRebasePreservesAlreadyDeliveredSibling(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "source", Kind: "text", DeliverToCanvas: true},
+		{ID: "first", Kind: "text", DeliverToCanvas: true, DependsOn: []string{"source"}},
+		{ID: "second", Kind: "text", DeliverToCanvas: true, DependsOn: []string{"source"}},
+	})
+	for range 2 {
+		jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("claim: %v %v", jobs, err)
+		}
+		if err := fx.turns.FinishGoalTask(fx.userID, jobs[0].Lease, json.RawMessage(`{"text":"旧设定","review":{"approved":true}}`), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := fx.readCanvas(t)
+	for _, v := range doc["nodes"].([]any) {
+		node := v.(map[string]any)
+		if node["title"] == "source" {
+			node["metadata"].(map[string]any)["content"] = "新设定"
+		}
+	}
+	fx.writeCanvas(t, doc)
+	before := fx.readCanvas(t)
+	if jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 1); err != nil || len(jobs) != 0 {
+		t.Fatalf("unexpected retry %v %v", jobs, err)
+	}
+	if err := fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	got, err := fx.turns.ClaimGoalSummaries(fx.userID, 1)
+	if err != nil || len(got) != 1 || got[0].ID != project.ID || got[0].MutationCount != 0 || !reflect.DeepEqual(before, fx.readCanvas(t)) {
+		t.Fatalf("unexpected change %v %v", got, err)
+	}
+	var reviewed, stopped int
+	for _, task := range got[0].Tasks {
+		if task.Status == "completed" && task.DeliveryIssue != "" {
+			reviewed++
+		}
+		if task.Status == "failed" && task.CanRetry {
+			stopped++
+		}
+	}
+	if reviewed != 2 || stopped != 1 {
+		t.Fatalf("want 2 reviews and 1 stopped task, got %d and %d", reviewed, stopped)
+	}
+}

@@ -1,3 +1,5 @@
+import { canvasGoalTaskAvatar } from "./canvas-agent-motion";
+import type { AssistantGoalTask } from "@/services/api/agent-assistant";
 import writerAvatar from "@/assets/agent-avatars/writer.png";
 import directorAvatar from "@/assets/agent-avatars/director.png";
 import visualAvatar from "@/assets/agent-avatars/visual.png";
@@ -24,5 +26,17 @@ export function AgentAvatar({ role, state, live, sourceTaskId, sourceProjectId }
                 <img src={AVATARS[role] ?? writerAvatar} width={64} height={16} alt="" draggable={false} />
             </span>
         </span>
+    </span>;
+}
+
+const expertIcons: Record<string, GoalTaskRole> = {
+    声音资料核对: "sound", 视觉参考核对: "visual", 叙事结构分析: "writer",
+};
+
+export function ProjectAgentAvatar({ task, owner = task }: { task: AssistantGoalTask; owner?: AssistantGoalTask }) {
+    const specialty = owner.kind === "analysis" && Object.hasOwn(expertIcons, owner.title) ? expertIcons[owner.title] : undefined;
+    return <span className="canvas-project-agent-avatar" aria-hidden="true">
+        <AgentAvatar role={specialty ?? canvasGoalTaskAvatar(owner.kind)} state={task.status === "queued" ? "pending" : task.status}
+            live={task.status === "running"} />
     </span>;
 }

@@ -14,7 +14,9 @@ import { CanvasGoalImageGrantControl } from "./canvas-goal-image-grant";
 import type { GoalAdjustmentTarget } from "./canvas-assistant-sidebar";
 import "./canvas-dispatch-panel.css";
 
-type Props = {
+import { ProjectNotes, projectNotes, type MemoryActions } from "./canvas-dispatch-management";
+
+type Props = MemoryActions & {
     route: CanvasDispatchRoute;
     data: { goals: DispatchGoal[]; loading: boolean; error: boolean; reload: () => void };
     assistant: CanvasAssistantController;
@@ -38,7 +40,9 @@ function DispatchTaskStatus({ canvasId, thread, announce }: { canvasId?: string 
     </small>;
 }
 
-export function CanvasDispatchPanel({ route, data, assistant, goalData, dockable, readOnly, nodes, onNavigate, onMain, onLocateNodes }: Props) {
+export function CanvasDispatchPanel({ route, data, assistant, goalData, dockable, readOnly, nodes, onNavigate, onMain, onLocateNodes, onSaveNote, onDeleteNote }: Props) {
+    const [memory, setMemory] = useState(false);
+    const notes = projectNotes(nodes);
     const headingId = useId();
     const heading = useRef<HTMLHeadingElement>(null);
     const active = route.kind === "task" ? findDispatchTask(data.goals, route) : undefined;
@@ -83,6 +87,10 @@ export function CanvasDispatchPanel({ route, data, assistant, goalData, dockable
                     <PanelLeftClose size={17} aria-hidden />
                 </button>
             </header>
+            {route.kind === "hub" && <div className="dispatch-tabs">
+                <button aria-pressed={!memory} onClick={() => setMemory(false)}>任务与协作</button>
+                <button aria-pressed={memory} onClick={() => setMemory(true)}>项目记忆 · {notes.length}</button>
+            </div>}
             {mainError ? <p className="canvas-dispatch-message" role="status">{mainError}</p> : null}
             {route.kind === "hub" && listError ? <div className="canvas-dispatch-message" role="status">
                 暂时无法读取目标工程。 <button type="button" onClick={() => void reloadList()}>重新读取目标工程</button>
@@ -90,13 +98,15 @@ export function CanvasDispatchPanel({ route, data, assistant, goalData, dockable
             {data.error ? <div className="canvas-dispatch-message" role="status">
                 部分任务记录暂时无法读取。 <button type="button" onClick={data.reload}>重新读取</button>
             </div> : null}
-            {active ? <SpecialistConversation key={JSON.stringify([active.goal.sessionId, active.goal.turnId, active.thread.latest.id])}
+            {route.kind === "hub" && memory ? <div className="canvas-assistant-log canvas-dispatch-log" data-canvas-wheel-scroll>
+                <ProjectNotes notes={notes} onLocateNodes={onLocateNodes} onSaveNote={readOnly ? undefined : onSaveNote} onDeleteNote={readOnly ? undefined : onDeleteNote}/>
+            </div> : active ? <SpecialistConversation key={JSON.stringify([active.goal.sessionId, active.goal.turnId, active.thread.latest.id])}
                 {...active} {...{ assistant, busy, readOnly, nodes, onLocateNodes }} /> :
                 <div className="canvas-assistant-log canvas-dispatch-log" aria-labelledby={headingId} data-canvas-wheel-scroll>
                     {project && selectedTask ? <CanvasDispatchGoalTask key={routeKey}
                         project={project} task={selectedTask} readOnly={readOnly} onLocateNodes={onLocateNodes} /> : null}
                     {route.kind === "hub" && assistant.canvasId && !readOnly ? <CanvasGoalImageGrantControl canvasId={assistant.canvasId} /> : null}
-                    {route.kind === "hub" ? goalProjects.map(goal => <CanvasDispatchGoalProject key={goal.id} project={goal}
+                    {route.kind === "hub" ? goalProjects.map(goal => <CanvasDispatchGoalProject key={goal.id} project={goal} readOnly={readOnly}
                         onAdjust={!readOnly && !busy && goal.status === "running" ? () => void openMain({ id: goal.id, canvasId: goal.canvasId, sessionId: goal.sessionId, goal: goal.goal }) : undefined}
                         onTask={taskId => onNavigate({ kind: "project-task", goalId: goal.id, taskId })} />) : null}
                     {route.kind === "hub" ? data.goals.map(goal => <section className="canvas-dispatch-goal" key={JSON.stringify([goal.sessionId, goal.turnId])}>

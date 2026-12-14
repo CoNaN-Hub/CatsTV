@@ -1,3 +1,4 @@
+import { memoryReceipt } from './project-memory-write.mjs';
 // Durable 1.5.0 会话视图监听、回合恢复、停止围栏与结算：
 // 使用官方 Conversation.watch 与 LiveDoc 驱动流式事件投影，保持与 durable-session-owner 解耦。
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
@@ -6,6 +7,7 @@ import { turnChange } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { supplementContent } from './durable-extensions.mjs';
 import { settleGoalTeam } from './goal-team-tool.mjs';
+import { finalDeliveryIssue, stoppedRevisionIssue } from './goal-save-approved.mjs';
 import { pendingCanvasDeliveries } from './goal-delivery.mjs';
 import { pendingGoalProposalHandoff } from './goal-media.mjs';
 import {
@@ -53,6 +55,7 @@ function mergeEntriesById(left, right) {
 }
 
 export function createDurableTurnLifecycle({
+  readCanvas,
   stateDoc,
   state,
   update,
@@ -140,8 +143,19 @@ export function createDurableTurnLifecycle({
     const awaitsMedia = team?.awaitingApproval || (team?.awaitingMedia &&
       (team.mediaObserved || entry.turn.proposals.some(proposal => proposal.specialist)));
     if (active.agentMode === 'super' && !completion.cancelled && !completion.error) {
+      const memory = await memoryReceipt(active, () => readCanvas(entry, AbortSignal.timeout(8000), active.turnId));
+      if (memory) Object.assign(completion, memory);
       const pending = pendingCanvasDeliveries(active);
-      if (pending.length) {
+      const mismatch = !pending.length && await finalDeliveryIssue(active,
+        () => readCanvas(entry, AbortSignal.timeout(10000), active.turnId));
+      const stopped = stoppedRevisionIssue(team);
+      if (stopped) {
+        completion.errorReason = 'goal_team_incomplete';
+        completion.reply = completion.error = stopped;
+      } else if (mismatch) {
+        completion.errorReason = 'goal_delivery_incomplete';
+        completion.reply = completion.error = mismatch;
+      } else if (pending.length) {
         completion.errorReason = 'goal_delivery_incomplete';
         completion.error = `以下已验收稿仍缺当前稿次的画布绑定：${pending.map(task => task.title).join('、')}。`;
         completion.reply = completion.error;

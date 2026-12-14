@@ -1,3 +1,5 @@
+import { memoryRequest } from './project-memory-write.mjs';
+import { saveApproved, versionedDraft } from './goal-save-approved.mjs';
 import { awaitsStandaloneApproval } from './canvas-turn.mjs';
 import { approvedGoalTask, createGoalDeliveryTool, createGoalScriptSaveTool, deliverScopedGoalText,
   goalTaskBindings, GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, guardScopedGoalTextWrite, pendingCanvasDeliveries, verifyDelivery } from './goal-delivery.mjs';
@@ -153,6 +155,15 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
 
   async function afterTool(tool, result, content, renderTeam, baseHostTools, api, context) {
     let textDelivered = false;
+    if (tool.label === GOAL_TEAM_TOOL && !result.isError && versionedDraft(entry.input)) {
+      const { active } = await state(entry);
+      if (active?.goalTeam?.status === 'completed' && pendingCanvasDeliveries(active).length &&
+          !entry.turn.supplements?.length && versionedDraft(active)) {
+        const saved = await saveApproved({ entry, state, readCanvas, authorization, tools: baseHostTools,
+          signal: context.abortSignal, progress: { reportProgress: progress => api.details({ beeftvProgress: progress }, context) } });
+        content.push({ type: 'text', text: JSON.stringify({ saved }) });
+      }
+    }
     if (tool.label === GOAL_TEAM_TOOL && !result.isError && isTextGoalNode(entry.input?.goalNodeScope) && typeof readCanvas === 'function' &&
         !entry.generation.pendingInput && entry.generation.intentEpoch === entry.generation.modelEpoch) {
       const { active } = await state(entry);
@@ -193,6 +204,10 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     ].filter(Boolean).join('\n\n');
   }
 
+  function versionInstructions() {
+    return `你是 Cat‘s TV Super Agent。需要独立审核并绑定稿次时，先调用 goal_team_run，保留用户指定的任务 ID，交付类型用 deliveryKind 标明 text、markdown 或 script。任务之间仅按真实依赖填写 dependsOn。简报足够时每项都设 readCanvas:false。只验收本任务的正文，不把保存和绑定列为稿件验收条件。保留原文指定的字段，时间用数字紧接单位，声音说明用 audioEffects。分镜时长只填在 tasks[].acceptance.storyboard.shotDurations，禁止 tasks[].storyboard。用户指定返工时只传 context，不要重新创建任务，下游自动跟进，最新要求优先。整组审核通过后宿主自动保存并绑定验收稿，绝不为保存另派任务。根据保存回执简短答复。遇到修改冲突时保留现稿并说明。未审核或保存失败不得声称成功。`;
+  }
+
   function projectTurnTools(messages, active) {
     const scope = active?.goalNodeScope;
     if (isTextGoalNode(scope)) {
@@ -201,6 +216,15 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
         ...(index === 0 ? { sections: { ...message.sections, instructions: TEXT_HANDOFF_COORDINATOR_PROMPT } } : {}),
         ...(message.toolsAdded ? { toolsAdded: message.toolsAdded.map(tool => tool.name === GOAL_TEAM_TOOL
           ? scopedTextTeamTool(tool, scope.kind) : tool) } : {}),
+      });
+    } else if (versionedDraft(active)) {
+      messages = messages.map((message, index) => message.role !== 'system' ? message : {
+        ...message,
+        ...(index === 0 ? { sections: { ...message.sections, instructions: versionInstructions() } } : {}),
+        ...(active.goalRevision && message.toolsAdded ? { toolsAdded: message.toolsAdded.map(tool =>
+          tool.name !== GOAL_TEAM_TOOL ? tool : { ...tool, parameters: { type: 'object', additionalProperties: false,
+            properties: { context: tool.parameters.properties.context } },
+          description: '调用一次，宿主已锁定用户选定的返工任务及其依赖。context 只写修改要求。' }) } : {}),
       });
     } else if (active?.nativeMedia && !active.goalSummaryId && !active.goalAdjustment) {
       // Durable pins the first system header across turns. Project only on this
@@ -231,6 +255,14 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
       return { continue: '已验收的分镜已有画布绑定。直接调用 goal_team_run({}) 继续原媒体任务，复用原任务 ID，无需重新派工。' };
     }
     if (!pending.length && (awaitsStandaloneApproval(entry.turn) || entry.turn.proposals?.length)) return null;
+    // A prose reply cannot stand in for a requested version-bound delivery.
+    // Only reconsider an empty dispatch once, never replay an existing team.
+    if (versionedDraft(active) && !team && !batches && !active.supplementIds?.length &&
+        !entry.turn.updatedNodeIds?.length && entry.toolNames?.includes(GOAL_TEAM_TOOL) &&
+        entry.generation.permissionMode !== 'read-only' && !entry.generation.versionDispatchReminder) {
+      entry.generation.versionDispatchReminder = true;
+      return { continue: '本轮尚无派工回执，无法绑定已审稿次。信息足够时立即调用 goal_team_run，不能用文字替代派工。缺少必要信息或存在阻塞时如实说明。' };
+    }
     if (isTextGoalNode(active?.goalNodeScope) && !batches && !entry.turn.updatedNodeIds?.length &&
         !entry.generation.textConfirmationReconsidered && retryTextConfirmation(answer)) {
       entry.generation.textConfirmationReconsidered = true;
@@ -238,6 +270,14 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     }
     if (isTextGoalNode(active?.goalNodeScope) && team?.status === 'completed' && !pending.length &&
         team.tasks.some(task => task.deliveryRef?.nodeId === active.goalNodeScope.nodeId)) return null;
+    if (versionedDraft(active) && team?.status === 'completed' && team.tasks.some(t => t.deliveryKind)) {
+      if (!pending.length) return null;
+      if (batches > (active.goalDeliveryRecoveryRound || 0)) {
+        await update(entry, draft => { draft.active.goalDeliveryRecoveryRound = batches; });
+        return { continue: '有已验收稿尚未绑定，请说明保存未完成，不能另派保存任务。' };
+      }
+      return null;
+    }
     if (active?.agentMode === 'super') {
       if (batches > (active.goalReviewRound || 0)) {
         await update(entry, draft => { draft.active.goalReviewRound = batches; });
@@ -258,7 +298,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     }
   }
 
-  function configuration(scope, selectedHostTools, summary, adjustment) {
+  function configuration(scope, selectedHostTools, summary, adjustment, input) {
     if (summary) {
       entry.toolNames = [];
       return { tools: [], instructions: '在当前会话显示已持久化的目标工程回执。' };
@@ -268,16 +308,22 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
       entry.toolNames = tools.map(tool => tool.name);
       return { tools, instructions: '你是 Cat‘s TV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
     }
+    if (memoryRequest(input)) {
+      entry.toolNames = [];
+      return { tools: [], instructions: '本轮由宿主保存明确的项目设定，只回复“正在核对项目记忆”，不要声称已保存。' };
+    }
+    const versioned = versionedDraft(input);
     const textOnly = isTextGoalNode(scope);
     const textTools = ['canvas_get', 'canvas_node_update', GOAL_TEAM_TOOL, GOAL_DELIVERY_TOOL];
     const allowedTools = [...selectedHostTools.filter(tool => {
       if (tool.name === GOAL_CLARIFY) return entry.superAgent && !scope && entry.generation.permissionMode !== 'read-only';
+      if (versioned) return [GOAL_TEAM_TOOL, 'canvas_get'].includes(tool.name);
       if (textOnly && !textTools.includes(tool.name)) return false;
       if ([GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL, GOAL_PROJECT_START, GOAL_PROJECT_MUTATE, GOAL_PROJECT_REVISE_IMAGE].includes(tool.name)) return entry.superAgent && entry.generation.permissionMode !== 'read-only';
       return ![GOAL_TEAM_TOOL, GOAL_MEDIA_TOOL].includes(tool.name) || entry.superAgent;
-    }), ...(textOnly ? [] : entry.pluginTools)];
+    }), ...(textOnly || versioned ? [] : entry.pluginTools)];
     entry.toolNames = allowedTools.map(tool => tool.name);
-    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : entry.superAgent ? coordinatorInstructions() : SYSTEM_PROMPT;
+    const instructions = textOnly ? TEXT_HANDOFF_COORDINATOR_PROMPT : versioned ? versionInstructions() : entry.superAgent ? coordinatorInstructions() : SYSTEM_PROMPT;
     return { tools: allowedTools, instructions };
   }
 

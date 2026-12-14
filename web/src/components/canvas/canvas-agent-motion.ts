@@ -30,7 +30,7 @@ const phaseText = {
     done: "交付好了",
 } satisfies Record<Phase, string>;
 
-const roles = new Set<string>(["writer", "director", "visual", "editor", "sound", "layout", "generalist"]);
+const roles = new Set<string>(["writer", "director", "visual", "editor", "sound", "layout", "generalist", "reviewer"]);
 const hiddenRoles = new Set(["reviewer", "analysis"]);
 
 function isHiddenRole(role: string | undefined) {
@@ -41,8 +41,13 @@ export function canvasAgentTaskKey(projectId: string, taskId: string) {
     return JSON.stringify([projectId, taskId]);
 }
 
+const PROJECT_ROLES = {
+    analysis: "reviewer", text: "writer", markdown: "writer", script: "director",
+    image: "visual", video: "editor", audio: "sound",
+} satisfies Record<AssistantGoalTask["kind"], GoalTaskRole>;
+
 export function canvasGoalTaskAvatar(kind: AssistantGoalTask["kind"]): GoalTaskRole {
-    return kind === "analysis" ? "reviewer" : kind === "image" ? "visual" : "writer";
+    return PROJECT_ROLES[kind];
 }
 
 function phaseBubble(phase: Phase, text: string | undefined) {

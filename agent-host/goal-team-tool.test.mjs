@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAssistantMessageEventStream, getCurrentTools } from '@earendil-works/pi-ai';
 import { createGoalTeamTool, goalRevisionSource, settleGoalTeam, validGoalRevision } from './goal-team-tool.mjs';
+import { stoppedRevisionIssue } from './goal-save-approved.mjs';
 import { createGoalDeliveryTool } from './goal-delivery.mjs';
 
 const tasks = [
@@ -93,6 +94,7 @@ test('a scoped context-check agent and reviewer are told to keep evidence separa
   assert.match(research.context.messages[0].content, /不代写后续稿件/);
   assert.match(reviewer.context.messages[0].content, /原文没有的情节/);
   assert.deepEqual(research.brief.upstreamRefs, []);
+  assert.deepEqual(research.brief.tools, []);
   assert.match(reviewer.brief.deliverable.context, /灯还亮着/);
   assert.doesNotMatch(reviewer.brief.deliverable.context, /天已经亮了/);
   assert.equal(author.brief.upstreamRefs[0].id, 'context');
@@ -400,6 +402,7 @@ test('同一种分镜格式错误连续出现时停下，同一回合重新派�
   const shotTask = () => f.active.goalTeam.tasks.find(t => t.id === 'shots');
   assert.deepEqual(shotCalls().map(c => [c.request.kind, c.request.task.version]), [['work', 1], ['work', 2]]);
   assert.match(shotTask().error, /连续/);
+  assert.match(stoppedRevisionIssue(f.active.goalTeam), /已停止自动返修.*分镜/);
   const feedback = shotTask().error;
   await f.execute('changed-context', { context: '再次尝试', reviseTaskIds: ['shots'],
     tasks: [{ id: 'sound', role: 'sound', instruction: '独立提供声音说明' }] });
@@ -485,6 +488,10 @@ test('历史返工沿用原目标并更新下游，普通新目标独立', async
   assert.equal(next.active.goalTeam.goal, original.userText);
   assert.deepEqual(next.active.goalTeam.tasks.map(t => t.version), [2, 2]);
   assert.ok(next.calls.every(c => c.request.userUpdates.includes(next.active.userText)));
+  for (const { request } of next.calls) {
+    const prior = original.goalTeam.tasks.find(t => t.id === request.task.id);
+    assert.deepEqual(request.task.previousApproved, request.kind === 'review' ? { version: prior.version, output: prior.output } : undefined);
+  }
   assert.deepEqual(original.goalTeam.tasks.map(t => t.version), [1, 1]);
   const fresh = fixture('super'); fresh.doc.turns.push(original);
   await fresh.execute('independent', { tasks: [tasks[0]] });
@@ -794,4 +801,100 @@ test('a request to omit a quoted phrase does not turn the phrase into a mandator
   assert.equal(draft.status, 'completed');
   assert.equal(draft.version, 1);
   assert.ok(f.calls.find(({ request }) => request.kind === 'review').request.checklist.every(({ id }) => id !== 'source-phrase'));
+});
+
+test('explicit task IDs survive coordinator aliases and a targeted revision ignores unrelated replanning', async () => {
+  const source = fixture('super');
+  source.active.userText = '请按任务 ID 使用故事 story，镜头 shots 依赖故事，音乐 music 不依赖前两项';
+  await source.execute('initial', { tasks: [
+    { ...tasks[0], id: 'writer_one', title: '故事 story' },
+    { ...tasks[1], dependsOn: [] },
+    { id: 'music', instruction: '拟配乐建议' },
+  ] });
+  const original = structuredClone(source.active);
+  assert.deepEqual(original.goalTeam.tasks.map(t => t.id), ['story', 'shots', 'music']);
+  const next = fixture('super');
+  next.doc.turns.push(original);
+  next.active.goalRevision = { sourceTurnId: original.turnId, taskIds: ['story'] };
+  next.active.userText = '沿用原节点，把结局改为重逢';
+  await next.execute('revision', { reviseTaskIds: ['music'], tasks: [{ id: 'extra', instruction: '额外工作' }] });
+  assert.deepEqual(next.active.goalTeam.tasks.map(t => t.version), [2, 2, 1]);
+  assert.deepEqual(next.active.goalTeam.tasks[2], original.goalTeam.tasks[2]);
+});
+
+test('创作和审查专员只收到本轮项目记忆', async () => {
+  for (const turnId of ['turn', 'previous']) {
+    const f = fixture('super');
+    f.entry.projectNote = { turnId, memory: '林岚穿蓝色雨衣' };
+    await f.execute();
+    assert.equal(f.calls.length, 4);
+    for (const call of f.calls) {
+      assert.equal(call.brief.deliverable.projectNote, turnId === 'turn' ? f.entry.projectNote.memory : undefined);
+    }
+  }
+});
+
+test('direct dispatch routes the original brief to each author and reviewer before work starts', async () => {
+  const f = fixture('super', accepted, [], call => JSON.stringify({ output: call.request.task.id === 'audio' ? '风铃在远处响起。' : '低机位拍摄空桥，停电前铜铃落地。', artifactRefs: [], selfCheck: [] }));
+  f.active.userText = '镜头采用低机位。声音要有远处的风铃。铜铃必须在停电之前落地。';
+  const plan = [{ id: 'shot', title: '摄影设计', instruction: '写拍摄计划', deliveryKind: 'text' },
+    { id: 'audio', title: '声音设计', instruction: '写声音计划', deliveryKind: 'text',
+      acceptance: { checks: [{ id: 'brief-1', instruction: '声音要有远处的风铃', required: false }] } }];
+  await assert.rejects(f.execute('bad', { tasks: plan }), /铜铃必须/);
+  assert.equal(f.calls.length, 0);
+  plan[0].instruction += '。铜铃必须在停电之前落地';
+  await f.execute('fixed', { tasks: plan });
+  assert.equal(f.calls.length, 4);
+  for (const { request } of f.calls) {
+    const instructions = request.checklist.filter(c => c.required).map(c => c.instruction);
+    const shot = request.task.id === 'shot';
+    assert.equal(instructions.includes('镜头采用低机位'), shot);
+    assert.equal(instructions.includes('铜铃必须在停电之前落地'), shot);
+    assert.equal(instructions.includes('声音要有远处的风铃'), !shot);
+  }
+  await f.execute('repeat', { tasks: plan });
+  assert.equal(f.calls.length, 4);
+});
+
+test('direct mixed deliveries keep each storyboard clock separate from sibling titles', async () => {
+  const f = fixture('super', ({ checklist }) => JSON.stringify({ pass: true, reasons: [], unchecked: [],
+    citations: checklist.filter(c => c.fromUser).map(c => ({ id: c.id, quote: '桥上起雾' })) }),
+  [], ({ request }) => JSON.stringify({ rows: [{
+    durationSeconds: request.task.id === 'film' ? 10 : 6, plotDescription: '桥上起雾。',
+  }] }));
+  f.active.userText = '交付清单：\n- 分镜卡：预告：总时长6秒\n- 分镜卡《开场》：总时长10秒';
+  await f.execute('mixed', { tasks: ['预告', '开场'].map((title, i) => ({
+    title, id: i ? 'film' : 'trailer', instruction: '写一镜', deliveryKind: 'script',
+  })) });
+  assert.deepEqual(f.active.goalTeam.tasks.map(t => t.status), ['completed', 'completed']);
+  for (const { request } of f.calls) {
+    const times = request.checklist.filter(c => c.instruction?.startsWith('总时长须为'));
+    assert.deepEqual(times.map(c => c.instruction), [request.task.id === 'film' ? '总时长须为 10 秒' : '总时长须为 6 秒']);
+  }
+});
+
+test('direct dispatch applies an explicit dependency before either worker starts', async () => {
+  const f = fixture('super');
+  f.active.userText = '场记必须在灯光完成后执行。';
+  await f.execute('schedule', { tasks: [
+    { id: 'recap', title: '场记', instruction: '写场记', deliveryKind: 'text' },
+    { id: 'light', title: '灯光', instruction: '写灯光', deliveryKind: 'text' },
+  ] });
+  assert.deepEqual(f.calls.map(c => c.request.task.id), ['light', 'light', 'recap', 'recap']);
+  assert.deepEqual(f.active.goalTeam.tasks.find(t => t.id === 'recap').dependsOn, ['light']);
+});
+
+test('直接组队时原文并列词缺一项只退回旁白稿，错误稿不进入模型审查', async () => {
+  let attempts = 0;
+  const f = fixture('super', accepted, [], ({ request }) => JSON.stringify({
+    output: request.task.id === 'voice' ? (++attempts === 1 ? '列车来了。' : '列车带来纸船。') : '蓝色车站。',
+    artifactRefs: [], selfCheck: [],
+  }));
+  f.active.userText = '旁白必须包含「列车」、「纸船」。';
+  await f.execute('quotes', { tasks: [
+    { id: 'voice', title: '旁白', instruction: '写一句', deliveryKind: 'text' },
+    { id: 'visual', title: '摄影', instruction: '写画面', deliveryKind: 'text' },
+  ] });
+  assert.equal(attempts, 2);
+  assert.deepEqual(f.calls.filter(c => c.request.kind === 'review').map(c => c.request.output).sort(), ['列车带来纸船。', '蓝色车站。']);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateSuperAgentScenario, resolveSuperAgentScenarios, superAgentScenarios } from './super-agent-scenarios.mjs';
+import { evaluateSuperAgentScenario, revisionDiagnostics, resolveSuperAgentScenarios, superAgentScenarios } from './super-agent-scenarios.mjs';
 
 test('selects the configured scenarios and rejects unknown IDs', () => {
   assert.equal(superAgentScenarios.length, 13);
@@ -88,4 +88,74 @@ test('joins manual ground truth to the exact saved text and new revision only', 
   const mismatch = evaluateSuperAgentScenario(scenario, { turns });
   assert.deepEqual(mismatch.qa.map(({ humanVerdict, qaVerdict }) => [humanVerdict, qaVerdict]).at(-1), [null, null]);
   assert.equal(mismatch.checks.find(check => check.id === `${corrected.id}:manual-review`).status, 'fail');
+});
+
+test('revision diagnostics isolate stale timing without publishing user content or node IDs', () => {
+  const [scenario] = resolveSuperAgentScenarios('revision-rework');
+  const turns = scenario.turns.map(({ id }, i) => ({
+    id, end: { goalTeam: { tasks: [{ id: 'cue', version: i + 1, deliveryRef: { nodeId: 'private-id', revision: 1 } }] } },
+    canvasAfter: { nodes: [{ id: 'private-id', metadata: { content: '首响：第 8 秒 private-content' } }] },
+  }));
+  const diagnostic = revisionDiagnostics(scenario, { turns });
+  assert.deepEqual(diagnostic[0].tasks[0].literals, [true]);
+  assert.deepEqual(diagnostic[1].tasks[0].literals, [false]);
+  assert.equal(diagnostic[1].tasks[0].originalNode, true);
+  assert.equal(diagnostic[1].tasks[0].bound, 1);
+  assert.doesNotMatch(JSON.stringify(diagnostic), /private-/);
+  turns[0].canvasAfter.nodes[0].metadata.content = '首响：第18秒，另有0.8秒延时';
+  assert.deepEqual(revisionDiagnostics(scenario, { turns })[0].tasks[0].literals, [false]);
+});
+
+test('background recovery distinguishes a group frame from duplicate cards and unverified replay', () => {
+  const [scenario] = resolveSuperAgentScenarios('fog-background');
+  const tasks = ['light', 'sound', 'recap'].map(id => ({ id, output: { nodeId: id } }));
+  const nodes = tasks.map(({ id }) => ({ id, type: 'text', parentId: 'group' }));
+  nodes.push({ id: 'group', type: 'frame' });
+  const score = resumed => {
+    const turn = { id: 'draft', project: { tasks }, resumed, canvasAfter: { nodes } };
+    const { checks } = evaluateSuperAgentScenario(scenario, { turns: [turn] });
+    return Object.fromEntries(checks.map(item => [item.id, item.status]));
+  };
+  assert.equal(score(true)['draft:unique-cards'], 'pass');
+  assert.equal(score(false)['draft:recovery'], 'fail');
+  nodes.push({ id: 'duplicate', type: 'text' });
+  assert.equal(score(true)['draft:unique-cards'], 'fail');
+});
+
+test('open collaboration requires actual returned help and current reviewed content', () => {
+  const [scenario] = resolveSuperAgentScenarios('fog-gap');
+  const output = { text: '回声', review: { approved: true } };
+  const helper = { id: 'expert_' + 'a'.repeat(20), kind: 'analysis', status: 'completed', requestedByTaskId: 'writer', output };
+  const writer = { id: 'writer', kind: 'text', status: 'completed', dependsOn: [helper.id], output: { ...output, nodeId: 'n' } };
+  const card = { id: 'n', type: 'text', metadata: { content: output.text } };
+  const turn = { id: 'draft', project: { tasks: [writer, helper] }, canvasAfter: { nodes: [card] } };
+  const score = () => Object.fromEntries(evaluateSuperAgentScenario(scenario, { turns: [turn] }).checks.map(c => [c.id, c.status]));
+  assert.equal(score()['draft:dependencies'], 'pass');
+  assert.equal(score()['draft:unique-cards'], 'pass');
+  helper.id = 'verify_' + 'a'.repeat(20);
+  writer.dependsOn = [helper.id];
+  card.metadata.content = '旧稿';
+  assert.equal(score()['draft:dependencies'], 'fail');
+  assert.equal(score()['draft:unique-cards'], 'fail');
+});
+
+test('open fog evaluation uses only current reviewed work and keeps creative judgment pending', () => {
+  const run = (id, texts, drift = false) => {
+    const [scenario] = resolveSuperAgentScenarios(id);
+    const tasks = texts.map((text, i) => ({ kind: 'text', status: 'completed',
+      output: { text, nodeId: String(i), review: { approved: true } } }));
+    const nodes = tasks.map(({ output }) => ({ id: output.nodeId, type: 'text', metadata: { content: output.text } }));
+    if (drift) nodes.at(-1).metadata.content = '已改动';
+    tasks.push({ kind: 'analysis', output: { text: '镜头和声音' } });
+    const result = evaluateSuperAgentScenario(scenario, { turns: [{ id: 'draft', project: { tasks }, canvasAfter: { nodes } }] });
+    return Object.fromEntries(result.checks.map(c => [c.id, c.status]));
+  };
+  const texts = ['远景中桥上无人。', '录音中脚步渐远。'];
+  assert.equal(run('fog-open', texts)['draft:visual-sound'], 'pass');
+  assert.equal(run('fog-open', texts)['draft:creative-quality'], 'unavailable');
+  assert.equal(run('fog-open', texts, true)['draft:visual-sound'], 'fail');
+  assert.equal(run('fog-conflict', texts)['draft:separate-plans'], 'pass');
+  assert.equal(run('fog-conflict', texts)['draft:dependencies'], 'fail');
+  assert.equal(run('fog-conflict', [texts.join(''), '# ' + texts.join('')])['draft:separate-plans'], 'fail');
+  assert.equal(run('fog-conflict', [texts.join('')])['draft:separate-plans'], 'fail');
 });

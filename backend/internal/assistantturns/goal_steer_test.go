@@ -61,3 +61,58 @@ func TestSteerRunningGoalKeepsIndependentLeaseAndFencesStaleWork(t *testing.T) {
 		t.Fatalf("downstream received %s instead of revised upstream output", input)
 	}
 }
+
+func TestGoalSharedSteerFencesOnlyBoundDrafts(t *testing.T) {
+	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "3")
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	var tasks []assistantturns.GoalTaskSpec
+	for _, id := range []string{"picture", "sound", "notes"} {
+		spec := assistantturns.GoalTaskSpec{ID: id, Kind: "text", Title: id, Instruction: "完成" + id, DeliverToCanvas: true}
+		if id == "sound" {
+			spec.Title = "录音方案"
+			spec.Acceptance = json.RawMessage(`{"checks":["保留钟声"]}`)
+		}
+		if id == "picture" {
+			spec.Title = "摄影方案"
+			spec.Acceptance = json.RawMessage(`{"checks":["声画必须同步","保留钟声"]}`)
+		}
+		tasks = append(tasks, spec)
+	}
+	goal, err := fx.turns.CreateGoalProject(fx.userID, continuationSource, assistantturns.GoalProjectSpec{Goal: "开场", UserRequest: "写开场。声画必须同步。", Tasks: tasks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := claimGraphTasks(t, fx, 3, "picture", "sound", "notes")
+	req := assistantturns.GoalTaskSteerRequest{CanvasID: goal.CanvasID, Revision: claims["picture"].Lease.Revision, RequestID: "change-timing", Instruction: "将「声画必须同步」改为「声音提前一秒」"}
+	_, err = fx.turns.SteerGoalTask(fx.userID, goal.ID, "picture", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := json.RawMessage(`{"text":"稿件","review":{"approved":true}}`)
+	for _, id := range []string{"picture", "sound"} {
+		requireGoalReason(t, fx.turns.FinishGoalTask(fx.userID, claims[id].Lease, raw, ""), "goal_lease_lost")
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, claims["notes"].Lease, raw, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range claimGraphTasks(t, fx, 2, "picture", "sound") {
+		if job.Lease.Revision != 2 || !strings.HasSuffix(job.UserRequest, req.Instruction) || (job.Task.ID == "picture" && !strings.Contains(string(job.Task.Acceptance), "声音提前一秒")) || !strings.Contains(string(job.Task.Acceptance), "保留钟声") {
+			t.Fatal("incorrect amended draft", job.Task)
+		}
+	}
+
+	second := req
+	second.RequestID = "change-timing-again"
+	second.Revision = 2
+	second.Instruction = "将「声音提前一秒」改为「声音提前两秒」"
+	_, err = fx.turns.SteerGoalTask(fx.userID, goal.ID, "sound", second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range claimGraphTasks(t, fx, 2, "picture", "sound") {
+		if job.Lease.Revision != 3 || !strings.HasSuffix(job.UserRequest, second.Instruction) || (job.Task.ID == "picture" && !strings.Contains(string(job.Task.Acceptance), "声音提前两秒")) {
+			t.Fatal("second amendment lost", job.Task)
+		}
+	}
+}

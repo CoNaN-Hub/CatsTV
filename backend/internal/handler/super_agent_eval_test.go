@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/localcreation"
 )
 
 // Opt-in P4 evaluation. The isolated Go service and official agent host run the
@@ -24,7 +25,14 @@ func TestSuperAgentLocalEvaluation(t *testing.T) {
 	if os.Getenv("BEEFTV_SUPER_AGENT_EVAL") != "1" {
 		t.Skip("opt-in real model evaluation")
 	}
-	runSuperAgentEvaluation(t, "")
+	switch os.Getenv("BEEFTV_SUPER_AGENT_EVAL_RUNTIME") {
+	case "codex":
+		runCodexEvaluation(t)
+	case "":
+		runSuperAgentEvaluation(t, "")
+	default:
+		t.Fatal("unknown evaluation runtime")
+	}
 }
 
 func TestSuperAgentEvalUsesRealHostAndMetersFixture(t *testing.T) {
@@ -71,6 +79,10 @@ func TestSuperAgentEvalUsesRealHostAndMetersFixture(t *testing.T) {
 }
 
 func runSuperAgentEvaluation(t *testing.T, fixtureURL string) {
+	runAgentEvaluation(t, fixtureURL, nil)
+}
+
+func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 	t.Helper()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
@@ -83,6 +95,12 @@ func runSuperAgentEvaluation(t *testing.T, fixtureURL string) {
 		t.Fatal(err)
 	}
 	env := newAssistantTestEnv(t, nil)
+	// Match the desktop SQLite pool when workers checkpoint concurrently.
+	db, err := env.service.Database().DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
 	owner, err := env.service.LocalWorkspaceOwner()
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +113,30 @@ func runSuperAgentEvaluation(t *testing.T, fixtureURL string) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
+	fogReview := cli != nil && os.Getenv("BEEFTV_SUPER_AGENT_EVAL_FOG_REVIEW") == "1"
+	openReview := cli != nil && os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OPEN_REVIEW") == "1"
+	if fogReview || openReview {
+		dir := t.TempDir()
+		mux.HandleFunc("POST /__eval/fog-review", func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Beeftv-Ui-Session") != env.uiToken {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			var input struct{ Prompt string }
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&input) != nil || !(strings.HasPrefix(input.Prompt, "独立审阅悬疑片开场") || openReview && strings.HasPrefix(input.Prompt, "独立审阅短片交付稿")) || len(input.Prompt) > 96000 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			result, err := cli.execute(r.Context(), localcreation.Request{Model: cli.Model, Kind: "text", Prompt: input.Prompt}, dir)
+			if err != nil {
+				result.Text = ""
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"text": result.Text})
+		})
+	}
+	if cli != nil {
+		cli.register(mux, env)
+	}
 	mux.HandleFunc("/__eval/canvases/{canvasId}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Beeftv-Ui-Session") != env.uiToken {
 			http.Error(w, "unauthorized", http.StatusForbidden)
@@ -126,7 +168,7 @@ func runSuperAgentEvaluation(t *testing.T, fixtureURL string) {
 	env.assistantHost.TestingUseOwnedEndpoint(fmt.Sprintf("http://127.0.0.1:%d", port), assistantTestNonce, "")
 	privateDir := t.TempDir()
 	config, _ := json.Marshal(map[string]any{"backend": backend.URL, "uiToken": env.uiToken, "hostToken": assistantTestHostToken,
-		"nonce": assistantTestNonce, "port": port, "dataDir": privateDir, "fixture": fixtureURL != ""})
+		"nonce": assistantTestNonce, "port": port, "dataDir": privateDir, "fixture": fixtureURL != "" || (cli != nil && cli.fixture), "codex": cli, "fogReview": fogReview, "openReview": openReview})
 	configPath := filepath.Join(privateDir, "eval.json")
 	if err := os.WriteFile(configPath, config, 0600); err != nil {
 		t.Fatal(err)

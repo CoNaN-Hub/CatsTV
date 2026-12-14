@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/localcreation"
 )
 
@@ -62,7 +63,7 @@ func inferenceImages(provider string, urls []string) (*localcreation.AssistantIm
 	return &localcreation.AssistantImageBatch{Parts: images}, true
 }
 
-// Inference accepts the backend-authenticated Agent host during an active turn.
+// Inference accepts the backend-authenticated Agent host during an active turn or leased task.
 // It never gives the local runtime the turn token or any workspace credentials.
 func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, providers map[string]localcreation.Executor) {
 	r.POST("/assistant/runtime/local-inference", func(c *gin.Context) {
@@ -75,15 +76,27 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			failService(c, err)
 			return
 		}
-		turnID := strings.TrimSpace(c.GetHeader(assistantTurnHeader))
-		if !app.ValidAssistantTurnID(turnID) {
-			fail(c, http.StatusForbidden, app.Forbidden("当前助手回合已结束或不可用"))
-			return
-		}
-		scope, active, err := svc.AssistantTurns().ScopeForHost(user.ID, turnID)
-		if err != nil || !active || scope.CanvasID == "" {
-			fail(c, http.StatusForbidden, app.Forbidden("当前助手回合已结束或不可用"))
-			return
+		if header := c.GetHeader("X-Beeftv-Goal-Lease"); header != "" {
+			var lease assistantturns.GoalTaskLease
+			if c.GetHeader(assistantTurnHeader) != "" || len(header) > 1024 || json.Unmarshal([]byte(header), &lease) != nil {
+				fail(c, http.StatusForbidden, app.Forbidden("后台模型需要有效的任务租约"))
+				return
+			}
+			if _, err := svc.AssistantTurns().ScopeForGoalTask(user.ID, lease); err != nil {
+				goalRuntimeReply(c, nil, err)
+				return
+			}
+		} else {
+			turnID := strings.TrimSpace(c.GetHeader(assistantTurnHeader))
+			if !app.ValidAssistantTurnID(turnID) {
+				fail(c, http.StatusForbidden, app.Forbidden("当前助手回合已结束或不可用"))
+				return
+			}
+			scope, active, err := svc.AssistantTurns().ScopeForHost(user.ID, turnID)
+			if err != nil || !active || scope.CanvasID == "" {
+				fail(c, http.StatusForbidden, app.Forbidden("当前助手回合已结束或不可用"))
+				return
+			}
 		}
 		var input struct {
 			Provider      string   `json:"provider"`
@@ -117,7 +130,11 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			return
 		}
 		defer os.RemoveAll(workDir)
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 150*time.Second)
+		limit := 150 * time.Second
+		if input.Provider == "codex" && c.GetHeader("X-Beeftv-Goal-Lease") != "" {
+			limit = 240 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), limit)
 		defer cancel()
 		request := localcreation.Request{Model: input.Model, Prompt: input.Prompt, Kind: "text",
 			ThinkingLevel: input.ThinkingLevel, AssistantImages: images}

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -48,6 +49,16 @@ func TestGoalTaskOwnerUIAndSummaryRuntimeRoutes(t *testing.T) {
 	}
 	if got := env.call(t, http.MethodPost, summaryURL+"claim", `{"limit":1}`); got.Code != http.StatusForbidden {
 		t.Fatalf("UI used the host summary claim: %d %s", got.Code, got.Body)
+	}
+	for _, action := range []string{"pause", "resume"} {
+		path := "/assistant/goals/" + goal.ID + "/" + action
+		if got := env.callWithHeaders(t, http.MethodPost, path, "", host); got.Code != http.StatusForbidden {
+			t.Fatal("host changed scheduling")
+		}
+		got := env.call(t, http.MethodPost, path, "")
+		if got.Code != 200 || !strings.Contains(got.Body.String(), fmt.Sprintf(`"paused":%t`, action == "pause")) {
+			t.Fatalf("%s: %s", action, got.Body)
+		}
 	}
 	got := env.call(t, http.MethodPost, taskURL+"/cancel", "")
 	view := decodeEnvelope(t, got)

@@ -1,3 +1,4 @@
+import { reviewInstructions, skipReview } from './goal-review-policy.mjs';
 import { supportsNativeMedia } from './media-content.mjs';
 
 export function canInspect(model, kind) {
@@ -9,15 +10,16 @@ export function canInspect(model, kind) {
 // Put acceptance between generation and consumers. A cross-shot comparison
 // cannot replace an early gate when it also depends on a later shot.
 export function planGoalTasks(tasks, models, request = '') {
-  if (!tasks.some(t => t.mediaMode === 'confirm') || /(?:不要|无需|跳过|不需要)(?:自动)?(?:审查|审核|审片|验收|质检)|skip (?:review|verification)/iu.test(request)) return tasks;
-  const mode = /(?:只审|仅审|不要返修|不返修|禁止返修|不重做|不要重做|不重新生成|不自动返修|只检查|review only)/iu.test(request) ? 'review' : 'repair';
+  if (!tasks.some(t => t.mediaMode === 'confirm') || skipReview(request)) return tasks;
+  const intent = reviewInstructions(request);
+  const mode = /(?:只审|仅审|不要返修|不返修|禁止返修|不重做|不要重做|不重新生成|不自动返修|只检查|review only)/iu.test(intent) ? 'review' : 'repair';
   const plan = tasks.map(t => ({ ...t }));
   const ids = new Set(tasks.map(t => t.id));
   const candidates = plan.filter(t => t.mediaMode === 'confirm' && models.length && models.every(m => canInspect(m, t.kind)));
   const consumers = id => plan.filter(t => t.dependsOn?.includes(id));
   const grouped = new Set();
   const stills = candidates.filter(t => t.kind === 'image' && !consumers(t.id).length);
-  if (stills.length > 1 && plan.length < 16 && /一致性|保持一致|同一角色|连续性|continuity|consistent character/iu.test(request)) {
+  if (stills.length > 1 && plan.length < 16 && /一致性|保持一致|同一角色|连续性|continuity|consistent character/iu.test(intent)) {
     let n = 1;
     while (ids.has('continuity_' + n)) n++;
     const id = 'continuity_' + n;
@@ -55,6 +57,22 @@ export function planGoalTasks(tasks, models, request = '') {
     for (const task of downstream) {
       if (task !== gate && !task.dependsOn.includes(gate.id)) task.dependsOn = [...task.dependsOn, gate.id];
     }
+  }
+  // The review job reads its own brief. Carry the actual source criteria
+  // across both single and shared gates, keeping each requirement scoped.
+  for (const gate of plan.filter(t => ['review', 'repair'].includes(t.qualityGate))) {
+    const checks = new Set(gate.acceptance?.checks || []);
+    for (const source of candidates.filter(t => gate.dependsOn.includes(t.id))) {
+      for (const criterion of source.acceptance?.checks || []) {
+        checks.add('核对报告是否据实检查了《' + source.title + '》(' + source.id + ') 的要求：' + criterion);
+      }
+    }
+    if (!checks.size) continue;
+    const acceptance = { ...gate.acceptance, checks: [...checks] };
+    if (checks.size > 8 || Buffer.byteLength(JSON.stringify(acceptance)) > 12000) {
+      throw Error('联合验收标准超出容量，请将素材分组核对或合并重复标准：' + gate.title);
+    }
+    gate.acceptance = acceptance;
   }
   return plan;
 }

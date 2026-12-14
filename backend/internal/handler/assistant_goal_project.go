@@ -95,6 +95,15 @@ func registerAssistantGoalTaskUI(r gin.IRouter, svc interface {
 			goalRuntimeReply(c, project, err)
 		}
 	}
+	for _, action := range []string{"pause", "resume", "cancel"} {
+		r.POST("/assistant/goals/:goalId/"+action, func(c *gin.Context) {
+			if !requireOwnerUI(c) {
+				return
+			}
+			project, err := svc.AssistantTurns().ControlGoalProject(c.GetString("agentUserId"), c.Param("goalId"), action)
+			goalRuntimeReply(c, project, err)
+		})
+	}
 	r.POST(route+"/cancel", run((*assistantturns.Service).CancelGoalTask))
 	r.POST(route+"/retry", run((*assistantturns.Service).RetryGoalTask))
 	r.POST(route+"/steer", func(c *gin.Context) {

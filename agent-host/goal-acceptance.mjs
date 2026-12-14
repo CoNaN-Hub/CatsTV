@@ -1,3 +1,4 @@
+import { isJointReview } from './goal-joint-review.mjs';
 // An accurate review may describe a defective artifact. Keep these verdicts independent.
 export function mediaFindings(receipts, findings, lines) {
   const rows = Array.isArray(findings) ? findings : [];
@@ -27,6 +28,15 @@ export function projectAcceptance(tasks) {
     results.push({ id: task.id, title: task.title, status: rejected ? 'fail' :
       checks.length && checks.every(row => row?.status === 'pass') ? 'pass' : 'unchecked',
       evidence: rejected?.evidence });
+  }
+  for (const gate of tasks.filter(isJointReview)) {
+    if (gate.status === 'completed') continue;
+    for (const id of gate.dependsOn || []) {
+      const finding = gate.output?.findings?.find(item => item?.id === id);
+      if (finding?.status === 'pass') continue;
+      if (finding?.status === 'fail' && finding.reason) results.push({ id, status: 'fail', evidence: finding.reason });
+      else results.push({ id, status: 'unchecked' });
+    }
   }
   return results;
 }

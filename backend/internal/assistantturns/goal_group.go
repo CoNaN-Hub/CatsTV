@@ -30,7 +30,9 @@ type goalGroupPlacement struct {
 }
 
 type goalGroupCheckpoint struct {
-	Placement goalGroupPlacement `json:"groupPlacement"`
+	CanvasEdit  json.RawMessage    `json:"canvasEdit,omitempty"`
+	Fingerprint string             `json:"deliveryFingerprint,omitempty"`
+	Placement   goalGroupPlacement `json:"groupPlacement"`
 }
 
 type goalGroupNode struct {
@@ -45,8 +47,9 @@ type goalGroupNode struct {
 	} `json:"metadata"`
 }
 
-func (s *Service) recordGoalGroupPlacement(tx *gorm.DB, goal model.AssistantGoal, task GoalTaskView, output json.RawMessage) (string, error) {
-	if strings.TrimSpace(task.GroupTitle) == "" || !task.DeliverToCanvas || task.TargetNodeID != "" {
+func (s *Service) recordGoalDelivery(tx *gorm.DB, goal model.AssistantGoal, task GoalTaskView, output json.RawMessage) (string, error) {
+	grouped := strings.TrimSpace(task.GroupTitle) != "" && task.TargetNodeID == ""
+	if !task.DeliverToCanvas || (!grouped && !auditDraft(task)) {
 		return "", nil
 	}
 	var receipt struct {
@@ -62,23 +65,24 @@ func (s *Service) recordGoalGroupPlacement(tx *gorm.DB, goal model.AssistantGoal
 	if err != nil {
 		return "", err
 	}
-	var doc struct {
-		Nodes []json.RawMessage `json:"nodes"`
-	}
+	var doc goalCanvasDocument
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return "", err
 	}
-	for _, rawNode := range doc.Nodes {
-		var node goalGroupNode
-		if json.Unmarshal(rawNode, &node) == nil && node.ID == receipt.NodeID && node.Position != nil {
-			// Capture the actual position written by note/board delivery. The
-			// worker checkpoint has no further use once a receipt is accepted.
-			checkpoint := goalGroupCheckpoint{Placement: goalGroupPlacement{NodeID: node.ID, Position: node.Position}}
-			encoded, err := json.Marshal(checkpoint)
-			return string(encoded), err
+	var checkpoint goalGroupCheckpoint
+	if auditDraft(task) {
+		checkpoint.Fingerprint = goalTextFingerprint(doc, receipt.NodeID, task.Kind)
+	}
+	if grouped {
+		for _, node := range doc.Nodes {
+			if node.ID == receipt.NodeID && node.Position != nil {
+				checkpoint.Placement = goalGroupPlacement{NodeID: node.ID, Position: node.Position}
+				break
+			}
 		}
 	}
-	return "", nil
+	encoded, err := json.Marshal(checkpoint)
+	return string(encoded), err
 }
 
 type goalGroupCandidate struct {
@@ -90,6 +94,7 @@ type goalGroupCandidate struct {
 func (s *Service) groupGoalDeliveries(tx *gorm.DB, goal model.AssistantGoal, tasks []goalTaskState, now time.Time) error {
 	groups := make(map[string][]goalGroupCandidate)
 	var titles []string
+	fingerprints := make(map[string]string)
 	for _, task := range tasks {
 		title := task.view.GroupTitle
 		if task.Status != goalCompleted || task.CheckpointJSON == "" || strings.TrimSpace(title) == "" {
@@ -99,6 +104,7 @@ func (s *Service) groupGoalDeliveries(tx *gorm.DB, goal model.AssistantGoal, tas
 		if json.Unmarshal([]byte(task.CheckpointJSON), &checkpoint) != nil || checkpoint.Placement.NodeID == "" || checkpoint.Placement.Position == nil {
 			continue
 		}
+		fingerprints[task.TaskID] = checkpoint.Fingerprint
 		groups[title] = append(groups[title], goalGroupCandidate{taskID: task.TaskID, kind: task.view.Kind, goalGroupPlacement: checkpoint.Placement})
 		if len(groups[title]) == 2 {
 			titles = append(titles, title)
@@ -173,8 +179,17 @@ func (s *Service) groupGoalDeliveries(tx *gorm.DB, goal model.AssistantGoal, tas
 		return err
 	}
 	// Consume these placements even if a later user edit removes the frame.
-	return tx.Model(&model.AssistantGoalTask{}).Where("goal_id = ? AND task_id IN ?", goal.ID, groupedTasks).
-		UpdateColumn("checkpoint_json", "").Error
+	for _, id := range groupedTasks {
+		// Keep the original content fingerprint for the subsequent summary.
+		saved, err := json.Marshal(goalGroupCheckpoint{Fingerprint: fingerprints[id]})
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&model.AssistantGoalTask{}).Where("goal_id = ? AND task_id = ?", goal.ID, id).UpdateColumn("checkpoint_json", string(saved)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func layoutGoalFrame(nodes []goalGroupNode, rawNodes []json.RawMessage, members []int, title string, now time.Time) (goalGroupNode, json.RawMessage, error) {

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { agentApi } from '../openai-route.mjs';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { createCnyBudget, extractUsage } from './usage.mjs';
@@ -16,7 +18,10 @@ export function readSuperAgentModel({ env = process.env, budgetCny, freeLocal = 
   if (upstream.username || upstream.password || upstream.search || upstream.hash ||
     !(upstream.protocol === 'https:' || (local && upstream.protocol === 'http:'))) throw failure('model_endpoint_invalid');
   if (freeLocal && (!local || budgetCny !== undefined)) throw failure('invalid_free_provider');
-  if (!freeLocal && !(Number.isFinite(budgetCny) && budgetCny > 0)) throw failure('budget_unconfigured');
+  const freeGemini = env.BEEFTV_SUPER_AGENT_EVAL_GEMINI_FREE === '1';
+  if (freeGemini && (origin !== 'https://generativelanguage.googleapis.com/v1beta' ||
+      model !== 'gemini-3.5-flash-lite' || budgetCny !== undefined)) throw failure('invalid_free_provider');
+  if (!freeLocal && !freeGemini && !(Number.isFinite(budgetCny) && budgetCny > 0)) throw failure('budget_unconfigured');
   const apiKey = env.BEEFTV_SUPER_AGENT_EVAL_KEY?.trim();
   if (!freeLocal && !apiKey) throw failure('model_unconfigured');
   let budget;
@@ -24,13 +29,18 @@ export function readSuperAgentModel({ env = process.env, budgetCny, freeLocal = 
     budget = createCnyBudget({ budgetCny, priceIn: env.BEEFTV_EVAL_PRICE_IN,
       priceCache: env.BEEFTV_EVAL_PRICE_CACHE, priceOut: env.BEEFTV_EVAL_PRICE_OUT });
   } catch { throw failure('price_unconfigured'); }
-  upstream.pathname = upstream.pathname.replace(/\/$/u, '') + '/chat/completions';
-  return { upstream, model, apiKey, budget, freeLocal };
+  const api = freeGemini ? 'google-generative-ai' : agentApi('openai-completions', origin, model);
+  if (freeGemini) {
+    upstream.pathname += '/models/' + model + ':streamGenerateContent';
+    upstream.search = '?alt=sse';
+  } else upstream.pathname = upstream.pathname.replace(/\/$/u, '') + (api === 'openai-responses' ? '/responses' : '/chat/completions');
+  return { upstream, api, freeGemini, model, apiKey, budget, freeLocal };
 }
 
-export function createSuperAgentMeter({ budget, maxRequests, freeLocal = false }) {
+export function createSuperAgentMeter({ budget, maxRequests, freeGemini = false, freeLocal = false }) {
   let queue = Promise.resolve();
   let stopReason;
+  let nextRequestAt = 0;
   let requestCount = 0;
   const cases = new Map();
   const tally = id => {
@@ -42,8 +52,11 @@ export function createSuperAgentMeter({ budget, maxRequests, freeLocal = false }
     submit(id, dispatch) {
       const attempt = queue.then(async () => {
         if (!stopReason && budget.reached()) stopReason = 'aborted_budget';
-        if (!stopReason && requestCount >= maxRequests) stopReason = 'aborted_request_limit';
+        if (!stopReason && (requestCount >= maxRequests || (freeGemini && tally(id).requests >= 24))) stopReason = 'aborted_request_limit';
         if (stopReason) throw failure(stopReason);
+        // Pace paid evaluations across workers, reviewers and successive turns.
+        if ((budget.enabled || freeGemini) && nextRequestAt > Date.now()) await delay(nextRequestAt - Date.now());
+        nextRequestAt = Date.now() + 5000;
         requestCount++;
         const observed = tally(id);
         observed.requests++;
@@ -54,11 +67,11 @@ export function createSuperAgentMeter({ budget, maxRequests, freeLocal = false }
           throw error;
         }
         const usage = extractUsage(text, { requireComplete: true });
-        if (freeLocal) observed.costed++;
+        if (freeLocal || freeGemini) observed.costed++;
         const complete = !usage.missing && [usage.promptTokens, usage.cachedTokens, usage.completionTokens].every(value =>
           Number.isSafeInteger(value) && value >= 0) && usage.cachedTokens <= usage.promptTokens;
         if (!complete) {
-          if (budget.enabled) stopReason = 'budget_usage_unknown';
+          if (budget.enabled || freeGemini) stopReason = 'budget_usage_unknown';
           return;
         }
         observed.used++;
@@ -88,8 +101,11 @@ export function createSuperAgentMeter({ budget, maxRequests, freeLocal = false }
 
 export async function startSuperAgentModelProxy(model, meter, currentCase) {
   const token = randomBytes(24).toString('hex');
+  const path = model.freeGemini ? '/v1/models/' + model.model + ':streamGenerateContent?alt=sse'
+    : model.api === 'openai-responses' ? '/v1/responses' : '/v1/chat/completions';
   const server = createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/chat/completions' || req.headers.authorization !== `Bearer ${token}`) {
+    const authenticated = model.freeGemini ? req.headers['x-goog-api-key'] === token : req.headers.authorization === `Bearer ${token}`;
+    if (req.method !== 'POST' || req.url !== path || !authenticated) {
       res.writeHead(403).end();
       return;
     }
@@ -104,13 +120,14 @@ export async function startSuperAgentModelProxy(model, meter, currentCase) {
         chunks.push(chunk);
       }
       const payload = JSON.parse(Buffer.concat(chunks).toString());
-      payload.model = model.model;
-      if (payload.stream) payload.stream_options = { ...payload.stream_options, include_usage: true };
+      if (!model.freeGemini) payload.model = model.model;
+      if (payload.stream && model.api !== 'openai-responses') payload.stream_options = { ...payload.stream_options, include_usage: true };
       await meter.submit(id, async () => {
         const upstream = await fetch(model.upstream, { method: 'POST', redirect: 'error',
-          headers: { 'content-type': 'application/json', ...(model.apiKey ? { authorization: `Bearer ${model.apiKey}` } : {}) },
+          headers: { 'content-type': 'application/json', ...(model.freeGemini ? { 'x-goog-api-key': model.apiKey } : model.apiKey ? { authorization: `Bearer ${model.apiKey}` } : {}) },
           body: JSON.stringify(payload), signal: AbortSignal.timeout(150000) });
         if (!upstream.ok || !upstream.body) {
+          console.log('P4 HTTP', upstream.status);
           await upstream.body?.cancel();
           throw failure('provider_failed');
         }

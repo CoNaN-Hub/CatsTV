@@ -81,6 +81,10 @@ func TestGoalTaskExpiredLeaseFencesStaleResultAndKeepsRunIdentity(t *testing.T) 
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("initial claim: %#v, %v", claimed, err)
 	}
+	checkpoint := json.RawMessage(`{"receipt":{"output":{"text":"新结果"}},"presence":{"phase":"layout"}}`)
+	if err := fx.turns.SaveGoalTaskCheckpoint(fx.userID, claimed[0].Lease, checkpoint); err != nil {
+		t.Fatal(err)
+	}
 	if err := fx.db.Exec("UPDATE assistant_goal_tasks SET lease_until = ? WHERE goal_id = ?", time.Now().UTC().Add(-time.Minute), project.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -88,10 +92,19 @@ func TestGoalTaskExpiredLeaseFencesStaleResultAndKeepsRunIdentity(t *testing.T) 
 	if err != nil || len(again) != 1 || again[0].RunID != claimed[0].RunID || again[0].Lease.Token == claimed[0].Lease.Token {
 		t.Fatalf("stable identity and new fencing token after restart: %#v, %v", again, err)
 	}
+	var restored struct {
+		Receipt struct{ Output json.RawMessage }
+	}
+	if err := json.Unmarshal(again[0].Checkpoint, &restored); err != nil || string(restored.Receipt.Output) != `{"text":"新结果"}` {
+		t.Fatalf("missing saved receipt after takeover: %s", again[0].Checkpoint)
+	}
+	if err := fx.turns.SaveGoalTaskCheckpoint(fx.userID, claimed[0].Lease, json.RawMessage(`{"text":"过期待写入"}`)); err == nil {
+		t.Fatal("expired worker overwrote checkpoint")
+	}
 	if err := fx.turns.FinishGoalTask(fx.userID, claimed[0].Lease, json.RawMessage(`{"text":"旧结果"}`), ""); err == nil {
 		t.Fatal("late worker changed the task after takeover")
 	}
-	if err := fx.turns.FinishGoalTask(fx.userID, again[0].Lease, json.RawMessage(`{"text":"新结果"}`), ""); err != nil {
+	if err := fx.turns.FinishGoalTask(fx.userID, again[0].Lease, restored.Receipt.Output, ""); err != nil {
 		t.Fatal(err)
 	}
 	settled, err := fx.turns.GoalProject(fx.userID, project.ID)
@@ -247,4 +260,158 @@ func TestGoalSchedulerPrioritizesLongestReadyBranch(t *testing.T) {
 	createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("standalone"), graphTask("script"), graphTask("storyboard", "script"), graphTask("review", "storyboard")})
 	claimGraphTasks(t, fx, 1, "script")
 	claimGraphTasks(t, fx, 1, "standalone")
+}
+
+func TestGoalSharesWorkerCapacityAcrossProjects(t *testing.T) {
+	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "4")
+	fx := openTurnFixture(t)
+	for _, turn := range []string{continuationSource, "abcde0aabbccddee"} {
+		openGoalSource(t, fx, turn, assistantturns.PermissionCanvas)
+		plan := assistantturns.GoalProjectSpec{Goal: "并行创作", Tasks: []assistantturns.GoalTaskSpec{
+			{ID: "copy", Title: "口播撰写", Instruction: "写口播", Kind: "text"},
+			{ID: "title", Title: "撰写标题", Instruction: "写标题", Kind: "text"},
+		}}
+		if _, err := fx.turns.CreateGoalProject(fx.userID, turn, plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.turns.Finalize(turn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 2)
+	if err != nil || len(jobs) != 2 || jobs[0].Lease.GoalID == jobs[1].Lease.GoalID {
+		t.Fatalf("expected two independent projects: %v %v", jobs, err)
+	}
+}
+
+func TestGoalProjectControls(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	p, err := fx.turns.CreateGoalProject(fx.userID, continuationSource, assistantturns.GoalProjectSpec{Goal: "后台任务", Tasks: []assistantturns.GoalTaskSpec{
+		{ID: "a", Title: "灯光", Kind: "analysis", Instruction: "分析灯光"},
+		{ID: "b", Title: "声音", Kind: "analysis", Instruction: "分析声音"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = fx.turns.Finalize(continuationSource); err != nil {
+		t.Fatal(err)
+	}
+	claim := func(n int) {
+		t.Helper()
+		jobs, err := fx.turns.ClaimGoalTasks(fx.userID, 1)
+		if err != nil || len(jobs) != n {
+			t.Fatalf("claim %d, %v", len(jobs), err)
+		}
+	}
+	if _, err := fx.turns.ControlGoalProject("other", p.ID, "pause"); err == nil {
+		t.Fatal("foreign pause")
+	}
+	claim(1)
+	for _, action := range []string{"pause", "resume", "cancel"} {
+		v, err := fx.turns.ControlGoalProject(fx.userID, p.ID, action)
+		if err != nil || v.Paused != (action == "pause") {
+			t.Fatalf("%s %v", action, err)
+		}
+		if action == "resume" {
+			claim(1)
+		} else {
+			claim(0)
+		}
+		if action == "cancel" && v.Status != "failed" {
+			t.Fatal(v.Status)
+		}
+	}
+}
+
+func TestGoalOfflineYieldFencesWriterAndFreesSlot(t *testing.T) {
+	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "1")
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("first"), graphTask("second")})
+	first := claimGraphTasks(t, fx, 1, "first")["first"]
+	if err := fx.turns.SaveGoalTaskCheckpoint(fx.userID, first.Lease, json.RawMessage(`{"text":"原稿","offlineRetries":1,"yieldOffline":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil || waiting.Tasks[0].OfflineRetryAt == nil {
+		t.Fatal("missing retry status", err)
+	}
+	if err := fx.turns.RenewGoalTask(fx.userID, first.Lease); err == nil {
+		t.Fatal("old lease renewed")
+	}
+	second := claimGraphTasks(t, fx, 1, "second")["second"]
+	if err := fx.turns.FinishGoalTask(fx.userID, second.Lease, json.RawMessage(`{"text":"并行完成"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	claimGraphTasks(t, fx, 1)
+	if err := fx.db.Exec("UPDATE assistant_goal_tasks SET lease_until = ? WHERE goal_id = ? AND task_id = ?", time.Now().UTC().Add(-time.Minute), project.ID, "first").Error; err != nil {
+		t.Fatal(err)
+	}
+	next := claimGraphTasks(t, fx, 1, "first")["first"]
+	if next.Task.OfflineRetryAt != nil || next.RunID != first.RunID || strings.Contains(string(next.Checkpoint), "yieldOffline") || !strings.Contains(string(next.Checkpoint), "原稿") {
+		t.Fatal(string(next.Checkpoint))
+	}
+}
+
+func TestGoalSchedulerPrefersFanoutThenReclaimsSavedReceipt(t *testing.T) {
+	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "2")
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("solo"), graphTask("soloEnd", "solo"), graphTask("shared"), graphTask("scene", "shared"), graphTask("sound", "shared"), graphTask("done")})
+	claimGraphTasks(t, fx, 1, "shared")
+	jobs := claimGraphTasks(t, fx, 1, "solo")
+	if err := fx.turns.FinishGoalTask(fx.userID, jobs["solo"].Lease, json.RawMessage(`{"text":"完成"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	job := claimGraphTasks(t, fx, 1, "soloEnd")["soloEnd"]
+	if err := fx.turns.SaveGoalTaskCheckpoint(fx.userID, job.Lease, json.RawMessage(`{"receipt":{"output":{"text":"已完成"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Exec("UPDATE assistant_goal_tasks SET lease_until = ? WHERE goal_id = ?", time.Now().UTC().Add(-time.Minute), project.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	claimGraphTasks(t, fx, 1, "soloEnd")
+}
+
+func TestGoalRetryPreservesRejectedDraftWithoutReplayingReceipt(t *testing.T) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	draft := graphTask("draft")
+	draft.Kind = "markdown"
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{draft, graphTask("downstream", "draft"), graphTask("parallel")})
+	jobs := claimGraphTasks(t, fx, 2, "draft", "parallel")
+	if err := fx.turns.FinishGoalTask(fx.userID, jobs["parallel"].Lease, json.RawMessage(`{"text":"保留成果"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	lease := jobs["draft"].Lease
+	if err := fx.turns.SaveGoalTaskCheckpoint(fx.userID, lease, json.RawMessage(`{"revisionDraft":{"output":"雾中响铃","feedback":"补齐时间"},"receipt":{"failure":"未验收"},"offlineRetries":2,"version":4}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, lease, nil, "未验收"); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := fx.turns.GoalProject(fx.userID, project.ID)
+	if err != nil || !failed.Tasks[0].HasRevisionDraft || len(failed.Tasks[0].Output) != 0 {
+		t.Fatal("unverified draft must stay private", err)
+	}
+	updated, err := fx.turns.RetryGoalTask(fx.userID, project.ID, "draft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Tasks[0].HasRevisionDraft || updated.Tasks[2].Status != "completed" || updated.Tasks[1].Status != "queued" {
+		t.Fatal(updated.Tasks)
+	}
+	next := claimGraphTasks(t, fx, 2, "draft")["draft"]
+	var checkpoint map[string]any
+	if json.Unmarshal(next.Checkpoint, &checkpoint) != nil || checkpoint["receipt"] != nil || checkpoint["version"] != nil || checkpoint["offlineRetries"] != nil || !strings.Contains(string(next.Checkpoint), "雾中响铃") || !strings.Contains(string(next.Checkpoint), "补齐时间") {
+		t.Fatal(string(next.Checkpoint))
+	}
+	if err := fx.turns.FinishGoalTask(fx.userID, next.Lease, json.RawMessage(`{"text":"第八秒，雾中响铃"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	end := claimGraphTasks(t, fx, 2, "downstream")["downstream"]
+	if !strings.Contains(string(end.Inputs["draft"]), "第八秒") {
+		t.Fatal(end.Inputs)
+	}
 }

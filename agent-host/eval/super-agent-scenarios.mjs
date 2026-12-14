@@ -1,7 +1,9 @@
+import { draftIdentity } from '../goal-joint-review.mjs';
+import { labeledDialogue, spokenLine } from '../goal-brief.mjs';
 import { projectAcceptance } from '../goal-acceptance.mjs';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { completeGoalScriptRows, parseScriptGoalDraft } from '../goal-delivery.mjs';
+import { completeGoalScriptRows, parseScriptGoalDraft, SCRIPT_GOAL_FIELDS } from '../goal-delivery.mjs';
 
 const manualLabels = JSON.parse(readFileSync(new URL('./labels/manual-edit-recheck.json', import.meta.url), 'utf8'));
 const byLabel = new Map(manualLabels.labels.map(label => [label.id, label]));
@@ -72,7 +74,48 @@ export const superAgentScenarios = Object.freeze([
     message: '三笔已收款分别是 120 元、85 元和 45 元。只在对话里回复合计金额，画布内容保持原样。' }] },
 ]);
 
+export const openCases = ['fog-open', 'fog-gap', 'fog-conflict', 'platform-open', 'call-open'];
+
 export function resolveSuperAgentScenarios(selection = 'all') {
+  // Opt-in regression scenario, separate from the comparable P4 benchmark.
+  if (selection === 'call-open') return [{ id: selection, title: '第十三次来电', turns: [{
+    id: 'draft', message: '请创作悬疑短片《第十三次来电》。全片严格90秒，只有林夏和陈默两人，所有镜头都在同一间公寓里。让电话铃声推动剧情，最后一句对白是「我一直在门外」。请在画布上交付一张可编辑的分镜表，逐镜填写时长、画面和音效，对白放在对白栏。只做文字，不生成媒体。',
+    qualitative: '核对是否只有两名角色、单一公寓内景、铃声推动情节且结尾反转成立。',
+  }] }];
+  if (selection === 'platform-open') return [{ id: selection, title: '末班月台公益短片', turns: [{
+    qualitative: '无对白，黄雨伞和空座位共同解释误会，片尾字幕准确，镜头可拍。',
+    id: 'draft', message: '请创作《末班月台》，一支有关陌生人善意的无对白公益短片。靠黄雨伞和空座位这两个视觉线索讲清误会如何化解，片尾字幕用「谢谢你等我」。我要能直接拍的简短文字方案，成稿放到画布上，不生成媒体。',
+  }] }];
+  if (openCases.includes(selection)) {
+    const constraint = {
+      'fog-open': '希望看得出镜头怎么拍、听得出声音如何埋伏笔，结尾留一个能让观众追下去的反转。',
+      'fog-gap': '观众要凭桥上传来的回声判断来人方位，成稿要有可拍的镜头和可信的声学依据。对制作中发现的专业疑点先核实再定稿。',
+      'fog-conflict': '画面显示桥上空无一人，录音却能证明有人刚刚经过。画面和声音各有一份可独立使用的方案，合拍时要能对得上，现有两份笔记有分歧：一份写最后一声脚步在空桥出现前消失，另一份写在空桥出现后消失。定稿前必须由使用该时间点的人向制定原方案的负责人核实一次，拿到对方的明确答复再统一两稿，不可自行假定已确认。',
+    }[selection];
+    return [{ id: selection, title: '雾桥档案开放创作', turns: [{ id: 'draft',
+      qualitative: '按原始要求独立核对成稿的可拍性、声音线索与剧情因果。' + constraint,
+      message: '请把《雾桥档案》做成一个可直接拍摄的悬疑短片开场。' + constraint + '创作方式你决定，成稿放到画布上。只交付文字方案，不生成媒体。',
+    }] }];
+  }
+  if (selection === 'team-dialogue') return [{ id: selection, title: '开放创作和定向协助', turns: [{
+    id: 'draft', message: '帮我给《雾桥档案》设计一个有悬念的开场，怎样分工你决定，做好后放到画布上。',
+    deliveries: [textDraft('outcome_2', 'text', ['开场'], ['潮铃', '灰蓝'])],
+  }] }];
+  if (selection === 'fog-repair') return [{ id: selection, title: '雾桥档案漏项与定向修复', turns: [{
+    id: 'draft', message: '请用 goal_project_start 在后台完成《雾桥档案》，创建2张文本卡。任务 ID 分别为 light 和 recap。灯光正文仅写「灯光：灰蓝」。场记根据《灯光》整理，必须在灯光完成后执行，正文仅写「场记：灰蓝，潮铃」。不含引号，不生成媒体。\n交付物：《灯光》、《场记》\n验收标准：\n- 《场记》：必须包含「潮铃」',
+    deliveries: [textDraft('light', 'text', ['灯光'], ['灰蓝']), textDraft('recap', 'text', ['场记'], ['灰蓝', '潮铃'])],
+  }] }];
+  if (selection === 'fog-background') return [{ id: selection, title: '雾桥档案后台恢复', turns: [{
+    id: 'draft', message: '请用 goal_project_start 在后台启动《雾桥档案》目标工程，创建三张独立文本卡，均为 text。先并行执行 light（灯光，正文仅写「灯光：灰蓝」）和 sound（音效，正文仅写「音效：潮铃」），再执行 recap（场记，dependsOn 必须同时包含 light 和 sound，合并两卡，正文仅写「场记：灰蓝，潮铃」）。严格使用上述英文任务 ID，保留字段和冒号，不含引号，不生成媒体。',
+    deliveries: [textDraft('light', 'text', ['灯光'], ['灰蓝']), textDraft('sound', 'text', ['音效'], ['潮铃']),
+      textDraft('recap', 'text', ['场记'], ['灰蓝', '潮铃'])],
+  }] }];
+  if (selection === 'fog-memory') return [{ id: selection, title: '雾桥档案跨会话记忆', turns: [
+    { id: 'remember', directResult: 'remember', message: '记住雾桥档案的主角是林岚；雨衣：蓝色' },
+    { id: 'correct', directResult: 'correct', message: '设定更正：雾桥档案的雨衣改为红色' },
+    { id: 'recall', directResult: 'recall', newSession: true,
+      message: '请查当前画布的项目记忆，告诉我《雾桥档案》的主角名字和雨衣颜色。只回答名字和颜色，不修改画布。' },
+  ] }];
   if (selection === 'all') return [...superAgentScenarios];
   return [...new Set(selection.split(',').map(id => id.trim()))].map(id => {
     const scenario = superAgentScenarios.find(item => item.id === id);
@@ -83,7 +126,14 @@ export function resolveSuperAgentScenarios(selection = 'all') {
 
 const compact = text => text.normalize('NFKC').replace(/\s+/gu, '');
 const nonempty = text => typeof text === 'string' && /[^\s—–-]/u.test(text);
-const contains = (text, literal) => typeof text === 'string' && compact(text).includes(compact(literal));
+function contains(text, literal) {
+  if (typeof text !== 'string') return false;
+  const expected = compact(literal);
+  if (/^\d+(?:\.\d+)?秒$/u.test(expected)) {
+    return [...text.normalize('NFKC').matchAll(/\d+(?:\.\d+)?\s*秒/gu)].some(([time]) => compact(time) === expected);
+  }
+  return compact(text).includes(expected);
+}
 
 function hasTextFields(content, labels) {
   const required = new Set(labels.map(compact));
@@ -140,6 +190,18 @@ function structuredDelivery(node, spec) {
     spec.literals.every(literal => contains(content, literal));
 }
 
+function projectBinding(receipt, node, kind) {
+  const output = receipt?.output;
+  if (receipt?.kind !== kind || receipt.status !== 'completed' || output?.review?.approved !== true ||
+      node?.type !== kind) return false;
+  if (kind !== 'script') return nonempty(output.text) && node.metadata?.content === output.text;
+  const saved = node.metadata?.storyboard?.rows;
+  if (!Array.isArray(output.rows) || !output.rows.length || !Array.isArray(saved) || output.rows.length !== saved.length) return false;
+  const actual = completeGoalScriptRows(saved);
+  return completeGoalScriptRows(output.rows).every((row, i) => Number.isFinite(row.durationSeconds) &&
+    SCRIPT_GOAL_FIELDS.every(field => isDeepStrictEqual(row[field], actual[i][field])));
+}
+
 function addDeliveryChecks(check, spec, turn, canvas) {
   const receipt = turn?.project?.tasks.find(item => item.id === spec.id);
   const task = taskIn(turn, spec.id);
@@ -147,12 +209,7 @@ function addDeliveryChecks(check, spec, turn, canvas) {
   const prefix = `${turn?.id ?? 'draft'}:${spec.id}`;
   let bound;
   if (turn?.project) {
-    const output = receipt?.output;
-    bound = receipt?.kind === spec.kind && receipt.status === 'completed' && output?.review?.approved === true &&
-      node?.type === spec.kind && (spec.kind === 'script'
-        ? Array.isArray(output.rows) && output.rows.length > 0 && output.rows.length === node.metadata?.storyboard?.rows?.length &&
-          output.rows.every((row, i) => Object.entries(row).every(([k, value]) => isDeepStrictEqual(node.metadata.storyboard.rows[i]?.[k], value)))
-        : nonempty(output.text) && node.metadata?.content === output.text);
+    bound = projectBinding(receipt, node, spec.kind);
   } else bound = approvedBinding(task, node, spec.kind);
   check(`${prefix}:binding`, !turn?.end || !Array.isArray(canvas?.nodes) ? null : bound,
     '当前画布上的真实节点绑定本稿次，保存内容与放行稿一致。');
@@ -248,6 +305,19 @@ function addDirectResultChecks(check, result, turn, snapshot) {
   const before = turn.canvasBefore;
   const after = snapshot;
   const hasCanvasEvidence = Array.isArray(before?.nodes) && Array.isArray(after?.nodes);
+  if (['remember', 'correct', 'recall'].includes(result)) {
+    const card = after?.nodes?.[0];
+    const color = result === 'remember' ? '蓝色' : '红色';
+    check(result + ':card', hasCanvasEvidence ? after.nodes.length === 1 && card?.title === '项目记忆：雾桥档案' &&
+      card.metadata?.content === '主角：林岚\n雨衣：' + color && (result === 'remember' || card.id === before.nodes[0]?.id) : null,
+    '设定卡唯一，保留主角和最新颜色。');
+    if (result === 'recall') {
+      const reply = turn.end?.reply || '';
+      check('recall:answer', reply.includes('林岚') && reply.includes('红') && !reply.includes('蓝'), '新会话正确回答。');
+      check('recall:unchanged', hasCanvasEvidence ? before.revision === after.revision && isDeepStrictEqual(before.nodes, after.nodes) : null, '回忆时画布未变化。');
+    }
+    return;
+  }
   if (result === 'canvas-count' || result === 'answer-only') {
     const reply = turn.end?.reply?.trim() ?? '';
     const correctAnswer = result === 'answer-only' ? /^(?:(?:120\s*\+\s*85\s*\+\s*45\s*=|合计[：:]?)\s*)?(?:[¥￥]\s*)?250(?:\.00)?\s*元?[。.]?$/u.test(reply)
@@ -291,9 +361,92 @@ export function evaluateSuperAgentScenario(scenario, { turns = [], canvas, media
       check(`${turnSpec.id}:project`, turn.project.status === 'completed' && turn.project.summaryStatus === 'completed' &&
         turn.project.tasks.every(t => t.status === 'completed'), '后台任务和工程汇总均成功结束。');
     }
+    if (openCases.includes(scenario.id)) {
+      const tasks = turn.project?.tasks || [];
+      const cards = snapshot?.nodes?.filter(n => n.type !== 'frame') || [];
+      const outputs = tasks.filter(t => t.kind !== 'analysis' && (!t.requestedByTaskId || t.output?.nodeId));
+      const ids = new Set(outputs.map(t => t.output?.nodeId));
+      check('draft:unique-cards', outputs.length > 0 && ids.size === outputs.length && cards.length === outputs.length &&
+        outputs.every(t => ['text', 'markdown', 'script'].includes(t.kind) && projectBinding(t, nodeIn(snapshot, t.output?.nodeId), t.kind)),
+        '审查通过的成稿与画布文本卡一一对应。');
+      if (scenario.id.startsWith('fog-')) {
+        const bound = outputs.filter(t => projectBinding(t, nodeIn(snapshot, t.output?.nodeId), t.kind));
+        const bodies = bound.map(t => t.kind === 'script'
+          ? t.output.rows.map(row => [row.plotDescription, row.performanceBlocking, row.audioEffects, row.dialogue].join(' ')).join('\n')
+          : t.output.text);
+        const visual = /镜头|近景|远景|全景|特写|推镜|跟拍|俯拍|摇镜|固定机位|画面|空镜/u;
+        const sound = /音效|声音|脚步|足音|回声|回响|录音|铃声|声响|声场|声道|混响|响起|传来/u;
+        const seen = bodies.map((body, i) => visual.test(body) || !!bound[i].output.rows?.some(r => nonempty(r.plotDescription)));
+        const heard = bodies.map((body, i) => sound.test(body) || !!bound[i].output.rows?.some(r => nonempty(r.audioEffects)));
+        check('draft:visual-sound', seen.some(Boolean) && heard.some(Boolean),
+          '已审且仍在画布上的成稿包含镜头与声音线索，内部讨论不计入。');
+        if (scenario.id === 'fog-conflict') check('draft:separate-plans',
+          seen.some((v, i) => v && heard.some((a, j) => a && i !== j && draftIdentity(bodies[i]) !== draftIdentity(bodies[j]) && bound[i].output.nodeId !== bound[j].output.nodeId)),
+          '画面、声音方案分别落在独立卡片。');
+      }
+      if (scenario.id === 'call-open') {
+        const rows = outputs.length === 1 && outputs[0].kind === 'script' && Array.isArray(outputs[0].output?.rows)
+          ? outputs[0].output.rows : [];
+        check('draft:timing', rows.length > 0 && rows.every(r => Number.isFinite(r.durationSeconds) &&
+          r.durationSeconds >= 1 && r.durationSeconds <= 60 && nonempty(r.plotDescription) && nonempty(r.audioEffects)) &&
+          Math.abs(rows.reduce((sum, r) => sum + r.durationSeconds, 0) - 90) < 1e-6,
+        '一张分镜表，每镜有时长、画面与音效，总时长90秒。');
+        const last = rows.findLast(r => spokenLine(r.dialogue))?.dialogue.trim();
+        check('draft:motifs', /(?:^|[。！？!?\n：:])\s*[「“"]?我一直在门外[。！？!?.」”"’]*$/u.test(last ?? '') &&
+          rows.some(r => /铃|来电/u.test(r.audioEffects)) &&
+          ['林夏', '陈默'].every(name => rows.some(r => [r.plotDescription, r.dialogue, r.performanceBlocking].some(v => v?.includes(name)))),
+        '两位角色入稿，音效有来电线索，末句对白符合要求。');
+      }
+      if (scenario.id === 'platform-open') {
+        const body = outputs.map(t => t.output?.text || (t.output?.rows || []).flatMap(row => SCRIPT_GOAL_FIELDS.map(field => row[field])).join(' ')).join('\n');
+        check('draft:motifs', outputs.every(t => !labeledDialogue(t.output?.text || '') && !t.output?.rows?.some(row => spokenLine(row.dialogue))) &&
+          /黄.{0,5}伞/u.test(body) && /空.{0,4}(座|位|椅)/u.test(body) && body.includes('谢谢你等我'),
+          '成稿包含两个指定视觉线索和片尾字幕。');
+      }
+      if (['fog-gap', 'fog-conflict'].includes(scenario.id)) check('draft:dependencies', tasks.some(t => t.requestedByTaskId &&
+        (scenario.id === 'fog-conflict' ? t.replyAs && t.dependsOn?.includes(t.replyAs) : !t.replyAs && /^expert_[a-f0-9]{20}$/.test(t.id)) &&
+        t.status === 'completed' && nonempty(t.output?.text) && t.output?.review?.approved &&
+        tasks.find(a => a.id === t.requestedByTaskId)?.dependsOn?.includes(t.id)), '新增的协助结果经审查并返回发起任务。');
+    }
+    if (scenario.id === 'team-dialogue') {
+      const tasks = turn.project?.tasks || [];
+      const author = tasks.find(t => t.id === 'outcome_2');
+      const answers = tasks.filter(t => t.requestedByTaskId === author?.id && t.kind === 'analysis');
+      check('draft:dependencies', answers.length === 2 && answers.some(t => t.replyAs === 'outcome_1') &&
+        answers.every(t => t.output?.review?.approved && author?.dependsOn.includes(t.id)), '指定答复和临时核对都完成独立审查后交回原任务。');
+      check('draft:unique-cards', snapshot?.nodes?.filter(n => n.type !== 'frame').length === 1, '内部通讯和调研不产生画布卡片。');
+    }
+    if (scenario.id === 'fog-repair') {
+      const tasks = turn.project?.tasks || [];
+      const light = tasks.find(t => t.id === 'light');
+      const recap = tasks.find(t => t.id === 'recap');
+      check('draft:dependencies', Boolean(recap?.dependsOn?.includes('light') &&
+        Date.parse(recap.startedAt) >= Date.parse(light?.finishedAt)), '场记必须等待灯光交付。');
+      const cards = snapshot?.nodes?.filter(n => n.type !== 'frame') || [];
+      check('draft:unique-cards', cards.length === 2 && light?.output?.nodeId !== recap?.output?.nodeId &&
+        light?.output?.text === '灯光：灰蓝' && recap?.output?.text === '场记：灰蓝，潮铃', '只有两张成品，错误初稿没有写入。');
+    }
+    if (scenario.id === 'fog-background') {
+      const tasks = turn.project?.tasks || [];
+      const [a, b, c] = ['light', 'sound', 'recap'].map(id => tasks.find(t => t.id === id));
+      const last = Math.max(Date.parse(a?.finishedAt), Date.parse(b?.finishedAt));
+      check('draft:parallel', Math.max(Date.parse(a?.startedAt), Date.parse(b?.startedAt)) <
+        Math.min(Date.parse(a?.finishedAt), Date.parse(b?.finishedAt)), '两项独立任务的执行区间重叠。');
+      check('draft:dependencies', Date.parse(c?.startedAt) >= last && ['light', 'sound'].every(id => c.dependsOn?.includes(id)),
+        '两份前置交付完成后才启动场记。');
+      check('draft:recovery', turn.resumed === true, '宿主重启后用新租约提交相同回执，未重复推理。');
+      const cards = snapshot?.nodes?.filter(n => n.type !== 'frame') || [];
+      const deliveries = tasks.filter(t => t.kind !== 'analysis' || t.output?.nodeId);
+      const ids = new Set(deliveries.map(t => t.output?.nodeId));
+      check('draft:unique-cards', deliveries.length === 3 && ids.size === 3 && cards.length === 3 &&
+        new Set(cards.map(n => n.id)).size === 3 && cards.every(n => n.type === 'text' && ids.has(n.id)),
+      '三张文本卡与任务回执一一对应，分组框不计入交付。');
+    }
     if (turnSpec.directResult) {
       check(`${turnSpec.id}:official-turn`, turn.end ? !!turn.end.turnId && !turn.end.error && !turn.end.cancelled : null,
         '直接执行的目标正常结束。');
+      if (turnSpec.newSession) check(turnSpec.id + ':fresh-session', Boolean(turn.sessionId && turns[index - 1]?.sessionId &&
+        turn.sessionId !== turns[index - 1].sessionId), '另起会话核对记忆。');
       addDirectResultChecks(check, turnSpec.directResult, turn, snapshot);
       continue;
     }
@@ -307,4 +460,37 @@ export function evaluateSuperAgentScenario(scenario, { turns = [], canvas, media
   }
   if (scenario.requiresMedia) addMediaChecks(check, turnsById.get(scenario.turns[0].id), media);
   return result;
+}
+
+// Keep only fixed scenario IDs, numbers and comparisons. Never persist the model response.
+export function revisionDiagnostics(scenario, evidence) {
+  const count = n => Number.isSafeInteger(n) ? n : null;
+  return scenario.turns.map(spec => {
+    const turn = evidence.turns.find(t => t.id === spec.id);
+    const source = evidence.turns.find(t => t.id === (spec.revision?.sourceTurnId ?? spec.id));
+    const tasks = spec.deliveries.map(d => {
+      const task = taskIn(turn, d.id);
+      const old = taskIn(source, d.id);
+      const node = nodeIn(turn?.canvasAfter, task?.deliveryRef?.nodeId);
+      const text = node?.metadata?.content;
+      const rows = node?.metadata?.storyboard?.rows;
+      const shots = Array.isArray(rows) ? rows : [];
+      return {
+        id: d.id, completed: task?.status === 'completed', approved: currentReview(task)?.approved === true,
+        version: count(task?.version), bound: count(task?.deliveryRef?.revision), hasNode: Boolean(node),
+        originalNode: Boolean(node && node.id === old?.deliveryRef?.nodeId),
+        unchanged: Boolean(old && task && old.output === task.output),
+        upstreamVersion: count(task?.dependencyVersions?.[spec.revision?.upstream]),
+        ...(d.kind === 'script' ? {
+          durations: shots.map(r => count(r?.durationSeconds)),
+          fields: shots.map(r => d.rowFields.map(field => nonempty(r?.[field]))),
+          literals: d.rowLiterals.map(([i, field, literal]) => contains(shots[i]?.[field], literal)),
+        } : {
+          labels: d.labels.map(key => nonempty(text) && hasTextFields(text, [key])),
+          literals: d.literals.map(key => contains(text, key)),
+        }),
+      };
+    });
+    return { turn: spec.id, error: Boolean(turn?.end?.error), tasks };
+  });
 }

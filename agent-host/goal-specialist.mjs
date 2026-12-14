@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runAgentLoop } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 import { goalWorkerError } from './goal-workers.mjs';
-import { spendToolStep } from './request-budget.mjs';
+import { remainingRequests, spendToolStep } from './request-budget.mjs';
 import { scriptDraftSchema } from './goal-delivery.mjs';
 
 const configuredSteps = Number(process.env.BEEFTV_AGENT_GOAL_SPECIALIST_MAX_STEPS);
@@ -127,7 +127,9 @@ async function recoverGeminiTextStream(open, beforeRetry, signal) {
 // Each invocation starts a new Pi context containing one TaskBrief. Pi owns
 // the tool-call loop, argument validation and unknown-tool rejection.
 export async function runGoalSpecialist({ model, models, prompt, brief, tools, identity, guard, budget, signal, maxOutputTokens, image, finishAtToolLimit,
-  recoverIncompleteText = false, singleResponse = false }) {
+  recoverIncompleteText = false, singleResponse = false, reserveReview = false }) {
+  // Applies to every transport attempt, including retries inside a stream.
+  if (budget?.projectDispatched) budget.reserveReview = reserveReview;
   let toolSteps = 0, denied, interruption, finalRequest = singleResponse;
   const responseFormat = localStoryboardDraftFormat(model, brief, tools);
   const finalInstruction = '资料查阅步骤已用完。根据已核实的资料和原验收格式给出最终答复。';
@@ -149,11 +151,12 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     },
   }));
   const config = {
-    model, maxTokens: Math.min(model.maxTokens || maxOutputTokens, maxOutputTokens), maxRetries: 0, timeoutMs: 180000,
+    model, maxTokens: Math.min(model.maxTokens || maxOutputTokens, maxOutputTokens), maxRetries: 0, timeoutMs: budget?.goalLease && budget.localRuntime === 'codex' ? 250000 : 180000,
     toolExecution: 'sequential', convertToLlm: messages => messages,
     async prepareRequest({ context }) {
       await guard(signal);
-      if (!finishAtToolLimit || !context.tools.length || toolSteps < GOAL_SPECIALIST_TOOL_STEPS) return;
+      const lastOpportunity = remainingRequests(budget) <= (reserveReview ? 2 : 1);
+      if (!finishAtToolLimit || !context.tools.length || (!lastOpportunity && toolSteps < GOAL_SPECIALIST_TOOL_STEPS)) return;
       finalRequest = true;
       if (model.api === 'openai-completions' && /^deepseek-/iu.test(model.id)) {
         // Replay evidence as data in a plain draft request. This avoids sending
@@ -176,7 +179,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     async beforeToolCall() {
       if (interruption) return { block: true, reason: interruption.message };
       if (denied) return { block: true, reason: denied };
-      if (singleResponse) return { block: true, reason: '本次只接收正文' };
+      if (finalRequest) return { block: true, reason: '本次只接收正文' };
       if (toolSteps > GOAL_SPECIALIST_TOOL_STEPS) return { block: true, reason: '本次资料查阅步骤已用完' };
       await guard(signal);
     },
@@ -211,7 +214,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     if (!recoverIncompleteText || activeModel.api !== 'google-generative-ai') return open();
     return recoverGeminiTextStream(open, async () => {
       if (budget?.failure || interruption) return false;
-      if (singleResponse && budget?.maxRequests > 0 && budget.requests + 1 >= budget.maxRequests) return false;
+      if ((singleResponse || reserveReview) && remainingRequests(budget) <= 1) return false;
       signal?.throwIfAborted();
       await guard(signal);
       return true;
@@ -227,6 +230,12 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
   }
   if (model.api === 'google-generative-ai' && incompleteGeminiResponse(message)) {
     throw goalWorkerError(budget?.failure?.message || 'Gemini 的文字响应中途截断，当前稿件未验收');
+  }
+  // Only retry a connection that failed before sending a request. A timeout
+  // or dropped stream can already have incurred a charge.
+  if (!budget?.failure && !output && message?.stopReason === 'error' &&
+      /\b(?:EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED)\b/u.test(message.errorMessage || '')) {
+    throw Object.assign(goalWorkerError('连接模型服务失败，请检查网络后重试'), { reason: 'goal_offline' });
   }
   if (message?.stopReason !== 'stop') throw goalWorkerError(budget?.failure?.message || '模型未完成回复');
   return output;

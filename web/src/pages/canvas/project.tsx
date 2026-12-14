@@ -641,9 +641,10 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     useCanvasAgentMotion(projectId, projectLoaded && assistantLauncherEnabled && isLocalWorkspaceMode(), goalData.projects, nodeById);
     const { activateShortDramaStep, shortDramaGuide, skipShortDramaGuide, clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
 
-    const openChatCanvas = (nodeIds: string[] = []) => {
+    const openChatCanvas = (nodeIds: string[] = [], tasks = false) => {
         const query = new URLSearchParams();
         if (readOnly) query.set("readonly", "1");
+        if (tasks) query.set("dispatch", "1");
         for (const id of nodeIds) query.append("chatResult", id);
         navigate({ pathname: "/canvas/" + encodeURIComponent(projectId), search: query.toString() });
     };
@@ -695,6 +696,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                         hidden={!chat && !assistantVisible}
                         assistant={assistant}
                         goalProjects={goalData.projects}
+                        onManageTasks={() => chat ? openChatCanvas([], true) : navigateDispatch({ kind: "hub" })}
                         goalAdjustment={goalAdjustment}
                         onClearGoalAdjustment={() => setGoalAdjustment(undefined)}
                         canvasTitle={workspaceProject?.title || "未命名工作区"}
@@ -709,7 +711,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                         nodes={nodes}
                         selectedNodeIds={assistantSelectedNodeIds}
                         references={assistantMentionReferences}
-                        onLocateNodes={chat ? openChatCanvas : locateAssistantNodes}
+                        onLocateNodes={chat ? ids => openChatCanvas(ids) : locateAssistantNodes}
                         onRunProposal={runAssistantProposal}
                         onRetryProductionTarget={retryAssistantProductionTarget}
                         onOpenModelSettings={() => setSettingsSection("channels")}
@@ -735,6 +737,10 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                 {dispatchVisible && dispatchRoute ? <CanvasDispatchPanel
                     key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalData={goalData} dockable={assistantDockable}
                     readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch}
+                    onSaveNote={readOnly ? undefined : (note, content) => setNodes(prev => prev.map(n =>
+                        n.id === note.id && !n.metadata?.locked && n.metadata?.content === note.metadata?.content
+                            ? { ...n, metadata: { ...n.metadata, content } } : n))}
+                    onDeleteNote={readOnly ? undefined : note => deleteNodes(new Set([note.id]))}
                     onMain={adjustment => { setGoalAdjustment(adjustment); openAssistant(); }} onLocateNodes={locateAssistantNodes}
                 /> : null}
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (

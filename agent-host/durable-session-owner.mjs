@@ -61,7 +61,9 @@ const STATE = defineDoc({
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high'];
 export function agentThinkingLevel(env = process.env) {
   const value = String(env.BEEFTV_AGENT_THINKING || '').trim().toLowerCase();
-  return THINKING_LEVELS.includes(value) ? value : 'low';
+  // Compatibility endpoints may reject even low. Leave effort to the provider unless explicitly configured.
+  return THINKING_LEVELS.includes(value) ? value : env.BEEFTV_AGENT_API === 'openai-completions' &&
+    /^gpt-5\.4-mini(?:-|$)/.test(env.BEEFTV_AGENT_MODEL || '') ? 'off' : 'low';
 }
 const CTX = BACKGROUND_CONTEXT;
 const idPattern = /^durable:([a-f0-9-]{36})$/;
@@ -159,12 +161,13 @@ export function createDurableSessionStore({
     return result;
   }
   async function refreshStudioDigest(entry, turnId = entry.turn.turnId,
-    { selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, computeDiff = false, signal } = {}) {
+    { memoryQuery = entry.input?.userText, selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, captureMemory, computeDiff = false, signal } = {}) {
     delete entry.projectNote;
     if (typeof readCanvas !== 'function') return '';
     try {
       const canvas = await readCanvas(entry, signal, turnId);
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
+      captureMemory?.(canvas);
       if (textHandoff) {
         const materials = buildTextHandoffMaterials(canvas, textHandoff.nodeId, textHandoff.explicitIds);
         entry.turn.textHandoffContext = materials.context;
@@ -172,7 +175,7 @@ export function createDurableSessionStore({
         textHandoff.captureSnapshot(canvas);
       }
       const recentGoals = entry.goalHistory?.id === turnId ? entry.goalHistory?.recent : undefined;
-      const digest = buildStudioDigest(canvas, { selectedNodeIds, continuation, recentGoals });
+      const digest = buildStudioDigest(canvas, { memoryQuery, selectedNodeIds, continuation, recentGoals });
       if (digest.memory) entry.projectNote = { turnId, memory: digest.memory };
       entry.turn.studioReadAvailable = true;
       let diffText = '';
@@ -209,7 +212,7 @@ export function createDurableSessionStore({
         await entry.reloadPluginExtensions(pending);
       }
       entry.superAgent = input?.agentMode === 'super';
-      await entry.root.configure({ model: modelRef, thinkingLevel, ...entry.goalConfiguration(scope ?? null, Boolean(input.goalSummaryId), Boolean(input.goalAdjustment)) }, CTX);
+      await entry.root.configure({ model: modelRef, thinkingLevel, ...entry.goalConfiguration(scope ?? null, Boolean(input.goalSummaryId), Boolean(input.goalAdjustment), input) }, CTX);
     }
     return modelRef;
   }
@@ -341,6 +344,7 @@ export function createDurableSessionStore({
     fenceStop,
     stop,
   } = createDurableTurnLifecycle({
+    readCanvas,
     stateDoc: STATE,
     state,
     update,

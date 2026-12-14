@@ -33,3 +33,10 @@ test('a failed or stale gate cannot certify an old passing verdict', () => {
   finding.status = 'fail';
   assert.equal(projectAcceptance([media, audit])[0].status, 'fail');
 });
+
+test('a rejected joint review isolates the cited conflict and missing evidence never counts as approval', () => {
+  const gate = { id: 'joint', qualityGate: 'joint-review', status: 'failed', dependsOn: ['intro', 'ending'],
+    output: { findings: [{ id: 'intro', status: 'pass' }, { id: 'ending', status: 'fail', reason: '围巾颜色冲突' }] } };
+  assert.deepEqual(projectAcceptance([gate]), [{ id: 'ending', status: 'fail', evidence: '围巾颜色冲突' }]);
+  assert.deepEqual(projectAcceptance([{ ...gate, output: undefined }]).map(t => t.status), ['unchecked', 'unchecked']);
+});

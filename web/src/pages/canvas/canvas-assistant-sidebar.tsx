@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { createClientId } from "@/lib/client-id";
 import { Button, Dropdown } from "antd";
-import { ChevronDown, History, ExternalLink, LibraryBig, MessageSquarePlus, Settings2, Trash2, X } from "lucide-react";
+import { ChevronDown, History, ExternalLink, LibraryBig, MessageSquarePlus, ListChecks, Settings2, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
@@ -19,7 +19,7 @@ import { Link } from "react-router";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import type { GoalTask } from "@/services/api/assistant-goal-team";
-import { GoalDispatchDetails } from "./canvas-assistant-team";
+import { GoalDispatchDetails, goalTaskStatus } from "./canvas-assistant-team";
 import { SuperAgentAvatar, SuperAgentWelcome } from "./super-agent-avatar";
 import { AssistantReferenceStrip, SentReferences } from "./assistant-reference-strip";
 import { AssistantCanvasPicker } from "./assistant-canvas-picker";
@@ -47,6 +47,7 @@ export type GoalAdjustmentTarget = NonNullable<AssistantInputDraft["goalAdjustme
 
 type Props = {
     assistant: CanvasAssistantController;
+    onManageTasks?: () => void;
     goalProjects?: AssistantGoalProject[];
     goalAdjustment?: GoalAdjustmentTarget;
     onClearGoalAdjustment?: () => void;
@@ -520,6 +521,10 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     {sessionTitle && <span className="chat-session-title">{sessionTitle}</span>}
                 </>}
                 <div className="canvas-assistant-header-spacer" />
+                {props.onManageTasks && <button type="button" className="canvas-assistant-header-action dispatch-open"
+                    aria-label="任务与项目记忆" title="任务与项目记忆" disabled={capturing} onClick={props.onManageTasks}>
+                    <ListChecks size={17}/>{props.goalProjects?.some(p => p.status === "running") && <i/>}
+                </button>}
                 {props.chat ? <ChatCanvasMenu canvasId={assistant.canvasId} onOpen={props.onClose} readOnly={readOnly} disabled={capturing}/> :
                 <button type="button" className="canvas-assistant-header-action" aria-label="关闭 Agent"
                     title={capturing ? "请先停止录屏或取消共享" : "关闭 Agent"} disabled={capturing}
@@ -629,7 +634,14 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                                 onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
                             : <AssistantReasoning segments={readableAssistantReasoning(assistant.reasoning)} open={Boolean(assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY])}
                                 onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />}
-                        {!separateDispatch ? <GoalDispatchDetails live team={assistant.goalTeam} /> : null}
+                        {!separateDispatch ? <GoalDispatchDetails live team={assistant.goalTeam} /> :
+                            assistant.goalTeam?.tasks.length && props.onManageTasks ? <button type="button"
+                                className="canvas-assistant-meta dispatch-summary" onClick={props.onManageTasks} disabled={capturing}>
+                                已交付 {assistant.goalTeam.tasks.filter(t => t.status === "completed").length}/{assistant.goalTeam.tasks.length}
+                                {assistant.goalTeam.tasks.filter(t => ["running", "reviewing", "revising"].includes(t.status))
+                                    .map(t => <span key={t.id}>{t.title} · {goalTaskStatus(t)}</span>)}
+                                <span>查看任务分工 →</span>
+                            </button> : null}
                         {assistantVisibleReply(liveReply) ? <CanvasAssistantReply text={liveReply} /> : null}
                         {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                             <CanvasAssistantUserMessage text={item.text} />

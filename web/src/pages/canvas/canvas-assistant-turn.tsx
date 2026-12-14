@@ -1,3 +1,4 @@
+import { ProjectAgentAvatar } from "@/components/canvas/canvas-agent-avatar";
 import { App, Button } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import copy from "copy-to-clipboard";
@@ -231,10 +232,17 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
             </div> : null}
             {!goalProject && historicalGoal.isError ? <p role="status" className="canvas-assistant-meta">暂时无法读取目标工程。</p> : null}
             {goalProject && pendingOrders.map(task => <div key={task.mediaProposalId}>
-                <strong>{task.title}</strong>
+                <strong><ProjectAgentAvatar task={task} />{task.title}</strong>
                 <CanvasDispatchMediaOrder project={goalProject} task={task} readOnly={readOnly || Boolean(generationDisabled)} />
             </div>)}
-            {!pendingOrders.length && hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <p role="status" className="canvas-assistant-meta">正在处理…</p> : null}
+            {!pendingOrders.length && hasGoalProject && ownsGoalResult && !historicalGoal.isError && (!goalProject || goalProject.status === "running") ? <div role="status" className="canvas-assistant-meta">
+                <span>{goalProject?.paused ? "已暂停调度" : "正在处理…"}</span>
+                {goalProject && <> · 已完成 {goalProject.tasks.filter(t => t.status === "completed").length}/{goalProject.tasks.length}
+                    {goalProject.tasks.filter(t => t.status === "running").map(t => <div key={t.id}><ProjectAgentAvatar task={t} />进行中 · {t.title}</div>)}
+                    {!goalProject.paused && goalProject.tasks.some(t => t.status === "queued") &&
+                        <div>待执行 · {goalProject.tasks.filter(t => t.status === "queued").map((t, i) => <span key={t.id}>{i > 0 && "、"}<ProjectAgentAvatar task={t} />{t.title}</span>)}</div>}
+                </>}
+            </div> : null}
             {goalProject && ownsGoalResult && goalProject.status !== "running" && awaitingSummary
                 ? <p role="status" className="canvas-assistant-meta">正在整理交付总结。</p> : null}
             {goalProject && ownsGoalResult && goalProject.status !== "running" && showProjectReceipts ? <>

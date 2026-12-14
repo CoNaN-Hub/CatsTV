@@ -74,6 +74,7 @@ type ModelActivity struct {
 }
 
 type Request struct {
+	RequireChatGPT          bool                   `json:"-"`
 	Owner                   string                 `json:"-"`
 	Prompt                  string                 `json:"prompt"`
 	Model                   string                 `json:"model,omitempty"`

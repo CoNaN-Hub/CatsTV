@@ -56,7 +56,11 @@ function normalizeTask(item, maxTotalTasks, prior) {
   }
   const { id, dependsOn = [] } = item;
   const mediaSpec = item.media ?? prior?.media;
-  const role = item.role === undefined ? (prior?.role ?? goalMediaWorkerRole(mediaSpec) ?? 'generalist') : item.role;
+  // Implicit assignments must stay within the read-only role set.
+  const implicit = item.deliveryKind === 'script' ? 'director'
+    : ['text', 'markdown'].includes(item.deliveryKind) ? 'writer'
+      : /核验|审查|复核|校对/u.test(item.title ?? '') ? 'reviewer' : 'generalist';
+  const role = item.role === undefined ? (prior?.role ?? goalMediaWorkerRole(mediaSpec) ?? implicit) : item.role;
   if (typeof role !== 'string' || !Object.hasOwn(GOAL_WORKER_ROLES, role)) throw failPlan(`任务 ${id} 的专员角色无效`);
   if (!Array.isArray(dependsOn) || dependsOn.length >= maxTotalTasks || new Set(dependsOn).size !== dependsOn.length) {
     throw failPlan(`任务 ${id} 的依赖须为无重复的任务 ID 列表`);
@@ -246,7 +250,8 @@ async function executeStage({ goal, task, ctx, parents, runWorker, runReviewer, 
     ...(parent.deliveryRef && parent.deliveryRef.revision === parent.version ? { deliveryRef: { ...parent.deliveryRef } } : {}) }));
   // Reviewer history belongs to the durable record. Each model gets only this
   // assignment and its current inputs, even after many rounds of revisions.
-  const assignment = { id, role, title, instruction, dependsOn: [...dependsOn], round, version, dependencyVersions: { ...dependencyVersions },
+  const assignment = { ...(task.readCanvas === undefined ? {} : { readCanvas: task.readCanvas }),
+    id, role, title, instruction, dependsOn: [...dependsOn], round, version, dependencyVersions: { ...dependencyVersions },
     ...(acceptance ? { acceptance } : {}), ...(deliveryKind ? { deliveryKind } : {}), ...(media ? { media } : {}) };
   const args = { goal, task: assignment, dependencies, signal, maxOutputTokens: limits.maxOutputTokens };
   try {

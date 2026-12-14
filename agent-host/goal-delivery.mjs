@@ -34,7 +34,7 @@ export function scriptDraftSchema(requiredFields, storyboard) {
   }
   return { type: 'object', additionalProperties: false, required: ['rows'], properties: { rows } };
 }
-export const SCRIPT_DRAFT_INSTRUCTIONS = `分镜表是一个只含 rows 的对象。保持镜头顺序，每镜填写 durationSeconds（1 至 60 的数字）和非空 plotDescription。附加文字字段可用 ${[...scriptTextFields].join('、')}，文字列表字段可用 ${[...scriptListFields].join('、')}。必填项使用 acceptance 中的字段名，画布会填充镜号和节点 ID。`;
+export const SCRIPT_DRAFT_INSTRUCTIONS = `分镜表是一个只含 rows 的对象。保持镜头顺序，每镜填写 durationSeconds（1 至 60 的数字）和非空 plotDescription。附加文字字段可用 ${[...scriptTextFields].join('、')}，文字列表字段可用 ${[...scriptListFields].join('、')}。声音说明统一写入 audioEffects 字符串，时间用阿拉伯数字紧接单位。必填项使用 acceptance 中的字段名，画布会填充镜号和节点 ID。`;
 
 export function parseScriptGoalDraft(text) {
   let draft;
@@ -52,6 +52,13 @@ export function parseScriptGoalDraft(text) {
     if (typeof row.plotDescription !== 'string' || !row.plotDescription.trim()) throw new Error(`${shot}缺少 plotDescription`);
     // The canvas assigns row identifiers and shot numbers after the draft passes review.
     const { id: _id, shotNumber: _shotNumber, ...writable } = row;
+    // Accept an unambiguous text alias only. Conflicting fields still fail validation.
+    for (const alias of ['soundCues', 'soundEffects']) {
+      if (!Object.hasOwn(writable, 'audioEffects') && typeof writable[alias] === 'string') {
+        writable.audioEffects = writable[alias];
+        delete writable[alias];
+      }
+    }
     for (const [key, value] of Object.entries(writable)) {
       if (key === 'durationSeconds') continue;
       if (scriptTextFields.has(key) && typeof value === 'string') continue;
@@ -60,6 +67,21 @@ export function parseScriptGoalDraft(text) {
     }
     return writable;
   });
+}
+
+// A JSON property name or separator is not evidence from a screenplay.
+export function draftContainsQuote(draft, quote) {
+  if (typeof quote !== 'string' || !/[\p{L}\p{N}]/u.test(quote)) return false;
+  let parsed = draft;
+  if (typeof draft === 'string') {
+    try { parsed = JSON.parse(draft); } catch { return draft.includes(quote); }
+  }
+  if (!Array.isArray(parsed?.rows)) return typeof draft === 'string' && draft.includes(quote);
+  return parsed.rows.some(row => SCRIPT_GOAL_FIELDS.some(field => {
+    const value = row?.[field];
+    if (typeof value === 'number') return String(value) === quote;
+    return [value].flat().some(v => typeof v === 'string' && v.includes(quote));
+  }));
 }
 
 export function completeGoalScriptRows(rows) {

@@ -2,6 +2,7 @@ package assistantturns
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -158,6 +159,24 @@ func hasGoalScriptFieldValue(value any) bool {
 	return false
 }
 
+// Bind every untouched shot, including its position, to the reviewed draft.
+func preservedRowsHash(rows []json.RawMessage, shot int) string {
+	if shot < 1 || shot > len(rows) {
+		return ""
+	}
+	values := make([]any, len(rows))
+	for i, row := range rows {
+		if i != shot-1 && json.Unmarshal(row, &values[i]) != nil {
+			return ""
+		}
+	}
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
 func (s *Service) deliverGoalScript(tx *gorm.DB, project model.AssistantGoal, row model.AssistantGoalTask, task GoalTaskView, output json.RawMessage) (json.RawMessage, string, error) {
 	var receipt struct {
 		Rows   []json.RawMessage `json:"rows"`
@@ -168,6 +187,9 @@ func (s *Service) deliverGoalScript(tx *gorm.DB, project model.AssistantGoal, ro
 	}
 	if json.Unmarshal(output, &receipt) != nil || json.Unmarshal(receipt.Review, &review) != nil || !review.Approved {
 		return nil, "分镜稿还未通过独立审稿", nil
+	}
+	if task.RepairShot != 0 && (task.PreservedRowsHash == "" || preservedRowsHash(receipt.Rows, task.RepairShot) != task.PreservedRowsHash) {
+		return nil, "局部返修更改了其他镜头，已保留原分镜", nil
 	}
 	acceptance, err := parseGoalScriptAcceptance(task.Acceptance)
 	if err != nil {

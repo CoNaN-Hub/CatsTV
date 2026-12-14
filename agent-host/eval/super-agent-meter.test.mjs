@@ -55,3 +55,32 @@ test('partial or inconsistent counters are not substituted for paid usage', asyn
     assert.equal(meter.measure('story').costCny, null);
   }
 });
+
+test('Astra uses Responses on the official endpoint only', () => {
+  const read = base => readSuperAgentModel({ budgetCny: 1, env: {
+    BEEFTV_SUPER_AGENT_EVAL_URL: base, BEEFTV_SUPER_AGENT_EVAL_MODEL: 'gpt-6.3-astra',
+    BEEFTV_SUPER_AGENT_EVAL_KEY: 'fixture', BEEFTV_EVAL_PRICE_IN: '1',
+    BEEFTV_EVAL_PRICE_CACHE: '1', BEEFTV_EVAL_PRICE_OUT: '1',
+  } });
+  assert.equal(read('https://api.openai.com/v1').upstream.pathname, '/v1/responses');
+  assert.equal(read('https://example.org/v1').upstream.pathname, '/v1/chat/completions');
+});
+
+test('free Gemini uses native SSE, accounts for reasoning and rejects a custom destination', async () => {
+  const env = { BEEFTV_SUPER_AGENT_EVAL_GEMINI_FREE: '1',
+    BEEFTV_SUPER_AGENT_EVAL_URL: 'https://generativelanguage.googleapis.com/v1beta',
+    BEEFTV_SUPER_AGENT_EVAL_MODEL: 'gemini-3.5-flash-lite', BEEFTV_SUPER_AGENT_EVAL_KEY: 'fixture' };
+  const model = readSuperAgentModel({ env });
+  assert.equal(model.api, 'google-generative-ai');
+  assert.throws(() => readSuperAgentModel({ env: { ...env, BEEFTV_SUPER_AGENT_EVAL_MODEL: 'gemini-other' } }),
+    { code: 'invalid_free_provider' });
+  assert.equal(model.upstream.pathname, '/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent');
+  assert.throws(() => readSuperAgentModel({ env, budgetCny: 1 }), { code: 'invalid_free_provider' });
+  assert.throws(() => readSuperAgentModel({ env: { ...env, BEEFTV_SUPER_AGENT_EVAL_URL: 'https://example.org/v1beta' } }),
+    { code: 'invalid_free_provider' });
+  const meter = createSuperAgentMeter({ ...model, maxRequests: 1 });
+  await meter.submit('test', async () => 'data: {"usageMetadata":{"promptTokenCount":34,"totalTokenCount":45,"candidatesTokenCount":8,"thoughtsTokenCount":3}}\n\n');
+  assert.deepEqual(meter.measure('test').usage, { promptTokens: 34, completionTokens: 11 });
+  assert.equal(meter.measure('test').costCny, 0);
+  assert.equal(meter.stopReason, undefined);
+});

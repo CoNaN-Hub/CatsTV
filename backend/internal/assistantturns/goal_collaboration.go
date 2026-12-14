@@ -48,6 +48,7 @@ type goalCollaborationRow struct {
 	Status     string
 	SpecJSON   string
 	LeaseUntil *time.Time
+	Offline    bool
 	Presence   string
 	OutputNode string
 }
@@ -72,7 +73,7 @@ func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasI
 	err := s.store.DB().WithContext(ctx).Raw(`
 		WITH current_tasks AS (
 			SELECT project.created_at AS project_created_at, task.goal_id, task.task_id,
-				task.position, task.revision, task.status, task.spec_json, task.lease_until,
+				task.position, task.revision, task.status, task.spec_json, task.lease_until, task.lease_token LIKE ? AS offline,
 				CASE WHEN task.status = ? AND json_valid(task.checkpoint_json)
 					THEN task.checkpoint_json -> '$.presence' END AS presence,
 				CASE WHEN task.status = ? AND json_valid(task.output_json)
@@ -86,12 +87,12 @@ func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasI
 				AND ((task.status IN (?, ?) AND NOT COALESCE(task.target_changed, FALSE))
 					OR (task.status = ? AND task.finished_at >= ?))
 		)
-		SELECT task.goal_id, task.task_id, task.revision, task.status, task.spec_json, task.lease_until, task.presence, task.output_node
+		SELECT task.goal_id, task.task_id, task.revision, task.status, task.spec_json, task.lease_until, task.offline, task.presence, task.output_node
 		FROM canvas_projects AS canvas
 		LEFT JOIN current_tasks AS task ON TRUE
 		WHERE canvas.id = ? AND canvas.user_id = ?
 		ORDER BY task.project_created_at, task.goal_id, task.position, task.task_id`,
-		goalRunning, goalCompleted, userID, canvasID, goalQueued, goalRunning, goalCompleted, doneSince, canvasID, userID,
+		offlineLeasePrefix+"%", goalRunning, goalCompleted, userID, canvasID, goalQueued, goalRunning, goalCompleted, doneSince, canvasID, userID,
 	).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -133,7 +134,7 @@ func (s *Service) GoalCollaborationSnapshot(ctx context.Context, userID, canvasI
 				goalCollaborationIdentity: identity, AgentIconKey: task.Kind, TargetNodeID: target,
 				Phase: "done", BubbleText: "交付好了",
 			})
-		case row.Status == goalRunning && row.LeaseUntil != nil && row.LeaseUntil.After(now):
+		case row.Status == goalRunning && !row.Offline && row.LeaseUntil != nil && row.LeaseUntil.After(now):
 			checkpoint := goalCollaborationCheckpoint{}
 			_ = json.Unmarshal([]byte(row.Presence), &checkpoint)
 			phase, bubble := goalCollaborationPhase(checkpoint.Phase)

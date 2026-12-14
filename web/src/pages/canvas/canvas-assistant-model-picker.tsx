@@ -28,14 +28,15 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
         const id = localCreationChannelId(native.provider);
         const isCurrent = active?.channelId === id;
         const browser = native.provider === "gemini-web";
-        const showBrowserStatus = browser && !visibility?.hideUnconfigured;
-        if (!isCurrent && ((!native.query.data?.connected && !showBrowserStatus) || visibility?.hiddenChannelIds.includes(id))) continue;
+        const showStatus = !visibility?.hideUnconfigured && (browser || native.query.isPending ||
+            native.query.isError || (native.query.data?.connected && !native.query.data.models?.length));
+        if (!isCurrent && ((!native.query.data?.connected && !showStatus) || visibility?.hiddenChannelIds.includes(id))) continue;
         const models = native.query.data?.connected ? native.query.data.models ?? [] : [];
         for (const model of models) {
             const value = encodeChannelModel(id, model);
             nativeOptions.push({ value, label: localCreationModelLabel(model, native.query.data), channelId: id, channelLabel: native.label, icon: <ModelIcon icon={localCreationProviderIcon[native.provider]} /> });
         }
-        if (!models.length && (isCurrent || showBrowserStatus || visibility?.hideEmpty === false)) {
+        if (!models.length && (isCurrent || showStatus || visibility?.hideEmpty === false)) {
             emptyChannels[id] = {
                 label: native.label,
                 detail: native.query.isError && !native.query.data ? "暂时无法读取渠道，请重试检测。" :
