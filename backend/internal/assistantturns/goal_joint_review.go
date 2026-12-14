@@ -168,15 +168,25 @@ func (s *Service) settleJointReview(tx *gorm.DB, goal *model.AssistantGoal, gate
 	if gate.QualityGate != "joint-repair" || goal.MutationCount >= goalMaxMutations {
 		return false, issue, nil
 	}
-	// Rewiring the draft set also increments the lease revision. Only a
-	// committed joint repair or supplement consumes this gate's one attempt.
+	// Allow one follow-up only for direct consumers of the original repair.
+	key := "joint-" + gate.ID
+	followUp := key + "-followup"
 	if goal.MutationCount > 0 {
-		var attempts int64
-		if err := tx.Model(&model.AssistantGoalMutation{}).Where("goal_id = ? AND idempotency_key = ?", goal.ID, "joint-"+gate.ID).Count(&attempts).Error; err != nil {
+		var prior []model.AssistantGoalMutation
+		if err := tx.Where("goal_id = ? AND idempotency_key IN ?", goal.ID, []string{key, followUp}).Find(&prior).Error; err != nil {
 			return false, "", err
 		}
-		if attempts > 0 {
-			return false, issue, nil
+		if len(prior) > 0 {
+			var patch goalMutationAuditPatch
+			if len(prior) != 1 || prior[0].IdempotencyKey != key || len(report.Missing) > 0 || json.Unmarshal([]byte(prior[0].PatchJSON), &patch) != nil {
+				return false, issue, nil
+			}
+			for id := range rejected {
+				if !slices.Contains(patch.JointConsumers, id) {
+					return false, issue, nil
+				}
+			}
+			key = followUp
 		}
 	}
 	source, err := s.goalMutationSource(tx, *goal, "")
@@ -188,7 +198,10 @@ func (s *Service) settleJointReview(tx *gorm.DB, goal *model.AssistantGoal, gate
 	}
 	// Validate the complete repair set before resetting any draft.
 	for _, t := range tasks {
-		if t.TaskID != gate.ID && slices.ContainsFunc(t.view.DependsOn, func(id string) bool { return rejected[id] != "" }) {
+		// Every gate input has a verified finding above. A sibling draft can
+		// stay in place because this same gate must recheck it against the
+		// repaired source. Never leave a consumer outside that review stale.
+		if t.TaskID != gate.ID && !slices.Contains(gate.DependsOn, t.TaskID) && slices.ContainsFunc(t.view.DependsOn, func(id string) bool { return rejected[id] != "" }) {
 			return false, issue, nil
 		}
 		if rejected[t.TaskID] != "" && (t.view.TargetNodeID != "" || t.RequestedByTaskID != "") {
@@ -217,7 +230,14 @@ func (s *Service) settleJointReview(tx *gorm.DB, goal *model.AssistantGoal, gate
 			}
 		}
 	}
-	change := goalGraphMutation{actor: "subagent:" + gate.ID, GoalProjectMutation: GoalProjectMutation{IdempotencyKey: "joint-" + gate.ID, Reason: "联合审查返修：" + issue}}
+	change := goalGraphMutation{actor: "subagent:" + gate.ID, GoalProjectMutation: GoalProjectMutation{IdempotencyKey: key, Reason: "联合审查返修：" + issue}}
+	if key != followUp && len(report.Missing) == 0 {
+		for _, t := range tasks {
+			if slices.Contains(gate.DependsOn, t.TaskID) && rejected[t.TaskID] == "" && slices.ContainsFunc(t.view.DependsOn, func(id string) bool { return rejected[id] != "" }) {
+				change.jointConsumers = append(change.jointConsumers, t.TaskID)
+			}
+		}
+	}
 	// Rewire the gate once. Supplements depend on the original draft IDs,
 	// so they wait for any repairs staged in the same transaction.
 	if len(report.Missing) > 0 {

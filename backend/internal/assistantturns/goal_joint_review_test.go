@@ -536,3 +536,60 @@ func TestGoalJointReviewAfterSingleDraftExpansion(t *testing.T) {
 		})
 	}
 }
+
+func TestGoalJointReviewRepairUpstreamSound(t *testing.T) {
+	t.Run("unchanged", func(t *testing.T) { runSoundRepair(t, false) })
+	t.Run("linked", func(t *testing.T) { runSoundRepair(t, true) })
+}
+func runSoundRepair(t *testing.T, linked bool) {
+	fx := openTurnFixture(t)
+	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
+	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
+		{ID: "sound", Kind: "text", DeliverToCanvas: true},
+		{ID: "picture", Kind: "markdown", DeliverToCanvas: true, DependsOn: []string{"sound"}},
+		{ID: "joint", Kind: "analysis", QualityGate: "joint-repair", DependsOn: []string{"sound", "picture"}},
+	})
+	finish := func(id, raw string) assistantturns.GoalTaskClaim {
+		t.Helper()
+		c := claimGraphTasks(t, fx, 2, id)[id]
+		if err := fx.turns.FinishGoalTask(fx.userID, c.Lease, json.RawMessage(raw), ""); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	read := func() assistantturns.GoalProjectView {
+		p, err := fx.turns.GoalProject(fx.userID, project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	finish("sound", `{"text":"现场收音，脚步落地","review":{"approved":true}}`)
+	finish("picture", `{"text":"桥面无人","review":{"approved":true}}`)
+	before := read()
+	nodeCount := len(fx.readCanvas(t)["nodes"].([]any))
+	finish("joint", `{"findings":[{"id":"sound","status":"fail","quote":"现场收音","reason":"声源矛盾，改为延迟回听"},{"id":"picture","status":"pass","quote":"桥面无人"}],"missing":[]}`)
+	repair := finish("sound", `{"text":"延迟回听，脚步落地","review":{"approved":true}}`)
+	var original struct{ NodeID string }
+	json.Unmarshal(before.Tasks[0].Output, &original)
+	if original.NodeID == "" || repair.Task.TargetNodeID != original.NodeID {
+		t.Fatal("repair lost original node")
+	}
+	if linked {
+		finish("joint", `{"findings":[{"id":"sound","status":"pass","quote":"延迟回听"},{"id":"picture","status":"fail","quote":"桥面无人","reason":"补回放标志"}],"missing":[]}`)
+		picture := finish("picture", `{"text":"桥面无人，显示回放标志","review":{"approved":true}}`)
+		if !strings.Contains(string(picture.Inputs["sound"]), "延迟回听") {
+			t.Fatal("stale sound")
+		}
+		finish("joint", `{"findings":[{"id":"sound","status":"pass","quote":"延迟回听"},{"id":"picture","status":"pass","quote":"回放标志"}],"missing":[]}`)
+		if p := read(); p.Status != "completed" || p.MutationCount != 2 || len(fx.readCanvas(t)["nodes"].([]any)) != nodeCount {
+			t.Fatal("linked repair failed")
+		}
+		return
+	}
+	recheck := finish("joint", `{"findings":[{"id":"sound","status":"pass","quote":"延迟回听"},{"id":"picture","status":"pass","quote":"桥面无人"}],"missing":[]}`)
+	p := read()
+	if p.Status != "completed" || p.MutationCount != 1 || !reflect.DeepEqual(p.Tasks[1].Output, before.Tasks[1].Output) || len(fx.readCanvas(t)["nodes"].([]any)) != nodeCount || !strings.Contains(string(recheck.Inputs["sound"]), "延迟回听") {
+		t.Fatal("expected repaired sound and unchanged picture", p.Status)
+	}
+}

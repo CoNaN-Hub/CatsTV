@@ -150,6 +150,7 @@ type goalMutationTaskView struct {
 }
 
 type goalMutationAuditPatch struct {
+	JointConsumers []string `json:"jointConsumers,omitempty"`
 	GoalProjectMutation
 	ResumeHint      string   `json:"resumeHint,omitempty"`
 	AlsoWaitTaskIDs []string `json:"alsoWaitTaskIds,omitempty"`
@@ -217,6 +218,7 @@ func goalResumeJSON(resume goalResumeCheckpoint) string {
 }
 
 type goalGraphMutation struct {
+	jointConsumers []string
 	GoalProjectMutation
 	prerequisite *GoalPrerequisiteRequest
 	steer        *goalTaskSteer
@@ -349,6 +351,7 @@ func (s *Service) mutateGoalGraph(userID, goalID string, change goalGraphMutatio
 func (s *Service) recordGoalMutation(tx *gorm.DB, goal *model.AssistantGoal, change goalGraphMutation, actorTitle string, now time.Time) error {
 	// The audit keeps the patch without the lease token or its expiration.
 	patch, err := json.Marshal(goalMutationAuditPatch{
+		JointConsumers:      change.jointConsumers,
 		GoalProjectMutation: change.GoalProjectMutation,
 		ResumeHint:          change.resumeHint(), AlsoWaitTaskIDs: change.alsoWaitTaskIDs(), TurnID: change.TurnID,
 		ActorTitle: actorTitle,
