@@ -281,6 +281,11 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	if value.Enabled != nil {
 		enabled = *value.Enabled
 	}
+	// Normalize the upstream registry's wire format without modifying signed package bytes.
+	switch strings.TrimSpace(value.APIVersion) {
+	case "beeftv.plugin/v1", "beeftv.plugin/v2", "beeftv.plugin/v3":
+		value.APIVersion = "catstv.plugin/" + strings.TrimPrefix(strings.TrimSpace(value.APIVersion), "beeftv.plugin/")
+	}
 	name := strings.TrimSpace(value.Name)
 	if name == "" {
 		name = strings.TrimSpace(value.DisplayName)

@@ -1205,7 +1205,7 @@ for (const [id, name, capability, createPath, pollPath, resultPath] of [
 
 function manifestFor(spec) {
   return {
-    apiVersion: "beeftv.plugin/v2",
+    apiVersion: "catstv.plugin/v2",
     id: spec.id,
     name: spec.name,
     version: spec.version || "2.0.0",

@@ -6,11 +6,11 @@ import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "../s
 
 function fixtureConfig() {
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         name: "CatsTV",
         scope: "system",
         pinned: true,
-        credentialRef: "beeftv",
+        credentialRef: "catstv",
         baseUrl: "https://beeftv.app/v1",
         models: ["wan3.0-video", "gpt-image-1"],
     });
@@ -18,9 +18,9 @@ function fixtureConfig() {
         config: {
             ...defaultConfig,
             channels: [channel],
-            model: "beeftv::wan3.0-video",
-            videoModel: "beeftv::wan3.0-video",
-            imageModel: "beeftv::gpt-image-1",
+            model: "catstv::wan3.0-video",
+            videoModel: "catstv::wan3.0-video",
+            imageModel: "catstv::gpt-image-1",
         },
     }).config;
 }
@@ -30,7 +30,7 @@ test("the configuration composer does not expose the node prompt tools", () => {
         createElement(CanvasConfigComposer, {
             config: fixtureConfig(),
             generationMode: "video",
-            model: "beeftv::wan3.0-video",
+            model: "catstv::wan3.0-video",
             value: "镜头",
             inputs: [],
             onChange: () => {},

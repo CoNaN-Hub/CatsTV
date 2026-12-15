@@ -688,7 +688,7 @@ func TestRunDeclarativeAgentTaskOmitsToolChoiceBeforeThinkingRequest(t *testing.
 	defer server.Close()
 
 	adapter, err := protocol.LoadManifest([]byte(`{
-		"apiVersion":"beeftv.plugin/v1",
+		"apiVersion":"catstv.plugin/v1",
 		"id":"chat-completion","version":"1.0.0","name":"Chat Completion Test","author":"Test","documentation":"# Test",
 		"contributes":{"providers":[{"id":"chat-completion","label":"Chat Completion Test","capabilities":["text"],"scopes":["agent"],
 		"create":{"method":"POST","path":"/create"},
@@ -2491,7 +2491,7 @@ func TestOfficialAudioPluginMapsMiniMaxSpeechControls(t *testing.T) {
 	kept := officialPluginCreateBody(t, canvasGenerationInput{
 		Mode: "audio",
 		Config: providerConfig{InterfaceType: "openai-audio",
-			Model:       "beeftv::minimax-speech-2.8-hd",
+			Model:       "catstv::minimax-speech-2.8-hd",
 			AudioVoice:  "male-qn-jingying",
 			AudioFormat: "wav",
 			AudioSpeed:  "0.8",

@@ -64,13 +64,13 @@ func TestModelsOnlyDefaultTextSelectionBoundaries(t *testing.T) {
 }
 
 func TestManagedGeminiAssistantUsesCatalogAndPreservesExplicitSelection(t *testing.T) {
-	c := AssistantChannel{ID: "beeftv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test", Models: []string{"gemini-3.8-flash", "claude-opus-5-5"}, ModelProfiles: []AssistantModelProfile{{Model: "gemini-3.8-flash", Capability: "text", Protocol: "chat-completion"}, {Model: "claude-opus-5-5", Capability: "text"}}}
-	s := AssistantConfigSnapshot{TextModel: "beeftv::gemini-3.8-flash", Channels: []AssistantChannel{c}}
+	c := AssistantChannel{ID: "catstv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test", Models: []string{"gemini-3.8-flash", "claude-opus-5-5"}, ModelProfiles: []AssistantModelProfile{{Model: "gemini-3.8-flash", Capability: "text", Protocol: "chat-completion"}, {Model: "claude-opus-5-5", Capability: "text"}}}
+	s := AssistantConfigSnapshot{TextModel: "catstv::gemini-3.8-flash", Channels: []AssistantChannel{c}}
 	got, err := ResolveAssistantProvider(s, nil)
 	if err != nil || got.Model != "gemini-3.8-flash" || got.Protocol != "chat-completion" {
 		t.Fatalf("Gemini default unavailable: %v %#v", err, got)
 	}
-	s.AssistantModel = "beeftv::claude-opus-5-5"
+	s.AssistantModel = "catstv::claude-opus-5-5"
 	got, err = ResolveAssistantProvider(s, nil)
 	if err != nil || got.Model != "claude-opus-5-5" {
 		t.Fatalf("explicit selection replaced: %v %#v", err, got)
@@ -84,7 +84,7 @@ func TestManagedGeminiAssistantUsesCatalogAndPreservesExplicitSelection(t *testi
 
 func TestManagedAssistantUsesCatalogTextModelsWithoutWhitelist(t *testing.T) {
 	c := AssistantChannel{
-		ID: "beeftv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test",
+		ID: "catstv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test",
 		Models: []string{"deepseek-v4-pro", "glm-5.3-flash", "seedream-5", "bad-proto", "hy-asr-3.0-preview"},
 		ModelProfiles: []AssistantModelProfile{
 			{Model: "deepseek-v4-pro", Capability: "text"},
@@ -94,12 +94,12 @@ func TestManagedAssistantUsesCatalogTextModelsWithoutWhitelist(t *testing.T) {
 			{Model: "hy-asr-3.0-preview", Capability: "", Protocol: ""},
 		},
 	}
-	s := AssistantConfigSnapshot{TextModel: "beeftv::deepseek-v4-pro", Channels: []AssistantChannel{c}}
+	s := AssistantConfigSnapshot{TextModel: "catstv::deepseek-v4-pro", Channels: []AssistantChannel{c}}
 	got, err := ResolveAssistantProvider(s, nil)
 	if err != nil || got.Model != "deepseek-v4-pro" {
 		t.Fatalf("catalog text fallback unavailable: %v %#v", err, got)
 	}
-	s.AssistantModel = "beeftv::glm-5.3-flash"
+	s.AssistantModel = "catstv::glm-5.3-flash"
 	got, err = ResolveAssistantProvider(s, nil)
 	if err != nil || got.Model != "glm-5.3-flash" {
 		t.Fatalf("catalog text selection unavailable: %v %#v", err, got)
@@ -109,7 +109,7 @@ func TestManagedAssistantUsesCatalogTextModelsWithoutWhitelist(t *testing.T) {
 		lookups++
 		return "synthetic", url, true
 	}
-	for _, rejected := range []string{"beeftv::missing", "beeftv::seedream-5", "beeftv::bad-proto", "beeftv::hy-asr-3.0-preview"} {
+	for _, rejected := range []string{"catstv::missing", "catstv::seedream-5", "catstv::bad-proto", "catstv::hy-asr-3.0-preview"} {
 		s.AssistantModel = rejected
 		if _, err := ResolveAssistantProvider(s, lookup); err == nil {
 			t.Fatalf("model %q should not be accepted", rejected)
@@ -126,8 +126,8 @@ func TestManagedAssistantUsesCatalogTextModelsWithoutWhitelist(t *testing.T) {
 }
 
 func TestManagedAssistantResolvesOnlyDeclaredAvailableAliases(t *testing.T) {
-	c := AssistantChannel{ID: "beeftv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test", Models: []string{"opus-live"}, ModelAliases: map[string]string{"claude-opus-5-5": "opus-live"}, ModelProfiles: []AssistantModelProfile{{Model: "opus-live", Capability: "text", Protocol: "claude-api"}}}
-	s := AssistantConfigSnapshot{AssistantModel: "beeftv::claude-opus-5-5", Channels: []AssistantChannel{c}}
+	c := AssistantChannel{ID: "catstv", Pinned: true, Enabled: true, APIKey: "synthetic", BaseURL: "https://example.test", Models: []string{"opus-live"}, ModelAliases: map[string]string{"claude-opus-5-5": "opus-live"}, ModelProfiles: []AssistantModelProfile{{Model: "opus-live", Capability: "text", Protocol: "claude-api"}}}
+	s := AssistantConfigSnapshot{AssistantModel: "catstv::claude-opus-5-5", Channels: []AssistantChannel{c}}
 	got, err := ResolveAssistantProvider(s, nil)
 	if err != nil || got.Model != "opus-live" {
 		t.Fatalf("alias not resolved: %v %#v", err, got)

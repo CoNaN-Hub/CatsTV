@@ -88,7 +88,7 @@ imageSize 只映射 1K/2K/4K；未知质量值（如视频清晰度 720）必须
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v3",
+  "apiVersion": "catstv.plugin/v3",
   "id": "google-gemini-image",
   "name": "Google Gemini Image",
   "version": "2.1.0",

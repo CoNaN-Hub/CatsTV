@@ -19,7 +19,7 @@ type catsTVConnections interface {
 }
 
 func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnections) {
-	r.POST("/beeftv/connection/models", func(c *gin.Context) {
+	r.POST("/catstv/connection/models", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -39,7 +39,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, gin.H{"models": models})
 	})
-	r.GET("/beeftv/connection", func(c *gin.Context) {
+	r.GET("/catstv/connection", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -63,7 +63,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, connection.Status())
 	})
-	r.GET("/beeftv/connection/topup/info", func(c *gin.Context) {
+	r.GET("/catstv/connection/topup/info", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -83,7 +83,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, info)
 	})
-	r.POST("/beeftv/connection/topup/checkout", func(c *gin.Context) {
+	r.POST("/catstv/connection/topup/checkout", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -108,7 +108,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, result)
 	})
-	r.POST("/beeftv/connection/topup/reconcile", func(c *gin.Context) {
+	r.POST("/catstv/connection/topup/reconcile", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -135,7 +135,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, result)
 	})
-	r.POST("/beeftv/connection/start", func(c *gin.Context) {
+	r.POST("/catstv/connection/start", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -155,7 +155,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, summary)
 	})
-	r.POST("/beeftv/connection/cancel", func(c *gin.Context) {
+	r.POST("/catstv/connection/cancel", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -172,7 +172,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, summary)
 	})
-	r.POST("/beeftv/connection/disconnect", func(c *gin.Context) {
+	r.POST("/catstv/connection/disconnect", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return
@@ -189,7 +189,7 @@ func RegisterCatsTVConnectionRoutes(r *gin.RouterGroup, connections catsTVConnec
 		}
 		ok(c, summary)
 	})
-	r.POST("/beeftv/connection/open-wallet", func(c *gin.Context) {
+	r.POST("/catstv/connection/open-wallet", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return

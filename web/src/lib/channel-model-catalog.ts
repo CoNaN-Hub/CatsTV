@@ -139,7 +139,7 @@ function catalogIsSpeechOrMusic(id: string) {
 }
 
 function isCatsTVCatalogChannel(channel: ModelChannel) {
-    if (channel.id === "beeftv" || channel.credentialRef === "beeftv") return true;
+    if (channel.id === "catstv" || channel.credentialRef === "catstv") return true;
     try {
         return isCatsTVEndpoint(channel.baseUrl || "");
     } catch {
@@ -152,7 +152,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
     const next: ChannelModelProfile[] = [];
     for (const item of catalog) {
         const existing = existingByModel.get(item.id);
-        const managed = channel.id === "beeftv" || channel.credentialRef === "beeftv";
+        const managed = channel.id === "catstv" || channel.credentialRef === "catstv";
         const mapped = catalogModelMapping(item, { providerNameFallback: isCatsTVCatalogChannel(channel) });
         const catalogVideo = versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion);
         const catalogImage = item.imageCapabilitiesVersion ? sanitizeServerImageCapability(item.imageCapabilities) : null;
@@ -233,7 +233,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
             ...(sourcedVideo ? { videoCapabilitiesVersion: item.videoCapabilitiesVersion ?? "" } : {}),
         });
     }
-    if (channel.id !== "beeftv" && channel.credentialRef !== "beeftv") return next;
+    if (channel.id !== "catstv" && channel.credentialRef !== "catstv") return next;
     const byModel = new Map(catalog.map(item => [item.id, item]));
     return next.map(profile => {
         const fields = catalogMediaFields(byModel.get(profile.model) as Record<string, unknown> | undefined);
@@ -248,7 +248,7 @@ export function applyFetchedChannelModelCatalog(
 ): ModelChannel {
     const unique = (models: string[]) => Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
     const profiles = mergeFetchedChannelModelProfiles(channel, result.catalog);
-    if (channel.id === "beeftv") return { ...channel, models: unique(result.models), modelProfiles: profiles };
+    if (channel.id === "catstv") return { ...channel, models: unique(result.models), modelProfiles: profiles };
     const existing = new Map((channel.modelProfiles || []).map((profile) => [profile.model, profile]));
     const catalogByModel = new Map(result.catalog.map((item) => [item.id, item]));
     // Refresh updates the catalog without silently enabling new models or removing manual ones.

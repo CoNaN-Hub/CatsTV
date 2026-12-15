@@ -14,8 +14,8 @@ const (
 	PreviewLocalHost = "enterprise.localhost"
 	ClientID         = "beeftv-enterprise-v1"
 	ClientScope      = "inference"
-	CredentialRef    = "beeftv"
-	ChannelID        = "beeftv"
+	CredentialRef    = "catstv"
+	ChannelID        = "catstv"
 	TestOriginEnv    = "CATSTV_ENTERPRISE_TEST_ORIGIN"
 	WalletPath       = "/console/topup"
 )

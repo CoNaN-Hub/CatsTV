@@ -133,7 +133,7 @@ export async function importSketchProject(file: File): Promise<SketchProject> {
     if (!document) throw new Error("草图项目缺少 project.json。");
     const parsed = JSON.parse(document) as Record<string, unknown>;
     const { format, version, title, brief, width, height, layers, sourcePath, sourceMime, style } = parsed;
-    if ((format !== "catstv-sketch-ui" && format !== "beeftv-sketch-ui") || version !== 1 || typeof title !== "string" || typeof brief !== "string" ||
+    if (format !== "catstv-sketch-ui" || version !== 1 || typeof title !== "string" || typeof brief !== "string" ||
         typeof width !== "number" || typeof height !== "number" || !Array.isArray(layers) || layers.length > maxLayers) {
         throw new Error("草图项目无效或版本不受支持。");
     }

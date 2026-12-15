@@ -76,7 +76,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "vertex-imagen",
   "name": "Vertex Imagen",
   "version": "2.0.0",

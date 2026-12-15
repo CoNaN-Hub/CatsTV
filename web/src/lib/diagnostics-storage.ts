@@ -3,7 +3,7 @@ import type { StateStorage } from "zustand/middleware";
 
 import { scopedStorageKey } from "@/lib/user-scope";
 
-export const DIAGNOSTICS_DB_NAME = "beeftv-diagnostics-events";
+export const DIAGNOSTICS_DB_NAME = "catstv-diagnostics-events";
 export const DIAGNOSTICS_EVENTS_STORE_NAME = "events";
 
 const LEGACY_RESOURCE_BLOB_PURGE_FLAG = "catstv-legacy-resource-blob-idb-purged-v1";

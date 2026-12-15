@@ -198,7 +198,7 @@ func (s *Service) preparePublicationBundle(user, id, canvas string, meta skillhu
 
 func validatePublicationRequirements(requirements []string) error {
 	if checkMarketRequirements(requirements) != nil {
-		return &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_skill_requirements", Message: "requirements 只接受 beeftv.canvas、model.image、model.video、model.audio。纯文字技能请使用空数组 []，其他条件写入 requirementNotes；修正后重新准备投稿。"}
+		return &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_skill_requirements", Message: "requirements 只接受 catstv.canvas、model.image、model.video、model.audio。纯文字技能请使用空数组 []，其他条件写入 requirementNotes；修正后重新准备投稿。"}
 	}
 	return nil
 }
@@ -270,7 +270,9 @@ func (s *Service) PublishUpload(ctx context.Context, user, id, expectedHash stri
 	file, _ := s.planFile(user, id)
 	var draft skillhub.Draft
 	if p.SubmissionID == "" {
-		if e = c.JSON(ctx, "POST", "submissions", token, id+"-create", p.Metadata, &draft); e != nil {
+		wire := p.Metadata
+		wire.Requirements = marketRequirements(wire.Requirements, "catstv.canvas", upstreamCanvas)
+		if e = c.JSON(ctx, "POST", "submissions", token, id+"-create", wire, &draft); e != nil {
 			return nil, e
 		}
 		p.SubmissionID = draft.SubmissionID
@@ -427,6 +429,7 @@ func (s *Service) PublicationStatus(ctx context.Context, user, id string) (*Publ
 		p.Preview = nil
 		p.Instruction = ""
 		p.Metadata = d.Metadata
+		p.Metadata.Requirements = marketRequirements(p.Metadata.Requirements, upstreamCanvas, "catstv.canvas")
 		p.Files = d.Files
 		p.Revision = d.Revision
 		p.Status = "needs_preview"

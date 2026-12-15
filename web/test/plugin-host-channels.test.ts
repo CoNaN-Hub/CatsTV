@@ -12,12 +12,12 @@ function createServerConfigFixture(): AiConfig {
         ...defaultConfig,
         channels: [
             createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 name: "Cat’s TV 官方算力",
                 baseUrl: "https://beeftv.app",
                 scope: "user",
                 pinned: true,
-                credentialRef: "beeftv",
+                credentialRef: "catstv",
                 legacyIds: ["beefapi"],
                 models: ["gpt-image-2"],
             }),
@@ -192,7 +192,7 @@ describe("plugin host channels capability", () => {
 
         expect(recoveryMock.getPersistedConfig().channels.find((c) => c.id === "user-private-gateway")?.apiKey).toBe("sk-user-private-secret");
         expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual([
-            "beeftv",
+            "catstv",
             "user-private-gateway",
             "alpha",
             "beta-channel",

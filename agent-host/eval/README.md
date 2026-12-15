@@ -242,7 +242,7 @@ bun eval/run-external-eval.mjs --scenario S1 --runs 1 --budget-cny <元> --out /
 - 隔离：每次评测新建临时 `DSH_HOME`，profile 由 dsh 自己初始化；`DSH_AGENTS_HOME` 和 `HOME` 也指向临时目录，结束后删除。准备阶段任何一步失败也会删掉临时目录，不写本机 `~/.dsh`。
 - 模型服务商配置：运行时从源 `DSH_HOME`（`CATSTV_EVAL_DSH_SOURCE_HOME`，默认当前 `$DSH_HOME` 或 `~/.dsh`）只读复制 `profiles/headless/cordis.patch.yml`。这只包含配置和密钥环境变量名，不含密钥。
 - 凭据：优先只用启动环境变量，变量名取自源配置里声明的密钥变量（`apiKeyEnv`）。声明的变量缺失时，才把源 `.credentials.yaml` 复制成临时 `DSH_HOME` 下权限 `0600` 的副本，评测结束随临时目录删除；不软链、不改动用户真实凭据文件，也不写入仓库、报告或日志。
-- MCP：用 `--patch` 挂 `@deepseek-ai/dsh-mcp-client`，`serverName` 为 `beeftv`，stdio 启动 `catstv mcp serve`，env 带 `CATSTV_BASE_URL` 与 `CATSTV_OWNER_TOKEN`，`toolCallTimeoutMs` 为 120000。`catstv mcp serve` 报告的「N 个工具」写进报告 meta。
+- MCP：用 `--patch` 挂 `@deepseek-ai/dsh-mcp-client`，`serverName` 为 `catstv`，stdio 启动 `catstv mcp serve`，env 带 `CATSTV_BASE_URL` 与 `CATSTV_OWNER_TOKEN`，`toolCallTimeoutMs` 为 120000。`catstv mcp serve` 报告的「N 个工具」写进报告 meta。
 - 工具面：overlay 逐个关闭命令行、文件读写、网页、子 Agent、任务、待办等内置工具，只留技能读取和 Cat’s TV MCP。headless 没有更细的类别开关，所以按插件 id 禁用；实际工具数从 stderr 读回，不凭配置推断。权限用 `danger-full-access` 预设加 `--approval-policy never`，避免无人值守时等待审批。
 - 技能：`plugins/catstv-skills/skills/catstv-canvas/SKILL.md` 复制到临时 `$DSH_HOME/skills/catstv-canvas/`。
 - 续聊：第二轮起用 `--session-id` 续同一会话；会话不带 agent preset，工作目录固定为同一个临时目录，满足 headless 的续聊限制。

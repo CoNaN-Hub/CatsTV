@@ -8,7 +8,7 @@ import (
 )
 
 func isLocalCatsTVRoute(item LocalChannelModel) bool {
-	return providerpreset.IsCatsTVEndpoint(item.BaseURL) || (strings.TrimSpace(item.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(item.ChannelID), "beeftv"))
+	return providerpreset.IsCatsTVEndpoint(item.BaseURL) || (strings.TrimSpace(item.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(item.ChannelID), "catstv"))
 }
 
 // ApplyLocalVideoContract matches the desktop configuration's CatsTV overlay.

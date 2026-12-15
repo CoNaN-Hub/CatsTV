@@ -40,13 +40,13 @@ async function skillFixture(directory, { thinkingLevel, script = () => null, gat
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
-  runtime.registerProvider('beeftv', { api: 'openai-completions', apiKey: 'synthetic', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+  runtime.registerProvider('catstv', { api: 'openai-completions', apiKey: 'synthetic', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     models: [{ id: 'thinker', name: 'thinker', reasoning: true, input: ['text'], contextWindow: 200000, maxTokens: 16384,
       compat: { supportsReasoningEffort: true }, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] });
-  const models = createModels(); models.setProvider(runtime.getProvider('beeftv'));
+  const models = createModels(); models.setProvider(runtime.getProvider('catstv'));
   const contexts = fixtureSkillContext(directory);
   const store = createDurableSessionStore({ sessionRoot: path.join(directory, 'sessions'), workspaceRoot: path.join(directory, 'workspace'),
-    getModels: () => models, getModelRef: () => ({ provider: 'beeftv', modelId: 'thinker' }), buildTools,
+    getModels: () => models, getModelRef: () => ({ provider: 'catstv', modelId: 'thinker' }), buildTools,
     authorizeTurn: async input => { const override = await authorizationGate(input); return override || { open: true, canvasId: 'canvas', permissionMode: 'canvas' }; }, settings: { retry: { maxRetries: 0 },compaction:{enabled:false,keepRecentTokens:100,reserveTokens:2048,backgroundTokens:0} },
     extensions:()=>lossy?[defineExtension({name:'fixture.lossy-summary',hooks:[hook(CompactionTask,{beforeCompact:async()=>({summary:'Earlier planning is complete.'})})]})]:[],
     ...(thinkingLevel ? { thinkingLevel } : {}),

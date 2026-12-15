@@ -103,40 +103,40 @@ export type CatsTVTopUpReconcileResult = {
 };
 
 export function getCatsTVConnection(signal?: AbortSignal, options?: { refresh?: boolean }) {
-    const url = options?.refresh ? "/beeftv/connection?refresh=1" : "/beeftv/connection";
+    const url = options?.refresh ? "/catstv/connection?refresh=1" : "/catstv/connection";
     return http.get<CatsTVConnectionSummary>(url, { signal });
 }
 
 export function getCatsTVTopUpInfo(signal?: AbortSignal) {
-    return http.get<CatsTVTopUpInfo>("/beeftv/connection/topup/info", { signal });
+    return http.get<CatsTVTopUpInfo>("/catstv/connection/topup/info", { signal });
 }
 
 export function startCatsTVTopUpCheckout(payload: CatsTVTopUpCheckoutRequest, signal?: AbortSignal) {
-    return http.post<CatsTVTopUpCheckoutResult>("/beeftv/connection/topup/checkout", payload, { signal, timeout: 25_000 });
+    return http.post<CatsTVTopUpCheckoutResult>("/catstv/connection/topup/checkout", payload, { signal, timeout: 25_000 });
 }
 
 export function reconcileCatsTVTopUp(tradeNo: string, signal?: AbortSignal) {
-    return http.post<CatsTVTopUpReconcileResult>("/beeftv/connection/topup/reconcile", { tradeNo }, { signal, timeout: 15_000 });
+    return http.post<CatsTVTopUpReconcileResult>("/catstv/connection/topup/reconcile", { tradeNo }, { signal, timeout: 15_000 });
 }
 
 export function startCatsTVConnection(signal?: AbortSignal) {
     connectionEpoch++;
     // Authorization may need a proxy handshake and one safe direct attempt.
-    return http.post<CatsTVConnectionSummary>("/beeftv/connection/start", {}, { signal, timeout: 35_000 });
+    return http.post<CatsTVConnectionSummary>("/catstv/connection/start", {}, { signal, timeout: 35_000 });
 }
 
 export function cancelCatsTVConnection(signal?: AbortSignal) {
     connectionEpoch++;
-    return http.post<CatsTVConnectionSummary>("/beeftv/connection/cancel", {}, { signal });
+    return http.post<CatsTVConnectionSummary>("/catstv/connection/cancel", {}, { signal });
 }
 
 export function disconnectCatsTVConnection(signal?: AbortSignal) {
     connectionEpoch++;
-    return http.post<CatsTVConnectionSummary>("/beeftv/connection/disconnect", {}, { signal });
+    return http.post<CatsTVConnectionSummary>("/catstv/connection/disconnect", {}, { signal });
 }
 
 export function openCatsTVWallet(signal?: AbortSignal) {
-    return http.post<{ opened: boolean }>("/beeftv/connection/open-wallet", {}, { signal });
+    return http.post<{ opened: boolean }>("/catstv/connection/open-wallet", {}, { signal });
 }
 
 export function isCatsTVAuthenticated(summary: CatsTVConnectionSummary | null | undefined) {

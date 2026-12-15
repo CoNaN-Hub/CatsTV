@@ -129,7 +129,7 @@ func manifestView(raw []byte, metadata protocol.Metadata, source string) Manifes
 	}
 	apiVersion := manifest.APIVersion
 	if apiVersion == "" {
-		apiVersion = "beeftv.plugin/v1"
+		apiVersion = "catstv.plugin/v1"
 	}
 	permissions := manifest.Permissions
 	if permissions == nil {

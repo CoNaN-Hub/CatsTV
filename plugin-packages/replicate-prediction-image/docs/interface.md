@@ -91,7 +91,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "replicate-prediction-image",
   "name": "Replicate Predictions Image",
   "version": "2.0.0",

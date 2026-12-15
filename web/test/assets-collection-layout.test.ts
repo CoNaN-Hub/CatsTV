@@ -109,7 +109,7 @@ describe("project card actions", () => {
         expect(canvasCard).toContain("<LibraryCardShell");
         expect(canvasCard).toContain('label: "创建副本"');
         expect(canvasCard).toContain('label: "修改封面"');
-        expect(canvasCard).toContain("beeftv-project-cover:");
+        expect(canvasCard).toContain("catstv-project-cover:");
         expect(canvasCard).toContain("onDuplicate");
         expect(canvasCard).not.toContain("summarizePreviewNodeTypes");
         expect(canvasCard).not.toContain("canvas-collection-node-types");

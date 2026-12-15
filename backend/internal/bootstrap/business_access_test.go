@@ -34,7 +34,7 @@ func TestExternalBusinessRealUploadRenderAndIsolation(t *testing.T) {
 			t.Error("public market query changed scope or received credentials", r.Method, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"success":true,"data":{"items":[],"total":0,"page":1,"pageSize":20,"target":"beeftv"}}`))
+		_, _ = w.Write([]byte(`{"success":true,"data":{"items":[],"total":0,"page":1,"pageSize":20,"target":"catstv"}}`))
 	}))
 	defer market.Close()
 	t.Setenv("CATSTV_SKILLHUB_URL", market.URL)
@@ -132,7 +132,7 @@ func TestExternalBusinessRealUploadRenderAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, endpoint := range []string{"/timeline/renders", "/ai/models"} {
-		denied := h.call(requestOptions{method: "POST", path: endpoint, body: `{"credentialRef":"beeftv","baseUrl":"https://attacker.example/v1"}`, clientID: ro.ID, clientToken: roToken})
+		denied := h.call(requestOptions{method: "POST", path: endpoint, body: `{"credentialRef":"catstv","baseUrl":"https://attacker.example/v1"}`, clientID: ro.ID, clientToken: roToken})
 		if _, reason := decodeEnvelope(t, denied); denied.Code != 403 || reason != "read_only_client" {
 			t.Fatal("legacy token silently elevated", endpoint, denied.Code, denied.Body.String())
 		}

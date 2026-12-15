@@ -4,7 +4,7 @@ import "testing"
 
 func TestCatsTVPresetIsPinnedWithoutFreezingRemoteModelCatalog(t *testing.T) {
 	preset := CatsTV()
-	if preset.ID != "beeftv" {
+	if preset.ID != "catstv" {
 		t.Fatalf("preset id = %q", preset.ID)
 	}
 	if preset.DisplayName != "Cat’s TV" || preset.BaseURL != "https://beeftv.app" {

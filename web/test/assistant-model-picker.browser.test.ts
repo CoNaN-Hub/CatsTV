@@ -7,7 +7,7 @@ import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 const ids = ["gpt-6-astra", "claude-opus-5-5", "deepseek-v4.1-flash", "glm-5.3", "qwen3.8-flash", "wand-vega-vl-1.0-flash"];
-const initial = { ...defaultConfig, assistantModel: "beeftv::claude-opus-5-5", channels: [createModelChannel({ id: "beeftv", pinned: true, enabled: true, models: ids, modelProfiles: ids.map(model => ({ model, capability: "text", protocol: "chat-completion" })) })] };
+const initial = { ...defaultConfig, assistantModel: "catstv::claude-opus-5-5", channels: [createModelChannel({ id: "catstv", pinned: true, enabled: true, models: ids, modelProfiles: ids.map(model => ({ model, capability: "text", protocol: "chat-completion" })) })] };
 let saved = structuredClone(initial);
 let writes = 0;
 let submitted: string[] = [];
@@ -40,9 +40,9 @@ beforeAll(async () => {
             const body = await req.json(); saved = body.config;
             return ok({ saved: true, revision: writes });
         }
-        if (path.endsWith("/beeftv/connection/start")) { startCalls++; connectionState = "connected"; saved.assistantModel = "beeftv::gpt-6-astra"; if (failFirstStartCatalogRead) { failFirstStartCatalogRead = false; catalogReadFailures = 1; } return ok({ state: connectionState, hasCredential: true }); }
-        if (path.endsWith("/beeftv/connection/disconnect")) { disconnectCalls++; connectionState = "disconnected"; return ok({ state: connectionState }); }
-        if (path.endsWith("/beeftv/connection")) return ok({ state: connectionState, hasCredential: connectionState === "connected" || connectionState === "connection_error", catalogFailed: connectionState === "connection_error" });
+        if (path.endsWith("/catstv/connection/start")) { startCalls++; connectionState = "connected"; saved.assistantModel = "catstv::gpt-6-astra"; if (failFirstStartCatalogRead) { failFirstStartCatalogRead = false; catalogReadFailures = 1; } return ok({ state: connectionState, hasCredential: true }); }
+        if (path.endsWith("/catstv/connection/disconnect")) { disconnectCalls++; connectionState = "disconnected"; return ok({ state: connectionState }); }
+        if (path.endsWith("/catstv/connection")) return ok({ state: connectionState, hasCredential: connectionState === "connected" || connectionState === "connection_error", catalogFailed: connectionState === "connection_error" });
         if (path.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
         if (path.endsWith("/local-creation/providers/codex")) return ok({ available: true, connected: codexConnected,
             models: codexConnected ? ["gpt-6.3-astra", "gpt-6.1-terra"] : [],
@@ -76,8 +76,8 @@ test("default multimodal selection and explicit off persist without changing the
         await picker.click();
         await page.locator('.ant-select-item-option-content').filter({ hasText: /^wand-vega-vl-1.0-flash/ }).click();
         await page.waitForTimeout(100);
-        expect(saved.mediaReviewModel).toBe("beeftv::wand-vega-vl-1.0-flash");
-        expect(saved.assistantModel).toBe("beeftv::claude-opus-5-5");
+        expect(saved.mediaReviewModel).toBe("catstv::wand-vega-vl-1.0-flash");
+        expect(saved.assistantModel).toBe("catstv::claude-opus-5-5");
         await page.reload();
         expect(await row.innerText()).toContain("wand-vega-vl-1.0-flash");
         await picker.click();
@@ -162,10 +162,10 @@ test("assistant selects grouped Codex models, saves supported effort, and exclud
 
 test("local startup ignores the old API placeholder and never polls an unconfigured account", async () => {
     saved.assistantModel = "";
-    saved.channels = [createModelChannel({ id: "beeftv", pinned: true, name: "CatsTV", baseUrl: "https://beeftv.app" })];
+    saved.channels = [createModelChannel({ id: "catstv", pinned: true, name: "CatsTV", baseUrl: "https://beeftv.app" })];
     const page = await browser.newPage();
     let requests = 0;
-    page.on("request", request => { if (request.url().includes("/beeftv/connection")) requests++; });
+    page.on("request", request => { if (request.url().includes("/catstv/connection")) requests++; });
     try {
         await page.goto(new URL("/settings", server.url).toString(), { waitUntil: "networkidle" });
         await page.getByRole("combobox", { name: "助手模型" }).waitFor();
@@ -271,7 +271,7 @@ test("settings channel retry button finalizes saved credential when connection_e
         await page.goto(new URL("/settings", server.url).toString());
         const retry = page.getByRole("button", { name: "重试更新模型列表" });
         await retry.waitFor();
-        const finalized = page.waitForResponse(response => response.url().endsWith("/beeftv/connection/start"));
+        const finalized = page.waitForResponse(response => response.url().endsWith("/catstv/connection/start"));
         await retry.click();
         await finalized;
         expect(startCalls).toBe(1);
@@ -291,11 +291,11 @@ test("picker keyboard selection persists, respects busy and fits both themes at 
     await page.getByRole('option', { selected: true }).focus();
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
-    expect(saved.assistantModel).toBe("beeftv::gpt-6-astra");
+    expect(saved.assistantModel).toBe("catstv::gpt-6-astra");
     await picker.click();
     await page.getByRole('option', { name: 'qwen3.8-flash', exact: true }).click();
     await page.waitForTimeout(100);
-    expect(saved.assistantModel).toBe("beeftv::qwen3.8-flash");
+    expect(saved.assistantModel).toBe("catstv::qwen3.8-flash");
     await page.reload(); await page.getByRole("button", { name: "切换忙碌" }).click();
     expect(await picker.isDisabled()).toBe(true);
     for (let i = 0; i < 2; i++) {
@@ -335,7 +335,7 @@ test("next turn waits for saved selection; failed save cannot dispatch", async (
     await page.waitForTimeout(100); expect(submitted).toEqual([]);
     expect(await page.getByRole("combobox", { name: "助手模型" }).isDisabled()).toBe(true);
     holdSave = false; release?.();
-    await page.waitForTimeout(500); expect({ submitted, error: await page.locator('output').textContent(), saved: saved.assistantModel }).toEqual({ submitted: ["beeftv::glm-5.3"], error: "", saved: "beeftv::glm-5.3" });
+    await page.waitForTimeout(500); expect({ submitted, error: await page.locator('output').textContent(), saved: saved.assistantModel }).toEqual({ submitted: ["catstv::glm-5.3"], error: "", saved: "catstv::glm-5.3" });
     failSave = true;
     await page.getByRole("combobox", { name: "助手模型" }).click();
     await page.getByRole('option', { name: 'gpt-6-astra', exact: true }).click();

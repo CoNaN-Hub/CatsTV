@@ -95,7 +95,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "volcengine-ark-seedance",
   "name": "Volcengine Ark Seedance",
   "version": "2.0.1",

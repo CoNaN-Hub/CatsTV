@@ -148,7 +148,7 @@ func Discover(dataDir string) (Info, bool) {
 // 使用与桌面相同的已选存储目录指针，不依赖桌面 main 包。
 // CATSTV_DATA_DIR 是 CLI 侧的显式指定，用来连非默认目录的工作区。
 func DefaultDataDir() (string, error) {
-	for _, name := range []string{"CATSTV_DATA_DIR", "BEEFTV_DATA_DIR", "CANVAS_DESKTOP_DATA_DIR"} {
+	for _, name := range []string{"CATSTV_DATA_DIR", "CANVAS_DESKTOP_DATA_DIR"} {
 		if override := strings.TrimSpace(os.Getenv(name)); override != "" {
 			return override, nil
 		}

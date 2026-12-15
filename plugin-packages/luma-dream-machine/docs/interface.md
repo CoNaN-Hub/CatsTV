@@ -78,7 +78,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "luma-dream-machine",
   "name": "Luma Dream Machine",
   "version": "2.0.1",

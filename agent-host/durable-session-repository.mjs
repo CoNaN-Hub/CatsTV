@@ -189,7 +189,7 @@ export function createDurableSessionRepository({
       const configuredModel = await getModelRef(entry);
       const initialModel = configuredModel?.provider && configuredModel?.modelId
         ? configuredModel
-        : { provider: configuredModel?.provider || 'beeftv', modelId: 'unconfigured' };
+        : { provider: configuredModel?.provider || 'catstv', modelId: 'unconfigured' };
       entry.root = await entry.harness.root(CTX, {
         agent: { model: initialModel, tools, instructions: SYSTEM_PROMPT, thinkingLevel, cwd },
         // 固定官方 provider 身份为 Durable 会话 ID，使缓存亲和性跨重启保持稳定。

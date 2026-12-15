@@ -82,7 +82,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "tencent-hunyuan-image",
   "name": "腾讯混元图片",
   "version": "2.0.0",

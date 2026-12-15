@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	PluginPackageFormat    = "beeftv.plugin/package-v1"
+	PluginPackageFormat    = "catstv.plugin/package-v1"
 	PluginPackageExtension = ".catstv-plugin"
 	PluginPackageMaxBytes  = 48 << 20
 	PluginManifestMaxBytes = 512 << 10
@@ -231,7 +231,7 @@ func ParsePluginPackageDir(rootDir string) (PluginPackage, error) {
 	_ = json.Unmarshal(catstvRaw, &catstvExtra)
 
 	if strings.TrimSpace(manifest.APIVersion) == "" {
-		manifest.APIVersion = "beeftv.plugin/v3"
+		manifest.APIVersion = "catstv.plugin/v3"
 	}
 	if strings.TrimSpace(manifest.Metadata.ID) == "" {
 		manifest.Metadata.ID = PackageIDFromName(pkgJSON.Name)

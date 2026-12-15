@@ -23,7 +23,7 @@ func TestManagedImageOldLocalConclusionMustBeCheckedWithAPI(t *testing.T) {
 	for _, state := range []string{"failed", "404", "identity-missing"} {
 		t.Run(state, func(t *testing.T) {
 			svc, db, task, row, _ := imageSubmissionFixture(t, false)
-			task.Status, task.InputJSON = model.TaskStatusFailed, `{"config":{"channelId":"beeftv","credentialRef":"beeftv"}}`
+			task.Status, task.InputJSON = model.TaskStatusFailed, `{"config":{"channelId":"catstv","credentialRef":"catstv"}}`
 			old := localtask.RecoveryUnrecoverable
 			task.RecoveryOutcome = &old
 			if err := db.Save(&task).Error; err != nil {
@@ -91,7 +91,7 @@ func TestManagedImageManualAndCredentialOnlyOldConclusionQueriesOriginalTask(t *
 	for _, mode := range []string{"manual", "credential-only-scan", "third-party-same-host"} {
 		t.Run(mode, func(t *testing.T) {
 			svc, db, task, row, _ := imageSubmissionFixture(t, false)
-			task.Status, task.InputJSON = model.TaskStatusFailed, `{"config":{"credentialRef":"beeftv"}}`
+			task.Status, task.InputJSON = model.TaskStatusFailed, `{"config":{"credentialRef":"catstv"}}`
 			if mode == "third-party-same-host" {
 				task.InputJSON = `{"config":{"baseUrl":"https://beeftv.app","apiKey":"third-party"}}`
 			}
@@ -155,7 +155,7 @@ func TestManagedImageExpiredRequestKeepsOnlySmallQueryIdentity(t *testing.T) {
 	for _, mode := range []string{"new-protocol", "legacy-wire", "already-missing"} {
 		t.Run(mode, func(t *testing.T) {
 			svc, db, task, row, _ := imageSubmissionFixture(t, false)
-			task.InputJSON = `{"mode":"image","config":{"channelId":"beeftv"}}`
+			task.InputJSON = `{"mode":"image","config":{"channelId":"catstv"}}`
 			if err := db.Save(&task).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +222,7 @@ func TestManagedImageExpiredRequestKeepsOnlySmallQueryIdentity(t *testing.T) {
 func TestManagedRouteRestartCannotCreateReplacementAttempt(t *testing.T) {
 	for _, media := range []string{"canvas_image", "canvas_video", "canvas_audio"} {
 		svc, db, task, _, _ := imageSubmissionFixture(t, false)
-		task.Type, task.LogicalModelID, task.InputJSON = media, "logical-fixture", `{"config":{"channelId":"beeftv"}}`
+		task.Type, task.LogicalModelID, task.InputJSON = media, "logical-fixture", `{"config":{"channelId":"catstv"}}`
 		if err := db.Save(&task).Error; err != nil {
 			t.Fatal(err)
 		}

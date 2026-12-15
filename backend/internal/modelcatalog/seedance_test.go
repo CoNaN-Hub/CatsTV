@@ -376,7 +376,7 @@ func TestSeedanceProFlashResolutionAndReferenceRolesTable(t *testing.T) {
 			name:      "legacy zero-reference CatsTV profile repairs omni reference slots",
 			protocol:  "newapi-channel-2",
 			model:     "doubao-seedance-2-0-260128",
-			channelID: "beeftv",
+			channelID: "catstv",
 			saved: &ModelCapabilityConfig{
 				Version: 1,
 				Video: &VideoCapabilityConfig{
@@ -526,7 +526,7 @@ func TestSeedance25DraftAndDraftToFinalCapabilityAndValidation(t *testing.T) {
 		Capability:       "video",
 		Protocol:         "newapi",
 		Model:            "seedance-2.5",
-		ChannelID:        "beeftv",
+		ChannelID:        "catstv",
 		CapabilityConfig: legacy25,
 	})
 	if err != nil {
@@ -547,7 +547,7 @@ func TestSeedance25DraftAndDraftToFinalCapabilityAndValidation(t *testing.T) {
 		Capability:       "video",
 		Protocol:         "newapi",
 		Model:            "seedance-2.5",
-		ChannelID:        "beeftv",
+		ChannelID:        "catstv",
 		CapabilityConfig: &nonZeroRefs,
 	})
 	if err != nil {

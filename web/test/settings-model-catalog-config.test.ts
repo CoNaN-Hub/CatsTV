@@ -5,7 +5,7 @@ import { configWithoutCachedSecrets, createModelChannel, defaultConfig, modelOpt
 
 const personal = createModelChannel({ id: "personal", baseUrl: "https://models.example/v1", apiKey: "original", models: ["sample"] });
 const unrelated = createModelChannel({ id: "other", baseUrl: "https://models.example/v1", apiKey: "untouched" });
-const managed = createModelChannel({ id: "beeftv", pinned: true, credentialRef: "beeftv", baseUrl: "https://api.beeftv.app" });
+const managed = createModelChannel({ id: "catstv", pinned: true, credentialRef: "catstv", baseUrl: "https://api.beeftv.app" });
 const config = { ...defaultConfig, channels: [personal, unrelated, managed] };
 
 describe("model catalog connection settings", () => {

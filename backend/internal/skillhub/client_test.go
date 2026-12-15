@@ -24,7 +24,7 @@ func TestDedicatedReleaseSignatureCannotBeChangedOrSelfTrusted(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r := Release{Metadata: Metadata{SkillID: "one", Name: "Original", RequirementNotes: "Text only, no paid tool required"}, ReleaseID: "r1", ArchiveSHA256: "fixed", Review: &ReviewSummary{Revision: 2, Trials: []ReviewTrial{{Scenario: "normal", Target: "beeftv", Conclusion: "Observed output"}}}}
+	r := Release{Metadata: Metadata{SkillID: "one", Name: "Original", RequirementNotes: "Text only, no paid tool required"}, ReleaseID: "r1", ArchiveSHA256: "fixed", Review: &ReviewSummary{Revision: 2, Trials: []ReviewTrial{{Scenario: "normal", Target: "catstv", Conclusion: "Observed output"}}}}
 	payload, _ := json.Marshal(r)
 	r.Attestation = &Attestation{Algorithm: "Ed25519", KeyID: "market-key", Payload: base64.StdEncoding.EncodeToString(payload), Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, payload))}
 	keys, _ := json.Marshal(map[string]string{"market-key": base64.StdEncoding.EncodeToString(public)})

@@ -391,7 +391,7 @@ test('read-only mode blocks plugin tool from calling write operations via ctx.ex
     modelsPath: null,
     refreshOnCreate: false,
   });
-  runtime.registerProvider('beeftv', {
+  runtime.registerProvider('catstv', {
     api: 'openai-completions',
     apiKey: 'synthetic',
     baseUrl: `${baseUrl}/v1`,
@@ -408,7 +408,7 @@ test('read-only mode blocks plugin tool from calling write operations via ctx.ex
     ],
   });
   const models = createModels();
-  models.setProvider(runtime.getProvider('beeftv'));
+  models.setProvider(runtime.getProvider('catstv'));
   const bridge = createOperationBridge({
     opsUrl: baseUrl,
     hostToken: 'test-token',
@@ -424,7 +424,7 @@ test('read-only mode blocks plugin tool from calling write operations via ctx.ex
     sessionRoot: path.join(tmp, 'sessions'),
     workspaceRoot: path.join(tmp, 'workspace'),
     getModels: () => models,
-    getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic' }),
+    getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic' }),
     buildTools: bridge.buildTools,
     extensions: () => pluginLoaded.extensions,
     authorizeTurn: async ({ turnId }) => ({
@@ -522,7 +522,7 @@ test('hot reload updates plugin tools on existing session for the very next turn
             index: 0,
             id: 'call-v1',
             type: 'function',
-            function: { name: 'plugin_v1_greet', arguments: JSON.stringify({ who: 'beeftv' }) },
+            function: { name: 'plugin_v1_greet', arguments: JSON.stringify({ who: 'catstv' }) },
           },
         ],
       });
@@ -553,7 +553,7 @@ test('hot reload updates plugin tools on existing session for the very next turn
     modelsPath: null,
     refreshOnCreate: false,
   });
-  runtime.registerProvider('beeftv', {
+  runtime.registerProvider('catstv', {
     api: 'openai-completions',
     apiKey: 'synthetic',
     baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
@@ -570,13 +570,13 @@ test('hot reload updates plugin tools on existing session for the very next turn
     ],
   });
   const models = createModels();
-  models.setProvider(runtime.getProvider('beeftv'));
+  models.setProvider(runtime.getProvider('catstv'));
 
   const store = createDurableSessionStore({
     sessionRoot: path.join(tmp, 'sessions'),
     workspaceRoot: path.join(tmp, 'workspace'),
     getModels: () => models,
-    getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic' }),
+    getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic' }),
     buildTools: () => [],
     extensions: () => controller.getExtensions(),
     authorizeTurn: async ({ turnId }) => ({ turnId, canvasId: 'canvas', permissionMode: 'canvas', open: true }),

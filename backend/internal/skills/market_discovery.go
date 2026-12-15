@@ -7,6 +7,23 @@ import (
 	"infinite-canvas/backend/internal/skillhub"
 )
 
+// The upstream marketplace compares literal capability names and signs release metadata.
+const upstreamCanvas = "beeftv.canvas"
+
+func marketRequirements(values []string, from, to string) []string {
+	if values == nil {
+		return nil
+	}
+	result := make([]string, len(values))
+	for i, v := range values {
+		if v == from {
+			v = to
+		}
+		result[i] = v
+	}
+	return result
+}
+
 func (s *Service) MarketSearch(ctx context.Context, query string, page, pageSize int) (*skillhub.SearchResult, error) {
 	if page < 1 {
 		page = 1
@@ -19,7 +36,14 @@ func (s *Service) MarketSearch(ctx context.Context, query string, page, pageSize
 	if err != nil {
 		return nil, err
 	}
-	result, err := client.Search(ctx, query, "beeftv", []string{"beeftv.canvas"}, page, pageSize)
+	result, err := client.Search(ctx, query, "beeftv", []string{upstreamCanvas}, page, pageSize)
+	if result != nil {
+		result.Target = "catstv"
+		for i := range result.Items {
+			item := &result.Items[i]
+			item.Requirements = marketRequirements(item.Requirements, upstreamCanvas, "catstv.canvas")
+		}
+	}
 	if len(builtins) == 0 {
 		return result, err
 	}
@@ -31,7 +55,7 @@ func (s *Service) MarketSearch(ctx context.Context, query string, page, pageSize
 	}
 	if err != nil {
 		if page == 1 {
-			return &skillhub.SearchResult{Items: builtinItems, Total: len(builtinItems), Page: page, PageSize: pageSize, Target: "beeftv"}, nil
+			return &skillhub.SearchResult{Items: builtinItems, Total: len(builtinItems), Page: page, PageSize: pageSize, Target: "catstv"}, nil
 		}
 		return nil, err
 	}
@@ -72,7 +96,7 @@ func (s *Service) MarketFile(ctx context.Context, id, release, name string, offs
 
 func checkMarketRequirements(requirements []string) error {
 	for _, required := range requirements {
-		if required != "beeftv.canvas" && required != "model.image" && required != "model.video" && required != "model.audio" {
+		if required != "catstv.canvas" && required != upstreamCanvas && required != "model.image" && required != "model.video" && required != "model.audio" {
 			return kernel.BadAuthRequest("当前工作区尚未验证技能要求的能力：" + required)
 		}
 	}

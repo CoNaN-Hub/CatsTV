@@ -41,7 +41,7 @@ async function fixture(t, { calls = [propose], reject = false, isError = false, 
       await beforeProposal?.();
       if (reject) { res.writeHead(412); res.end(JSON.stringify({ code: 412, reason: 'generation_dependencies_not_ready', msg: 'Reference is not ready' })); return; }
       res.end(JSON.stringify({ code: 0, data: { result: { proposalId: `gp-${++state.issued}`, kind: 'image', nodeIds: body.params.nodeIds,
-        model: 'fixture', modelKey: 'beeftv::fixture', note: 'Confirm the next batch',
+        model: 'fixture', modelKey: 'catstv::fixture', note: 'Confirm the next batch',
         ...(body.specialist ? { order: { actor: body.specialist } } : {}),
         source: { canvasId: 'canvas', canvasRevision: state.revision, modelConfigRevision: 1 } } } })); return;
     }

@@ -48,7 +48,7 @@ func nativeProductionFrame(target GenerationTarget) nativeVideoFrame {
 		return nativeVideoFrame{}
 	}
 	switch target.ModelKey {
-	case "beeftv::seedance-2.0", "beeftv::seedance-2.0-fast", "beeftv::seedance-2.0-mini":
+	case "catstv::seedance-2.0", "catstv::seedance-2.0-fast", "catstv::seedance-2.0-mini":
 	default:
 		return nativeVideoFrame{}
 	}

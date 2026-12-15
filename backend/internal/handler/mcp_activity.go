@@ -20,7 +20,7 @@ type mcpActivity struct {
 // WithMCPClient is used only after credential verification. The transport marker
 // distinguishes a tool invocation from discovery, CLI calls and desktop traffic.
 func WithMCPClient(r *http.Request, client string, tool BusinessTool) *http.Request {
-	if r.Header.Get("X-BeefTV-MCP") != "1" {
+	if r.Header.Get("X-CatsTV-MCP") != "1" {
 		return r
 	}
 	event := &mcpActivity{call: model.MCPCall{Client: client, CreatedAt: time.Now().UTC(), Tool: tool.ID, Billing: "none"}}

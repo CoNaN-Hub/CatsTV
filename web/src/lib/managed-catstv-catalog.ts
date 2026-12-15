@@ -6,12 +6,12 @@ export function shouldRefreshCatsTVCatalog(previous: string | undefined, next: s
 }
 
 export function mergeManagedCatsTVCatalog(current: AiConfig, server: AiConfig, adoptAuthorizedAssistant = false): AiConfig {
-    const serverBeef = server.channels.find((channel) => channel.id === "beeftv");
+    const serverBeef = server.channels.find((channel) => channel.id === "catstv");
     const serverIds = new Set(server.channels.map((channel) => channel.id));
     let found = false;
     // 固定服务由后端维护，重连后移除的旧官方服务也从本地目录移除。
     const channels = current.channels.filter((channel) => !channel.pinned || serverIds.has(channel.id)).map((channel) => {
-        if (channel.id !== "beeftv") return channel;
+        if (channel.id !== "catstv") return channel;
         found = true;
         if (!serverBeef) {
             return { ...channel, models: [], modelProfiles: [], apiKey: "", secretKey: "", credentialRef: undefined, hasApiKey: false, hasSecretKey: false };

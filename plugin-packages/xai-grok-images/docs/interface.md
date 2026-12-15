@@ -78,7 +78,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "xai-grok-images",
   "name": "xAI Grok Images",
   "version": "2.0.0",

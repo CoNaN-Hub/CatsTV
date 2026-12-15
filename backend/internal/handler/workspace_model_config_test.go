@@ -96,7 +96,7 @@ func putModelConfig(t *testing.T, router *gin.Engine, expectedRevision int64, ap
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
 		"expectedRevision": expectedRevision,
-		"config":           map[string]any{"channels": []any{map[string]any{"id": "beeftv", "apiKey": apiKey, "enabled": true}}},
+		"config":           map[string]any{"channels": []any{map[string]any{"id": "catstv", "apiKey": apiKey, "enabled": true}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +323,7 @@ func TestWorkspaceModelConfigRecoversAndSavesAfterPrimaryCorruption(t *testing.T
 		"expectedRevision": 1,
 		"config": map[string]any{
 			"channels": []any{
-				map[string]any{"id": "beeftv", "apiKey": "", "enabled": true},
+				map[string]any{"id": "catstv", "apiKey": "", "enabled": true},
 				map[string]any{
 					"id":      "custom-sd",
 					"name":    "sd 2.5",

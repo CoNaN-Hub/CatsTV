@@ -77,7 +77,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "bfl-flux",
   "name": "Black Forest Labs FLUX",
   "version": "2.0.0",

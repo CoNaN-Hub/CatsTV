@@ -113,7 +113,7 @@ terms preserved in Part B of LICENSE.
 
 Cat‘s TV uses new artwork for the application icon, sidebar mark and avatar.
 Upstream QR codes and workbench screenshots
-(`web/public/beeftv-*.png`, `web/public/welcome/workbench-*.webp`, and
+(`web/public/catstv-*.png`, `web/public/welcome/workbench-*.webp`, and
 `assets/readme/*`) are maintained by the BeefTV project. Interface previews are
 not representations of output quality from any model provider.
 

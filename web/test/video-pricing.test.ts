@@ -13,7 +13,7 @@ function videoFixture(videoPricing?: VideoPriceQuote | null): AiConfig {
         ...defaultConfig,
         channels: [
             {
-                id: "beeftv",
+                id: "catstv",
                 name: "CatsTV",
                 apiFormat: "openai",
                 baseUrl: "https://beeftv.app",
@@ -32,8 +32,8 @@ function videoFixture(videoPricing?: VideoPriceQuote | null): AiConfig {
                 ],
             },
         ],
-        models: [`beeftv::${id}`],
-        videoModels: [`beeftv::${id}`],
+        models: [`catstv::${id}`],
+        videoModels: [`catstv::${id}`],
     };
 }
 

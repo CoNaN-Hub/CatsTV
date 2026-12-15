@@ -120,7 +120,7 @@ func TestBundledDarwinFFprobeRelocationAndCLI(t *testing.T) {
 	if err := os.WriteFile(want, []byte("fixture"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, executable := range []string{filepath.Join(contents, "MacOS", "CatsTV"), filepath.Join(contents, "MacOS", "cli", "beeftv")} {
+	for _, executable := range []string{filepath.Join(contents, "MacOS", "CatsTV"), filepath.Join(contents, "MacOS", "cli", "catstv")} {
 		if got := bundledTool(executable, "ffprobe"); got != want {
 			t.Fatalf("got %s want %s", got, want)
 		}

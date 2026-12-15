@@ -50,7 +50,7 @@ func (s *Service) checkAgentSkillRequirements(domain *skills.Service, userID str
 	for _, capability := range required {
 		var message string
 		switch capability {
-		case "beeftv.canvas":
+		case "catstv.canvas":
 			continue
 		case "model.audio", "model.video":
 			if snapshot, err := s.assistantConfig(); err == nil {

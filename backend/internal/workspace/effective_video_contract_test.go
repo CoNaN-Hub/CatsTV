@@ -45,11 +45,11 @@ func TestEffectiveConfigOverlaysStaleHostedSeedanceProfiles(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("effective overlay must not rewrite the on-disk snapshot")
 	}
-	if effective.Config["imageModel"] != "beeftv::gpt-image-2" || effective.Config["videoModel"] != "beeftv::wan3.0-video" {
+	if effective.Config["imageModel"] != "catstv::gpt-image-2" || effective.Config["videoModel"] != "catstv::wan3.0-video" {
 		t.Fatalf("user defaults changed: image=%#v video=%#v", effective.Config["imageModel"], effective.Config["videoModel"])
 	}
 
-	hosted := requireEffectiveChannel(t, effective, "beeftv")
+	hosted := requireEffectiveChannel(t, effective, "catstv")
 	for _, model := range []string{"seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.5"} {
 		profile := requireEffectiveProfile(t, hosted, model)
 		if profile["capability"] != "video" || profile["protocol"] != "newapi" {
@@ -78,11 +78,11 @@ func TestEffectiveConfigOverlaysStaleHostedSeedanceProfiles(t *testing.T) {
 
 func staleHostedSeedanceConfig() []byte {
 	return []byte(`{
-		"imageModel":"beeftv::gpt-image-2",
-		"videoModel":"beeftv::wan3.0-video",
+		"imageModel":"catstv::gpt-image-2",
+		"videoModel":"catstv::wan3.0-video",
 		"channels":[
 			{
-				"id":"beeftv",
+				"id":"catstv",
 				"name":"CatsTV",
 				"baseUrl":"https://beeftv.app",
 				"enabled":true,

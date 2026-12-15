@@ -38,7 +38,7 @@ func TestMediaQualityUsesActualMetadataAndTreatsMissingFactsAsUnchecked(t *testi
 }
 
 func TestMediaQualityAcceptsOnlyMatchingSeedanceNativeFrame(t *testing.T) {
-	target := GenerationTarget{Kind: "video", ModelKey: "beeftv::seedance-2.0-mini",
+	target := GenerationTarget{Kind: "video", ModelKey: "catstv::seedance-2.0-mini",
 		Parameters: map[string]string{"size": "16:9", "vquality": "480p"}}
 	rules := MediaAcceptance{AspectRatio: "16:9", DurationMs: pointer(int64(5000)),
 		DurationToleranceMs: pointer(int64(50)), HasAudio: pointer(false)}

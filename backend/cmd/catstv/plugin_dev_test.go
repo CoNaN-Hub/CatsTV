@@ -53,7 +53,7 @@ func TestPluginTryBuildsTheRequestWithoutSendingIt(t *testing.T) {
 
 func TestPluginValidateReportsTheBrokenField(t *testing.T) {
 	dir := t.TempDir()
-	manifest := `{"apiVersion":"beeftv.plugin/v2","id":"demo","name":"Demo","version":"0.1.0","contributes":{"providers":[{"id":"demo-chat","label":"Demo","capabilities":["text"],"scopes":["user.custom-channel"],"presets":[{"id":"x","label":"X","baseUrl":"ftp://bad"}],"create":{"method":"POST","path":"/v1/chat/completions"},"response":{"textPaths":["choices.0.message.content"]}}]}}`
+	manifest := `{"apiVersion":"catstv.plugin/v2","id":"demo","name":"Demo","version":"0.1.0","contributes":{"providers":[{"id":"demo-chat","label":"Demo","capabilities":["text"],"scopes":["user.custom-channel"],"presets":[{"id":"x","label":"X","baseUrl":"ftp://bad"}],"create":{"method":"POST","path":"/v1/chat/completions"},"response":{"textPaths":["choices.0.message.content"]}}]}}`
 	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}

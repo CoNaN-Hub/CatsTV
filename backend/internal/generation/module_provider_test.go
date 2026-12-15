@@ -56,7 +56,7 @@ func moduleProviderRegistry(t *testing.T) *protocol.Registry {
 	if err := os.WriteFile(filepath.Join(dir, "provider.mjs"), []byte(testModuleProvider), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"apiVersion":"beeftv.plugin/v2","id":"module-fixture","name":"Fixture","version":"1.0.0","contributes":{"providers":[{"id":"module-image","label":"Module Image","module":"./provider.mjs","capabilities":["image"],"scopes":["canvas"]},{"id":"module-keyless","label":"Module Keyless","module":"./provider.mjs","capabilities":["image"],"scopes":["canvas"],"auth":{"type":"none"}}]}}`
+	manifest := `{"apiVersion":"catstv.plugin/v2","id":"module-fixture","name":"Fixture","version":"1.0.0","contributes":{"providers":[{"id":"module-image","label":"Module Image","module":"./provider.mjs","capabilities":["image"],"scopes":["canvas"]},{"id":"module-keyless","label":"Module Keyless","module":"./provider.mjs","capabilities":["image"],"scopes":["canvas"],"auth":{"type":"none"}}]}}`
 	adapters, err := protocol.LoadInstalledProviders([]byte(manifest))
 	if err != nil {
 		t.Fatal(err)

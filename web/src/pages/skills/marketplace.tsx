@@ -229,8 +229,8 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
             current={tab} onChange={changeTab}
             filters={<>{search}{tab === "market" ? <Dropdown trigger={["click"]} menu={{
                 selectable: true,
-                selectedKeys: [publicDirectory ? "public" : "beeftv"],
-                items: [{ key: "beeftv", label: `${PRODUCT_NAME} 市场` }, { key: "public", label: "公共技能目录" }],
+                selectedKeys: [publicDirectory ? "public" : "catstv"],
+                items: [{ key: "catstv", label: `${PRODUCT_NAME} 市场` }, { key: "public", label: "公共技能目录" }],
                 onClick: ({ key }) => changeTab("market", key === "public" ? { skillSource: "public" } : {}),
             }}><Button type="text">{publicDirectory ? "公共技能目录" : "更多来源"}<ChevronDown size={14} aria-hidden /></Button></Dropdown>
                 : tab === "publish" ? <strong className="skill-publication-label">我的投稿</strong> : null}</>}

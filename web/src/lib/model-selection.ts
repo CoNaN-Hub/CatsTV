@@ -370,9 +370,9 @@ export function isCatsTVModelRoute(model: string, config?: Partial<AiConfig>): b
         const matched = channelForId(config.channels, channelId);
         const channel = matched && hasModel(matched) ? matched : undefined;
         if (!channel) return false;
-        return isCatsTVEndpoint(channel.baseUrl || "") || (!channel.baseUrl?.trim() && channel.id.trim().toLowerCase() === "beeftv");
+        return isCatsTVEndpoint(channel.baseUrl || "") || (!channel.baseUrl?.trim() && channel.id.trim().toLowerCase() === "catstv");
     }
-    if (hasPrefix) return channelId.toLowerCase() === "beeftv";
+    if (hasPrefix) return channelId.toLowerCase() === "catstv";
     return Boolean(config?.baseUrl && isCatsTVEndpoint(config.baseUrl));
 }
 

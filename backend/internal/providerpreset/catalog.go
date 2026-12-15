@@ -46,7 +46,7 @@ func BuiltinChannels() []ChannelPreset {
 
 func CatsTV() ChannelPreset {
 	for _, preset := range builtins {
-		if preset.ID == "beeftv" {
+		if preset.ID == "catstv" {
 			return preset.Clone()
 		}
 	}

@@ -1,9 +1,9 @@
 import type { ModelChannel } from "@/stores/use-config-store";
 
-export const MANAGED_CATSTV_CREDENTIAL_REF = "beeftv";
+export const MANAGED_CATSTV_CREDENTIAL_REF = "catstv";
 
 export function isBuiltinCatsTVChannel(channel: Pick<ModelChannel, "id" | "pinned">) {
-    return channel.id === "beeftv" && channel.pinned === true;
+    return channel.id === "catstv" && channel.pinned === true;
 }
 
 export function channelHasManagedCatsTVCredential(channel: Pick<ModelChannel, "id" | "pinned" | "credentialRef" | "hasApiKey">) {

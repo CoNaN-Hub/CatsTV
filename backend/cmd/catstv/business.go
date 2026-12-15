@@ -157,7 +157,7 @@ func (c *client) callBusiness(ctx context.Context, tool businessTool, args busin
 	}
 	req.Header.Set("Content-Type", contentType)
 	if c.servingMCP {
-		req.Header.Set("X-BeefTV-MCP", "1")
+		req.Header.Set("X-CatsTV-MCP", "1")
 	}
 	req.Header.Set("X-Catstv-Client", c.clientID)
 	req.Header.Set("Authorization", "Bearer "+c.token)

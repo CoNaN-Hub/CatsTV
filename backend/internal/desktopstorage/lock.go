@@ -13,11 +13,7 @@ func Lock(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Keep the legacy lock for shared workspaces opened by earlier desktop builds.
-	suffix := ".beeftv-lock"
-	if filepath.Base(path) == "CatsTV-Data" || filepath.Base(path) == "CatsTV" {
-		suffix = ".catstv-lock"
-	}
+	const suffix = ".catstv-lock"
 	return LockFile(filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+suffix))
 }
 

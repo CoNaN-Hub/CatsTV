@@ -2,7 +2,7 @@ import { PRODUCT_NAME } from "@/lib/product-brand";
 import type { MarketItem, PublicMarketSkill, PublishPlan } from "@/services/api/skill-market";
 import type { Skill } from "@/services/api/skills";
 
-export const capabilityOptions = [{ value: "beeftv.canvas", label: `${PRODUCT_NAME} 画布工具` }, { value: "model.image", label: "图片理解模型" }, { value: "model.video", label: "视频理解模型" }, { value: "model.audio", label: "音频理解模型" }];
+export const capabilityOptions = [{ value: "catstv.canvas", label: `${PRODUCT_NAME} 画布工具` }, { value: "model.image", label: "图片理解模型" }, { value: "model.video", label: "视频理解模型" }, { value: "model.audio", label: "音频理解模型" }];
 export function requirementLabel(value: string) {
     return capabilityOptions.find(item => item.value === value)?.label || `未确认的能力：${value}`;
 }

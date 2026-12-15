@@ -43,19 +43,19 @@ async function createProducerFixture({ canvasState, script = () => null, buildTo
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
-  runtime.registerProvider('beeftv', {
+  runtime.registerProvider('catstv', {
     api: 'openai-completions',
     apiKey: 'synthetic',
     baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     models: [{ id: 'producer', name: 'producer', reasoning: false, input: ['text'], contextWindow: 200000, maxTokens: 4096, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
   });
   const models = createModels();
-  models.setProvider(runtime.getProvider('beeftv'));
+  models.setProvider(runtime.getProvider('catstv'));
   const store = createDurableSessionStore({
     sessionRoot: path.join(directory, 'sessions'),
     workspaceRoot: path.join(directory, 'workspace'),
     getModels: () => models,
-    getModelRef: () => ({ provider: 'beeftv', modelId: 'producer' }),
+    getModelRef: () => ({ provider: 'catstv', modelId: 'producer' }),
     buildTools,
     authorizeTurn: async () => ({ open: true, canvasId: 'canvas-1', permissionMode: 'canvas' }),
     readCanvas: canvasState ? async () => canvasState.current : null,

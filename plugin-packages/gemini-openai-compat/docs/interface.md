@@ -48,7 +48,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v3",
+  "apiVersion": "catstv.plugin/v3",
   "id": "gemini-openai-compat",
   "name": "Gemini（OpenAI 兼容）",
   "version": "1.0.0",

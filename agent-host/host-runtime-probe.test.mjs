@@ -109,7 +109,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
         }
         return { open: true };
       },
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
@@ -218,7 +218,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
         await authGate;
         return { open: true };
       },
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => { submitCalls += 1; return { id: 'sub' }; },
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
@@ -286,7 +286,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       lock: (_id, fn) => Promise.resolve().then(fn),
       hydrate: () => {},
       authorization: async () => ({ open: false }),
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
@@ -365,7 +365,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       lock: (_id, fn) => Promise.resolve().then(fn),
       hydrate: () => {},
       authorization: async () => ({ open: true }),
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
@@ -489,7 +489,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       lock: (_id, fn) => Promise.resolve().then(fn),
       hydrate: () => {},
       authorization: async () => ({ open: true }),
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => submissionObj,
       stopBeforeSubmit: async () => null,
@@ -566,7 +566,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       sessionRoot: path.join(scratch, 'sessions'),
       workspaceRoot: path.join(scratch, 'workspace'),
       getModels: () => createModels(),
-      getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       buildTools: () => [],
       authorizeTurn: async () => ({ open: true, canvasId: 'live-canvas', permissionMode: 'canvas' }),
     });
@@ -627,7 +627,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       modelsPath: null,
       refreshOnCreate: false,
     });
-    runtime.registerProvider('beeftv', {
+    runtime.registerProvider('catstv', {
       api: 'openai-completions',
       apiKey: 'synthetic',
       baseUrl: 'http://127.0.0.1:1/v1',
@@ -642,12 +642,12 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       }],
     });
     const registeredModels = createModels();
-    registeredModels.setProvider(runtime.getProvider('beeftv'));
+    registeredModels.setProvider(runtime.getProvider('catstv'));
     const store = createDurableSessionStore({
       sessionRoot: path.join(scratch, 'sessions'),
       workspaceRoot: path.join(scratch, 'workspace'),
       getModels: () => registeredModels,
-      getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       buildTools: () => [],
       authorizeTurn: async ({ turnId, canvasId }) => ({ open: true, turnId, canvasId, permissionMode: 'canvas' }),
       completeTurn: async ({ turnId }) => { completedTurns.push(turnId); },
@@ -671,7 +671,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
         sessionRoot: path.join(scratch, 'sessions'),
         workspaceRoot: path.join(scratch, 'workspace'),
         getModels: () => (allowModel ? registeredModels : createModels()),
-        getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+        getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
         buildTools: () => [],
         authorizeTurn: async ({ turnId, canvasId }) => ({ open: true, turnId, canvasId, permissionMode: 'canvas' }),
         completeTurn: async ({ turnId }) => { completedTurns.push(turnId); },
@@ -770,7 +770,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
           sessionRoot: path.join(scratch, 'sessions'),
           workspaceRoot: path.join(scratch, 'workspace'),
           getModels: () => (allowModel ? registeredModels : createModels()),
-          getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+          getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
           buildTools: () => [{
             name: 'synthetic_tool',
             description: 'Synthetic tool',
@@ -876,7 +876,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       lock: (_id, fn) => Promise.resolve().then(fn),
       hydrate: () => {},
       authorization: async () => ({ open: true }),
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
@@ -995,7 +995,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       lock: (_id, fn) => Promise.resolve().then(fn),
       hydrate: () => {},
       authorization: async () => ({ open: true }),
-      turnModel: async () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      turnModel: async () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       submit: async () => null,
       officialSubmission: async () => settledOrigSub,
       stopBeforeSubmit: async () => null,
@@ -1075,7 +1075,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       modelsPath: null,
       refreshOnCreate: false,
     });
-    liveRuntime.registerProvider('beeftv', {
+    liveRuntime.registerProvider('catstv', {
       api: 'openai-completions',
       apiKey: 'synthetic',
       baseUrl: 'http://127.0.0.1:1/v1',
@@ -1090,12 +1090,12 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       }],
     });
     const liveModels = createModels();
-    liveModels.setProvider(liveRuntime.getProvider('beeftv'));
+    liveModels.setProvider(liveRuntime.getProvider('catstv'));
     const liveStore = createDurableSessionStore({
       sessionRoot: path.join(scratchLive, 'sessions'),
       workspaceRoot: path.join(scratchLive, 'workspace'),
       getModels: () => liveModels,
-      getModelRef: () => ({ provider: 'beeftv', modelId: 'synthetic-model' }),
+      getModelRef: () => ({ provider: 'catstv', modelId: 'synthetic-model' }),
       buildTools: () => [],
       authorizeTurn: async ({ turnId, canvasId }) => ({ open: true, turnId, canvasId, permissionMode: 'canvas' }),
       completeTurn: async () => {},

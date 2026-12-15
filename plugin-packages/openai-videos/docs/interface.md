@@ -102,7 +102,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "openai-videos",
   "name": "OpenAI Videos / Sora",
   "version": "2.0.4",

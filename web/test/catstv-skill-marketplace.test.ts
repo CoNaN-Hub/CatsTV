@@ -72,7 +72,7 @@ test("legacy publication requirements stay visible until the author explicitly r
     expect(unsupportedRequirements(original)).toEqual(["text", "future"]);
     expect(original).toEqual(["text", "model.audio", "future"]);
     expect(unsupportedRequirements([])).toEqual([]);
-    expect(unsupportedRequirements(["beeftv.canvas", "model.image", "model.video", "model.audio"])).toEqual([]);
+    expect(unsupportedRequirements(["catstv.canvas", "model.image", "model.video", "model.audio"])).toEqual([]);
 });
 
 test("ambiguous legacy publication IDs require explicit correction before upload", () => {

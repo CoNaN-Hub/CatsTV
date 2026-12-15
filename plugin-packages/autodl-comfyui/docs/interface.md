@@ -65,7 +65,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v3",
+  "apiVersion": "catstv.plugin/v3",
   "id": "autodl-comfyui",
   "name": "AutoDL ComfyUI 视频与音频",
   "version": "2.2.0",

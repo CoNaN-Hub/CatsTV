@@ -68,7 +68,7 @@ export function attachmentFromCanvasReference(reference: CanvasResourceReference
     return { resourceId, kind: reference.kind as AssistantAttachment["kind"], name: reference.title || reference.label, mimeType: "", bytes: 0,
         purpose: "analysis", ...(reference.assetId ? { assetId: reference.assetId } : { nodeId: reference.nodeId }) };
 }
-const drafts = localforage.createInstance({ name: "beeftv-assistant-input", storeName: "drafts" });
+const drafts = localforage.createInstance({ name: "catstv-assistant-input", storeName: "drafts" });
 const draftWrites = new Map<string, Promise<unknown>>();
 export type AssistantInputDraft = { agentMode?: AssistantMode; revisionTarget?: { sessionId: string; title: string; revision: GoalRevision }; text: string; attachments: AssistantAttachment[]; skills: AssistantSkillSelection[];
     goalAdjustment?: { id: string; canvasId: string; sessionId: string; goal: string };

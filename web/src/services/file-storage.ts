@@ -175,7 +175,7 @@ export async function resolveMediaUrl(storageKey?: string, fallback = "", option
 // resulting local/blob resource. This also makes old canvases self-healing.
 const externalMediaInflight = new Map<string, Promise<string>>();
 async function materializeExternalMedia(url: string) {
-    if (!/^https?:\/\//i.test(url) || !/beeftv\.app/i.test(url)) return url;
+    if (!/^https?:\/\//i.test(url) || !/catstv\.app/i.test(url)) return url;
     const existing = externalMediaInflight.get(url);
     if (existing) return existing;
     const pending = (async () => {
@@ -187,7 +187,7 @@ async function materializeExternalMedia(url: string) {
                 } catch {
                     return false;
                 }
-            }) || config.channels.find((item) => /beeftv/i.test(`${item.id} ${item.name} ${item.baseUrl}`));
+            }) || config.channels.find((item) => /catstv/i.test(`${item.id} ${item.name} ${item.baseUrl}`));
         if (!channel) return url;
         const blob = await createChannelTransport(
             {
@@ -195,7 +195,7 @@ async function materializeExternalMedia(url: string) {
                 apiKey: channel.credentialRef ? "" : channel.apiKey,
                 apiFormat: channel.apiFormat,
                 headers: channel.headers,
-                credentialRef: channel.credentialRef || (channel.id === "beeftv" ? "beeftv" : undefined),
+                credentialRef: channel.credentialRef || (channel.id === "catstv" ? "catstv" : undefined),
             },
             "video",
         ).getBlob(url);

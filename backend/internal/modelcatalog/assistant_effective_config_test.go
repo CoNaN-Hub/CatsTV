@@ -12,11 +12,11 @@ import (
 func TestResolveAssistantGenerationModelUsesEffectiveHostedVideoOverlay(t *testing.T) {
 	dir := t.TempDir()
 	legacy := []byte(`{
-		"imageModel":"beeftv::gpt-image-2",
-		"videoModel":"beeftv::wan3.0-video",
+		"imageModel":"catstv::gpt-image-2",
+		"videoModel":"catstv::wan3.0-video",
 		"channels":[
 			{
-				"id":"beeftv",
+				"id":"catstv",
 				"name":"CatsTV",
 				"baseUrl":"https://beeftv.app",
 				"enabled":true,
@@ -62,16 +62,16 @@ func TestResolveAssistantGenerationModelUsesEffectiveHostedVideoOverlay(t *testi
 	}
 	snapshot.Revision = effective.Revision
 
-	fastVideo := ResolveAssistantGenerationModel(snapshot, "video", "beeftv::seedance-2.0-fast")
-	if fastVideo.KindMismatch || !fastVideo.FromNode || fastVideo.ModelKey != "beeftv::seedance-2.0-fast" {
+	fastVideo := ResolveAssistantGenerationModel(snapshot, "video", "catstv::seedance-2.0-fast")
+	if fastVideo.KindMismatch || !fastVideo.FromNode || fastVideo.ModelKey != "catstv::seedance-2.0-fast" {
 		t.Fatalf("hosted Fast must propose video: %#v", fastVideo)
 	}
 
-	imageOnVideo := ResolveAssistantGenerationModel(snapshot, "video", "beeftv::gpt-image-2")
+	imageOnVideo := ResolveAssistantGenerationModel(snapshot, "video", "catstv::gpt-image-2")
 	if !imageOnVideo.KindMismatch || imageOnVideo.ModelKey != "" {
 		t.Fatalf("hosted image on video propose: %#v", imageOnVideo)
 	}
-	fastOnImage := ResolveAssistantGenerationModel(snapshot, "image", "beeftv::seedance-2.0-fast")
+	fastOnImage := ResolveAssistantGenerationModel(snapshot, "image", "catstv::seedance-2.0-fast")
 	if !fastOnImage.KindMismatch || fastOnImage.ModelKey != "" {
 		t.Fatalf("hosted Fast on image propose: %#v", fastOnImage)
 	}
@@ -83,12 +83,12 @@ func TestResolveAssistantGenerationModelUsesEffectiveHostedVideoOverlay(t *testi
 	if !customImageVideo.KindMismatch || customImageVideo.ModelKey != "" {
 		t.Fatalf("custom image-as-video mislabel must still be rejected: %#v", customImageVideo)
 	}
-	unknown := ResolveAssistantGenerationModel(snapshot, "video", "beeftv::missing-video")
+	unknown := ResolveAssistantGenerationModel(snapshot, "video", "catstv::missing-video")
 	if unknown.FromNode || unknown.KindMismatch || unknown.ModelKey != "" {
 		t.Fatalf("unknown explicit selection must not fall back: %#v", unknown)
 	}
 	fallback := ResolveAssistantGenerationModel(snapshot, "video", "")
-	if fallback.FromNode || fallback.KindMismatch || fallback.ModelKey != "beeftv::wan3.0-video" {
+	if fallback.FromNode || fallback.KindMismatch || fallback.ModelKey != "catstv::wan3.0-video" {
 		t.Fatalf("empty selection should keep the user video default: %#v", fallback)
 	}
 }

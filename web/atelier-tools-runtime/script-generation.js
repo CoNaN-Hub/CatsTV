@@ -9,7 +9,7 @@ export async function loadScriptModels(request) {
         modelName: model.label,
         provider: model.label,
         enabled: true,
-        beeftv: true,
+        catstv: true,
         type: "Chat",
         // Preserve the qualified id across the writer's OpenAI-compatible fetch
         // without presenting internal channel ids as model display names.

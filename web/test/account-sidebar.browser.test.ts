@@ -92,11 +92,11 @@ beforeAll(async () => {
             if (path === "/api/assistant/local-creation/providers/antigravity") {
                 return ok({ available: true, connected: true, accountType: "google", detail: "本机 Antigravity 已连接", models: ["fixture-antigravity"] });
             }
-            if (path.endsWith("/beeftv/connection/start")) {
+            if (path.endsWith("/catstv/connection/start")) {
                 startCalls += 1;
                 return Response.json({ code: 403, msg: "Unexpected login" }, { status: 403 });
             }
-            if (path.endsWith("/beeftv/connection")) return ok({ state: "disconnected", hasCredential: false });
+            if (path.endsWith("/catstv/connection")) return ok({ state: "disconnected", hasCredential: false });
             if (path.includes("model-config")) {
                 return req.method === "GET" ? ok({ config: defaultConfig, revision: 1 }) : ok({ saved: true, revision: 2 });
             }

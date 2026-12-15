@@ -76,7 +76,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "google-gemini-omni",
   "name": "Google Gemini Omni Flash",
   "version": "2.0.0",

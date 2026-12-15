@@ -82,7 +82,7 @@ func mergeBuiltinProviderPresets(config map[string]any) (map[string]any, error) 
 		local := channels[preset.ID]
 		// A preset describes an existing service. Older clients also saved a
 		// blank copy on first launch, before any account or API was configured.
-		if local == nil || (preset.ID == "beeftv" && emptyOfficialChannel(local)) {
+		if local == nil || (preset.ID == "catstv" && emptyOfficialChannel(local)) {
 			delete(channels, preset.ID)
 			continue
 		}
@@ -285,7 +285,7 @@ func presetChannelMap(preset providerpreset.ChannelPreset, local map[string]any)
 			result[key] = value
 		}
 	}
-	if preset.ID == "beeftv" {
+	if preset.ID == "catstv" {
 		base, _ := local["baseUrl"].(string)
 		if base == "https://beeftv.app" {
 			result["baseUrl"] = base

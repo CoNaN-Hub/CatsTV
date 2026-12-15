@@ -83,7 +83,7 @@ PATCHES = {
         ),
         (
             'value:Q,options:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>v(r=>Ge(r,s))',
-            'value:motionModels?"beeftv":Q,options:motionModels?[{value:"beeftv",label:"Cat’s TV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
+            'value:motionModels?"catstv":Q,options:motionModels?[{value:"catstv",label:"Cat’s TV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
         ),
         (
             'options:[{value:"std",label:"STD"},{value:"pro",label:"PRO"},...Q==="platform"?[{value:"4k",label:"4K"}]:[]]',

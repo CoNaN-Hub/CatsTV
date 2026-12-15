@@ -29,7 +29,7 @@ test("connection actions render immediate progress and a retry after network fai
 
 test("pinned CatsTV is visible and cannot be deleted before models are fetched", () => {
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         name: "CatsTV",
         baseUrl: "https://beeftv.app",
         apiKey: "",
@@ -42,7 +42,7 @@ test("pinned CatsTV is visible and cannot be deleted before models are fetched",
 });
 
 test("CatsTV status copy reflects enterprise connection state", () => {
-    const channel = createModelChannel({ id: "beeftv", apiKey: "", pinned: true, presetVersion: 1 });
+    const channel = createModelChannel({ id: "catstv", apiKey: "", pinned: true, presetVersion: 1 });
     expect(modelConfigChannelStatusLabel(channel, { status: "idle", revision: 1, dirty: false, error: "" }, { state: "pending", userCode: "ABCD-EFGH", hasCredential: false })).toBe("请在浏览器中确认 ABCD-EFGH");
     expect(modelConfigChannelStatusLabel(channel, { status: "idle", revision: 2, dirty: false, error: "" }, { state: "connected", account: { id: "acct-1", display_name: "Ender" }, hasCredential: true })).toBe("已连接 Ender");
     expect(modelConfigChannelStatusLabel(channel, { status: "idle", revision: 2, dirty: false, error: "" }, { state: "revoked", hasCredential: true })).toBe("连接已失效，请重新连接");
@@ -64,7 +64,7 @@ test("CatsTV catalog merge keeps manual providers and user-owned CatsTV fields",
         imageModel: "manual::local-image",
         channels: [
             createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 name: "CatsTV",
                 pinned: true,
                 enabled: false,
@@ -78,10 +78,10 @@ test("CatsTV catalog merge keeps manual providers and user-owned CatsTV fields",
         ...defaultConfig,
         channels: [
             createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 name: "CatsTV",
                 pinned: true,
-                credentialRef: "beeftv",
+                credentialRef: "catstv",
                 hasApiKey: true,
                 models: ["enterprise-image"],
                 modelProfiles: [{ model: "enterprise-image", capability: "image", protocol: "openai-image" }],
@@ -90,11 +90,11 @@ test("CatsTV catalog merge keeps manual providers and user-owned CatsTV fields",
         ],
     };
     const merged = mergeManagedCatsTVCatalog(current, server);
-    const beef = merged.channels.find((channel) => channel.id === "beeftv");
+    const beef = merged.channels.find((channel) => channel.id === "catstv");
     const manual = merged.channels.find((channel) => channel.id === "manual");
     expect(beef?.models).toEqual(["enterprise-image"]);
     expect(beef?.modelProfiles?.[0]?.protocol).toBe("openai-image");
-    expect(beef?.credentialRef).toBe("beeftv");
+    expect(beef?.credentialRef).toBe("catstv");
     expect(beef?.enabled).toBe(false);
     expect(beef?.apiKey).toBe("");
     expect(manual?.name).toBe("工作室渠道");
@@ -112,17 +112,17 @@ test("after reconnecting, old canvas nodes generate with the new official servic
     const server = {
         ...defaultConfig,
         channels: [
-            createModelChannel({ id: "beeftv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "beeftv", hasApiKey: true, models: ["seedream-x"], modelProfiles: [{ model: "seedream-x", capability: "image", protocol: "volcengine-ark-image" }] }),
+            createModelChannel({ id: "catstv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "catstv", hasApiKey: true, models: ["seedream-x"], modelProfiles: [{ model: "seedream-x", capability: "image", protocol: "volcengine-ark-image" }] }),
             createModelChannel({ id: "channel-2", name: "我的服务", baseUrl: "https://own.example.com", models: ["own-image"], modelProfiles: [{ model: "own-image", capability: "image", protocol: "openai-image" }] }),
         ],
     };
     const merged = mergeManagedCatsTVCatalog(current, server);
-    expect(merged.channels.map((channel) => channel.id)).toEqual(["beeftv", "channel-2"]);
+    expect(merged.channels.map((channel) => channel.id)).toEqual(["catstv", "channel-2"]);
     const node = { id: "n1", type: "image", title: "首帧", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { model: "beefapi::seedream-x" } } as unknown as CanvasNodeData;
     const generation = buildGenerationConfig(merged, node, "image");
     const request = resolveModelRequestConfig(generation, generation.model);
     expect(request.model).toBe("seedream-x");
-    expect(request.credentialRef).toBe("beeftv");
+    expect(request.credentialRef).toBe("catstv");
     expect(request.baseUrl).not.toBe("https://own.example.com");
 });
 
@@ -131,11 +131,11 @@ test("after reconnecting, old canvas nodes generate with the new official servic
 test("reconnecting keeps the assistant and default models saved under the old official service", () => {
     const oldOfficial = createModelChannel({ id: "beefapi", name: "CatsTV", pinned: true, credentialRef: "beefapi-enterprise", models: ["chat-b"] });
     const current = { ...defaultConfig, channels: [oldOfficial], assistantModel: "beefapi::chat-b", textModel: "beefapi::chat-b", model: "beefapi::chat-b" };
-    const official = createModelChannel({ id: "beeftv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "beeftv", hasApiKey: true, models: ["chat-a", "chat-b"], modelProfiles: [{ model: "chat-a", capability: "text", protocol: "chat-completion" }, { model: "chat-b", capability: "text", protocol: "chat-completion" }] });
+    const official = createModelChannel({ id: "catstv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "catstv", hasApiKey: true, models: ["chat-a", "chat-b"], modelProfiles: [{ model: "chat-a", capability: "text", protocol: "chat-completion" }, { model: "chat-b", capability: "text", protocol: "chat-completion" }] });
     const merged = mergeManagedCatsTVCatalog(current, { ...defaultConfig, channels: [official] });
-    expect(merged.assistantModel).toBe("beeftv::chat-b");
-    expect(merged.textModel).toBe("beeftv::chat-b");
-    expect(merged.model).toBe("beeftv::chat-b");
+    expect(merged.assistantModel).toBe("catstv::chat-b");
+    expect(merged.textModel).toBe("catstv::chat-b");
+    expect(merged.model).toBe("catstv::chat-b");
 });
 
 
@@ -147,7 +147,7 @@ test("capabilities of an old official model reference come from the official ser
         return { model: "shared-image", capability: "image" as const, protocol: "openai-image", capabilityConfig, imageCapabilitiesVersion: "test-1" };
     };
     const own = createModelChannel({ id: "channel-2", name: "我的服务", apiKey: "k", models: ["shared-image"], modelProfiles: [withMaxImages(0)] });
-    const official = createModelChannel({ id: "beeftv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "beeftv", hasApiKey: true, models: ["shared-image"], modelProfiles: [withMaxImages(8)] });
+    const official = createModelChannel({ id: "catstv", name: "CatsTV", pinned: true, legacyIds: ["beefapi"], credentialRef: "catstv", hasApiKey: true, models: ["shared-image"], modelProfiles: [withMaxImages(8)] });
     const config = { ...defaultConfig, channels: [own, official] };
     expect(modelCapabilityConfigFor(config, "beefapi::shared-image").image?.references.maxImages).toBe(8);
     expect(modelCapabilityConfigFor(config, "channel-2::shared-image").image?.references.maxImages).toBe(0);

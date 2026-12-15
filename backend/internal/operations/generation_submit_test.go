@@ -268,7 +268,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	customRoute := false
 	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
 		{
-			ID: "beeftv",
+			ID: "catstv",
 			Models: []modelcatalog.PublicChannelModel{
 				{ID: "wan3.0-video", ModelKey: "wan3.0-video", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: wanCap},
 				{ID: "agnes-2.5", ModelKey: "agnes-2.5", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: agnesCap},
@@ -341,32 +341,32 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	colorgradeRef["metadata"].(map[string]any)["storageKey"] = "resource:cg-1"
 	convVideoRef := map[string]any{"id": "conv-vid", "type": "media-conversion", "title": "转码视频", "metadata": map[string]any{"storageKey": "resource:conv-vid", "mediaConversion": map[string]any{"outputKind": "video"}}}
 
-	wanVideo := imageNode("wan-shot", "beeftv::wan3.0-video")
+	wanVideo := imageNode("wan-shot", "catstv::wan3.0-video")
 	wanVideo["type"] = "video"
 	wanVideo["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	wanVideo["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	agnesVideo := imageNode("agnes-shot", "beeftv::agnes-2.5")
+	agnesVideo := imageNode("agnes-shot", "catstv::agnes-2.5")
 	agnesVideo["type"] = "video"
 	agnesVideo["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	agnesVideo["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	klingVideo := imageNode("kling-shot", "beeftv::kling-video-v3")
+	klingVideo := imageNode("kling-shot", "catstv::kling-video-v3")
 	klingVideo["type"] = "video"
 	klingVideo["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
 	klingVideo["metadata"].(map[string]any)["videoEndFrameNodeId"] = "img-1"
 
-	hostedH3Lip := imageNode("hosted-h3-lip", "beeftv::minimax-h3-max-turbo")
+	hostedH3Lip := imageNode("hosted-h3-lip", "catstv::minimax-h3-max-turbo")
 	hostedH3Lip["type"] = "video"
 	hostedH3Lip["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
 	hostedH3Lip["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	h3FrameAudio := imageNode("h3-lip-shot", "beeftv::minimax-h3-max")
+	h3FrameAudio := imageNode("h3-lip-shot", "catstv::minimax-h3-max")
 	h3FrameAudio["type"] = "video"
 	h3FrameAudio["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	h3FrameAudio["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	h3MidFrame := imageNode("h3-mid-shot", "beeftv::minimax-h3-max")
+	h3MidFrame := imageNode("h3-mid-shot", "catstv::minimax-h3-max")
 	h3MidFrame["type"] = "video"
 	h3MidFrame["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	h3MidFrame["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
@@ -376,7 +376,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	h3MidFrame["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-3", "img-1"}
 	h3MidFrame["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7)}
 
-	switchedFromH3 := imageNode("wan-from-h3", "beeftv::wan3.0-video")
+	switchedFromH3 := imageNode("wan-from-h3", "catstv::wan3.0-video")
 	switchedFromH3["type"] = "video"
 	switchedFromH3["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	switchedFromH3["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
@@ -385,21 +385,21 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	switchedFromH3["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
 	switchedFromH3["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7)}
 
-	charAndDrawShot := imageNode("char-draw-shot", "beeftv::agnes-2.5")
+	charAndDrawShot := imageNode("char-draw-shot", "catstv::agnes-2.5")
 	charAndDrawShot["type"] = "video"
 	charAndDrawShot["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	charAndDrawShot["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	convVideoShot := imageNode("conv-video-shot", "beeftv::wan3.0-video")
+	convVideoShot := imageNode("conv-video-shot", "catstv::wan3.0-video")
 	convVideoShot["type"] = "video"
 	convVideoShot["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 
-	versionedH3Lip := imageNode("versioned-h3-lip", "beeftv::minimax-h3")
+	versionedH3Lip := imageNode("versioned-h3-lip", "catstv::minimax-h3")
 	versionedH3Lip["type"] = "video"
 	versionedH3Lip["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	versionedH3Lip["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	versionedH3TwoAudio := imageNode("versioned-h3-2aud", "beeftv::minimax-h3")
+	versionedH3TwoAudio := imageNode("versioned-h3-2aud", "catstv::minimax-h3")
 	versionedH3TwoAudio["type"] = "video"
 	versionedH3TwoAudio["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	versionedH3TwoAudio["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
@@ -454,12 +454,12 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	customKlingShot["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
 	customKlingShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(15)}
 
-	partialOpRefH3Shot := imageNode("partial-opref-h3", "partial-beeftv::minimax-h3")
+	partialOpRefH3Shot := imageNode("partial-opref-h3", "partial-catstv::minimax-h3")
 	partialOpRefH3Shot["type"] = "video"
 	partialOpRefH3Shot["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	partialOpRefH3Shot["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
 
-	emptyOpRefH3Shot := imageNode("empty-opref-h3", "empty-beeftv::minimax-h3")
+	emptyOpRefH3Shot := imageNode("empty-opref-h3", "empty-catstv::minimax-h3")
 	emptyOpRefH3Shot["type"] = "video"
 	emptyOpRefH3Shot["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	emptyOpRefH3Shot["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"
@@ -468,7 +468,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	frame9ThreeImgShot["type"] = "video"
 	frame9ThreeImgShot["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 
-	staleRemovedShot := imageNode("stale-removed-h3", "beeftv::removed-h3-max")
+	staleRemovedShot := imageNode("stale-removed-h3", "catstv::removed-h3-max")
 	staleRemovedShot["type"] = "video"
 	staleRemovedShot["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
 	staleRemovedShot["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
@@ -843,7 +843,7 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	}
 	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
 		{
-			ID: "beeftv",
+			ID: "catstv",
 			Models: []modelcatalog.PublicChannelModel{
 				{ID: "legacy-cached-video", ModelKey: "legacy-cached-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: omittedFlagsCap},
 				{ID: "strict-controls-video", ModelKey: "strict-controls-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: strictControlsCap},
@@ -855,7 +855,7 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	img2 := imageNode("img-2", "image")
 	img2["metadata"].(map[string]any)["storageKey"] = "resource:img-2"
 
-	legacyShot := imageNode("legacy-shot", "beeftv::legacy-cached-video")
+	legacyShot := imageNode("legacy-shot", "catstv::legacy-cached-video")
 	legacyShot["type"] = "video"
 	legacyShot["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
 	legacyShot["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
@@ -863,7 +863,7 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	legacyShot["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
 	legacyShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7), "prompt_expansion_mode": "fast"}
 
-	strictPartialShot := imageNode("strict-partial", "beeftv::strict-controls-video")
+	strictPartialShot := imageNode("strict-partial", "catstv::strict-controls-video")
 	strictPartialShot["type"] = "video"
 	strictPartialShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{
 		"seed":                  float64(42),
@@ -871,7 +871,7 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 		"damage_level":          "heavy",
 	}
 
-	strictDroppedShot := imageNode("strict-dropped", "beeftv::strict-controls-video")
+	strictDroppedShot := imageNode("strict-dropped", "catstv::strict-controls-video")
 	strictDroppedShot["type"] = "video"
 	strictDroppedShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{
 		"prompt_expansion_mode": "fast",
@@ -981,7 +981,7 @@ func TestGenerationTargetsUntaggedReferencesDefaultOperationAndFrameSlots(t *tes
 	}
 	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
 		{
-			ID: "beeftv",
+			ID: "catstv",
 			Models: []modelcatalog.PublicChannelModel{
 				{ID: "frame-audio-video", ModelKey: "frame-audio-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: frameAndAudioCap},
 				{ID: "zero-audio-video", ModelKey: "zero-audio-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: zeroAudioCap},
@@ -1004,32 +1004,32 @@ func TestGenerationTargetsUntaggedReferencesDefaultOperationAndFrameSlots(t *tes
 	aud2 := map[string]any{"id": "aud-2", "type": "audio", "title": "配音2", "metadata": map[string]any{"storageKey": "resource:aud-2"}}
 	vid1 := map[string]any{"id": "vid-1", "type": "video", "title": "参考视频", "metadata": map[string]any{"storageKey": "resource:vid-1"}}
 
-	oneImg := imageNode("shot-one-img", "beeftv::frame-audio-video")
+	oneImg := imageNode("shot-one-img", "catstv::frame-audio-video")
 	oneImg["type"] = "video"
 	// Reversed lexical IDs: img-z connected before img-a must yield start=img-z, end=img-a.
-	twoImgs := imageNode("shot-two-imgs", "beeftv::frame-audio-video")
+	twoImgs := imageNode("shot-two-imgs", "catstv::frame-audio-video")
 	twoImgs["type"] = "video"
-	imgAndAudio := imageNode("shot-img-aud", "beeftv::frame-audio-video")
+	imgAndAudio := imageNode("shot-img-aud", "catstv::frame-audio-video")
 	imgAndAudio["type"] = "video"
-	audioOnly := imageNode("shot-aud-only", "beeftv::frame-audio-video")
+	audioOnly := imageNode("shot-aud-only", "catstv::frame-audio-video")
 	audioOnly["type"] = "video"
-	singleCapShot := imageNode("shot-single-cap", "beeftv::single-frame-video")
+	singleCapShot := imageNode("shot-single-cap", "catstv::single-frame-video")
 	singleCapShot["type"] = "video"
-	explicitEndOnly := imageNode("shot-end-only", "beeftv::frame-audio-video")
+	explicitEndOnly := imageNode("shot-end-only", "catstv::frame-audio-video")
 	explicitEndOnly["type"] = "video"
 	explicitEndOnly["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	explicitEndOnly["metadata"].(map[string]any)["videoEndFrameNodeId"] = "img-a"
 	opaqueUntagged := imageNode("shot-opaque", "custom::opaque-video")
 	opaqueUntagged["type"] = "video"
-	overAudioShot := imageNode("shot-over-audio", "beeftv::frame-audio-video")
+	overAudioShot := imageNode("shot-over-audio", "catstv::frame-audio-video")
 	overAudioShot["type"] = "video"
-	zeroAudioShot := imageNode("shot-zero-audio", "beeftv::zero-audio-video")
+	zeroAudioShot := imageNode("shot-zero-audio", "catstv::zero-audio-video")
 	zeroAudioShot["type"] = "video"
-	unsupportedVideoRefShot := imageNode("shot-video-ref", "beeftv::frame-audio-video")
+	unsupportedVideoRefShot := imageNode("shot-video-ref", "catstv::frame-audio-video")
 	unsupportedVideoRefShot["type"] = "video"
-	minTwoSingleImgShot := imageNode("shot-min-two-one-img", "beeftv::min-two-frame-video")
+	minTwoSingleImgShot := imageNode("shot-min-two-one-img", "catstv::min-two-frame-video")
 	minTwoSingleImgShot["type"] = "video"
-	mentionOrderShot := imageNode("shot-mention-order", "beeftv::frame-audio-video")
+	mentionOrderShot := imageNode("shot-mention-order", "catstv::frame-audio-video")
 	mentionOrderShot["type"] = "video"
 	mentionOrderShot["metadata"].(map[string]any)["composerContent"] = "@图片2 推镜头"
 
@@ -1147,7 +1147,7 @@ func TestGenerationTargetsSerializesEmptyReferenceNodeIDsAsJSONArray(t *testing.
 				"type":  "image",
 				"title": "定妆图",
 				"metadata": map[string]any{
-					"model":  "beeftv::dola-seedream-5-0-flash-260915",
+					"model":  "catstv::dola-seedream-5-0-flash-260915",
 					"prompt": "赛博雨夜橘猫侦探",
 					"size":   "2K",
 					"count":  "1",

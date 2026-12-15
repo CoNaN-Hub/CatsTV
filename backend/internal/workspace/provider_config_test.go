@@ -17,8 +17,8 @@ import (
 func TestProviderConfigMigratesLegacyCatsTVStateWithoutLosingLocalChoices(t *testing.T) {
 	dir := t.TempDir()
 	legacy := `{
-        "channels":[{"id":"beeftv","name":"CatsTV old","baseUrl":"https://old.invalid","apiKey":"local-secret","headers":[{"name":"X-Site","value":"desktop"}],"enabled":false,"models":["legacy-model"],"modelProfiles":[{"model":"seedance-2.0-fast","protocol":"newapi-channel-1","capability":"video"}]}],
-        "imageModel":"beeftv::gpt-image-2","videoModel":"beeftv::seedance-2.0-fast","textModel":"beeftv::gpt-5.6-sol","audioModel":"beeftv::minimax-music-v3.0"
+        "channels":[{"id":"catstv","name":"CatsTV old","baseUrl":"https://old.invalid","apiKey":"local-secret","headers":[{"name":"X-Site","value":"desktop"}],"enabled":false,"models":["legacy-model"],"modelProfiles":[{"model":"seedance-2.0-fast","protocol":"newapi-channel-1","capability":"video"}]}],
+        "imageModel":"catstv::gpt-image-2","videoModel":"catstv::seedance-2.0-fast","textModel":"catstv::gpt-5.6-sol","audioModel":"catstv::minimax-music-v3.0"
     }`
 	if err := os.WriteFile(filepath.Join(dir, LocalProviderConfigFile), []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestProviderConfigMigratesLegacyCatsTVStateWithoutLosingLocalChoices(t *tes
 	if health != ConfigHealthMigrated {
 		t.Fatalf("health = %q", health)
 	}
-	channel := requireEffectiveChannel(t, effective, "beeftv")
+	channel := requireEffectiveChannel(t, effective, "catstv")
 	if channel["name"] != "Cat’s TV" || channel["baseUrl"] != "https://beeftv.app" {
 		t.Fatal("preset-owned identity was not repaired")
 	}
@@ -55,8 +55,8 @@ func TestProviderConfigMigratesLegacyCatsTVStateWithoutLosingLocalChoices(t *tes
 		t.Fatalf("fetched model catalog was not preserved: %#v", models)
 	}
 	for key, want := range map[string]string{
-		"imageModel": "beeftv::gpt-image-2", "videoModel": "beeftv::seedance-2.0-fast",
-		"textModel": "beeftv::gpt-5.6-sol", "audioModel": "beeftv::minimax-music-v3.0",
+		"imageModel": "catstv::gpt-image-2", "videoModel": "catstv::seedance-2.0-fast",
+		"textModel": "catstv::gpt-5.6-sol", "audioModel": "catstv::minimax-music-v3.0",
 	} {
 		if effective.Config[key] != want {
 			t.Fatalf("%s = %#v", key, effective.Config[key])
@@ -80,7 +80,7 @@ func TestProviderConfigStartsEmptyAndDropsOnlyLegacyPlaceholder(t *testing.T) {
 		t.Fatal("a new local workspace must not have model services")
 	}
 	if err := store.SaveLocalModelConfig([]byte(`{"channels":[
-		{"id":"beeftv","pinned":true,"models":[],"apiKey":"","headers":[]},
+		{"id":"catstv","pinned":true,"models":[],"apiKey":"","headers":[]},
 		{"id":"custom","name":"CatsTV","baseUrl":"https://example.test","apiKey":"local-key","models":["chat"]}
 	],"assistantModel":"custom::chat"}`)); err != nil {
 		t.Fatal(err)
@@ -100,10 +100,10 @@ func TestProviderConfigRecoversLastValidBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","apiKey":"first-secret","enabled":true}]}`)); err != nil {
+	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","apiKey":"first-secret","enabled":true}]}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","apiKey":"second-secret","enabled":true}]}`)); err != nil {
+	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","apiKey":"second-secret","enabled":true}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, LocalProviderConfigFile), []byte(`{"schemaVersion":`), 0o600); err != nil {
@@ -117,7 +117,7 @@ func TestProviderConfigRecoversLastValidBackup(t *testing.T) {
 	if health != ConfigHealthRecovered {
 		t.Fatalf("health = %q", health)
 	}
-	if got := requireEffectiveChannel(t, effective, "beeftv")["apiKey"]; got != "first-secret" {
+	if got := requireEffectiveChannel(t, effective, "catstv")["apiKey"]; got != "first-secret" {
 		t.Fatal("recovered credential does not match the last valid backup")
 	}
 }
@@ -127,7 +127,7 @@ func TestProviderConfigCommittedRevisionOnlyAdvancesAfterValidWrite(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","apiKey":"secret","enabled":true}]}`)); err != nil {
+	if err := store.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","apiKey":"secret","enabled":true}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	first, _, err := store.LoadEffectiveModelConfig()
@@ -708,39 +708,39 @@ func TestSaveCatalogWithAssistantDefaultOnlyFillsMissingSelection(t *testing.T) 
 	}{
 		{
 			name:     "saved model still listed",
-			saved:    "beeftv::claude-opus-5-5",
-			channels: `[{"id":"beeftv","models":["deepseek-v4.1-flash","claude-opus-5-5"]}]`,
-			want:     "beeftv::claude-opus-5-5",
+			saved:    "catstv::claude-opus-5-5",
+			channels: `[{"id":"catstv","models":["deepseek-v4.1-flash","claude-opus-5-5"]}]`,
+			want:     "catstv::claude-opus-5-5",
 		},
 		{
 			name:     "saved model only through alias",
-			saved:    "beeftv::upstream-flash",
-			channels: `[{"id":"beeftv","models":["deepseek-v4.1-flash"],"modelAliases":{"deepseek-v4.1-flash":"upstream-flash"}}]`,
-			want:     "beeftv::upstream-flash",
+			saved:    "catstv::upstream-flash",
+			channels: `[{"id":"catstv","models":["deepseek-v4.1-flash"],"modelAliases":{"deepseek-v4.1-flash":"upstream-flash"}}]`,
+			want:     "catstv::upstream-flash",
 		},
 		{
 			name:     "saved custom channel model",
 			saved:    "custom::chat-x",
-			channels: `[{"id":"beeftv","models":["deepseek-v4.1-flash"]},{"id":"custom","models":["chat-x"]}]`,
+			channels: `[{"id":"catstv","models":["deepseek-v4.1-flash"]},{"id":"custom","models":["chat-x"]}]`,
 			want:     "custom::chat-x",
 		},
 		{
 			name:     "saved model gone from catalog",
-			saved:    "beeftv::claude-opus-5-5",
-			channels: `[{"id":"beeftv","models":["deepseek-v4.1-flash"]}]`,
-			want:     "beeftv::claude-opus-5-5",
+			saved:    "catstv::claude-opus-5-5",
+			channels: `[{"id":"catstv","models":["deepseek-v4.1-flash"]}]`,
+			want:     "catstv::claude-opus-5-5",
 		},
 		{
 			name:     "saved model gone and no default available",
-			saved:    "beeftv::claude-opus-5-5",
-			channels: `[{"id":"beeftv","models":[]}]`,
-			want:     "beeftv::claude-opus-5-5",
+			saved:    "catstv::claude-opus-5-5",
+			channels: `[{"id":"catstv","models":[]}]`,
+			want:     "catstv::claude-opus-5-5",
 		},
 		{
 			name:     "no saved choice",
 			saved:    "",
-			channels: `[{"id":"beeftv","models":["deepseek-v4.1-flash"]}]`,
-			want:     "beeftv::deepseek-v4.1-flash",
+			channels: `[{"id":"catstv","models":["deepseek-v4.1-flash"]}]`,
+			want:     "catstv::deepseek-v4.1-flash",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -748,12 +748,12 @@ func TestSaveCatalogWithAssistantDefaultOnlyFillsMissingSelection(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			seed := `{"assistantModel":` + strconv.Quote(tc.saved) + `,"channels":[{"id":"beeftv","models":["gpt-6-astra"]}]}`
+			seed := `{"assistantModel":` + strconv.Quote(tc.saved) + `,"channels":[{"id":"catstv","models":["gpt-6-astra"]}]}`
 			if err := store.SaveLocalModelConfig([]byte(seed)); err != nil {
 				t.Fatal(err)
 			}
 			body := `{"assistantModel":"","channels":` + tc.channels + `}`
-			if err := store.SaveCatalogWithAssistantDefault([]byte(body), "auth-1", "beeftv::deepseek-v4.1-flash"); err != nil {
+			if err := store.SaveCatalogWithAssistantDefault([]byte(body), "auth-1", "catstv::deepseek-v4.1-flash"); err != nil {
 				t.Fatal(err)
 			}
 			effective, _, err := store.LoadEffectiveModelConfig()
@@ -781,7 +781,7 @@ func TestProviderConfigSaveIgnoresNonRedactedWorkflowArraysWithNumericIDs(t *tes
 	}
 	seed := `{
 		"channels":[
-			{"id":"beeftv","apiKey":"real-secret"},
+			{"id":"catstv","apiKey":"real-secret"},
 			{"id":"header-only","headers":[{"name":"Authorization","value":"Bearer header-secret"}]}
 		],
 		"extension":{
@@ -800,7 +800,7 @@ func TestProviderConfigSaveIgnoresNonRedactedWorkflowArraysWithNumericIDs(t *tes
 	}
 	update := `{
 		"channels":[
-			{"id":"beeftv","apiKey":"real-secret"},
+			{"id":"catstv","apiKey":"real-secret"},
 			{"id":"header-only","headers":[{"name":"Authorization","value":"` + RedactedSecret + `"}]}
 		],
 		"extension":{
@@ -821,7 +821,7 @@ func TestProviderConfigSaveIgnoresNonRedactedWorkflowArraysWithNumericIDs(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	channel := requireEffectiveChannel(t, effective, "beeftv")
+	channel := requireEffectiveChannel(t, effective, "catstv")
 	if channel["apiKey"] != "real-secret" {
 		t.Fatalf("channel apiKey = %v, want real-secret", channel["apiKey"])
 	}

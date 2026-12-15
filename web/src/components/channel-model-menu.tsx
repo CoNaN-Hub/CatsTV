@@ -15,7 +15,7 @@ export type ChannelModelOption = { value: string; label: string; channelId: stri
 export type ChannelModelEmptyState = { label: string; detail: string; action: string; onAction: () => void };
 
 export function ApiChannelIcon({ channel }: { channel?: ModelChannel }) {
-    if (channel && (channel.id === "beeftv" || isCatsTVEndpoint(channel.baseUrl))) {
+    if (channel && (channel.id === "catstv" || isCatsTVEndpoint(channel.baseUrl))) {
         return <BrandLogo className="size-3.5 shrink-0" fallback={<ModelIcon />} />;
     }
     if (!channel) return <ModelIcon />;

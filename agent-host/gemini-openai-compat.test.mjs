@@ -36,14 +36,14 @@ test('official Gemini compatibility sends neither optional OpenAI field', async 
   let store;
   try {
     const runtime = await ModelRuntime.create({ authPath: path.join(dir,'auth.json'), modelsPath: null, refreshOnCreate: false });
-    runtime.registerProvider('beeftv', providerRegistration({ api, baseUrl, modelId, maxTokens: 512, contextWindow: 200000 }));
+    runtime.registerProvider('catstv', providerRegistration({ api, baseUrl, modelId, maxTokens: 512, contextWindow: 200000 }));
     const models = createModels();
-    models.setProvider(runtime.getProvider('beeftv'));
+    models.setProvider(runtime.getProvider('catstv'));
     store = createDurableSessionStore({
       sessionRoot: path.join(dir,'sessions'),
       workspaceRoot: path.join(dir,'workspace'),
       getModels: () => models,
-      getModelRef: () => ({ provider: 'beeftv', modelId }),
+      getModelRef: () => ({ provider: 'catstv', modelId }),
       buildTools: () => [],
       authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode:'canvas' }),
       settings: { retry: { maxRetries: 0 } },

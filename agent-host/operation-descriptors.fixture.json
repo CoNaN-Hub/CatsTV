@@ -2700,7 +2700,7 @@
               "description": "纯文字填[]，禁填text",
               "items": {
                 "enum": [
-                  "beeftv.canvas",
+                  "catstv.canvas",
                   "model.image",
                   "model.video",
                   "model.audio"

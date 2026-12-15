@@ -161,10 +161,10 @@ describe("付费生成提议", () => {
     });
     test("普通提议带上逐项明细和预计费用，确认卡才能显示费用", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        const targets = [{ nodeId: "n1", title: "镜头1", kind: "image", modelKey: "beeftv::gpt-image-2", prompt: "雨夜", parameters: { count: "1" },
+        const targets = [{ nodeId: "n1", title: "镜头1", kind: "image", modelKey: "catstv::gpt-image-2", prompt: "雨夜", parameters: { count: "1" },
             estimate: { amount: 0.35, basis: "1K 低质量 ¥0.35/张 × 1 张", text: "预计 ¥0.35（1K 低质量 ¥0.35/张 × 1 张）" } }];
         const estimate = { amount: 0.35, priced: 1, unknown: 0, text: "预计费用：¥0.35" };
-        collectTurnEffects(turn, "canvas.generation.propose", { proposalId: "gp-cost", kind: "image", nodeIds: ["n1"], model: "gpt-image-2", modelKey: "beeftv::gpt-image-2", targets, estimate });
+        collectTurnEffects(turn, "canvas.generation.propose", { proposalId: "gp-cost", kind: "image", nodeIds: ["n1"], model: "gpt-image-2", modelKey: "catstv::gpt-image-2", targets, estimate });
         expect(turn.proposals[0].targets).toEqual(targets);
         expect(turn.proposals[0].estimate).toEqual(estimate);
     });
@@ -173,12 +173,12 @@ describe("付费生成提议", () => {
 
         collectTurnEffects(turn, "canvas.generation.propose", {
             proposalId: "gp-1", kind: "video", nodeIds: ["n1", "n2"],
-            model: "wan3.0-video", modelKey: "beeftv::wan3.0-video", note: "两段镜头",
+            model: "wan3.0-video", modelKey: "catstv::wan3.0-video", note: "两段镜头",
         });
 
         expect(turnChange(turn)).toBeNull();
         expect(turn.proposals).toEqual([{ proposalId: "gp-1", kind: "video", nodeIds: ["n1", "n2"],
-            model: "wan3.0-video", modelKey: "beeftv::wan3.0-video", note: "两段镜头" }]);
+            model: "wan3.0-video", modelKey: "catstv::wan3.0-video", note: "两段镜头" }]);
     });
 
     test("技能脚本提议在需确认与本对话始终允许自动完成时均记入 turn.scriptProposals 且按 proposalId 去重", () => {
@@ -276,7 +276,7 @@ describe("供应商定义", () => {
                 modelsPath: null,
                 refreshOnCreate: false,
             });
-            runtime.registerProvider("beeftv", providerRegistration({
+            runtime.registerProvider("catstv", providerRegistration({
                 api: "anthropic-messages",
                 baseUrl: "https://enterprise.example.com",
                 modelId: "claude-opus-5-5",
@@ -284,10 +284,10 @@ describe("供应商定义", () => {
                 contextWindow: 200000,
             }));
             const models = createModels();
-            models.setProvider(runtime.getProvider("beeftv"));
-            expect(models.getProviders().map((p) => p.id)).toEqual(["beeftv"]);
+            models.setProvider(runtime.getProvider("catstv"));
+            expect(models.getProviders().map((p) => p.id)).toEqual(["catstv"]);
             expect(models.getModel("openai", "gpt-5")).toBeUndefined();
-            expect(models.getModel("beeftv", "claude-opus-5-5")?.api).toBe("anthropic-messages");
+            expect(models.getModel("catstv", "claude-opus-5-5")?.api).toBe("anthropic-messages");
         } finally {
             fs.rmSync(directory, { recursive: true, force: true });
         }
@@ -325,8 +325,8 @@ describe("供应商定义", () => {
                 modelsPath: null,
                 refreshOnCreate: false,
             });
-            runtime.registerProvider("beeftv", registration);
-            const model = runtime.getModel("beeftv", "gemini-2.5-flash");
+            runtime.registerProvider("catstv", registration);
+            const model = runtime.getModel("catstv", "gemini-2.5-flash");
             expect(model?.api).toBe("google-generative-ai");
 
             const stream = runtime.models.stream(model, {
@@ -447,14 +447,14 @@ describe('会话亲和性透传与升级恢复', () => {
         ['anthropic-messages', 'claude-opus-5-5', `http://127.0.0.1:${port}`],
       ]) {
         const runtime = await ModelRuntime.create({ authPath: path.join(directory, `${api}-auth.json`), modelsPath: null, refreshOnCreate: false });
-        runtime.registerProvider('beeftv', providerRegistration({ api, baseUrl, modelId, maxTokens: 4096, contextWindow: 200000 }));
+        runtime.registerProvider('catstv', providerRegistration({ api, baseUrl, modelId, maxTokens: 4096, contextWindow: 200000 }));
         const models = createModels();
-        models.setProvider(runtime.getProvider('beeftv'));
+        models.setProvider(runtime.getProvider('catstv'));
         const store = createDurableSessionStore({
           sessionRoot: path.join(directory, `${api}-sessions`),
           workspaceRoot: path.join(directory, `${api}-workspace`),
           getModels: () => models,
-          getModelRef: () => ({ provider: 'beeftv', modelId }),
+          getModelRef: () => ({ provider: 'catstv', modelId }),
           buildTools: () => [],
           authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
           settings: { retry: { maxRetries: 0 } },
@@ -541,7 +541,7 @@ describe('会话亲和性透传与升级恢复', () => {
     });
     try {
       const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
-      runtime.registerProvider('beeftv', providerRegistration({
+      runtime.registerProvider('catstv', providerRegistration({
         api: 'anthropic-messages',
         baseUrl: `http://127.0.0.1:${port}`,
         modelId: 'claude-opus-5-5',
@@ -549,12 +549,12 @@ describe('会话亲和性透传与升级恢复', () => {
         contextWindow: 200000,
       }));
       const models = createModels();
-      models.setProvider(runtime.getProvider('beeftv'));
+      models.setProvider(runtime.getProvider('catstv'));
       const storeOptions = {
         sessionRoot: path.join(directory, 'sessions'),
         workspaceRoot: path.join(directory, 'workspace'),
         getModels: () => models,
-        getModelRef: () => ({ provider: 'beeftv', modelId: 'claude-opus-5-5' }),
+        getModelRef: () => ({ provider: 'catstv', modelId: 'claude-opus-5-5' }),
         buildTools: () => [],
         authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
         settings: { retry: { maxRetries: 0 } },
@@ -615,7 +615,7 @@ describe('会话亲和性透传与升级恢复', () => {
     process.env.CATSTV_AGENT_API_KEY = 'sk-test-long-watch';
     try {
       const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
-      runtime.registerProvider('beeftv', providerRegistration({
+      runtime.registerProvider('catstv', providerRegistration({
         api: 'openai-completions',
         baseUrl: `http://127.0.0.1:${port}/v1`,
         modelId: 'deepseek-v4.1-flash',
@@ -623,13 +623,13 @@ describe('会话亲和性透传与升级恢复', () => {
         contextWindow: 200000,
       }));
       const models = createModels();
-      models.setProvider(runtime.getProvider('beeftv'));
+      models.setProvider(runtime.getProvider('catstv'));
       const sessionRoot = path.join(directory, 'sessions');
       const store = createDurableSessionStore({
         sessionRoot,
         workspaceRoot: path.join(directory, 'workspace'),
         getModels: () => models,
-        getModelRef: () => ({ provider: 'beeftv', modelId: 'deepseek-v4.1-flash' }),
+        getModelRef: () => ({ provider: 'catstv', modelId: 'deepseek-v4.1-flash' }),
         buildTools: () => [],
         authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
         settings: { retry: { maxRetries: 0 } },
@@ -655,7 +655,7 @@ describe('会话亲和性透传与升级恢复', () => {
                 { type: 'text', text: '最早期正文片段。' },
               ],
               api: 'openai-completions',
-              provider: 'beeftv',
+              provider: 'catstv',
               model: 'deepseek-v4.1-flash',
               usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
               stopReason: 'toolUse',
@@ -764,7 +764,7 @@ describe('会话亲和性透传与升级恢复', () => {
     process.env.CATSTV_AGENT_API_KEY = 'sk-test-midturn-compaction';
     try {
       const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
-      runtime.registerProvider('beeftv', providerRegistration({
+      runtime.registerProvider('catstv', providerRegistration({
         api: 'openai-completions',
         baseUrl: `http://127.0.0.1:${port}/v1`,
         modelId: 'deepseek-v4.1-flash',
@@ -772,13 +772,13 @@ describe('会话亲和性透传与升级恢复', () => {
         contextWindow: 200000,
       }));
       const models = createModels();
-      models.setProvider(runtime.getProvider('beeftv'));
+      models.setProvider(runtime.getProvider('catstv'));
       let sessionEntry;
       const store = createDurableSessionStore({
         sessionRoot: path.join(directory, 'sessions'),
         workspaceRoot: path.join(directory, 'workspace'),
         getModels: () => models,
-        getModelRef: () => ({ provider: 'beeftv', modelId: 'deepseek-v4.1-flash' }),
+        getModelRef: () => ({ provider: 'catstv', modelId: 'deepseek-v4.1-flash' }),
         buildTools: () => [{
           name: 'canvas_probe',
           label: 'Probe',

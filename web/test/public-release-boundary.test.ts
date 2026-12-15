@@ -28,7 +28,7 @@ function seedRequiredExportBaseline(source: string) {
     fixtureFile(source, "NOTICE", "Third-party notices\n");
     fixtureFile(source, "VERSION", "v2.1.0\n");
     fixtureFile(source, "backend/go.mod", "module example.invalid/catstv/backend\n");
-    fixtureFile(source, "web/package.json", '{"name":"beeftv"}\n');
+    fixtureFile(source, "web/package.json", '{"name":"catstv"}\n');
     fixtureFile(source, "docs/index.md", "# Docs\n");
     mkdirSync(join(source, "scripts"), { recursive: true });
     copyFileSync(docsAuditScript, join(source, "scripts/audit-public-docs.sh"));

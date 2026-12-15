@@ -37,7 +37,7 @@ export function BrowserCreationSettings({ provider }: { provider: BrowserCreatio
         try {
             const { code } = await beginBrowserCreationPairing();
             await new Promise<void>((resolve, reject) => {
-                runtime.sendMessage(extensionID, { type: "beeftv-browser-bridge-pair", code }, reply => {
+                runtime.sendMessage(extensionID, { type: "catstv-browser-bridge-pair", code }, reply => {
                     if (!runtime.lastError && reply?.ok) resolve();
                     else reject(new Error("浏览器桥接扩展未加载，请在 Chrome 或 Edge 中启用后重试。"));
                 });

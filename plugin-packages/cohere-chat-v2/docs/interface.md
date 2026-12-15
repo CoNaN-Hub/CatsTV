@@ -95,7 +95,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "cohere-chat-v2",
   "name": "Cohere Chat v2",
   "version": "2.0.0",

@@ -78,7 +78,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "kling-image",
   "name": "Kling Image",
   "version": "2.0.0",

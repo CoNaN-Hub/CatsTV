@@ -65,11 +65,11 @@ test("local-mode startup rejects without fabricating a temporary local session w
         },
         restoreModelConfig: async () => {
             state.restoreCalls += 1;
-            state.videoModels = ["beeftv::seedance-2.0-fast"];
+            state.videoModels = ["catstv::seedance-2.0-fast"];
         },
     })).rejects.toThrow("backend starting");
 
-    expect(state).toEqual({ session: "", videoModels: ["beeftv::seedance-2.0-fast"], restoreCalls: 1 });
+    expect(state).toEqual({ session: "", videoModels: ["catstv::seedance-2.0-fast"], restoreCalls: 1 });
 });
 
 test("local-mode startup still restores the canonical model config when browser session hydration fails", async () => {
@@ -114,7 +114,7 @@ test("local config strips hosted system channels but keeps direct user channels"
         ...defaultConfig,
         channels: [
             createModelChannel({ id: "system", scope: "system", baseUrl: "/api/ai/system/platform", apiKey: "system", models: ["managed"] }),
-            createModelChannel({ id: "beeftv", pinned: true, baseUrl: "https://beeftv.app", models: [] }),
+            createModelChannel({ id: "catstv", pinned: true, baseUrl: "https://beeftv.app", models: [] }),
             createModelChannel({ id: "direct", scope: "user", baseUrl: "https://example.test/v1", apiKey: "local-key", models: ["local-model"] }),
         ],
         model: "direct::local-model",
@@ -124,11 +124,11 @@ test("local config strips hosted system channels but keeps direct user channels"
 });
 
 test("local mode keeps configured services even before the first catalog fetch", () => {
-    for (const credential of [{ credentialRef: "beeftv" }, { hasApiKey: true }, { apiKey: "saved" }]) {
-        const official = createModelChannel({ id: "beeftv", pinned: true, ...credential });
+    for (const credential of [{ credentialRef: "catstv" }, { hasApiKey: true }, { apiKey: "saved" }]) {
+        const official = createModelChannel({ id: "catstv", pinned: true, ...credential });
         const custom = createModelChannel({ id: "manual", name: "CatsTV", baseUrl: "http://localhost:8000" });
         const config = localWorkspaceConfig({ ...defaultConfig, channels: [official, custom] });
-        expect(config.channels.map((channel) => channel.id)).toEqual(["beeftv", "manual"]);
+        expect(config.channels.map((channel) => channel.id)).toEqual(["catstv", "manual"]);
     }
 });
 
@@ -165,7 +165,7 @@ test("model config repository keeps failed edits dirty and retries them on flush
         },
     });
     await repository.hydrate();
-    await repository.commit({ ...defaultConfig, textModel: "beeftv::gpt-5.6-sol" });
+    await repository.commit({ ...defaultConfig, textModel: "catstv::gpt-5.6-sol" });
     expect(repository.getState()).toMatchObject({ status: "error", dirty: true });
     await repository.flush();
     expect(attempts).toBe(2);
@@ -187,7 +187,7 @@ test("model config repository refreshes revision after conflict and retries the 
         },
     });
     await repository.hydrate();
-    await repository.commit({ ...defaultConfig, videoModel: "beeftv::seedance-new" });
+    await repository.commit({ ...defaultConfig, videoModel: "catstv::seedance-new" });
 
     expect(expectedRevisions).toEqual([2, 7]);
     expect(repository.getState()).toMatchObject({ status: "saved", revision: 8, dirty: false });
@@ -203,9 +203,9 @@ test("catalog refresh keeps pending manual provider edits across delayed read an
         ...defaultConfig,
         channels: [
             createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 pinned: true,
-                credentialRef: "beeftv",
+                credentialRef: "catstv",
                 models: ["enterprise-image"],
                 modelProfiles: [{ model: "enterprise-image", capability: "image", protocol: "openai-image" }],
             }),
@@ -225,7 +225,7 @@ test("catalog refresh keeps pending manual provider edits across delayed read an
         ...defaultConfig,
         imageModel: "manual::draft-image",
         channels: [
-            createModelChannel({ id: "beeftv", pinned: true, models: ["stale-image"] }),
+            createModelChannel({ id: "catstv", pinned: true, models: ["stale-image"] }),
             createModelChannel({ id: "manual", name: "第一次改名", apiKey: "manual-key", models: ["draft-image"] }),
         ],
     };
@@ -249,11 +249,11 @@ test("catalog refresh keeps pending manual provider edits across delayed read an
 
     expect(merged.channels.find((channel) => channel.id === "manual")?.name).toBe("连接过程中的改名");
     expect(merged.channels.find((channel) => channel.id === "manual")?.models).toEqual(["draft-image", "extra-image"]);
-    expect(merged.channels.find((channel) => channel.id === "beeftv")?.models).toEqual(["enterprise-image"]);
+    expect(merged.channels.find((channel) => channel.id === "catstv")?.models).toEqual(["enterprise-image"]);
     const lastWrite = writes[writes.length - 1];
     expect(lastWrite?.channels.find((channel) => channel.id === "manual")?.name).toBe("连接过程中的改名");
     expect(lastWrite?.channels.find((channel) => channel.id === "manual")?.models).toEqual(["draft-image", "extra-image"]);
-    expect(lastWrite?.channels.find((channel) => channel.id === "beeftv")?.models).toEqual(["enterprise-image"]);
+    expect(lastWrite?.channels.find((channel) => channel.id === "catstv")?.models).toEqual(["enterprise-image"]);
     expect(writes.some((config) => config.channels.find((channel) => channel.id === "manual")?.name === "第一次改名")).toBe(true);
     expect(repository.getState()).toMatchObject({ dirty: false });
 });

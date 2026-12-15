@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	managedChannelID             = "beeftv"
-	managedCredentialRef         = "beeftv"
+	managedChannelID             = "catstv"
+	managedCredentialRef         = "catstv"
 	defaultManagedAssistantModel = "deepseek-v4.1-flash"
 )
 

@@ -9,14 +9,14 @@ import (
 )
 
 func TestParsePluginPackageRejectsBareManifest(t *testing.T) {
-	if _, err := ParsePluginPackage([]byte(`{"apiVersion":"beeftv.plugin/v1"}`)); err == nil {
+	if _, err := ParsePluginPackage([]byte(`{"apiVersion":"catstv.plugin/v1"}`)); err == nil {
 		t.Fatal("bare JSON manifest was accepted as a plugin package")
 	}
 }
 
 func TestParsePluginPackageRejectsFilesOutsidePackageRoots(t *testing.T) {
 	manifest := []byte(`{
-		"apiVersion":"beeftv.plugin/v1",
+		"apiVersion":"catstv.plugin/v1",
         "id":"ui-extension",
         "name":"UI Extension",
         "version":"1.0.0",
@@ -33,7 +33,7 @@ func TestParsePluginPackageRejectsFilesOutsidePackageRoots(t *testing.T) {
 }
 
 func TestPluginPackageUsesCatsTVFormat(t *testing.T) {
-	if PluginPackageFormat != "beeftv.plugin/package-v1" {
+	if PluginPackageFormat != "catstv.plugin/package-v1" {
 		t.Fatalf("package format = %q", PluginPackageFormat)
 	}
 }
@@ -152,7 +152,7 @@ func TestParsePluginPackageDirValidatesPiPackageAndClientCanvasNode(t *testing.T
 
 func TestValidateManifestClientAndCanvasNodeConstraints(t *testing.T) {
 	base := Manifest{
-		APIVersion: "beeftv.plugin/v1",
+		APIVersion: "catstv.plugin/v1",
 		Metadata:   Metadata{ID: "demo", Name: "Demo", Version: "1.0.0"},
 		Contributes: ManifestContributions{
 			CanvasNodes: []ManifestCanvasNode{{ID: "demo-node", Label: "Demo", DefaultTitle: "Demo", Renderer: "client"}},

@@ -109,7 +109,7 @@ describe("外部 Agent 接入 API", () => {
 
 describe("接入内容按客户端类型选命令或配置", () => {
     test("Claude Desktop 使用配置文件而非 Claude Code 命令", () => {
-        const block = agentClientSetupBlock({ kind: "claude-desktop", title: "T", json: '{"mcpServers":{"beeftv":{}}}' });
+        const block = agentClientSetupBlock({ kind: "claude-desktop", title: "T", json: '{"mcpServers":{"catstv":{}}}' });
         expect(block?.format).toBe("json");
         expect(block?.instruction).toContain("保留已有服务");
         expect(block?.instruction).toContain("完全退出");
@@ -124,8 +124,8 @@ describe("接入内容按客户端类型选命令或配置", () => {
     });
 
     test("cursor 展示配置并指向 ~/.cursor/mcp.json", () => {
-        const block = agentClientSetupBlock({ kind: "cursor", title: "T", command: "catstv mcp add", json: '{"mcpServers":{"beeftv":{}}}' });
-        expect(block).toMatchObject({ text: '{"mcpServers":{"beeftv":{}}}', format: "json", instruction: "粘贴到 ~/.cursor/mcp.json。" });
+        const block = agentClientSetupBlock({ kind: "cursor", title: "T", command: "catstv mcp add", json: '{"mcpServers":{"catstv":{}}}' });
+        expect(block).toMatchObject({ text: '{"mcpServers":{"catstv":{}}}', format: "json", instruction: "粘贴到 ~/.cursor/mcp.json。" });
     });
 
     test("其他 MCP 客户端展示配置，指引不提 Cursor 的路径", () => {

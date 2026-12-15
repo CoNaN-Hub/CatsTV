@@ -82,7 +82,7 @@ export function currentCanvasId(runtime?: AppRoutingRuntime): string | undefined
     return match ? decodeURIComponent(match[1]) : undefined;
 }
 
-const CORE_RESERVED_CHANNEL_IDS = ["beeftv", "default", "fal-topaz-upscale"] as const;
+const CORE_RESERVED_CHANNEL_IDS = ["catstv", "default", "fal-topaz-upscale"] as const;
 
 function reservedHostChannelIds(channels: readonly ModelChannel[], extraPresetIds: readonly string[] = []): Set<string> {
     const reserved = new Set<string>(CORE_RESERVED_CHANNEL_IDS);
@@ -101,7 +101,7 @@ function reservedHostChannelIds(channels: readonly ModelChannel[], extraPresetId
 }
 
 function isPluginNamespaceChannelId(pluginId: string, targetId: string): boolean {
-    if (!targetId || targetId === "beeftv") return false;
+    if (!targetId || targetId === "catstv") return false;
     const allowedPrefix = pluginId.replace(/^catstv-plugin-/, "");
     return (
         targetId === pluginId ||

@@ -392,7 +392,7 @@ func TestRestoreManagedUpscaleAudioPreservesSubtitleEraseAudio(t *testing.T) {
 	_, db, _ := specializedSQLite(t, nil)
 	sourceWithAudio := sqliteTestClip(t, 64, 48, true)
 	mutedOutput := sqliteTestClip(t, 64, 48, false)
-	inputJSON := `{"mode":"video","config":{"channelId":"beeftv","model":"video-subtitle-erase"},"subtitleErase":{"eraseMethod":"auto","subtitleModel":"standard"},"referenceVideos":[{"storageKey":"resource:source"}]}`
+	inputJSON := `{"mode":"video","config":{"channelId":"catstv","model":"video-subtitle-erase"},"subtitleErase":{"eraseMethod":"auto","subtitleModel":"standard"},"referenceVideos":[{"storageKey":"resource:source"}]}`
 	if err := db.Create(&model.Task{
 		ID:        "task-erase-audio",
 		UserID:    "owner",

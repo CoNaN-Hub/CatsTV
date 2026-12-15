@@ -70,11 +70,11 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
             },
         };
         const channel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             scope: "system",
             pinned: true,
-            credentialRef: "beeftv",
+            credentialRef: "catstv",
             baseUrl: "https://beeftv.app/v1",
             models: ["seedream-5.0", "wan3.0-video", "minimax-h3-max", "omni-video", "opaque-style-vhs"],
         });
@@ -89,8 +89,8 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
             config: {
                 ...defaultConfig,
                 channels: [channel],
-                imageModel: "beeftv::seedream-5.0",
-                videoModel: "beeftv::wan3.0-video",
+                imageModel: "catstv::seedream-5.0",
+                videoModel: "catstv::wan3.0-video",
             },
         }).config;
         const twoComposerInputs = [
@@ -102,8 +102,8 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
                 config={nextConfig}
                 value="主角转身"
                 generationMode="video"
-                model="beeftv::seedream-5.0"
-                metadata={{ model: "beeftv::seedream-5.0", videoEditOperation: "image_to_video" }}
+                model="catstv::seedream-5.0"
+                metadata={{ model: "catstv::seedream-5.0", videoEditOperation: "image_to_video" }}
                 inputs={twoComposerInputs}
                 onChange={() => {}}
                 onMetadataChange={() => {}}
@@ -116,11 +116,11 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
 
         const agnesMidHtml = renderToStaticMarkup(
             <CanvasConfigComposer
-                config={{ ...nextConfig, videoModel: "beeftv::omni-video" }}
+                config={{ ...nextConfig, videoModel: "catstv::omni-video" }}
                 value="镜头推进"
                 generationMode="video"
-                model="beeftv::omni-video"
-                metadata={{ model: "beeftv::omni-video", videoEditOperation: "reference_to_video" }}
+                model="catstv::omni-video"
+                metadata={{ model: "catstv::omni-video", videoEditOperation: "reference_to_video" }}
                 inputs={twoComposerInputs}
                 onChange={() => {}}
                 onMetadataChange={() => {}}
@@ -131,11 +131,11 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
 
         const h3MaxOffComposerHtml = renderToStaticMarkup(
             <CanvasConfigComposer
-                config={{ ...nextConfig, videoModel: "beeftv::minimax-h3-max" }}
+                config={{ ...nextConfig, videoModel: "catstv::minimax-h3-max" }}
                 value="镜头推进"
                 generationMode="video"
-                model="beeftv::minimax-h3-max"
-                metadata={{ model: "beeftv::minimax-h3-max", videoEditOperation: "image_to_video" }}
+                model="catstv::minimax-h3-max"
+                metadata={{ model: "catstv::minimax-h3-max", videoEditOperation: "image_to_video" }}
                 inputs={twoComposerInputs}
                 onChange={() => {}}
                 onMetadataChange={() => {}}
@@ -153,7 +153,7 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
             width: 240,
             height: 180,
             metadata: {
-                model: "beeftv::minimax-h3-max",
+                model: "catstv::minimax-h3-max",
                 prompt: "测试",
                 videoStartFrameNodeId: "img-1",
                 videoEndFrameNodeId: "img-2",
@@ -163,7 +163,7 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         const h3MaxOffPromptPanelHtml = renderToStaticMarkup(
             <QueryClientProvider client={queryClient}>
                 <CanvasNodePromptPanel
-                    config={{ ...nextConfig, model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max" }}
+                    config={{ ...nextConfig, model: "catstv::minimax-h3-max", videoModel: "catstv::minimax-h3-max" }}
                     projectId="proj-1"
                     node={h3MaxOffNode}
                     {...buildReferenceGraph(h3MaxOffNode, twoRefs)}
@@ -184,13 +184,13 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
             position: { x: 0, y: 0 },
             width: 240,
             height: 180,
-            metadata: { model: "beeftv::omni-video", prompt: "测试", videoEditOperation: "reference_to_video" },
+            metadata: { model: "catstv::omni-video", prompt: "测试", videoEditOperation: "reference_to_video" },
         };
         const fiveRefs = makeImageRefs(5);
         const agnesMidPromptPanelHtml = renderToStaticMarkup(
             <QueryClientProvider client={queryClient}>
                 <CanvasNodePromptPanel
-                    config={{ ...nextConfig, model: "beeftv::omni-video", videoModel: "beeftv::omni-video" }}
+                    config={{ ...nextConfig, model: "catstv::omni-video", videoModel: "catstv::omni-video" }}
                     projectId="proj-1"
                     node={agnesMidNode}
                     {...buildReferenceGraph(agnesMidNode, fiveRefs)}
@@ -206,31 +206,31 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         expect(agnesMidPromptPanelHtml).not.toContain("写入提示词首帧");
 
         const styleSingleImgOptions = buildConfigNodeVideoOperationOptions(
-            { ...nextConfig, model: "beeftv::opaque-style-vhs" },
+            { ...nextConfig, model: "catstv::opaque-style-vhs" },
             { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 },
         );
         expect(styleSingleImgOptions.find((item) => item.value === "image_to_video")?.disabled).toBe(false);
 
         const styleTwoImgOptions = buildConfigNodeVideoOperationOptions(
-            { ...nextConfig, model: "beeftv::opaque-style-vhs" },
+            { ...nextConfig, model: "catstv::opaque-style-vhs" },
             { textCount: 1, imageCount: 2, videoCount: 0, audioCount: 0, characterCount: 0 },
         );
         expect(styleTwoImgOptions.find((item) => item.value === "image_to_video")?.disabled).toBe(true);
 
         const styleOneAudioOptions = buildConfigNodeVideoOperationOptions(
-            { ...nextConfig, model: "beeftv::opaque-style-vhs" },
+            { ...nextConfig, model: "catstv::opaque-style-vhs" },
             { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 1, characterCount: 0 },
         );
         expect(styleOneAudioOptions.find((item) => item.value === "image_to_video")?.disabled).toBe(true);
 
         const agnesOneAudioOptions = buildConfigNodeVideoOperationOptions(
-            { ...nextConfig, model: "beeftv::omni-video" },
+            { ...nextConfig, model: "catstv::omni-video" },
             { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 1, characterCount: 0 },
         );
         expect(agnesOneAudioOptions.find((item) => item.value === "image_to_video")?.disabled).toBe(false);
 
         const agnesTwoAudioOptions = buildConfigNodeVideoOperationOptions(
-            { ...nextConfig, model: "beeftv::omni-video" },
+            { ...nextConfig, model: "catstv::omni-video" },
             { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 2, characterCount: 0 },
         );
         expect(agnesTwoAudioOptions.find((item) => item.value === "image_to_video")?.disabled).toBe(true);
@@ -281,8 +281,8 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         expect(isCatsTVModelRoute("kling-video-v3", { ...nextConfig, channels: [catstvWithKlingChannel, customDupChannel] })).toBe(false);
         expect(isCatsTVModelRoute("minimax-h3-max", { ...nextConfig, channels: [customDupChannel, catstvWithKlingChannel] })).toBe(false);
         expect(isCatsTVModelRoute("custom::removed-model", nextConfig)).toBe(false);
-        expect(isCatsTVModelRoute("beeftv::removed-model", nextConfig)).toBe(false);
-        expect(isCatsTVModelRoute("beeftv::wan3.0-video", nextConfig)).toBe(true);
+        expect(isCatsTVModelRoute("catstv::removed-model", nextConfig)).toBe(false);
+        expect(isCatsTVModelRoute("catstv::wan3.0-video", nextConfig)).toBe(true);
 
         const baseUnversionedCap = defaultModelCapabilityConfig("newapi-channel-2", "minimax-h3-max");
         const unversionedCatstvChannel = createModelChannel({
@@ -318,7 +318,7 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
             },
         ];
         const unversionedNormalized = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [unversionedCatstvChannel], model: "my-beeftv::minimax-h3-max", videoModel: "my-beeftv::minimax-h3-max" },
+            config: { ...defaultConfig, channels: [unversionedCatstvChannel], model: "my-catstv::minimax-h3-max", videoModel: "my-catstv::minimax-h3-max" },
         }).config;
         const normalizedH3Max = unversionedNormalized.channels[0]!.modelProfiles!.find((p) => p.model === "minimax-h3-max")!.capabilityConfig!.video!;
         expect(normalizedH3Max.middleFrame).toBe(false);
@@ -372,7 +372,7 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         ).toContain("清除不支持的帧设置");
 
         const liveH3MaxChannel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             scope: "system",
             pinned: true,
@@ -382,10 +382,10 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         });
         liveH3MaxChannel.modelProfiles = mergeFetchedChannelModelProfiles(liveH3MaxChannel, [h3MaxOnItem]);
         const liveH3MaxConfig = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [liveH3MaxChannel], model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max", videoSeconds: "5" },
+            config: { ...defaultConfig, channels: [liveH3MaxChannel], model: "catstv::minimax-h3-max", videoModel: "catstv::minimax-h3-max", videoSeconds: "5" },
         }).config;
         const offH3MaxChannel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             scope: "system",
             pinned: true,
@@ -395,11 +395,11 @@ describe("Video capability declarations & CatsTV route boundaries", () => {
         });
         offH3MaxChannel.modelProfiles = mergeFetchedChannelModelProfiles(offH3MaxChannel, [h3MaxOffItem]);
         const offH3MaxConfig = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [offH3MaxChannel], model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max", videoSeconds: "5" },
+            config: { ...defaultConfig, channels: [offH3MaxChannel], model: "catstv::minimax-h3-max", videoModel: "catstv::minimax-h3-max", videoSeconds: "5" },
         }).config;
         const h3MidMetadata = {
             generationMode: "video" as const,
-            model: "beeftv::minimax-h3-max",
+            model: "catstv::minimax-h3-max",
             prompt: "测试",
             videoStartFrameNodeId: "img-1",
             videoMiddleFrameNodeId: "img-2",

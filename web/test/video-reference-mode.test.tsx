@@ -96,7 +96,7 @@ describe("resolveVideoReferenceModeState", () => {
         ).toBe("");
 
         // 万相 3.0 / Kling v3 / H3 Max Turbo / 声明式能力目录统一驱动首尾帧、全能参考、中间帧、参考顺序与高级参数开关
-        const wanCaps = resolveVideoReferenceCapabilities("beeftv::wan3.0-video", managedVideoCatalogItem("wan3.0-video").videoCapabilities, true);
+        const wanCaps = resolveVideoReferenceCapabilities("catstv::wan3.0-video", managedVideoCatalogItem("wan3.0-video").videoCapabilities, true);
         expect(wanCaps).toEqual({
             maxFrameImages: 2,
             endFrameSupported: true,
@@ -121,7 +121,7 @@ describe("resolveVideoReferenceModeState", () => {
         expect(wanWithAudioState.mode).toBe("all");
         expect(wanWithAudioState.canSelectFrames).toBe(false);
 
-        const klingCaps = resolveVideoReferenceCapabilities("beeftv::kling-video-v3", managedVideoCatalogItem("kling-video-v3").videoCapabilities, true);
+        const klingCaps = resolveVideoReferenceCapabilities("catstv::kling-video-v3", managedVideoCatalogItem("kling-video-v3").videoCapabilities, true);
         expect(klingCaps).toEqual({
             maxFrameImages: 1,
             endFrameSupported: false,
@@ -136,7 +136,7 @@ describe("resolveVideoReferenceModeState", () => {
             preferReferenceMode: false,
         });
 
-        const h3TurboCaps = resolveVideoReferenceCapabilities("beeftv::minimax-h3-max-turbo", managedVideoCatalogItem("minimax-h3-max-turbo").videoCapabilities, true);
+        const h3TurboCaps = resolveVideoReferenceCapabilities("catstv::minimax-h3-max-turbo", managedVideoCatalogItem("minimax-h3-max-turbo").videoCapabilities, true);
         expect(h3TurboCaps).toEqual({
             maxFrameImages: 2,
             endFrameSupported: true,
@@ -153,7 +153,7 @@ describe("resolveVideoReferenceModeState", () => {
 
         // 声明式 operationReferences（含任意不透明模型名）保留首尾帧最多 1 段音频，2 段音频升为全能参考；preferReferenceMode 让未标帧图片默认全能参考
         const declaredMultiAudioCaps = resolveVideoReferenceCapabilities(
-            "beeftv::opaque-omni-video",
+            "catstv::opaque-omni-video",
             {
                 ...managedVideoCatalogItem("minimax-h3").videoCapabilities!,
                 operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 1 } },
@@ -201,7 +201,7 @@ describe("resolveVideoReferenceModeState", () => {
 
         // 显式 middleFrame / referenceOrder / controls 完全由 videoCapabilities 决定，不按模型名猜
         const opaqueMidCaps = resolveVideoReferenceCapabilities(
-            "beeftv::opaque-mid-video",
+            "catstv::opaque-mid-video",
             {
                 ...managedVideoCatalogItem("minimax-h3-max").videoCapabilities!,
                 middleFrame: true,
@@ -217,7 +217,7 @@ describe("resolveVideoReferenceModeState", () => {
         expect(opaqueMidCaps.controlsSupport).toBe("supported");
         expect(opaqueMidCaps.controlsSupported).toBe(true);
         const h3MaxOmittedMidCaps = resolveVideoReferenceCapabilities(
-            "beeftv::minimax-h3-max",
+            "catstv::minimax-h3-max",
             { ...managedVideoCatalogItem("minimax-h3-max").videoCapabilities!, middleFrame: undefined, referenceOrder: undefined, controls: undefined },
             true,
         );
@@ -228,7 +228,7 @@ describe("resolveVideoReferenceModeState", () => {
         expect(h3MaxOmittedMidCaps.controlsSupport).toBe("opaque");
         expect(h3MaxOmittedMidCaps.controlsSupported).toBe(false);
         const h3MaxExplicitOffCaps = resolveVideoReferenceCapabilities(
-            "beeftv::minimax-h3-max",
+            "catstv::minimax-h3-max",
             { ...managedVideoCatalogItem("minimax-h3-max").videoCapabilities!, middleFrame: false, referenceOrder: false, controls: {} },
             true,
         );
@@ -260,13 +260,13 @@ describe("resolveVideoReferenceModeState", () => {
 
         // 显式部分或空 operationReferences 继承模型级 references 上限，不回退到契约上限
         const partialOpRefCaps = resolveVideoReferenceCapabilities(
-            "beeftv::minimax-h3",
+            "catstv::minimax-h3",
             { ...managedVideoCatalogItem("minimax-h3").videoCapabilities!, operationReferences: { image_to_video: { maxImages: 2 } } },
             true,
         );
         expect(partialOpRefCaps.maxFrameAudios).toBe(3);
         const emptyOpRefCaps = resolveVideoReferenceCapabilities(
-            "beeftv::minimax-h3",
+            "catstv::minimax-h3",
             { ...managedVideoCatalogItem("minimax-h3").videoCapabilities!, operationReferences: {} },
             true,
         );
@@ -320,7 +320,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::seedance-2.5" },
+                metadata: { model: "catstv::seedance-2.5" },
             },
             { referenceImages: twoImageNodes, referenceVideos: [], referenceAudios: [] },
         );
@@ -336,7 +336,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::seedance-2.5", videoEndFrameNodeId: "img-1" },
+                metadata: { model: "catstv::seedance-2.5", videoEndFrameNodeId: "img-1" },
             },
             { referenceImages: [twoImageNodes[0]!], referenceVideos: [], referenceAudios: [] },
         );
@@ -352,7 +352,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::seedance-2.5", videoStartFrameNodeId: "removed-img", videoEndFrameNodeId: "img-1" },
+                metadata: { model: "catstv::seedance-2.5", videoStartFrameNodeId: "removed-img", videoEndFrameNodeId: "img-1" },
             },
             { referenceImages: [twoImageNodes[0]!], referenceVideos: [], referenceAudios: [] },
         );
@@ -367,7 +367,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::seedance-2.5" },
+                metadata: { model: "catstv::seedance-2.5" },
             },
             { referenceImages: [twoImageNodes[0]!], referenceVideos: [], referenceAudios: [{ id: "aud-1", name: "a.mp3", type: "audio/mpeg", dataUrl: "" }] },
         );
@@ -381,7 +381,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::seedance-2.5" },
+                metadata: { model: "catstv::seedance-2.5" },
             },
             {
                 referenceImages: [
@@ -419,11 +419,11 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
             },
         };
         const catstvChannel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             scope: "system",
             pinned: true,
-            credentialRef: "beeftv",
+            credentialRef: "catstv",
             baseUrl: "https://beeftv.app/v1",
             models: ["wan3.0-video", "opaque-controls-no-order", "opaque-full-controls"],
         });
@@ -433,7 +433,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
             declaredFullCapItem,
         ]);
         const declaredWanConfig = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::wan3.0-video", videoModel: "catstv::wan3.0-video" },
         }).config;
 
         const switchedFromH3Meta = buildVideoGenerationMetadata(
@@ -445,7 +445,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 width: 100,
                 height: 100,
                 metadata: {
-                    model: "beeftv::wan3.0-video",
+                    model: "catstv::wan3.0-video",
                     videoEditOperation: "image_to_video",
                     videoStartFrameNodeId: "img-1",
                     videoMiddleFrameNodeId: "img-2",
@@ -469,7 +469,7 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 width: 100,
                 height: 100,
                 metadata: {
-                    model: "beeftv::wan3.0-video",
+                    model: "catstv::wan3.0-video",
                     videoEditOperation: "reference_to_video",
                     videoReferenceOrder: ["img-2", "img-1"],
                     videoH3Options: { seed: 9 },
@@ -491,14 +491,14 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 width: 100,
                 height: 100,
                 metadata: {
-                    model: "beeftv::opaque-controls-no-order",
+                    model: "catstv::opaque-controls-no-order",
                     videoEditOperation: "reference_to_video",
                     videoReferenceOrder: ["img-2", "img-1"],
                     videoH3Options: { seed: 5 },
                 },
             },
             { referenceImages: twoImageNodes, referenceVideos: [], referenceAudios: [] },
-            { ...declaredWanConfig, model: "beeftv::opaque-controls-no-order", videoModel: "beeftv::opaque-controls-no-order" },
+            { ...declaredWanConfig, model: "catstv::opaque-controls-no-order", videoModel: "catstv::opaque-controls-no-order" },
         );
         expect(controlsNoOrderMeta.videoReferenceOrder).toBeUndefined();
         expect(controlsNoOrderMeta.videoH3Options).toEqual({ seed: 5 });
@@ -512,14 +512,14 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 width: 100,
                 height: 100,
                 metadata: {
-                    model: "beeftv::opaque-full-controls",
+                    model: "catstv::opaque-full-controls",
                     videoEditOperation: "reference_to_video",
                     videoReferenceOrder: ["img-2", "img-1"],
                     videoH3Options: { seed: 7 },
                 },
             },
             { referenceImages: twoImageNodes, referenceVideos: [], referenceAudios: [] },
-            { ...declaredWanConfig, model: "beeftv::opaque-full-controls", videoModel: "beeftv::opaque-full-controls" },
+            { ...declaredWanConfig, model: "catstv::opaque-full-controls", videoModel: "catstv::opaque-full-controls" },
         );
         expect(fullControlsOrderMeta.videoReferenceOrder).toEqual(["img-2", "img-1"]);
         expect(fullControlsOrderMeta.videoH3Options).toEqual({ seed: 7 });
@@ -532,10 +532,10 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::wan3.0-video", videoEditOperation: "image_to_video", videoStartFrameNodeId: "img-1" },
+                metadata: { model: "catstv::wan3.0-video", videoEditOperation: "image_to_video", videoStartFrameNodeId: "img-1" },
             },
             { referenceImages: twoImageNodes, referenceVideos: [], referenceAudios: [] },
-            { model: "beeftv::wan3.0-video", videoReturnLastFrame: false } as never,
+            { model: "catstv::wan3.0-video", videoReturnLastFrame: false } as never,
         );
         expect(partialConfigMeta.videoStartFrameNodeId).toBe("img-1");
 
