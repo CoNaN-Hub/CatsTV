@@ -345,11 +345,11 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 	if ctx.Caller.Kind == CallerExternal && !ctx.Caller.ReadOnly {
 		if approvalMode == ApprovalModeAsk {
 			result["nextAction"] = map[string]any{
-				"operation":  "beeftv approve " + proposalID,
+				"operation":  "catstv approve " + proposalID,
 				"approval":   "owner-required",
 				"proposalId": proposalID,
 				"params":     map[string]any{"canvasId": args.CanvasID, "proposalId": proposalID, "nodeIds": nodeIDs, "kind": args.Kind, "expectedRevision": doc["revision"], "expectedModelConfigRevision": resolved.Revision},
-				"message":    "生成单已开出（待人工批准）。请在 Cat‘s TV 界面确认，或在终端运行 `beeftv approve " + proposalID + "` 批准并执行；Agent 自身凭据不能自批。",
+				"message":    "生成单已开出（待人工批准）。请在 Cat’s TV 界面确认，或在终端运行 `catstv approve " + proposalID + "` 批准并执行；Agent 自身凭据不能自批。",
 			}
 		} else {
 			result["nextAction"] = map[string]any{

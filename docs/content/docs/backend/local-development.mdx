@@ -1,17 +1,17 @@
 ---
 title: 本地开发
-description: 在宿主机启动 Cat‘s TV 前后端开发服务
+description: 在宿主机启动 Cat’s TV 前后端开发服务
 ---
 
 # 本地开发
 
 ## 本机画布预览（macOS）
 
-安装 Go、Node 24 和前端及 agent-host 依赖后，在仓库根目录运行 `scripts/beeftv-preview.sh`，打开 `http://localhost:18862`。默认使用仓库同级的 `.local/super-agent-design/flow-music-preview/data`，可通过 `CANVAS_BACKEND_DATA_DIR` 指定已有数据目录。代理按请求从该目录读取工作区凭据，无需复制令牌。
+安装 Go、Node 24 和前端及 agent-host 依赖后，在仓库根目录运行 `scripts/catstv-preview.sh`，打开 `http://localhost:18862`。默认使用仓库同级的 `.local/super-agent-design/flow-music-preview/data`，可通过 `CANVAS_BACKEND_DATA_DIR` 指定已有数据目录。代理按请求从该目录读取工作区凭据，无需复制令牌。
 
-本机预览使用桌面运行时和随附的命令行工具，普通服务端的权限保持不变。完整工具目录依赖仓库同级的 `.local/atelier-tools/renderer-reviewed`，也可将 `BEEFTV_ATELIER_CREATIVE_DIR` 指向包含该目录的本机工具包。预览脚本会按前端清单逐一检查工具配置、脚本和样式，核对通过后在回环端口 `38958` 启动工具服务并启用完整清单。启动后可在 `web/` 运行 `node scripts/tools-browser-e2e.mjs`，核对两个本机地址的工具清单并逐项打开工作台。
+本机预览使用桌面运行时和随附的命令行工具，普通服务端的权限保持不变。完整工具目录依赖仓库同级的 `.local/atelier-tools/renderer-reviewed`，也可将 `CATSTV_ATELIER_CREATIVE_DIR` 指向包含该目录的本机工具包。预览脚本会按前端清单逐一检查工具配置、脚本和样式，核对通过后在回环端口 `38958` 启动工具服务并启用完整清单。启动后可在 `web/` 运行 `node scripts/tools-browser-e2e.mjs`，核对两个本机地址的工具清单并逐项打开工作台。
 
-也可分别运行 `scripts/beeftv-preview.sh web` 和 `scripts/beeftv-preview.sh backend`。后端退出时脚本会退避重启，停止预览请结束启动脚本。修改 Go 代码后重新运行后端脚本进行编译。
+也可分别运行 `scripts/catstv-preview.sh web` 和 `scripts/catstv-preview.sh backend`。后端退出时脚本会退避重启，停止预览请结束启动脚本。修改 Go 代码后重新运行后端脚本进行编译。
 
 ## 一键启动（Windows PowerShell）
 
@@ -119,36 +119,36 @@ curl -s -X POST http://127.0.0.1:8082/inference \
 
 ## 外部客户端连接本机工作区
 
-`beeftv` CLI 与 `beeftv mcp serve` 连接的是同一个本机工作区，凭据从环境变量读取：
+`catstv` CLI 与 `catstv mcp serve` 连接的是同一个本机工作区，凭据从环境变量读取：
 
 | 变量 | 用途 |
 | --- | --- |
-| `BEEFTV_BASE_URL` | 本机工作区地址，默认 `http://127.0.0.1:8080/api`；只接受回环主机 |
-| `BEEFTV_OWNER_TOKEN` | owner 凭据：可执行写操作、登记客户端；运行时会把它写到数据目录下只有当前用户可读的文件（macOS 和 Linux 为 0600，Windows 上不继承数据目录的访问权限） |
-| `BEEFTV_CLIENT_ID` / `BEEFTV_CLIENT_TOKEN` | 已登记客户端凭据：能力模式由服务端登记决定，不能自我提升 |
-| `BEEFTV_DESKTOP_TOKEN` | 仅供桌面管理操作（如登记客户端）通过入口守卫；不要交给外部 Agent |
+| `CATSTV_BASE_URL` | 本机工作区地址，默认 `http://127.0.0.1:8080/api`；只接受回环主机 |
+| `CATSTV_OWNER_TOKEN` | owner 凭据：可执行写操作、登记客户端；运行时会把它写到数据目录下只有当前用户可读的文件（macOS 和 Linux 为 0600，Windows 上不继承数据目录的访问权限） |
+| `CATSTV_CLIENT_ID` / `CATSTV_CLIENT_TOKEN` | 已登记客户端凭据：能力模式由服务端登记决定，不能自我提升 |
+| `CATSTV_DESKTOP_TOKEN` | 仅供桌面管理操作（如登记客户端）通过入口守卫；不要交给外部 Agent |
 
 两条边界：
 
 - 已登记的外部客户端只需自身凭据，即可访问同一个桌面工作区的 `/api/ops` 和 `/api/ops/:op`。它不能访问其他桌面 API、登记客户端或签发 UI 写会话。不要向外部 Agent 分发 owner 或桌面壳凭据。
 - 内置 UI 通过 Wails 绑定获得独立的短期引导凭据，再签发 UI 会话；单独出示桌面启动令牌不能取得助手写会话。
-- 客户端登记（`beeftv client register`）按合同需要 owner 凭据；桌面形态下同时需要桌面启动令牌。令牌值只在本机进程环境与本机只有当前用户可读的文件里流转；旧版本写下的凭据文件和客户端登记会在启动时收紧，不写入日志、不写进文档示例。
+- 客户端登记（`catstv client register`）按合同需要 owner 凭据；桌面形态下同时需要桌面启动令牌。令牌值只在本机进程环境与本机只有当前用户可读的文件里流转；旧版本写下的凭据文件和客户端登记会在启动时收紧，不写入日志、不写进文档示例。
 
-面向脚本批量使用的完整命令、退出码与幂等约定见 [Cat‘s TV 命令行基础使用](cats-tv-cli.mdx)。
+面向脚本批量使用的完整命令、退出码与幂等约定见 [Cat’s TV 命令行基础使用](cats-tv-cli.mdx)。
 
-桌面发行包自带内置助手及 Node 24.22.1，无需用户安装 Node。macOS 的运行时位于 `BeefTV.app/Contents/Resources/agent-host/runtime/bin/node`，Windows 位于 `BeefTV.exe` 同级的 `agent-host/runtime/node.exe`。桌面后端直接启动随包 Node 与 `server.mjs`；更新系统 Node 不会替换发行包内置的运行时。
+桌面发行包自带内置助手及 Node 24.22.1，无需用户安装 Node。macOS 的运行时位于 `CatsTV.app/Contents/Resources/agent-host/runtime/bin/node`，Windows 位于 `CatsTV.exe` 同级的 `agent-host/runtime/node.exe`。桌面后端直接启动随包 Node 与 `server.mjs`；更新系统 Node 不会替换发行包内置的运行时。
 
-构建发行包前必须设置 `BEEFTV_NODE_RUNTIME`：macOS 指向包含 `bin/node` 的官方 Node 目录，Windows 指向包含 `node.exe` 的官方 Node 目录。运行时版本、平台或架构不匹配都会终止构建；macOS 还会拒绝依赖 Homebrew 等非系统动态库的 Node。GitHub Actions 为每个平台准备固定版本运行时。
+构建发行包前必须设置 `CATSTV_NODE_RUNTIME`：macOS 指向包含 `bin/node` 的官方 Node 目录，Windows 指向包含 `node.exe` 的官方 Node 目录。运行时版本、平台或架构不匹配都会终止构建；macOS 还会拒绝依赖 Homebrew 等非系统动态库的 Node。GitHub Actions 为每个平台准备固定版本运行时。
 
-打包脚本在临时目录使用 Bun 和 `agent-host/bun.lock` 安装冻结的 production 依赖，再以随包 Node 验证 SDK 导入。它不会复制开发目录中的 `node_modules`，也不会在缺少运行时时回退到系统 Node。两个发行入口分别为 `scripts/build-beeftv-release.sh` 和 `scripts/build-beeftv-windows-release.ps1`。
+打包脚本在临时目录使用 Bun 和 `agent-host/bun.lock` 安装冻结的 production 依赖，再以随包 Node 验证 SDK 导入。它不会复制开发目录中的 `node_modules`，也不会在缺少运行时时回退到系统 Node。两个发行入口分别为 `scripts/build-catstv-release.sh` 和 `scripts/build-catstv-windows-release.ps1`。
 
 ## Docker 开发
 
 源码构建并运行本地工作区可分别执行：
 
 ```bash
-./scripts/beeftv-docker.sh build
-./scripts/beeftv-docker.sh start
+./scripts/catstv-docker.sh build
+./scripts/catstv-docker.sh start
 ```
 
 脚本使用 `docker-compose.local.yml`。`build` 只构建镜像，`start` 使用已有镜像启动并等待健康检查；另支持 `status`、`logs` 和 `stop`。不会自动读取机器私有覆盖文件或授予构建过程宿主机网络权限。

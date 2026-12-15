@@ -9,7 +9,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 async function startRuntime(t) {
-    const directory = await mkdtemp(join(tmpdir(), "beeftv-media-test-"));
+    const directory = await mkdtemp(join(tmpdir(), "catstv-media-test-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
     await writeFile(join(directory, "index.html"), "<main>Fixture</main>");
     const binary = join(directory, "yt-dlp");
@@ -26,7 +26,7 @@ esac
     const { port } = temporary.address();
     await new Promise((resolve) => temporary.close(resolve));
     const child = spawn(process.execPath, [fileURLToPath(new URL("./serve-atelier-tools.mjs", import.meta.url)), directory, "http://127.0.0.1:18862", String(port)], {
-        env: { ...process.env, BEEFTV_ATELIER_YTDLP: binary, BEEFTV_ATELIER_YTDLP_PYTHON: "", BEEFTV_ATELIER_CREATIVE_DIR: directory }, stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, CATSTV_ATELIER_YTDLP: binary, CATSTV_ATELIER_YTDLP_PYTHON: "", CATSTV_ATELIER_CREATIVE_DIR: directory }, stdio: ["ignore", "pipe", "pipe"],
     });
     t.after(async () => {
         if (child.exitCode === null) { child.kill(); await once(child, "exit"); }

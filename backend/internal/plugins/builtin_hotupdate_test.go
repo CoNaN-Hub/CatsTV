@@ -26,10 +26,10 @@ func (s stubReferenceSource) ReferencedProviders() (map[string]ReferenceUsage, e
 func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSymlinks(t *testing.T) {
 	v1Bytes, v1SHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-ll2",
+			"name": "catstv-plugin-ll2",
 			"version": "9.9.1",
 			"description": "hot v1",
-			"beeftv": {
+			"catstv": {
 				"name": "LL2",
 				"client": "./client/index.js",
 				"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -67,10 +67,10 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 	})
 	v2Bytes, v2SHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-ll2",
+			"name": "catstv-plugin-ll2",
 			"version": "9.9.2",
 			"description": "hot v2 drops ll2-v1-only-video",
-			"beeftv": {
+			"catstv": {
 				"name": "LL2",
 				"client": "./client/index.js",
 				"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -122,9 +122,9 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 		t.Fatal(err)
 	}
 	svc := New(rt, nil)
-	shippedView, ok := ByID(svc.List(), "beeftv-plugin-ll2")
+	shippedView, ok := ByID(svc.List(), "catstv-plugin-ll2")
 	if !ok {
-		t.Fatal("missing shipped beeftv-plugin-ll2")
+		t.Fatal("missing shipped catstv-plugin-ll2")
 	}
 	shippedRev := shippedView.Manifest.Revision
 
@@ -132,17 +132,17 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 	reg1, _ := json.Marshal(map[string]any{
 		"plugins": []map[string]any{},
 		"builtins": []map[string]any{{
-			"id": "beeftv-plugin-ll2", "packageName": "beeftv-plugin-ll2", "version": "9.9.1",
+			"id": "catstv-plugin-ll2", "packageName": "catstv-plugin-ll2", "version": "9.9.1",
 			"tarball": server.URL + "/ll2-9.9.1.tgz", "sha256": v1SHA,
 		}},
 	})
 	setCuratedRegistryForTest(string(reg1))
-	v1View, err := svc.UpdatePackage("beeftv-plugin-ll2", "")
+	v1View, err := svc.UpdatePackage("catstv-plugin-ll2", "")
 	if err != nil {
 		t.Fatalf("update to 9.9.1 failed: %v", err)
 	}
 	v1Rev := v1View.Manifest.Revision
-	if _, _, err := svc.ResolvePackageFile("beeftv-plugin-ll2", "/@rev-"+shippedRev+"/client/index.js"); err != nil {
+	if _, _, err := svc.ResolvePackageFile("catstv-plugin-ll2", "/@rev-"+shippedRev+"/client/index.js"); err != nil {
 		t.Fatalf("expected shipped @rev file to remain resolvable, err=%v", err)
 	}
 
@@ -151,13 +151,13 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 	reg2, _ := json.Marshal(map[string]any{
 		"plugins": []map[string]any{},
 		"builtins": []map[string]any{{
-			"id": "beeftv-plugin-ll2", "packageName": "beeftv-plugin-ll2", "version": "9.9.2",
+			"id": "catstv-plugin-ll2", "packageName": "catstv-plugin-ll2", "version": "9.9.2",
 			"tarball": server.URL + "/ll2-9.9.2.tgz", "sha256": v2SHA,
 		}},
 	})
 	setCuratedRegistryForTest(string(reg2))
 	var appErr *kernel.AppError
-	if _, deferErr := svc.UpdatePackage("beeftv-plugin-ll2", ""); deferErr == nil {
+	if _, deferErr := svc.UpdatePackage("catstv-plugin-ll2", ""); deferErr == nil {
 		t.Fatal("expected UpdatePackage to defer when removing a referenced provider")
 	} else if !errors.As(deferErr, &appErr) || appErr.Reason != "plugin_update_deferred" || appErr.Status != http.StatusConflict {
 		t.Fatalf("expected 409 plugin_update_deferred error, got %#v (err=%v)", appErr, deferErr)
@@ -168,11 +168,11 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 
 	// 3. 引用释放后允许升级到 9.9.2，且切换窗口保留上一版热更新 9.9.1 的 @rev 相对模块文件防 404。
 	delete(refs.usage, "ll2-v1-only-video")
-	v2View, err := svc.UpdatePackage("beeftv-plugin-ll2", "")
+	v2View, err := svc.UpdatePackage("catstv-plugin-ll2", "")
 	if err != nil {
 		t.Fatalf("update to 9.9.2 after reference cleared failed: %v", err)
 	}
-	v2Path, _, err := svc.ResolvePackageFile("beeftv-plugin-ll2", "/@rev-"+v2View.Manifest.Revision+"/client/presets.js")
+	v2Path, _, err := svc.ResolvePackageFile("catstv-plugin-ll2", "/@rev-"+v2View.Manifest.Revision+"/client/presets.js")
 	if err != nil {
 		t.Fatalf("expected v2 @rev presets.js to resolve: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 	if !strings.Contains(string(v2Content), "9.9.2") {
 		t.Fatalf("expected v2 presets.js content, got %q", string(v2Content))
 	}
-	v1RetainedPath, _, err := svc.ResolvePackageFile("beeftv-plugin-ll2", "/@rev-"+v1Rev+"/client/presets.js")
+	v1RetainedPath, _, err := svc.ResolvePackageFile("catstv-plugin-ll2", "/@rev-"+v1Rev+"/client/presets.js")
 	if err != nil {
 		t.Fatalf("expected retained previous v1 @rev presets.js to resolve without 404: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 	}
 	symlinkStage := filepath.Join(t.TempDir(), "stage-symlink")
 	writePluginFolder(t, symlinkStage, map[string]string{
-		"package.json": `{"name":"beeftv-plugin-ll2","version":"9.9.3","beeftv":{"client":"./client/index.js"}}`,
+		"package.json": `{"name":"catstv-plugin-ll2","version":"9.9.3","catstv":{"client":"./client/index.js"}}`,
 	})
 	if err := os.MkdirAll(filepath.Join(symlinkStage, "client"), 0o755); err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestBuiltinHotUpdateRetainsPreviousRevDefersReferencedRemovalAndRejectsSyml
 		}
 		t.Fatal(err)
 	}
-	if _, _, symErr := stageHotUpdatedBuiltinBlob(dataDir, "beeftv-plugin-ll2", symlinkStage, ".", strings.Repeat("c", 64)); symErr == nil {
+	if _, _, symErr := stageHotUpdatedBuiltinBlob(dataDir, "catstv-plugin-ll2", symlinkStage, ".", strings.Repeat("c", 64)); symErr == nil {
 		t.Fatal("expected stageHotUpdatedBuiltinBlob to reject symlink inside staged package")
 	}
 	if info, err := os.Stat(outsideFile); err != nil || info.Mode().Perm() != 0o644 {

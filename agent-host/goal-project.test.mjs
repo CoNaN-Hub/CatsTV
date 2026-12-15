@@ -409,7 +409,7 @@ test('two incomplete storyboard reviews stop before rewriting the structurally v
 });
 
 test('a goal summary in the original durable chat cites persisted failures without consulting the upstream model', async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-goal-summary-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-goal-summary-'));
   const finished = Promise.withResolvers();
   let fixture, worker, record, claimed = false;
   try {
@@ -461,7 +461,7 @@ test('a goal summary in the original durable chat cites persisted failures witho
 });
 
 test('a durable goal summary recovers after blocking compaction without sending the receipt for a new model summary', async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-goal-summary-compact-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-goal-summary-compact-'));
   let fixture;
   try {
     fixture = await modelFixture(directory, 'fixture', ['fixture'], body => ({
@@ -526,7 +526,7 @@ test('a mounted summary with a temporarily unavailable model can recover without
 });
 
 test('a persisted goal releases the main chat and two specialist jobs can overlap', { timeout: 12000 }, async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-goal-project-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-goal-project-'));
   const started = Promise.withResolvers();
   const finishJobs = Promise.withResolvers();
   const completed = Promise.withResolvers();
@@ -554,7 +554,7 @@ test('a persisted goal releases the main chat and two specialist jobs can overla
       },
     });
     fixture = await modelFixture(directory, 'fixture', ['fixture'], body => {
-      const lastInput = body.messages.findLast(message => message.role === 'user' && !JSON.stringify(message).includes('<beeftv_studio>'));
+      const lastInput = body.messages.findLast(message => message.role === 'user' && !JSON.stringify(message).includes('<catstv_studio>'));
       if (JSON.stringify(lastInput).includes('交付便条和口播')) {
         return { toolCalls: [{ id: 'create', name: 'goal_project_start', args: { goal: '交付便条和口播', tasks } }] };
       }

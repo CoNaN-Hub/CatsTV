@@ -19,7 +19,7 @@ type Entry = {
     icon: LucideIcon;
     group: (typeof groups)[number]["id"];
 };
-const favoriteKey = "beeftv:tools:favorites";
+const favoriteKey = "catstv:tools:favorites";
 
 function readFavorites(): string[] {
     try {

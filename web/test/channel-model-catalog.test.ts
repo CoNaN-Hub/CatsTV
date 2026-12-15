@@ -12,7 +12,7 @@ import { defaultModelCapabilityConfig, modelCapabilityConfigFor, videoDurationOp
 import { hasDeclaredModelCapability } from "../src/lib/model-selection";
 import { ChannelModelSettings } from "../src/pages/settings/channel-model-settings";
 import { fetchChannelModels } from "../src/services/api/image";
-import { disconnectBeefTVConnection } from "../src/services/api/beeftv-connection";
+import { disconnectCatsTVConnection } from "../src/services/api/catstv-connection";
 import { apiClient } from "../src/services/api/request";
 import { createModelChannel, defaultConfig, modelDisplayName, normalizeConfigSnapshot, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig } from "../src/stores/use-config-store";
 
@@ -127,9 +127,9 @@ describe("public channel model catalog", () => {
         }) as typeof apiClient.request;
         const pending = fetchChannelModels(createModelChannel({ id: "beeftv", credentialRef: "beeftv" }), true);
         const outcome = pending.catch((error) => error);
-        await disconnectBeefTVConnection();
+        await disconnectCatsTVConnection();
         release();
-        expect(await outcome).toMatchObject({ name: "BeefTVConnectionChangedError" });
+        expect(await outcome).toMatchObject({ name: "CatsTVConnectionChangedError" });
     });
     test("managed catalog refresh preserves server-delivered model order", async () => {
         const serverOrder = ["seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.0", "wan3.0-video", "minimax-h3", "kling-video-v3"];
@@ -173,10 +173,10 @@ describe("public channel model catalog", () => {
             expect(JSON.parse(atob(headers["x-canvas-upstream-headers"]))).toEqual([{ name: "X-Project-Key", value: "synthetic-header" }]);
         }
     });
-    test("keeps the fetched BeefTV catalog dynamic while normalizing discovered image profiles", () => {
+    test("keeps the fetched CatsTV catalog dynamic while normalizing discovered image profiles", () => {
         const channel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             baseUrl: "https://beeftv.app",
             apiKey: "synthetic-test-key",
             models: ["gpt-5.6-sol", "gpt-image-2", "hy-image-v3", "brand-new-upstream-model"],
@@ -196,7 +196,7 @@ describe("public channel model catalog", () => {
         expect(resolveModelRequestConfig(normalized, "beeftv::gpt-5.6-sol").interfaceType).toBe("chat-completion");
     });
 
-    test("repairs stale chat protocols on known BeefTV image models without changing custom routes", () => {
+    test("repairs stale chat protocols on known CatsTV image models without changing custom routes", () => {
         const make = (baseUrl: string) => createModelChannel({ id: "test", baseUrl, apiKey: "synthetic-key", models: ["gpt-image-2"], modelProfiles: [{ model: "gpt-image-2", capability: "text", protocol: "chat-completion" }] });
         const official = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [make("https://beeftv.app")] } }).config;
         expect(selectableModelsByCapability(official, "image")).toEqual(["test::gpt-image-2"]);
@@ -205,7 +205,7 @@ describe("public channel model catalog", () => {
         expect(resolveModelRequestConfig(custom, "test::gpt-image-2").interfaceType).toBe("chat-completion");
     });
 
-    test("maps BeefTV speech and music to audio without treating ASR as chat or TTS", () => {
+    test("maps CatsTV speech and music to audio without treating ASR as chat or TTS", () => {
         const catalog: ChannelModelCatalogItem[] = [
             { id: "gpt-5.6-sol", modelType: "text", supportedEndpointTypes: ["openai"] },
             { id: "gpt-image-2", modelType: "image", supportedEndpointTypes: ["image-generation"] },
@@ -217,7 +217,7 @@ describe("public channel model catalog", () => {
         ];
         const channel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             pinned: true,
             baseUrl: "https://beeftv.app",
             models: catalog.map((item) => item.id),
@@ -270,10 +270,10 @@ describe("public channel model catalog", () => {
         ]));
     });
 
-    test("preserves an explicitly configured BeefTV text protocol", () => {
+    test("preserves an explicitly configured CatsTV text protocol", () => {
         const channel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             baseUrl: "https://beeftv.app",
             models: ["custom-text-model"],
             modelProfiles: [{ model: "custom-text-model", capability: "text", protocol: "openai-response" }],
@@ -425,7 +425,7 @@ describe("public channel model catalog", () => {
     });
 
     test("refresh application preserves discovered capabilities in the saved channel", () => {
-        const channel = createModelChannel({ id: "beeftv", name: "BeefTV", baseUrl: "https://beeftv.app", models: ["old-model"] });
+        const channel = createModelChannel({ id: "beeftv", name: "CatsTV", baseUrl: "https://beeftv.app", models: ["old-model"] });
         const next = applyFetchedChannelModelCatalog(channel, {
             models: ["seedance-2.5"],
             catalog: [{ id: "seedance-2.5", displayName: "Seedance 2.5", modelType: "video", supportedEndpointTypes: ["openai"] }],

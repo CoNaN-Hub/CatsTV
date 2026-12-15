@@ -212,6 +212,6 @@ describe("Atelier renderer generation adapter", () => {
         assert.equal(history[0].sourceNodeId, "scene-node");
         assert.equal(history[0].studioTool, "scene-generation");
         assert.equal(history[0].status, "completed");
-        assert.equal(history[0].beeftvResourceId, "scene-resource");
+        assert.equal(history[0].catstvResourceId, "scene-resource");
     });
 });

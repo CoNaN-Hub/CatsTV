@@ -260,11 +260,11 @@ func isKnownArtifactURL(parsed *url.URL) bool {
 	}
 	switch strings.ToLower(parsed.Hostname()) {
 	case "updates.beefapi.com":
-		return strings.HasPrefix(parsed.Path, "/beeftv/")
+		return strings.HasPrefix(parsed.Path, "/catstv/")
 	case "cnb.cool":
 		return strings.HasPrefix(parsed.Path, "/beeftv-downloads/desktop/-/releases/download/")
 	case "beeftv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
-		return strings.HasPrefix(parsed.Path, "/beeftv/")
+		return strings.HasPrefix(parsed.Path, "/catstv/")
 	default:
 		return false
 	}

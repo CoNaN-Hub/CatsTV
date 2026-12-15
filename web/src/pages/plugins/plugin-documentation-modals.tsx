@@ -77,7 +77,7 @@ export function UploadPluginModal({ open, onClose, onUpload }: UploadPluginModal
                     >
                         <Upload.Dragger
                             className="plugin-upload-dropzone"
-                            accept=".beeftv-plugin,.tgz,application/zip,application/gzip"
+                            accept=".catstv-plugin,.beeftv-plugin,.tgz,application/zip,application/gzip"
                             maxCount={1}
                             showUploadList={false}
                             beforeUpload={(file) => {
@@ -156,7 +156,7 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }
                     <details>
                         <summary>插件与高级信息</summary>
                         <dl>
-                            {!/^beeftv-/i.test(plugin.manifest.id) && <div><dt>插件 ID</dt><dd>{plugin.manifest.id}</dd></div>}
+                            {!/^catstv-/i.test(plugin.manifest.id) && <div><dt>插件 ID</dt><dd>{plugin.manifest.id}</dd></div>}
                             <div><dt>功能类型</dt><dd>{capabilities.join("、") || "应用扩展"}</dd></div>
                             {management ? <div><dt>启停范围</dt><dd>{management.activationScope === "user" ? "当前用户" : "整个工作区"}</dd></div> : null}
                             <div><dt>信任依据</dt><dd>{plugin.manifest.trusted

@@ -65,7 +65,7 @@ type mcpConfig struct {
 }
 
 // Keep unknown settings, other servers, and per-server tool policies. Never
-// assume an existing "beeftv" entry belongs to us just because of its name.
+// assume an existing "catstv" entry belongs to us just because of its name.
 func (m *Manager) readJSONConfig(kind agentops.ClientKind) (*mcpConfig, error) {
 	path, err := m.jsonConfigPath(kind)
 	if err != nil {
@@ -97,8 +97,8 @@ func (m *Manager) readJSONConfig(kind agentops.ClientKind) (*mcpConfig, error) {
 	if value, exists := c.servers[ServerName]; exists {
 		c.entry, _ = value.(map[string]any)
 		c.env, _ = c.entry["env"].(map[string]any)
-		if c.env["BEEFTV_CLIENT_TOKEN_FILE"] != m.TokenPath(kind) ||
-			c.env["BEEFTV_DATA_DIR"] != m.DataDir || c.env["BEEFTV_CLIENT_TOKEN"] != nil ||
+		if c.env["CATSTV_CLIENT_TOKEN_FILE"] != m.TokenPath(kind) ||
+			c.env["CATSTV_DATA_DIR"] != m.DataDir || c.env["CATSTV_CLIENT_TOKEN"] != nil ||
 			c.entry["serverUrl"] != nil || c.entry["url"] != nil {
 			return nil, ErrConfigConflict
 		}
@@ -138,9 +138,9 @@ func (m *Manager) ConfigMatches(kind agentops.ClientKind, spec LaunchSpec) bool 
 // a manual setup snippet.
 func (m *Manager) validJSONLaunch(kind agentops.ClientKind, spec LaunchSpec) bool {
 	env := spec.EnvMap()
-	_, inline := env["BEEFTV_CLIENT_TOKEN"]
-	return !inline && env["BEEFTV_CLIENT_TOKEN_FILE"] == m.TokenPath(kind) &&
-		env["BEEFTV_DATA_DIR"] == m.DataDir && env["BEEFTV_CLIENT_ID"] != "" && spec.Command != ""
+	_, inline := env["CATSTV_CLIENT_TOKEN"]
+	return !inline && env["CATSTV_CLIENT_TOKEN_FILE"] == m.TokenPath(kind) &&
+		env["CATSTV_DATA_DIR"] == m.DataDir && env["CATSTV_CLIENT_ID"] != "" && spec.Command != ""
 }
 
 // A nil spec disconnects the current workspace.

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as workspaceBootstrap from "../src/components/workspace/workspace-bootstrap-hydrator";
 import { localWorkspaceConfig } from "../src/lib/user-session";
-import { mergeManagedBeefTVCatalog, withChannels } from "../src/lib/managed-beeftv-catalog";
+import { mergeManagedCatsTVCatalog, withChannels } from "../src/lib/managed-catstv-catalog";
 import { createModelChannel, defaultConfig, type AiConfig } from "../src/stores/use-config-store";
 import { createModelConfigRepository } from "../src/services/model-config-repository";
 
@@ -126,7 +126,7 @@ test("local config strips hosted system channels but keeps direct user channels"
 test("local mode keeps configured services even before the first catalog fetch", () => {
     for (const credential of [{ credentialRef: "beeftv" }, { hasApiKey: true }, { apiKey: "saved" }]) {
         const official = createModelChannel({ id: "beeftv", pinned: true, ...credential });
-        const custom = createModelChannel({ id: "manual", name: "BeefTV", baseUrl: "http://localhost:8000" });
+        const custom = createModelChannel({ id: "manual", name: "CatsTV", baseUrl: "http://localhost:8000" });
         const config = localWorkspaceConfig({ ...defaultConfig, channels: [official, custom] });
         expect(config.channels.map((channel) => channel.id)).toEqual(["beeftv", "manual"]);
     }
@@ -232,7 +232,7 @@ test("catalog refresh keeps pending manual provider edits across delayed read an
     const first = repository.commit(current);
     const catalogRefresh = (async () => {
         await catalogRead;
-        return mergeManagedBeefTVCatalog(current, serverCatalog);
+        return mergeManagedCatsTVCatalog(current, serverCatalog);
     })();
     current = {
         ...current,

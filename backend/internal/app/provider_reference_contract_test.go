@@ -81,7 +81,7 @@ func TestInstalledMediaContractOverridesLegacyGuess(t *testing.T) {
 	}
 }
 
-func TestSavedBeefTVSeedanceAudioControl(t *testing.T) {
+func TestSavedCatsTVSeedanceAudioControl(t *testing.T) {
 	for _, channelID := range []string{"", "saved-channel"} {
 		for _, baseURL := range []string{"https://beeftv.app", "https://custom.example"} {
 			t.Run(channelID+baseURL, func(t *testing.T) {
@@ -99,11 +99,11 @@ func TestSavedBeefTVSeedanceAudioControl(t *testing.T) {
 				if err := svc.validateResolvedVideoCapability(&input); err != nil {
 					t.Fatal(err)
 				}
-				if input.VideoCapability.GenerateAudio.Supported != isBeefTVVideoConfig(context.Background(), input.Config) || input.VideoCapability.GenerateAudio.Default || input.VideoCapability.References.MaxImages != 2 {
+				if input.VideoCapability.GenerateAudio.Supported != isCatsTVVideoConfig(context.Background(), input.Config) || input.VideoCapability.GenerateAudio.Default || input.VideoCapability.References.MaxImages != 2 {
 					t.Fatalf("unexpected profile: %#v", input.VideoCapability)
 				}
-				if isBeefTVVideoConfig(context.Background(), input.Config) {
-					body, err := beefTVVideoRequestBody(input)
+				if isCatsTVVideoConfig(context.Background(), input.Config) {
+					body, err := catsTVVideoRequestBody(input)
 					if err != nil || body["metadata"].(map[string]any)["generate_audio"] != false {
 						t.Fatalf("explicit false lost: %#v, %v", body, err)
 					}

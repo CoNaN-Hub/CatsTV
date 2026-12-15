@@ -8,7 +8,7 @@ function sameOriginPreview(req: IncomingMessage) {
     return Boolean(host && /^(localhost|127\.0\.0\.1):18862$/.test(host) &&
         ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") &&
         (!site || site === "same-origin") && (!origin || origin === "http://" + host) &&
-        (origin || site === "same-origin") && !req.headers["x-beeftv-client"]);
+        (origin || site === "same-origin") && !req.headers["x-catstv-client"]);
 }
 
 function credential(file: string) {
@@ -48,13 +48,13 @@ export function previewProxy(target: string, file?: string): Partial<ProxyOption
         configure(proxy) {
             proxy.on("proxyReq", (outgoing, incoming) => {
                 outgoing.removeHeader("X-Desktop-Token");
-                outgoing.removeHeader("X-Beeftv-UI-Bootstrap");
-                outgoing.removeHeader("X-Beeftv-Owner");
+                outgoing.removeHeader("X-Catstv-UI-Bootstrap");
+                outgoing.removeHeader("X-Catstv-Owner");
                 if (!sameOriginPreview(incoming)) return;
                 const token = credential(launch);
                 if (token) outgoing.setHeader("X-Desktop-Token", token);
                 const owner = previewOwner(incoming, file);
-                if (owner) outgoing.setHeader("X-Beeftv-Owner", owner);
+                if (owner) outgoing.setHeader("X-Catstv-Owner", owner);
             });
         },
     };

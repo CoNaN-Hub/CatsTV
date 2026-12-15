@@ -68,7 +68,7 @@ class PublicationTests(unittest.TestCase):
             def do_GET(self):
                 agent = self.headers.get("User-Agent", "")
                 requests.append((self.path, agent))
-                if not re.fullmatch(r"BeefTV-Desktop-Updater/v\d+\.\d+\.\d+", agent):
+                if not re.fullmatch(r"CatsTV-Desktop-Updater/v\d+\.\d+\.\d+", agent):
                     self.send_error(403)
                     return
                 origin_header = self.headers.get("X-Test-Origin")
@@ -109,17 +109,17 @@ class PublicationTests(unittest.TestCase):
         self.verify_command = self.verifier.start()
         self.addCleanup(self.verifier.stop)
         self.publisher = release.Publisher(self.store, release.PublicHTTP(opener), "/tmp/update-release",
-                                           "https://updates.beefapi.com/beeftv", lambda *args: None)
+                                           "https://updates.beefapi.com/catstv", lambda *args: None)
 
     def manifest(self, version="v1.5.7", omit=None, copies=32):
         platforms = {}
         for platform in sorted(release.PLATFORMS):
             if platform == omit:
                 continue
-            name = f"BeefTV-{version}-{platform}.zip"
+            name = f"CatsTV-{version}-{platform}.zip"
             data = (version + platform).encode() * copies
             (self.root / name).write_bytes(data)
-            platforms[platform] = {"url": f"https://updates.beefapi.com/beeftv/{version}/{name}",
+            platforms[platform] = {"url": f"https://updates.beefapi.com/catstv/{version}/{name}",
                                    "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         payload = {"schema": 1, "version": version, "commit": "a" * 40, "notes": "test release", "platforms": platforms}
         path = self.root / f"{version}.json"
@@ -129,18 +129,18 @@ class PublicationTests(unittest.TestCase):
     def manifest_v2(self, version="v1.5.7", with_domestic=False, from_version=None, copies=32):
         platforms = {}
         for platform in sorted(release.PLATFORMS):
-            name = f"BeefTV-{version}-{platform}.zip"
+            name = f"CatsTV-{version}-{platform}.zip"
             data = (version + platform).encode() * copies
             (self.root / name).write_bytes(data)
-            r2_url = f"https://updates.beefapi.com/beeftv/{version}/{name}"
+            r2_url = f"https://updates.beefapi.com/catstv/{version}/{name}"
             cnb_url = f"{release.CNB_PUBLIC_BASE}/{version}/{name}"
             urls = [cnb_url, r2_url] if with_domestic else [r2_url]
             entry = {"urls": urls, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             if from_version:
-                d_name = f"BeefTV-{version}-{platform}-from-{from_version}.delta.zip"
+                d_name = f"CatsTV-{version}-{platform}-from-{from_version}.delta.zip"
                 d_data = (f"delta-{from_version}-{version}-{platform}").encode() * 8
                 (self.root / d_name).write_bytes(d_data)
-                d_r2_url = f"https://updates.beefapi.com/beeftv/{version}/{d_name}"
+                d_r2_url = f"https://updates.beefapi.com/catstv/{version}/{d_name}"
                 d_cnb_url = f"{release.CNB_PUBLIC_BASE}/{version}/{d_name}"
                 d_urls = [d_cnb_url, d_r2_url] if with_domestic else [d_r2_url]
                 entry["deltas"] = {from_version: {"urls": d_urls, "size": len(d_data), "sha256": hashlib.sha256(d_data).hexdigest()}}
@@ -170,11 +170,11 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.store.objects[release.LATEST_V2], v2_r2.read_bytes())
         # Populate verified CNB full ZIPs and delta ZIPs, then upgrade v2 feed to domestic+R2
         for platform in release.PLATFORMS:
-            for name in (f"BeefTV-v2.1.0-{platform}.zip", f"BeefTV-v2.1.0-{platform}-from-v2.0.6.delta.zip"):
+            for name in (f"CatsTV-v2.1.0-{platform}.zip", f"CatsTV-v2.1.0-{platform}-from-v2.0.6.delta.zip"):
                 self.cnb_store.objects[f"beeftv-downloads/desktop/-/releases/download/v2.1.0/{name}"] = (self.root / name).read_bytes()
         self.assertEqual(self.publisher.activate_v2(v2_domestic), "v2.1.0")
         self.assertEqual(self.store.objects[release.LATEST_V2], v2_domestic.read_bytes())
-        v2_backups = [val for key, val in self.store.objects.items() if key.startswith("beeftv/latest-v2-backups/")]
+        v2_backups = [val for key, val in self.store.objects.items() if key.startswith("catstv/latest-v2-backups/")]
         self.assertEqual(v2_backups, [v2_r2.read_bytes()])
         # Idempotent re-run succeeds, but downgrading back to R2-only for the same version is rejected
         self.assertEqual(self.publisher.activate_v2(v2_domestic), "v2.1.0")
@@ -189,10 +189,10 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.store.writes, [])
         names = ['darwin-arm64.dmg', 'darwin-amd64.dmg', 'windows-amd64-setup.exe', 'linux-amd64.deb']
         for name in names:
-            (self.root / ('BeefTV-v1.5.7-' + name)).write_bytes(name.encode())
+            (self.root / ('CatsTV-v1.5.7-' + name)).write_bytes(name.encode())
         self.publisher.stage(manifest, self.root, with_installers=True)
         self.assertNotIn(release.LATEST, self.store.objects)
-        key = release.PREFIX + '/v1.5.7/BeefTV-v1.5.7-linux-amd64.deb'
+        key = release.PREFIX + '/v1.5.7/CatsTV-v1.5.7-linux-amd64.deb'
         self.assertEqual(self.store.objects[key], b'linux-amd64.deb')
         self.store.objects[key] = b'corrupt'
         with self.assertRaises(release.PublishError):
@@ -204,20 +204,20 @@ class PublicationTests(unittest.TestCase):
         self.publisher.stage(manifest, self.root)
         self.assertNotIn(release.LATEST, self.store.objects)
         self.assertEqual(len(self.store.writes), len(release.PLATFORMS) + 1)
-        self.assertTrue(all(agent == "BeefTV-Desktop-Updater/v1.5.7" for _, agent in self.public_requests))
+        self.assertTrue(all(agent == "CatsTV-Desktop-Updater/v1.5.7" for _, agent in self.public_requests))
         self.publisher.stage(manifest, self.root)
         self.assertEqual(len(self.store.writes), len(release.PLATFORMS) + 1)
         self.assertEqual(self.verify_command.call_args.args[0], ["/tmp/update-release", "verify", "--envelope", str(manifest)])
 
     def test_public_readback_uses_updater_user_agent_instead_of_urllib_default(self):
         data = b"public release asset"
-        self.store.objects["beeftv/probe"] = data
-        url = f"http://127.0.0.1:{self.server.server_port}/beeftv/probe"
+        self.store.objects["catstv/probe"] = data
+        url = f"http://127.0.0.1:{self.server.server_port}/catstv/probe"
         with self.assertRaises(urllib.error.HTTPError) as failure:
             urllib.request.urlopen(url)
         self.assertEqual(failure.exception.code, 403)
         release.PublicHTTP().check(url, len(data), hashlib.sha256(data).hexdigest(), version="v1.5.8")
-        self.assertEqual(self.public_requests[-1][1], "BeefTV-Desktop-Updater/v1.5.8")
+        self.assertEqual(self.public_requests[-1][1], "CatsTV-Desktop-Updater/v1.5.8")
 
     def test_cli_stage_and_activate_rehash_full_objects_and_detect_tail_corruption(self):
         manifest = self.manifest(copies=512)
@@ -254,7 +254,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_missing_local_archive_and_bad_hash_write_nothing(self):
         manifest = self.manifest()
-        source = self.root / "BeefTV-v1.5.7-windows-amd64.zip"
+        source = self.root / "CatsTV-v1.5.7-windows-amd64.zip"
         source.unlink()
         with self.assertRaisesRegex(release.PublishError, "Local archive"):
             self.publisher.stage(manifest, self.root)
@@ -273,7 +273,7 @@ class PublicationTests(unittest.TestCase):
     def test_existing_immutable_version_cannot_be_overwritten(self):
         manifest = self.manifest()
         self.publisher.stage(manifest, self.root)
-        key = "beeftv/v1.5.7/BeefTV-v1.5.7-darwin-amd64.zip"
+        key = "catstv/v1.5.7/CatsTV-v1.5.7-darwin-amd64.zip"
         self.store.objects[key] = b"existing different version content"
         writes = len(self.store.writes)
         with self.assertRaisesRegex(release.PublishError, "Immutable"):
@@ -284,7 +284,7 @@ class PublicationTests(unittest.TestCase):
     def test_missing_or_corrupt_public_asset_blocks_activation(self):
         manifest = self.manifest()
         self.publisher.stage(manifest, self.root)
-        key = "beeftv/v1.5.7/BeefTV-v1.5.7-windows-amd64.zip"
+        key = "catstv/v1.5.7/CatsTV-v1.5.7-windows-amd64.zip"
         original = self.store.objects.pop(key)
         with self.assertRaises(release.PublishError):
             self.publisher.activate(manifest)
@@ -300,7 +300,7 @@ class PublicationTests(unittest.TestCase):
         new = self.manifest()
         self.publisher.stage(new, self.root)
         self.publisher.activate(new)
-        backups = [value for key, value in self.store.objects.items() if key.startswith("beeftv/latest-backups/")]
+        backups = [value for key, value in self.store.objects.items() if key.startswith("catstv/latest-backups/")]
         self.assertEqual(backups, [old.read_bytes()])
         self.assertEqual(self.store.objects[release.LATEST], new.read_bytes())
         self.assertIn((release.LATEST, release.REVALIDATE), self.store.writes)
@@ -349,7 +349,7 @@ class PublicationTests(unittest.TestCase):
         payload = json.loads(base64.b64decode(json.loads(manifest.read_text())["payload"]))
         metadata = {"draft": False, "prerelease": False, "published_at": "now", "tag_name": payload["version"],
                     "target_commitish": payload["commit"], "assets": [{"name": name, "state": "uploaded"} for name in
-                    ["desktop-update.json"] + [f"BeefTV-{payload['version']}-{platform}.zip" for platform in release.PLATFORMS]]}
+                    ["desktop-update.json"] + [f"CatsTV-{payload['version']}-{platform}.zip" for platform in release.PLATFORMS]]}
         latest_tag = "v1.5.6"
 
         def response(command):
@@ -374,19 +374,19 @@ class PublicationTests(unittest.TestCase):
         self.store.objects[key] = manifest.read_bytes()
         self.publisher.activate(manifest)
         self.assertEqual(self.store.objects[release.LATEST], manifest.read_bytes())
-        self.assertIn(("/" + key, "BeefTV-Desktop-Updater/v1.5.7"), self.public_requests)
+        self.assertIn(("/" + key, "CatsTV-Desktop-Updater/v1.5.7"), self.public_requests)
 
 class S3AdapterTests(unittest.TestCase):
     def test_r2_configuration_requires_account_endpoint_and_auto_region(self):
         store = release.storage_config("r2", "https://" + "a" * 32 + ".r2.cloudflarestorage.com",
-                                       "auto", "beeftv-releases", "https://updates.beefapi.com/beeftv")
+                                       "auto", "catstv-releases", "https://updates.beefapi.com/catstv")
         self.assertEqual(store.provider, "r2")
         with self.assertRaises(release.PublishError):
             release.storage_config("r2", "https://" + "a" * 32 + ".r2.cloudflarestorage.com",
-                                   "ap-guangzhou", "beeftv-releases", "https://updates.beefapi.com/beeftv")
+                                   "ap-guangzhou", "catstv-releases", "https://updates.beefapi.com/catstv")
         with self.assertRaises(release.PublishError):
             release.storage_config("cos", "https://" + "a" * 32 + ".r2.cloudflarestorage.com",
-                                   "auto", "beeftv-releases", "https://updates.beefapi.com/beeftv")
+                                   "auto", "catstv-releases", "https://updates.beefapi.com/catstv")
 
     def test_cli_rejects_credential_destination_before_any_command(self):
         for endpoint in ["https://attacker.example", "https://" + "a" * 32 + ".r2.cloudflarestorage.com.evil.example", "https://user@" + "a" * 32 + ".r2.cloudflarestorage.com"]:
@@ -396,8 +396,8 @@ class S3AdapterTests(unittest.TestCase):
 
     def test_put_uses_conditional_write_and_never_passes_credentials(self):
         with patch.object(release, "run", return_value=subprocess.CompletedProcess([], 0, "{}", "")) as runner:
-            s3 = release.S3("https://example.r2.cloudflarestorage.com", "beeftv-releases")
-            self.assertTrue(s3.put("beeftv/v1.5.7/file.zip", Path("/tmp/file"), release.IMMUTABLE))
+            s3 = release.S3("https://example.r2.cloudflarestorage.com", "catstv-releases")
+            self.assertTrue(s3.put("catstv/v1.5.7/file.zip", Path("/tmp/file"), release.IMMUTABLE))
             self.assertEqual(runner.call_args.args[0][-2:], ["--if-none-match", "*"])
             self.assertTrue(s3.put(release.LATEST, Path("/tmp/feed"), release.REVALIDATE, etag='"old"'))
             self.assertEqual(runner.call_args.args[0][-2:], ["--if-match", '"old"'])
@@ -405,12 +405,12 @@ class S3AdapterTests(unittest.TestCase):
     def test_permission_failure_is_not_treated_as_absent(self):
         with patch.object(release, "run", return_value=subprocess.CompletedProcess([], 1, "", "(AccessDenied) credential")):
             with self.assertRaisesRegex(release.PublishError, "Cannot inspect"):
-                release.S3("https://r2.example", "beeftv-releases").get(release.LATEST, "/tmp/unused")
+                release.S3("https://r2.example", "catstv-releases").get(release.LATEST, "/tmp/unused")
 
 
 class ConditionalCapabilityTests(unittest.TestCase):
     def store(self, ignore_create=False, ignore_replace=False, ignore_stale=False):
-        store = release.S3("https://r2.example", "beeftv-releases")
+        store = release.S3("https://r2.example", "catstv-releases")
         fake = FakeS3()
         normal_put = fake.put
         writes = 0
@@ -433,7 +433,7 @@ class ConditionalCapabilityTests(unittest.TestCase):
         store, fake = self.store()
         store.check_conditions()
         self.assertEqual(fake.objects, {})
-        self.assertTrue(all(key.startswith("beeftv/.publication-probes/") for key, _ in fake.writes))
+        self.assertTrue(all(key.startswith("catstv/.publication-probes/") for key, _ in fake.writes))
 
     def test_ignored_create_and_replacement_conditions_block_and_cleanup(self):
         for flags, error in [(dict(ignore_create=True), "If-None-Match"),

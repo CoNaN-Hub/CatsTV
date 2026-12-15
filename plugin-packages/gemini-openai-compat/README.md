@@ -1,10 +1,10 @@
 # Gemini（OpenAI 兼容）
 
-该目录是 Cat‘s TV 声明式协议插件源码。后端从生成的 `gemini-openai-compat.beeftv-plugin` 包加载，不依赖系统内置 `host:` 适配器。
+该目录是 Cat’s TV 声明式协议插件源码。后端从生成的 `gemini-openai-compat.catstv-plugin` 包加载，不依赖系统内置 `host:` 适配器。
 
 Google Gemini 同时提供原生 `generateContent` 接口和 OpenAI 兼容接口。本插件只适配后者：请求路径是 `/v1beta/openai/chat/completions`，鉴权用 `Authorization: Bearer`。Gemini 原生接口用单独的插件。
 
-本插件由 BeefTV Contributors 维护，用于适配 Google Gemini 相关服务接口；不表示 Cat‘s TV 与该服务商存在隶属、授权或合作关系。
+本插件由 BeefTV Contributors 维护，用于适配 Google Gemini 相关服务接口；不表示 Cat’s TV 与该服务商存在隶属、授权或合作关系。
 
 ## 服务地址怎么填
 

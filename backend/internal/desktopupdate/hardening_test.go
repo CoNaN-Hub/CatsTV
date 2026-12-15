@@ -72,7 +72,7 @@ func TestSuccessfulLaunchRetainsOldProgramForRecovery(t *testing.T) {
 	if err := RunHelperRequest(req); err != nil {
 		t.Fatal(err)
 	}
-	kept, err := os.ReadFile(filepath.Join(req.BackupPath, "Contents", "MacOS", "BeefTV"))
+	kept, err := os.ReadFile(filepath.Join(req.BackupPath, "Contents", "MacOS", "CatsTV"))
 	if err != nil || !strings.Contains(string(kept), "OLD") {
 		t.Fatalf("backup lost: %v", err)
 	}
@@ -97,14 +97,14 @@ func TestInstallRechecksArchiveAndRejectsEmbeddedData(t *testing.T) {
 	if err := e.prepareAndStartHelper(context.Background(), stage); err == nil || !strings.Contains(err.Error(), "数据目录") {
 		t.Fatalf("err=%v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(target.Path, "Contents", "MacOS", "BeefTV"))
+	data, err := os.ReadFile(filepath.Join(target.Path, "Contents", "MacOS", "CatsTV"))
 	if err != nil || !strings.Contains(string(data), "OLD") {
 		t.Fatal("old program changed")
 	}
 }
 
 func TestRejectWindowsAliasesAndOverflowVersions(t *testing.T) {
-	for _, name := range []string{"BeefTV.exe:payload", "plugin-packages/NUL.txt", "x/COM1", "x/name.", "x/name /file"} {
+	for _, name := range []string{"CatsTV.exe:payload", "plugin-packages/NUL.txt", "x/COM1", "x/name.", "x/name /file"} {
 		if _, _, err := sanitizeZipName(name); err == nil {
 			t.Errorf("accepted %q", name)
 		}
@@ -123,7 +123,7 @@ func TestWindowsInstallRejectsCollocatedUserData(t *testing.T) {
 	if err := WriteWindowsLayout(root, "OLD"); err != nil {
 		t.Fatal(err)
 	}
-	custom := filepath.Join(root, pluginDirName, "custom.beeftv-plugin")
+	custom := filepath.Join(root, pluginDirName, "custom.catstv-plugin")
 	if err := os.WriteFile(custom, []byte("uploaded"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -195,14 +195,14 @@ func TestPostPrepareAbandonedWorkDirReclaimedOnQuitFailAndHelperStop(t *testing.
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+			if strings.HasPrefix(entry.Name(), ".catstv-update-") {
 				t.Fatalf("workDir leaked after quit failure: %s", entry.Name())
 			}
 		}
 	})
 
 	t.Run("monitor-reclaims-without-backup-and-preserves-with-backup", func(t *testing.T) {
-		noBackupDir := filepath.Join(t.TempDir(), ".beeftv-update-nobackup")
+		noBackupDir := filepath.Join(t.TempDir(), ".catstv-update-nobackup")
 		if err := os.MkdirAll(filepath.Join(noBackupDir, "payload"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestPostPrepareAbandonedWorkDirReclaimedOnQuitFailAndHelperStop(t *testing.
 			t.Fatalf("monitorHelper lost structured result.json metadata before cleanup:\n%s", rawLog)
 		}
 
-		withBackupDir := filepath.Join(t.TempDir(), ".beeftv-update-withbackup")
+		withBackupDir := filepath.Join(t.TempDir(), ".catstv-update-withbackup")
 		backupMarker := filepath.Join(withBackupDir, "backup", "old-program")
 		if err := os.MkdirAll(filepath.Dir(backupMarker), 0o700); err != nil {
 			t.Fatal(err)

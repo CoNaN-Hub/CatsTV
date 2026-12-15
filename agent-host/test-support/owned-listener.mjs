@@ -4,15 +4,15 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 
-const LISTEN_FD = Number(process.env.BEEFTV_AGENT_LISTEN_FD || 0);
-const LISTEN_PIPE = String(process.env.BEEFTV_AGENT_PIPE || '').trim();
-const PORT_RAW = String(process.env.BEEFTV_AGENT_PORT || '').trim();
-const INSTANCE_NONCE = process.env.BEEFTV_AGENT_INSTANCE_NONCE || '';
-const LIFETIME_STDIN = process.env.BEEFTV_AGENT_LIFETIME_STDIN === '1';
-const DATA_DIR = process.env.BEEFTV_AGENT_DATA_DIR || '';
-const MODEL = process.env.BEEFTV_AGENT_MODEL || '';
+const LISTEN_FD = Number(process.env.CATSTV_AGENT_LISTEN_FD || 0);
+const LISTEN_PIPE = String(process.env.CATSTV_AGENT_PIPE || '').trim();
+const PORT_RAW = String(process.env.CATSTV_AGENT_PORT || '').trim();
+const INSTANCE_NONCE = process.env.CATSTV_AGENT_INSTANCE_NONCE || '';
+const LIFETIME_STDIN = process.env.CATSTV_AGENT_LIFETIME_STDIN === '1';
+const DATA_DIR = process.env.CATSTV_AGENT_DATA_DIR || '';
+const MODEL = process.env.CATSTV_AGENT_MODEL || '';
 if (!LISTEN_FD && !LISTEN_PIPE && !PORT_RAW) {
-  console.error('owned-listener: missing BEEFTV_AGENT_PORT, BEEFTV_AGENT_PIPE, or BEEFTV_AGENT_LISTEN_FD');
+  console.error('owned-listener: missing CATSTV_AGENT_PORT, CATSTV_AGENT_PIPE, or CATSTV_AGENT_LISTEN_FD');
   process.exit(2);
 }
 
@@ -30,13 +30,13 @@ function timingSafeMatch(got, expected) {
 
 function instanceOK(req) {
   if (!INSTANCE_NONCE) return true;
-  return timingSafeMatch(req.headers['x-beeftv-instance-nonce'] || '', INSTANCE_NONCE);
+  return timingSafeMatch(req.headers['x-catstv-instance-nonce'] || '', INSTANCE_NONCE);
 }
 
 if (DATA_DIR) {
   try {
     fs.writeFileSync(path.join(DATA_DIR, 'spawned.marker'), String(process.pid));
-    fs.writeFileSync(path.join(DATA_DIR, 'ops-pipe.txt'), String(process.env.BEEFTV_OPS_PIPE || ''));
+    fs.writeFileSync(path.join(DATA_DIR, 'ops-pipe.txt'), String(process.env.CATSTV_OPS_PIPE || ''));
   } catch { /* marker is best-effort */ }
 }
 

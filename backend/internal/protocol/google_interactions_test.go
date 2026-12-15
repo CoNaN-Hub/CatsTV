@@ -8,7 +8,7 @@ import (
 
 func TestGoogleOmniVideoInteractions(t *testing.T) {
 	ctx := context.Background()
-	adapter := officialPackageAdapter(t, "google-gemini-omni.beeftv-plugin", "gemini-omni-video")
+	adapter := officialPackageAdapter(t, "google-gemini-omni.catstv-plugin", "gemini-omni-video")
 	spec, err := adapter.BuildCreate(ctx, RequestContext{Request: GenerationRequest{
 		Model: "gemini-omni-1.2-flash", Prompt: "animate the clouds", Duration: 6, AspectRatio: "9:16", Resolution: "720p",
 		Images: []MediaReference{{DataURL: "data:image/png;base64,YQ==", Role: "first_frame"}},
@@ -32,7 +32,7 @@ func TestGoogleOmniVideoInteractions(t *testing.T) {
 
 func TestGoogleLyriaMusicInteractions(t *testing.T) {
 	ctx := context.Background()
-	adapter := officialPackageAdapter(t, "google-lyria.beeftv-plugin", "gemini-lyria-music")
+	adapter := officialPackageAdapter(t, "google-lyria.catstv-plugin", "gemini-lyria-music")
 	spec, err := adapter.BuildCreate(ctx, RequestContext{Request: GenerationRequest{Model: "lyria-3.5", Prompt: "a jazz piano piece"}})
 	if err != nil {
 		t.Fatal(err)

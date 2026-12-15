@@ -14,11 +14,11 @@ func TestOtherOpenDelivery(t *testing.T) {
 	for _, scenario := range []string{"platform-open", "call-open"} {
 		t.Run(scenario, func(t *testing.T) {
 			out := t.TempDir()
-			t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-			t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", scenario)
-			t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-			t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "10")
-			t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OPEN_REVIEW", "1")
+			t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+			t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", scenario)
+			t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+			t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "10")
+			t.Setenv("CATSTV_SUPER_AGENT_EVAL_OPEN_REVIEW", "1")
 			film := scenario == "call-open"
 			first, reviewed, judged := true, false, false
 			cli := &codexEval{Model: "model-a", Limit: 10, fixture: true, run: func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {

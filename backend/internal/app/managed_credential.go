@@ -1,37 +1,37 @@
 package app
 
 import (
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 )
 
-const managedBeefTVRef = beeftv.CredentialRef
+const managedCatsTVRef = catstv.CredentialRef
 
-func (s *Service) SetBeefTV(connection *beeftv.Service) {
+func (s *Service) SetCatsTV(connection *catstv.Service) {
 	if s != nil {
-		s.beefTV = connection
+		s.catsTV = connection
 	}
 }
 
-func (s *Service) BeefTV() *beeftv.Service {
+func (s *Service) CatsTV() *catstv.Service {
 	if s == nil {
 		return nil
 	}
-	return s.beefTV
+	return s.catsTV
 }
 
-func (s *Service) resolveManagedBeefTVSecrets(input map[string]any) (map[string]any, error) {
-	return generation.ResolveManagedBeefTVSecrets(input, s.beefTV, s.ReadLocalModelConfig)
+func (s *Service) resolveManagedCatsTVSecrets(input map[string]any) (map[string]any, error) {
+	return generation.ResolveManagedCatsTVSecrets(input, s.catsTV, s.ReadLocalModelConfig)
 }
 
-func (s *Service) lookupBeefTVCredential() (apiKey, baseURL, accountID, tokenID string, err error) {
-	return generation.LookupBeefTVCredential(s.beefTV, s.ReadLocalModelConfig)
+func (s *Service) lookupCatsTVCredential() (apiKey, baseURL, accountID, tokenID string, err error) {
+	return generation.LookupCatsTVCredential(s.catsTV, s.ReadLocalModelConfig)
 }
 
 func (s *Service) resolveChannelModelsRequest(input *ChannelModelsRequest) error {
-	return generation.ResolveChannelModelsRequest(input, s.beefTV, s.ReadLocalModelConfig)
+	return generation.ResolveChannelModelsRequest(input, s.catsTV, s.ReadLocalModelConfig)
 }
 
 func (s *Service) ResolveCustomRelayAPIKey(targetURL, incoming string) (string, error) {
-	return generation.ResolveCustomRelayKey(targetURL, incoming, s.beefTV, s.ReadLocalModelConfig)
+	return generation.ResolveCustomRelayKey(targetURL, incoming, s.catsTV, s.ReadLocalModelConfig)
 }

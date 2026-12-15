@@ -12,7 +12,7 @@ func TestMain(m *testing.M) {
 	if runtime.GOOS != "windows" {
 		os.Exit(m.Run())
 	}
-	home, err := os.MkdirTemp("", "beeftv-runtime-home-")
+	home, err := os.MkdirTemp("", "catstv-runtime-home-")
 	if err != nil {
 		panic(err)
 	}
@@ -57,14 +57,14 @@ func TestWriteDiscoverRemove(t *testing.T) {
 	if _, found := Discover(dir); found {
 		t.Fatal("没有运行时文件时不该发现地址")
 	}
-	if err := Write(dir, "http://127.0.0.1:53211/api", `\\.\pipe\beeftv-test`, "v1.6.1"); err != nil {
+	if err := Write(dir, "http://127.0.0.1:53211/api", `\\.\pipe\catstv-test`, "v1.6.1"); err != nil {
 		t.Fatal(err)
 	}
 	info, found := Discover(dir)
 	if !found {
 		t.Fatal("应能发现本进程写下的地址")
 	}
-	if info.BaseURL != "http://127.0.0.1:53211/api" || info.PipePath != `\\.\pipe\beeftv-test` || info.Version != "v1.6.1" {
+	if info.BaseURL != "http://127.0.0.1:53211/api" || info.PipePath != `\\.\pipe\catstv-test` || info.Version != "v1.6.1" {
 		t.Fatalf("发现的内容不对：%+v", info)
 	}
 	if info.PID != os.Getpid() {
@@ -134,7 +134,7 @@ func TestDiscoverIgnoresGarbageAndEmptyBaseURL(t *testing.T) {
 }
 
 func TestDefaultDataDirHonorsOverrides(t *testing.T) {
-	t.Setenv("BEEFTV_DATA_DIR", "")
+	t.Setenv("CATSTV_DATA_DIR", "")
 	t.Setenv("CANVAS_DESKTOP_DATA_DIR", filepath.Join("tmp", "desktop-data"))
 	got, err := DefaultDataDir()
 	if err != nil {
@@ -144,13 +144,13 @@ func TestDefaultDataDirHonorsOverrides(t *testing.T) {
 		t.Fatalf("应使用桌面数据目录覆盖，得到 %q", got)
 	}
 	// CLI 侧的显式指定优先级更高：用来连非默认目录的工作区。
-	t.Setenv("BEEFTV_DATA_DIR", filepath.Join("tmp", "cli-data"))
+	t.Setenv("CATSTV_DATA_DIR", filepath.Join("tmp", "cli-data"))
 	got, err = DefaultDataDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != filepath.Join("tmp", "cli-data") {
-		t.Fatalf("BEEFTV_DATA_DIR 应优先，得到 %q", got)
+		t.Fatalf("CATSTV_DATA_DIR 应优先，得到 %q", got)
 	}
 }
 
@@ -160,7 +160,7 @@ func TestExplicitDataDirIgnoresHostAppData(t *testing.T) {
 	t.Setenv("APPDATA", shadowDir)
 	t.Setenv("XDG_CONFIG_HOME", shadowDir)
 	t.Setenv("CANVAS_DESKTOP_DATA_DIR", shadowDir)
-	t.Setenv("BEEFTV_DATA_DIR", realDir)
+	t.Setenv("CATSTV_DATA_DIR", realDir)
 	if err := Write(realDir, "http://127.0.0.1:53211/api", "", "real"); err != nil {
 		t.Fatal(err)
 	}

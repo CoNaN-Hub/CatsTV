@@ -52,11 +52,11 @@ func (s *Service) withFailedVideoRecoveryLease(task *model.Task, claimUserID str
 }
 
 func (s *Service) recordMissingVideoReceiptOutcome(task *model.Task, claimUserID string) {
-	localtask.RecordMissingVideoReceiptOutcome(s.repo, newID, beefTVOwnsVideoConclusion, videoRecoveryPollBackoff, task, claimUserID)
+	localtask.RecordMissingVideoReceiptOutcome(s.repo, newID, catsTVOwnsVideoConclusion, videoRecoveryPollBackoff, task, claimUserID)
 }
 
 func (s *Service) recordUnrecoverableVideoOutcome(task *model.Task, claimUserID string) {
-	localtask.RecordFailedVideoRecoveryOutcome(s.repo, newID, beefTVOwnsVideoConclusion, videoRecoveryPollBackoff, task, claimUserID, localtask.RecoveryUnrecoverable)
+	localtask.RecordFailedVideoRecoveryOutcome(s.repo, newID, catsTVOwnsVideoConclusion, videoRecoveryPollBackoff, task, claimUserID, localtask.RecoveryUnrecoverable)
 }
 
 func classifyFailedVideoQueryOutcome(task model.Task, providerStatus string, err error) string {
@@ -68,8 +68,8 @@ func videoRecoveryNeedsPolling(task model.Task) bool {
 func videoTaskPastRetentionWindow(task model.Task, now time.Time) bool {
 	return mediaattempt.VideoTaskPastRetentionWindow(task, now)
 }
-func beefTVOwnsVideoConclusion(task model.Task, now time.Time) bool {
-	return mediaattempt.BeefTVOwnsVideoConclusion(task, now)
+func catsTVOwnsVideoConclusion(task model.Task, now time.Time) bool {
+	return mediaattempt.CatsTVOwnsVideoConclusion(task, now)
 }
 func videoRecoveryPollBackoff(task model.Task) time.Duration {
 	return localtask.VideoRecoveryPollBackoff(task, mediaattempt.VideoTaskAnchor(task))

@@ -115,7 +115,7 @@ func TestPruneStartupDiagnosticSnapshotsBoundsLastCrashZips(t *testing.T) {
 	dir := t.TempDir()
 	base := time.Date(2026, 11, 20, 1, 0, 0, 0, time.UTC)
 	for i := 0; i < 8; i++ {
-		name := filepath.Join(dir, "beeftv-last-crash-diagnostics-"+string(rune('a'+i))+".zip")
+		name := filepath.Join(dir, "catstv-last-crash-diagnostics-"+string(rune('a'+i))+".zip")
 		if err := os.WriteFile(name, []byte("zip"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +131,7 @@ func TestPruneStartupDiagnosticSnapshotsBoundsLastCrashZips(t *testing.T) {
 		t.Fatalf("expected %d retained last-crash zips, got %d", maxAutoStartupBundles, len(entries))
 	}
 	for _, kept := range entries {
-		if kept.Name() < "beeftv-last-crash-diagnostics-d.zip" {
+		if kept.Name() < "catstv-last-crash-diagnostics-d.zip" {
 			t.Fatalf("oldest last-crash zip was not pruned: %s", kept.Name())
 		}
 	}

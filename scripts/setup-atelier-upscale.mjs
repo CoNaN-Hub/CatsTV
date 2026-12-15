@@ -15,7 +15,7 @@ if (process.platform !== "darwin" || !target) {
     throw new Error("Usage on macOS: node scripts/setup-atelier-upscale.mjs <new-directory>");
 }
 await mkdir(dirname(target), { recursive: true });
-const temporary = await mkdtemp(join(dirname(target), ".beeftv-realesrgan-"));
+const temporary = await mkdtemp(join(dirname(target), ".catstv-realesrgan-"));
 try {
     const zip = join(temporary, "realesrgan.zip");
     const unpacked = join(temporary, "runtime");
@@ -29,7 +29,7 @@ try {
     await run("unzip", ["-q", zip, "realesrgan-ncnn-vulkan", "models/*", "README_macos.md", "-d", unpacked]);
     await chmod(join(unpacked, "realesrgan-ncnn-vulkan"), 0o755);
     await rename(unpacked, target);
-    process.stdout.write("Real-ESRGAN is installed. Set BEEFTV_ATELIER_REALESRGAN_DIR to " + target + "\n");
+    process.stdout.write("Real-ESRGAN is installed. Set CATSTV_ATELIER_REALESRGAN_DIR to " + target + "\n");
 } finally {
     await rm(temporary, { recursive: true, force: true });
 }

@@ -11,12 +11,12 @@ import (
 	"infinite-canvas/backend/internal/providerpreset"
 )
 
-func beefTVTestBaseURL(ctx context.Context) string {
+func catsTVTestBaseURL(ctx context.Context) string {
 	runtime, ok := RuntimeFromContext(ctx)
 	if !ok {
 		return ""
 	}
-	return strings.TrimSpace(runtime.Endpoints.BeefTVVideoBaseURL)
+	return strings.TrimSpace(runtime.Endpoints.CatsTVVideoBaseURL)
 }
 
 func IsPublicMediaURL(value string) bool {
@@ -37,25 +37,25 @@ func usesSeedanceTaskOptions(config Config) bool {
 		config.InterfaceType == "seedance-videos-compatible"
 }
 
-func IsBeefTVVideoConfig(ctx context.Context, config Config) bool {
-	if testBase := beefTVTestBaseURL(ctx); testBase != "" {
+func IsCatsTVVideoConfig(ctx context.Context, config Config) bool {
+	if testBase := catsTVTestBaseURL(ctx); testBase != "" {
 		got := strings.TrimRight(strings.TrimSpace(config.BaseURL), "/")
 		want := strings.TrimRight(testBase, "/")
 		return got == want || strings.HasPrefix(got, want+"/")
 	}
-	return providerpreset.IsBeefTVEndpoint(config.BaseURL)
+	return providerpreset.IsCatsTVEndpoint(config.BaseURL)
 }
 
-func IsBeefTVSeedancePreuploadConfig(ctx context.Context, config Config) bool {
-	return IsBeefTVVideoConfig(ctx, config) && IsSeedanceVideoConfig(config)
+func IsCatsTVSeedancePreuploadConfig(ctx context.Context, config Config) bool {
+	return IsCatsTVVideoConfig(ctx, config) && IsSeedanceVideoConfig(config)
 }
 
-func requiresBeefTVHTTPReferences(ctx context.Context, config Config) bool {
+func requiresCatsTVHTTPReferences(ctx context.Context, config Config) bool {
 	if UpscaleMediaType(config.Model) != "" {
-		return IsBeefTVVideoConfig(ctx, config)
+		return IsCatsTVVideoConfig(ctx, config)
 	}
-	contract, ok := providerpreset.BeefTVVideoContract(config.Model)
-	return ok && contract.RequiresHTTPReferences && IsBeefTVVideoConfig(ctx, config)
+	contract, ok := providerpreset.CatsTVVideoContract(config.Model)
+	return ok && contract.RequiresHTTPReferences && IsCatsTVVideoConfig(ctx, config)
 }
 
 func IsGrokVideoConfig(config Config) bool {

@@ -12,11 +12,11 @@ import { serveAtelierUpscale } from "./atelier-upscale.mjs";
 const [runtimeDirectory, hostPage, portValue = "38943"] = process.argv.slice(2);
 const port = Number(portValue);
 if (!runtimeDirectory || !hostPage || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("Usage: node scripts/serve-atelier-tools.mjs <staged-runtime> <BeefTV origin> [port]");
+    throw new Error("Usage: node scripts/serve-atelier-tools.mjs <staged-runtime> <CatsTV origin> [port]");
 }
 const root = await realpath(runtimeDirectory);
 const host = new URL(hostPage);
-if (host.origin !== hostPage || !/^https?:$/.test(host.protocol)) throw new Error("Expected the exact BeefTV origin.");
+if (host.origin !== hostPage || !/^https?:$/.test(host.protocol)) throw new Error("Expected the exact CatsTV origin.");
 const mountPath = "/atelier-tools/";
 const runtimeOrigin = `http://127.0.0.1:${port}`;
 // Vite's loopback preview can be opened under either name. Trust only its exact scheme and port.
@@ -26,7 +26,7 @@ if (host.hostname === "127.0.0.1" || host.hostname === "localhost") {
     alias.hostname = host.hostname === "localhost" ? "127.0.0.1" : "localhost";
     hostOrigins.push(alias.origin);
 }
-if (hostOrigins.includes(runtimeOrigin)) throw new Error("The tool runtime and BeefTV require separate origins.");
+if (hostOrigins.includes(runtimeOrigin)) throw new Error("The tool runtime and CatsTV require separate origins.");
 const serveTerrainResource = await createTerrainResourceHost(root);
 const mimeTypes = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
@@ -58,8 +58,8 @@ const server = createServer(async (request, response) => {
         return;
     }
     if (request.url === `${mountPath}image-edit` || request.url === `${mountPath}jianying-draft`) {
-        const pin = process.env.BEEFTV_ATELIER_REALESRGAN_DIR;
-        const runtime = process.env.BEEFTV_ATELIER_CREATIVE_DIR || (pin && dirname(pin));
+        const pin = process.env.CATSTV_ATELIER_REALESRGAN_DIR;
+        const runtime = process.env.CATSTV_ATELIER_CREATIVE_DIR || (pin && dirname(pin));
         const origin = hostOrigins.find(value => value === request.headers.origin);
         response.setHeader("Vary", "Origin");
         if (request.url === `${mountPath}jianying-draft`) await serveJianyingDraft(request, response, origin, runtime);

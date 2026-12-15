@@ -9,7 +9,7 @@ import (
 )
 
 func TestOpsAcceptanceClientCannotBecomeUIOrManageClients(t *testing.T) {
-	t.Setenv("BEEFTV_UI_BOOTSTRAP", "")
+	t.Setenv("CATSTV_UI_BOOTSTRAP", "")
 	h := newDesktopHarness(t)
 	registry := agentops.NewClientRegistry(h.dataDir)
 	for _, mode := range []agentops.ClientMode{agentops.ClientReadOnly, agentops.ClientReadWrite} {
@@ -36,7 +36,7 @@ func TestOpsAcceptanceClientCannotBecomeUIOrManageClients(t *testing.T) {
 					// Exercise handler-level rejection after passing the desktop transport gate.
 					w := h.call(requestOptions{method: route.method, path: route.path, body: `{"kind":"codex","label":"forbidden","mode":"read-write"}`,
 						clientID: client.ID, clientToken: token, launchToken: h.rt.LaunchToken(), uiBootstrap: h.rt.UIBootstrapToken(), origin: "wails://wails",
-						extraHeaders: map[string]string{"X-Beeftv-Ui-Session": uiToken}})
+						extraHeaders: map[string]string{"X-Catstv-Ui-Session": uiToken}})
 					if w.Code != http.StatusForbidden {
 						t.Fatalf("client elevated: %d %s", w.Code, w.Body.String())
 					}
@@ -53,7 +53,7 @@ func TestOpsAcceptanceClientCannotBecomeUIOrManageClients(t *testing.T) {
 }
 
 func TestOpsAcceptanceUIBootstrapCredentialIsolation(t *testing.T) {
-	t.Setenv("BEEFTV_UI_BOOTSTRAP", "")
+	t.Setenv("CATSTV_UI_BOOTSTRAP", "")
 	h := newDesktopHarness(t)
 	foreign := newDesktopHarness(t)
 	for _, tc := range []struct{ name, launch, bootstrap string }{
@@ -82,8 +82,8 @@ func TestOpsAcceptanceUIBootstrapCredentialIsolation(t *testing.T) {
 }
 
 func TestOpsAcceptanceOriginAndLoopbackAtRouter(t *testing.T) {
-	t.Setenv("BEEFTV_ALLOWED_ORIGINS", "https://app.beeftv.local")
-	t.Setenv("BEEFTV_UI_BOOTSTRAP", "")
+	t.Setenv("CATSTV_ALLOWED_ORIGINS", "https://app.beeftv.local")
+	t.Setenv("CATSTV_UI_BOOTSTRAP", "")
 	h := newDesktopHarness(t)
 	client, token, err := agentops.NewClientRegistry(h.dataDir).Register("acceptance", agentops.ClientReadOnly)
 	if err != nil {
@@ -118,9 +118,9 @@ func TestOpsAcceptanceOriginAndLoopbackAtRouter(t *testing.T) {
 				r.Header.Set("X-Forwarded-Host", "127.0.0.1:54321")
 				if ui {
 					r.Header.Set("X-Desktop-Token", h.rt.LaunchToken())
-					r.Header.Set("X-Beeftv-UI-Bootstrap", h.rt.UIBootstrapToken())
+					r.Header.Set("X-Catstv-UI-Bootstrap", h.rt.UIBootstrapToken())
 				} else {
-					r.Header.Set("X-Beeftv-Client", client.ID)
+					r.Header.Set("X-Catstv-Client", client.ID)
 					r.Header.Set("Authorization", "Bearer "+token)
 				}
 				w := httptest.NewRecorder()

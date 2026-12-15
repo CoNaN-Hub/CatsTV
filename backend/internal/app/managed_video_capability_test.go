@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/modelcatalog"
 )
@@ -39,11 +39,11 @@ func TestManagedVideoEnvelopeSendsOnlyDeclaredSoundControl(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case r.URL.Path == "/v1/models":
-					w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
-					_ = json.NewEncoder(w).Encode(map[string]any{"media_protocol": beeftv.MediaDiscovery{Version: beeftv.MediaProtocolVersion, SupportedMediaTypes: []string{"video"}, TaskSubmitURL: "/v1/media/tasks", TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}", UploadsURL: "/v1/media/uploads"}, "data": []any{}})
+					w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
+					_ = json.NewEncoder(w).Encode(map[string]any{"media_protocol": catstv.MediaDiscovery{Version: catstv.MediaProtocolVersion, SupportedMediaTypes: []string{"video"}, TaskSubmitURL: "/v1/media/tasks", TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}", UploadsURL: "/v1/media/uploads"}, "data": []any{}})
 				case r.Method == http.MethodPost && r.URL.Path == "/v1/media/tasks":
 					posts.Add(1)
-					var req beeftv.MediaRequest
+					var req catstv.MediaRequest
 					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 						t.Error(err)
 					}
@@ -64,17 +64,17 @@ func TestManagedVideoEnvelopeSendsOnlyDeclaredSoundControl(t *testing.T) {
 			if err := svc.SaveLocalModelConfig(body); err != nil {
 				t.Fatal(err)
 			}
-			input := generation.Input{Mode: "video", Prompt: "fixture", Config: generation.Config{CredentialRef: beeftv.CredentialRef, MediaProtocolVersion: beeftv.MediaProtocolVersion, APIKey: "fixture", BaseURL: server.URL, Model: modelName, InterfaceType: "stale-plugin", VideoSeconds: "1", VideoGenerateAudio: "false"}}
+			input := generation.Input{Mode: "video", Prompt: "fixture", Config: generation.Config{CredentialRef: catstv.CredentialRef, MediaProtocolVersion: catstv.MediaProtocolVersion, APIKey: "fixture", BaseURL: server.URL, Model: modelName, InterfaceType: "stale-plugin", VideoSeconds: "1", VideoGenerateAudio: "false"}}
 			raw, _ := json.Marshal(input)
 			expires := time.Now().Add(time.Hour)
 			task := model.Task{ID: "video-sound", UserID: "user-1", Type: "canvas_video", Status: model.TaskStatusRunning, InputJSON: string(raw), LeaseOwner: "worker", LeaseExpiresAt: &expires}
-			attempt := &model.RouteAttempt{ID: "video-sound-attempt", TaskID: task.ID, ChannelID: beeftv.ChannelID, Status: "dispatching", DispatchState: "dispatching", StartedAt: time.Now()}
+			attempt := &model.RouteAttempt{ID: "video-sound-attempt", TaskID: task.ID, ChannelID: catstv.ChannelID, Status: "dispatching", DispatchState: "dispatching", StartedAt: time.Now()}
 			for _, row := range []any{&task, attempt} {
 				if err := db.Create(row).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
-			ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+			ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 			ctx = svc.bindGenerationRuntime(ctx, generation.CallMeta{UserID: task.UserID, TaskID: task.ID, TaskType: task.Type})
 			ctx = context.WithValue(withProviderSubmissionKey(ctx, attempt), imageTaskContext{}, task)
 			if _, err := generation.Execute(ctx, input); err == nil || posts.Load() != 1 {
@@ -118,7 +118,7 @@ func TestManagedVideoUsesSavedAccountCapabilityInsteadOfRequest(t *testing.T) {
 	}
 	write("server-v2", server)
 	forged := "forged-request-version"
-	input := generation.Input{Mode: "video", Config: generation.Config{CredentialRef: managedBeefTVRef, Model: name, InterfaceType: "newapi", BaseURL: "https://beeftv.app", VideoSeconds: "1", VideoCapabilitiesVersion: &forged, CapabilityConfig: modelcatalog.DefaultModelCapabilityConfigForModel("newapi", name)}, ReferenceImages: []generation.Media{{Bytes: 100 << 20, Width: 64, Height: 64}}}
+	input := generation.Input{Mode: "video", Config: generation.Config{CredentialRef: managedCatsTVRef, Model: name, InterfaceType: "newapi", BaseURL: "https://beeftv.app", VideoSeconds: "1", VideoCapabilitiesVersion: &forged, CapabilityConfig: modelcatalog.DefaultModelCapabilityConfigForModel("newapi", name)}, ReferenceImages: []generation.Media{{Bytes: 100 << 20, Width: 64, Height: 64}}}
 	if err := validate(&input); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestManagedVideoCreateTaskUsesCurrentAccountCatalog(t *testing.T) {
 			}
 			forged := modelcatalog.DefaultModelCapabilityConfigForModel("newapi", modelName)
 			forged.Video.Duration = modelcatalog.VideoDurationConfig{Selection: "range", Min: 1, Max: 30, Step: 1, Default: 9}
-			request := CreateTaskRequest{Type: "canvas_video", Prompt: "local admission fixture", Model: modelName, Operation: "text_to_video", Input: map[string]any{"mode": "video", "prompt": "local admission fixture", "config": map[string]any{"channelId": "beeftv", "credentialRef": managedBeefTVRef, "model": modelName, "interfaceType": "newapi", "videoSeconds": tc.seconds, "videoCapabilitiesVersion": "forged-request-version", "capabilityConfig": forged}}}
+			request := CreateTaskRequest{Type: "canvas_video", Prompt: "local admission fixture", Model: modelName, Operation: "text_to_video", Input: map[string]any{"mode": "video", "prompt": "local admission fixture", "config": map[string]any{"channelId": "beeftv", "credentialRef": managedCatsTVRef, "model": modelName, "interfaceType": "newapi", "videoSeconds": tc.seconds, "videoCapabilitiesVersion": "forged-request-version", "capabilityConfig": forged}}}
 			task, err := svc.CreateTask("user", request)
 			if err != nil || task == nil {
 				t.Fatalf("task rejected: %v", err)

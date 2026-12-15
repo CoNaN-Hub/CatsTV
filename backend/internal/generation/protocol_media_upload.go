@@ -50,7 +50,7 @@ func prepareProtocolMediaUploads(ctx context.Context, userID string, input *Inpu
 		prepared.Mask = &maskCopy
 	}
 
-	for _, group := range BeefTVSeedanceMediaGroups(&prepared) {
+	for _, group := range CatsTVSeedanceMediaGroups(&prepared) {
 		for index := range group.items {
 			if err := uploadOneProtocolMedia(ctx, userID, input.Config, meta, upload, auth, group.kind, index, &group.items[index]); err != nil {
 				return err

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const windowsPipePrefix = `\\.\pipe\beeftv-`
+const windowsPipePrefix = `\\.\pipe\catstv-`
 
 // WorkspaceEndpoint returns the platform default local IPC endpoint for a
 // desktop workspace, or empty when local IPC is not enabled by default.
@@ -35,8 +35,8 @@ func WorkspaceEndpoint(dataDir string) string {
 // from the authentication instance nonce), or empty when inherited TCP FDs are used.
 func AgentHostEndpoint() string {
 	id := randomEndpointID()
-	if override := strings.TrimSpace(os.Getenv("BEEFTV_AGENT_IPC_DIR")); override != "" {
-		candidate := filepath.Join(override, "beeftv-agent-"+id[:16]+".sock")
+	if override := strings.TrimSpace(os.Getenv("CATSTV_AGENT_IPC_DIR")); override != "" {
+		candidate := filepath.Join(override, "catstv-agent-"+id[:16]+".sock")
 		if ValidEndpoint(candidate) {
 			return candidate
 		}
@@ -60,7 +60,7 @@ func IsTransientSecurityError(err error) bool {
 	return isTransientPlatformSecurityError(err)
 }
 
-// ValidEndpoint validates that endpoint is a well-formed BeefTV local IPC path.
+// ValidEndpoint validates that endpoint is a well-formed CatsTV local IPC path.
 func ValidEndpoint(endpoint string) bool {
 	trimmed := strings.TrimSpace(endpoint)
 	if trimmed == "" || strings.ContainsRune(trimmed, 0) {

@@ -194,7 +194,7 @@ beforeAll(async () => {
             }
             if (body.goalRevision) {
                 if (body.message === "模拟失效的任务") return Response.json({ reason: "invalid_goal_revision" }, {
-                    status: 400, headers: { "X-Beeftv-Turn-Admission": "admitted" },
+                    status: 400, headers: { "X-Catstv-Turn-Admission": "admitted" },
                 });
                 dispatchRequests.push(body);
                 if (body.canvasId === "media") {
@@ -361,7 +361,7 @@ test("dispatch routes isolate specialists, keep the canvas and deliver follow-up
     page.setDefaultTimeout(5000);
     try {
         await page.goto(server.url.toString() + "?dispatchFixture");
-        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await main.getByText("本轮交付摘要").waitFor();
         expect(await main.getByText("内部制作流程").count()).toBe(0);
         await main.getByRole("button", { name: "生成", exact: true }).waitFor();
@@ -448,7 +448,7 @@ test("live dispatch stays out of the project tree and existing task addresses st
     page.setDefaultTimeout(5000);
     try {
         await page.goto(new URL("/canvas/stream?stream&dispatchFixture&treeFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await page.getByRole("button", { name: "启动测试回合" }).click();
         await main.getByRole("status", { name: "助手正在思考" }).waitFor();
         const workspace = page.getByRole("navigation", { name: "工作区" });
@@ -641,7 +641,7 @@ test("adjusting a running project opens its main conversation and submits a proj
         await page.goto(new URL("/canvas/engine?engine&dispatchFixture&dispatch=1", server.url).href);
         const hub = page.getByRole("complementary", { name: "Super Agent 调度总台" });
         await hub.getByRole("button", { name: "调整此工程" }).click();
-        const sidebar = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const sidebar = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await sidebar.getByText("调整工程 · 交付短片方案").waitFor();
         await sidebar.getByRole("textbox", { name: "给助手的消息" }).fill("把开场分镜改成每镜 6 秒");
         await page.reload();
@@ -707,7 +707,7 @@ test("Super Agent shows a pending quote only on the latest turn and submits once
     page.setDefaultTimeout(5000);
     try {
         await page.goto(new URL("/canvas/engine?engine&stream&dispatchFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         const confirm = main.getByRole("button", { name: "确认生成 1 张图片" });
         await main.getByText("预计费用 ¥0.40").waitFor();
         await main.locator(".canvas-assistant-turn").filter({ hasText: "换成港口" }).getByText("港口片头图").waitFor();
@@ -732,7 +732,7 @@ test("a completed goal summary refreshes main history without replacing the draf
     page.setDefaultTimeout(7000);
     try {
         await page.goto(new URL("/canvas/engine?engine&stream&dispatchFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await main.getByText("制作开场分镜", { exact: true }).waitFor();
         await main.getByText("正在整理交付总结。").waitFor();
         const input = main.getByRole("textbox");
@@ -771,7 +771,7 @@ test("an automatic summary can be recognized by its turn ID without restoring th
     page.setDefaultTimeout(7000);
     try {
         await page.goto(new URL("/canvas/engine?engine&dispatchFixture", server.url).href);
-        const main = page.getByRole("complementary", { name: "Cat‘s TV Agent" });
+        const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await main.getByText("正在整理交付总结。").waitFor();
         expect(await main.getByText("合成的内部总结要求").count()).toBe(0);
         engineHistoryPlan = { goal: "原制作计划", items: [{ id: "step", title: "不重新显示的制作步骤", status: "blocked" }] };

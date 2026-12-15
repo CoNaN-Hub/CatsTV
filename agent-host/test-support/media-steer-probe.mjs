@@ -11,7 +11,7 @@ import { serveEmptyHostState } from './skill-context-fixture.mjs';
 
 const root = path.resolve(process.argv[2] || '.');
 const destination = process.argv[3];
-const scratch = mkdtempSync(path.join(tmpdir(), 'beeftv media steer '));
+const scratch = mkdtempSync(path.join(tmpdir(), 'catstv media steer '));
 const hostAuth = 'synthetic-host-credential-not-real';
 const model = 'gemini-synthetic-flash';
 const requests = [], seen = [], results = [], httpObservations = [];
@@ -56,14 +56,14 @@ function part(bytes, mimeType, type, bad = false) {
 }
 const ops = createServer(async (req, res) => {
   res.setHeader('content-type', 'application/json');
-  if (req.headers['x-beeftv-agent-token'] !== hostAuth) return res.writeHead(403).end('{}');
+  if (req.headers['x-catstv-agent-token'] !== hostAuth) return res.writeHead(403).end('{}');
   if(serveEmptyHostState(req,res))return;
   if (req.method === 'GET' && req.url === '/api/ops') return res.end(JSON.stringify({ code: 0, data: { ops: descriptors } }));
   if (req.url.startsWith('/api/assistant/runtime/turns/')) {
     const turnId = decodeURIComponent(req.url.split('/')[5] || '');
     return res.end(JSON.stringify({ code: 0, data: { turnId, canvasId: turnCanvas.get(turnId) || 'canvas', permissionMode: 'canvas', open: true } }));
   }
-  const body = await readJSON(req); seen.push({ path: req.url, body, turn: req.headers['x-beeftv-agent-turn'] });
+  const body = await readJSON(req); seen.push({ path: req.url, body, turn: req.headers['x-catstv-agent-turn'] });
   const result = req.url.endsWith('media.overview') ? { content: [part(jpeg, 'image/jpeg', 'image', mode === 'bad-hash')] }
     : req.url.endsWith('media.inspect') ? { content: [mode === 'video' ? part(video, 'video/mp4', 'media') : part(wav, 'audio/wav', 'media')] } : { nodeId: 'n1', revision: 2 };
   res.end(JSON.stringify({ code: 0, data: { op: req.url.split('/').at(-1), replayed: false, result } }));
@@ -71,7 +71,7 @@ const ops = createServer(async (req, res) => {
 async function request(route, body) {
   if (body && body.turnId && body.canvasId) turnCanvas.set(body.turnId, body.canvasId);
   const response = await fetch(base + route, { method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json', 'X-Beeftv-Agent-Token': hostAuth },
+    headers: { 'content-type': 'application/json', 'X-Catstv-Agent-Token': hostAuth },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25000) });
   const text = await response.text();
   let events = []; try { events = text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch {}
@@ -102,9 +102,9 @@ try {
   const reservation = createServer(), hostPort = await listen(reservation); await new Promise(resolve => reservation.close(resolve));
   base = `http://127.0.0.1:${hostPort}`;
   child = spawn(process.execPath, [path.join(root, 'agent-host/server.mjs')], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: {
-    ...process.env, BEEFTV_AGENT_DATA_DIR: scratch, BEEFTV_AGENT_PORT: String(hostPort), BEEFTV_OPS_URL: `http://127.0.0.1:${opsPort}/api`,
-    BEEFTV_AGENT_HOST_TOKEN: hostAuth, BEEFTV_AGENT_API_KEY: 'synthetic-only', BEEFTV_AGENT_MODEL: model, BEEFTV_AGENT_API: 'openai-completions',
-    BEEFTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, BEEFTV_AGENT_MAX_REQUESTS_PER_TURN: '12', BEEFTV_AGENT_MAX_TOOL_STEPS_PER_TURN: '12',
+    ...process.env, CATSTV_AGENT_DATA_DIR: scratch, CATSTV_AGENT_PORT: String(hostPort), CATSTV_OPS_URL: `http://127.0.0.1:${opsPort}/api`,
+    CATSTV_AGENT_HOST_TOKEN: hostAuth, CATSTV_AGENT_API_KEY: 'synthetic-only', CATSTV_AGENT_MODEL: model, CATSTV_AGENT_API: 'openai-completions',
+    CATSTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, CATSTV_AGENT_MAX_REQUESTS_PER_TURN: '12', CATSTV_AGENT_MAX_TOOL_STEPS_PER_TURN: '12',
   } });
   child.stdout.on('data', data => { hostLog += data; }); child.stderr.on('data', data => { hostLog += data; });
   for (let attempt = 0; attempt < 100; attempt++) { try { if ((await fetch(base + '/health')).ok) break; } catch {} if (child.exitCode !== null) throw Error(hostLog); await delay(100); }

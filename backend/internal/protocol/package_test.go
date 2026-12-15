@@ -32,14 +32,14 @@ func TestParsePluginPackageRejectsFilesOutsidePackageRoots(t *testing.T) {
 	}
 }
 
-func TestPluginPackageUsesBeefTVFormat(t *testing.T) {
+func TestPluginPackageUsesCatsTVFormat(t *testing.T) {
 	if PluginPackageFormat != "beeftv.plugin/package-v1" {
 		t.Fatalf("package format = %q", PluginPackageFormat)
 	}
 }
 
-func TestPluginPackageUsesBeefTVFileExtension(t *testing.T) {
-	if PluginPackageExtension != ".beeftv-plugin" {
+func TestPluginPackageUsesCatsTVFileExtension(t *testing.T) {
+	if PluginPackageExtension != ".catstv-plugin" {
 		t.Fatalf("package extension = %q", PluginPackageExtension)
 	}
 }
@@ -98,15 +98,15 @@ func TestParsePluginPackageDirValidatesPiPackageAndClientCanvasNode(t *testing.T
 		t.Fatal(err)
 	}
 	packageJSON := []byte(`{
-		"name": "@beeftv/plugin-storyboard-grid",
+		"name": "@catstv/plugin-storyboard-grid",
 		"version": "1.2.0",
 		"description": "分镜九宫格拆解与合成插件",
-		"author": {"name": "BeefTV"},
+		"author": {"name": "CatsTV"},
 		"pi": {
 			"extensions": ["./extensions/index.ts"],
 			"skills": ["./skills"]
 		},
-		"beeftv": {
+		"catstv": {
 			"id": "storyboard-grid",
 			"displayName": "分镜九宫格",
 			"client": "./dist/client.js",
@@ -134,7 +134,7 @@ func TestParsePluginPackageDirValidatesPiPackageAndClientCanvasNode(t *testing.T
 	if pkg.Manifest.Metadata.ID != "storyboard-grid" || pkg.Manifest.Metadata.Name != "分镜九宫格" || pkg.Manifest.Metadata.Version != "1.2.0" {
 		t.Fatalf("unexpected manifest metadata: %#v", pkg.Manifest.Metadata)
 	}
-	if pkg.Manifest.Metadata.Vendor != "BeefTV" || pkg.Manifest.Metadata.Documentation != "# 分镜九宫格插件" {
+	if pkg.Manifest.Metadata.Vendor != "CatsTV" || pkg.Manifest.Metadata.Documentation != "# 分镜九宫格插件" {
 		t.Fatalf("unexpected vendor/docs: %#v", pkg.Manifest.Metadata)
 	}
 	if pkg.Manifest.Client != "./dist/client.js" {
@@ -191,7 +191,7 @@ func TestParsePluginPackageDirAcceptsPlainPiPackage(t *testing.T) {
 	}
 	pkg, err := ParsePluginPackageDir(dir)
 	if err != nil {
-		t.Fatalf("a pi package without a beeftv field must install: %v", err)
+		t.Fatalf("a pi package without a catstv field must install: %v", err)
 	}
 	if pkg.Manifest.Metadata.ID != "someone-pi-web-tools" || pkg.Manifest.Metadata.Version != "2.0.0" || len(pkg.ExtensionPaths) != 1 {
 		t.Fatalf("unexpected parse: %#v", pkg.Manifest.Metadata)
@@ -202,6 +202,6 @@ func TestParsePluginPackageDirAcceptsPlainPiPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ParsePluginPackageDir(empty); err == nil {
-		t.Fatal("a package with neither beeftv nor pi resources is not a plugin")
+		t.Fatal("a package with neither catstv nor pi resources is not a plugin")
 	}
 }

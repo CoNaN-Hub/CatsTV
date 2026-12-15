@@ -46,14 +46,14 @@ func TestReferenceRecoveryEvidenceSurvivesSQLiteAndDiagnosticZIP(t *testing.T) {
 	}))
 	serverURL = server.URL
 	defer server.Close()
-	ctx := generation.WithRuntime(context.Background(), generation.Runtime{Endpoints: generation.Endpoints{BeefTVVideoBaseURL: server.URL}})
+	ctx := generation.WithRuntime(context.Background(), generation.Runtime{Endpoints: generation.Endpoints{CatsTVVideoBaseURL: server.URL}})
 	ctx, recorder := withTaskRequestEvidence(ctx)
 	input := generation.Input{
 		Mode:            "video",
 		Config:          generation.Config{BaseURL: server.URL + "/v1", APIKey: "k", InterfaceType: "newapi-channel-1", Model: "seedance-2.0"},
 		ReferenceImages: []generation.Media{{DataURL: testReferenceImageDataURL, MimeType: "image/png"}},
 	}
-	uploadErr := generation.PrepareBeefTVVideoReferences(ctx, input.Config, &input, nil)
+	uploadErr := generation.PrepareCatsTVVideoReferences(ctx, input.Config, &input, nil)
 	mu.Lock()
 	defer mu.Unlock()
 	if uploadErr == nil || creates != 1 || puts != 3 || confirms != 3 || other != 0 {

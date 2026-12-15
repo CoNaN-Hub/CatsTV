@@ -139,7 +139,7 @@ var linkOwnedFile = os.Link
 
 func writeOwnedFileExclusive(dest string, body io.Reader) (returnErr error) {
 	directory := filepath.Dir(dest)
-	temporary, err := os.CreateTemp(directory, ".beeftv-save-*")
+	temporary, err := os.CreateTemp(directory, ".catstv-save-*")
 	if err != nil {
 		return errors.New("无法写入所选位置")
 	}
@@ -203,7 +203,7 @@ func writeOwnedFileWith(dest string, src *os.File, write func(io.Writer) error) 
 		return err
 	}
 	directory := filepath.Dir(dest)
-	temporary, err := os.CreateTemp(directory, ".beeftv-save-*")
+	temporary, err := os.CreateTemp(directory, ".catstv-save-*")
 	if err != nil {
 		return errors.New("无法写入所选位置")
 	}

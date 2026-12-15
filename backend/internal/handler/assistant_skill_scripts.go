@@ -35,11 +35,11 @@ func registerAssistantSkillScriptRoutes(
 	requireOwnedCanvas func(*gin.Context, string) (json.RawMessage, bool),
 ) {
 	r.POST("/assistant/turns/:turnId/script-proposals/:proposalId/run", func(c *gin.Context) {
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
+		if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" || isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,
 				"reason": "agent_token_cannot_approve",
-				"msg":    "Agent 自身的凭据不能批准脚本运行，请在 Cat‘s TV 界面确认",
+				"msg":    "Agent 自身的凭据不能批准脚本运行，请在 Cat’s TV 界面确认",
 			})
 			return
 		}

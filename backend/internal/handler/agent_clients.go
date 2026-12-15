@@ -75,7 +75,7 @@ func RegisterAgentClientRoutes(r gin.IRouter, svc ownerCredentialDirs, clients a
 		kind := agentops.NormalizeClientKind(req.Kind)
 		cliPath, available := integrationCLIPath()
 		if !available {
-			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 Cat‘s TV。", nil))
+			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 Cat’s TV。", nil))
 			return
 		}
 		dataDir, err := filepath.Abs(svc.DataDir())
@@ -121,7 +121,7 @@ func failAgentOps(c *gin.Context, err error) {
 // requireDesktopUITrust 复用签发内置 UI 会话的同一条信任链。
 // 外部客户端凭据在这里没有任何作用：它只能操作工作区，不能签发或吊销凭据。
 func requireDesktopUITrust(c *gin.Context, svc ownerCredentialDirs, desktopTrust func(*http.Request) bool) bool {
-	if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
+	if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" {
 		fail(c, http.StatusForbidden, app.BadAuthRequest("外部客户端不能管理客户端凭据"))
 		return false
 	}
@@ -129,8 +129,8 @@ func requireDesktopUITrust(c *gin.Context, svc ownerCredentialDirs, desktopTrust
 		fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求"))
 		return false
 	}
-	ownerOK := agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner")))
-	devBootstrap := strings.TrimSpace(os.Getenv("BEEFTV_UI_BOOTSTRAP")) == "1"
+	ownerOK := agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Catstv-Owner")))
+	devBootstrap := strings.TrimSpace(os.Getenv("CATSTV_UI_BOOTSTRAP")) == "1"
 	desktopShell := desktopTrust != nil && desktopTrust(c.Request)
 	if !ownerOK && !devBootstrap && !desktopShell {
 		fail(c, http.StatusForbidden, app.BadAuthRequest("管理客户端凭据需要 owner 凭据或桌面界面"))
@@ -173,15 +173,15 @@ func clientView(item agentops.ClientRegistration) gin.H {
 // bundledCLIPath 给出随包 CLI 的绝对路径。
 //
 // 安装版里 CLI 在主程序旁边的 cli 目录里：macOS 是
-// BeefTV.app/Contents/MacOS/cli/beeftv，Windows 是 BeefTV.exe 旁边的 cli\beeftv.exe。
-// 它不能直接放在主程序同一层：macOS 与 Windows 的文件名都不分大小写，beeftv 会和
-// BeefTV / BeefTV.exe 变成同一个文件，把主程序覆盖掉。
+// CatsTV.app/Contents/MacOS/cli/catstv，Windows 是 CatsTV.exe 旁边的 cli\catstv.exe。
+// 它不能直接放在主程序同一层：macOS 与 Windows 的文件名都不分大小写，catstv 会和
+// CatsTV / CatsTV.exe 变成同一个文件，把主程序覆盖掉。
 //
-// 缺失时不回退 PATH：Windows 会把 beeftv.exe 解析成桌面主程序 BeefTV.exe。
+// 缺失时不回退 PATH：Windows 会把 catstv.exe 解析成桌面主程序 CatsTV.exe。
 func bundledCLIPath() (string, bool) {
-	name := "beeftv"
+	name := "catstv"
 	if runtime.GOOS == "windows" {
-		name = "beeftv.exe"
+		name = "catstv.exe"
 	}
 	executable, err := os.Executable()
 	if err != nil {
@@ -198,13 +198,13 @@ func bundledCLIPath() (string, bool) {
 	return candidate, true
 }
 
-// cliInstallCommand 把随包 CLI 接到用户的 PATH 上，方便在终端直接敲 beeftv。
+// cliInstallCommand 把随包 CLI 接到用户的 PATH 上，方便在终端直接敲 catstv。
 func cliInstallCommand(cliPath string) string {
 	if runtime.GOOS == "windows" {
 		dir := filepath.Dir(cliPath)
 		return `[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ` + shellQuote(";"+dir) + `, "User")`
 	}
-	return "ln -sf " + shellQuote(cliPath) + " /usr/local/bin/beeftv"
+	return "ln -sf " + shellQuote(cliPath) + " /usr/local/bin/catstv"
 }
 
 // clientSetup 生成可直接粘贴的接入配置。命令里带的是客户端自己的凭据，
@@ -214,22 +214,22 @@ func clientSetup(kind agentops.ClientKind, cliPath, dataDir string, reg agentops
 	serveArgs := strings.Join(launch.Args, " ")
 	switch kind {
 	case agentops.ClientKindWorkBuddy, agentops.ClientKindAntigravity:
-		return gin.H{"kind": string(kind), "title": "将 Cat‘s TV 合并到 " + agentconnect.DisplayName(kind) + " 的 MCP 配置",
+		return gin.H{"kind": string(kind), "title": "将 Cat’s TV 合并到 " + agentconnect.DisplayName(kind) + " 的 MCP 配置",
 			"json": mcpServersJSON(launch)}
 	case agentops.ClientKindCodex:
-		command := "codex mcp add beeftv" +
-			" --env BEEFTV_DATA_DIR=" + shellQuote(dataDir) +
-			" --env BEEFTV_CLIENT_ID=" + shellQuote(reg.ID) +
-			" --env BEEFTV_CLIENT_TOKEN=" + shellQuote(token) +
+		command := "codex mcp add catstv" +
+			" --env CATSTV_DATA_DIR=" + shellQuote(dataDir) +
+			" --env CATSTV_CLIENT_ID=" + shellQuote(reg.ID) +
+			" --env CATSTV_CLIENT_TOKEN=" + shellQuote(token) +
 			" -- " + shellQuote(launch.Command) + " " + serveArgs
-		return gin.H{"kind": string(kind), "title": "在 Codex 里加上 Cat‘s TV", "command": command}
+		return gin.H{"kind": string(kind), "title": "在 Codex 里加上 Cat’s TV", "command": command}
 	case agentops.ClientKindClaude:
-		command := "claude mcp add beeftv --scope user" +
-			" -e BEEFTV_DATA_DIR=" + shellQuote(dataDir) +
-			" -e BEEFTV_CLIENT_ID=" + shellQuote(reg.ID) +
-			" -e BEEFTV_CLIENT_TOKEN=" + shellQuote(token) +
+		command := "claude mcp add catstv --scope user" +
+			" -e CATSTV_DATA_DIR=" + shellQuote(dataDir) +
+			" -e CATSTV_CLIENT_ID=" + shellQuote(reg.ID) +
+			" -e CATSTV_CLIENT_TOKEN=" + shellQuote(token) +
 			" -- " + shellQuote(launch.Command) + " " + serveArgs
-		return gin.H{"kind": string(kind), "title": "在 Claude Code 里加上 Cat‘s TV", "command": command}
+		return gin.H{"kind": string(kind), "title": "在 Claude Code 里加上 Cat’s TV", "command": command}
 	case agentops.ClientKindClaudeDesktop:
 		return gin.H{"kind": string(kind), "title": "在 Claude Desktop 的开发者设置中编辑配置",
 			"json": mcpServersJSON(launch)}
@@ -243,7 +243,7 @@ func clientSetup(kind agentops.ClientKind, cliPath, dataDir string, reg agentops
 }
 
 func mcpServersJSON(launch agentconnect.LaunchSpec) string {
-	payload := map[string]any{"mcpServers": map[string]any{"beeftv": map[string]any{
+	payload := map[string]any{"mcpServers": map[string]any{"catstv": map[string]any{
 		"command": launch.Command,
 		"args":    launch.Args,
 		"env":     launch.EnvMap(),

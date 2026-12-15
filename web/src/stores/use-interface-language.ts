@@ -9,4 +9,4 @@ export const useInterfaceLanguage = create<{
 }>()(persist(set => ({
     language: "zh-CN",
     setLanguage: language => set({ language }),
-}), { name: "beeftv:interface-language" }));
+}), { name: "catstv:interface-language" }));

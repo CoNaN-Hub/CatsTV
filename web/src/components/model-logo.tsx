@@ -6,7 +6,7 @@ import { toc } from "@lobehub/icons/es/toc";
 
 import { cn } from "@/lib/utils";
 import ll2Logo from "../../../assets/readme/partner-ll2.png";
-import { YSDUI_CHANNEL_ICON, YSDUI_CHANNEL_NAME, renderYsduiLogoSvg } from "../../../plugin-packages/beeftv-plugin-ysdui/client/index.js";
+import { YSDUI_CHANNEL_ICON, YSDUI_CHANNEL_NAME, renderYsduiLogoSvg } from "../../../plugin-packages/catstv-plugin-ysdui/client/index.js";
 
 type LobeIconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
 

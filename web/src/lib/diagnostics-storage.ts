@@ -6,7 +6,7 @@ import { scopedStorageKey } from "@/lib/user-scope";
 export const DIAGNOSTICS_DB_NAME = "beeftv-diagnostics-events";
 export const DIAGNOSTICS_EVENTS_STORE_NAME = "events";
 
-const LEGACY_RESOURCE_BLOB_PURGE_FLAG = "beeftv-legacy-resource-blob-idb-purged-v1";
+const LEGACY_RESOURCE_BLOB_PURGE_FLAG = "catstv-legacy-resource-blob-idb-purged-v1";
 
 let diagnosticsForage: LocalForage | undefined;
 let diagnosticsStoreFactory: (() => LocalForage) | undefined;

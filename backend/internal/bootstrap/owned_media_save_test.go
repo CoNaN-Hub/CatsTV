@@ -57,7 +57,7 @@ func TestSanitizeSaveFileNameStripsPathsAndIllegalCharacters(t *testing.T) {
 	if got := SanitizeSaveFileName("aux.mp4"); got != "未命名媒体.mp4" {
 		t.Fatalf("reserved stem media extension lost: %q", got)
 	}
-	if got := SanitizeSaveFileNameWithFallbackStem("CON.zip", "beeftv-diagnostics"); got != "beeftv-diagnostics.zip" {
+	if got := SanitizeSaveFileNameWithFallbackStem("CON.zip", "catstv-diagnostics"); got != "catstv-diagnostics.zip" {
 		t.Fatalf("windows device name = %q", got)
 	}
 }
@@ -210,8 +210,8 @@ func TestWriteOwnedArtifactExclusiveRefusesOverwriteAndCleansFailedWrite(t *test
 func TestReplaceFileLeavesAdjacentOldFileAlone(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "keep.bin")
-	adjacent := dest + ".beeftv-old"
-	tmp := filepath.Join(dir, ".beeftv-save-x")
+	adjacent := dest + ".catstv-old"
+	tmp := filepath.Join(dir, ".catstv-save-x")
 	if err := os.WriteFile(dest, []byte("ORIGINAL"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestReplaceFileLeavesAdjacentOldFileAlone(t *testing.T) {
 func TestReplaceFileFailurePreservesOriginalAndAdjacentOld(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "keep.bin")
-	adjacent := dest + ".beeftv-old"
+	adjacent := dest + ".catstv-old"
 	if err := os.Mkdir(dest, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func assertNoSaveTemps(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".beeftv-save-") {
+		if strings.HasPrefix(entry.Name(), ".catstv-save-") {
 			t.Fatalf("leftover temp %s", entry.Name())
 		}
 	}

@@ -34,7 +34,7 @@ func TestGoalTaskOwnerUIAndSummaryRuntimeRoutes(t *testing.T) {
 	}
 	taskURL := "/assistant/goals/" + goal.ID + "/tasks/one"
 	const summaryURL = "/assistant/runtime/goals/summary/"
-	host := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
+	host := map[string]string{"X-Catstv-Agent-Token": assistantTestHostToken}
 	if got := env.callWithHeaders(t, http.MethodPost, taskURL+"/cancel", "", host); got.Code != http.StatusForbidden {
 		t.Fatalf("host used the UI task action: %d %s", got.Code, got.Body)
 	}
@@ -42,7 +42,7 @@ func TestGoalTaskOwnerUIAndSummaryRuntimeRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	headers := map[string]string{"X-Beeftv-Client": client.ID, "Authorization": "Bearer " + token}
+	headers := map[string]string{"X-Catstv-Client": client.ID, "Authorization": "Bearer " + token}
 	if got := env.callWithHeaders(t, http.MethodPost, taskURL+"/cancel", "", headers); got.Code != http.StatusForbidden ||
 		!strings.Contains(got.Body.String(), "goal_task_owner_required") {
 		t.Fatalf("registered write client used owner UI action: %d %s", got.Code, got.Body)
@@ -141,7 +141,7 @@ func TestGoalDynamicRuntimeRoutesRequireHostAndScopePlanningTurn(t *testing.T) {
 	if got := env.call(t, http.MethodPost, runtime+goal.ID+"/mutate", mutation); got.Code != http.StatusForbidden {
 		t.Fatalf("UI used the host-only mutation route: %d %s", got.Code, got.Body)
 	}
-	host := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
+	host := map[string]string{"X-Catstv-Agent-Token": assistantTestHostToken}
 	for range 2 {
 		got := env.callWithHeaders(t, http.MethodPost, runtime+"request-prerequisite", string(request), host)
 		if view := decodeEnvelope(t, got); got.Code != http.StatusOK || view["planVersion"] != float64(2) || view["mutationCount"] != float64(1) {
@@ -153,11 +153,11 @@ func TestGoalDynamicRuntimeRoutesRequireHostAndScopePlanningTurn(t *testing.T) {
 	if err := turns.BindDurableSession(owner.ID, unrelated, "durable:00000000-0000-4000-8000-000000000002", false); err != nil {
 		t.Fatal(err)
 	}
-	host["X-Beeftv-Agent-Turn"] = unrelated
+	host["X-Catstv-Agent-Turn"] = unrelated
 	if got := env.callWithHeaders(t, http.MethodPost, runtime+goal.ID+"/mutate", mutation, host); got.Code != http.StatusForbidden {
 		t.Fatalf("another session altered the goal: %d %s", got.Code, got.Body)
 	}
-	host["X-Beeftv-Agent-Turn"] = source
+	host["X-Catstv-Agent-Turn"] = source
 	got := env.callWithHeaders(t, http.MethodPost, runtime+goal.ID+"/mutate", mutation, host)
 	view := decodeEnvelope(t, got)
 	if got.Code != http.StatusOK || view["planVersion"] != float64(3) || view["mutationCount"] != float64(2) {

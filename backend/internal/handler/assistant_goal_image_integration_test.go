@@ -25,7 +25,7 @@ func TestGoalImageGrantRequiresUISessionEvenForWritableClient(t *testing.T) {
 	env := newAssistantTestEnv(t,nil)
 	client,token,err := env.clients.RegisterKind("codex","ui-session",agentops.ClientReadWrite)
 	if err != nil { t.Fatal(err) }
-	headers := map[string]string{"X-Beeftv-Client":client.ID,"Authorization":"Bearer "+token,"X-Beeftv-Ui-Session":""}
+	headers := map[string]string{"X-Catstv-Client":client.ID,"Authorization":"Bearer "+token,"X-Catstv-Ui-Session":""}
 	path := "/assistant/canvases/"+env.canvasID+"/goal-image-authorization"
 	for _,method := range []string{http.MethodPut,http.MethodDelete} {
 		got := env.callWithHeaders(t,method,path,`{"count":2,"minutes":30}`,headers)
@@ -183,8 +183,8 @@ func TestGoalImageAndVoiceParallelWithOneGrantAndScopedRevision(t *testing.T) {
 	defer releaseOldOnce()
 	defer releaseVoiceOnce()
 	provider := modelServer.URL + "/v1"
-	t.Setenv("BEEFTV_GOAL_MOCK_IMAGE_MODEL", "harbor::image")
-	t.Setenv("BEEFTV_GOAL_MOCK_IMAGE_URL", provider)
+	t.Setenv("CATSTV_GOAL_MOCK_IMAGE_MODEL", "harbor::image")
+	t.Setenv("CATSTV_GOAL_MOCK_IMAGE_URL", provider)
 	if err := env.service.SaveLocalModelConfig(harborModelConfig(t, provider)); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestGoalImageAndVoiceParallelWithOneGrantAndScopedRevision(t *testing.T) {
 	}()
 	authPath := "/assistant/canvases/" + env.canvasID + "/goal-image-authorization"
 	payload := `{"count":2,"minutes":30}`
-	if reject := env.callWithHeaders(t, http.MethodPut, authPath, payload, map[string]string{"X-Beeftv-Ui-Session": env.uiToken, "X-Beeftv-Client": "unauthorized-agent"}); reject.Code != 403 {
+	if reject := env.callWithHeaders(t, http.MethodPut, authPath, payload, map[string]string{"X-Catstv-Ui-Session": env.uiToken, "X-Catstv-Client": "unauthorized-agent"}); reject.Code != 403 {
 		t.Fatalf("agent was able to grant its own budget: %d %s", reject.Code, reject.Body.String())
 	}
 	grant := decodeEnvelope(t, env.call(t, http.MethodPut, authPath, payload))
@@ -302,7 +302,7 @@ func goalImageFixtureInput(messages []struct {
 		}
 		var input string
 		if json.Unmarshal(message.Content, &input) == nil {
-			if input != "" && !strings.HasPrefix(input, "<beeftv_") {
+			if input != "" && !strings.HasPrefix(input, "<catstv_") {
 				text = input
 			}
 			continue
@@ -315,7 +315,7 @@ func goalImageFixtureInput(messages []struct {
 			continue
 		}
 		for _, part := range parts {
-			if part.Text != "" && !strings.HasPrefix(part.Text, "<beeftv_") {
+			if part.Text != "" && !strings.HasPrefix(part.Text, "<catstv_") {
 				text = part.Text
 			}
 			if part.ImageURL.URL != "" {

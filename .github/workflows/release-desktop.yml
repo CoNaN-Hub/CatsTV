@@ -22,11 +22,11 @@ permissions:
 
 env:
   GOTOOLCHAIN: local
-  BEEFTV_UPDATER_FEED_URL: https://updates.beefapi.com/beeftv/desktop-update-v2.json
-  UPDATER_DOWNLOAD_BASE: https://updates.beefapi.com/beeftv
-  RELEASE_ENDPOINT: ${{ vars.BEEFTV_R2_ENDPOINT }}
+  CATSTV_UPDATER_FEED_URL: https://updates.beefapi.com/catstv/desktop-update-v2.json
+  UPDATER_DOWNLOAD_BASE: https://updates.beefapi.com/catstv
+  RELEASE_ENDPOINT: ${{ vars.CATSTV_R2_ENDPOINT }}
   RELEASE_REGION: auto
-  RELEASE_BUCKET: beeftv-releases
+  RELEASE_BUCKET: catstv-releases
 
 jobs:
   preflight:
@@ -49,8 +49,8 @@ jobs:
             echo "Desktop updater releases can only be dispatched from main. Current ref: ${{ github.ref }}"
             exit 1
           fi
-          if [[ "${{ github.repository }}" != "glanderness/BeefTV" ]]; then
-            echo "This workflow publishes production updater assets for glanderness/BeefTV only."
+          if [[ "${{ github.repository }}" != "xiongrubing335100-beep/CatsTV" ]]; then
+            echo "This workflow publishes production updater assets for xiongrubing335100-beep/CatsTV only."
             exit 1
           fi
 
@@ -70,15 +70,15 @@ jobs:
 
       - name: Require updater keys
         env:
-          BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
-          BEEFTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+          CATSTV_CNB_TRIGGER_TOKEN: ${{ secrets.CATSTV_CNB_TRIGGER_TOKEN }}
+          CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CATSTV_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CATSTV_R2_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "${BEEFTV_CNB_TRIGGER_TOKEN:-}" ]]; then
-            echo "Missing GitHub Actions secret BEEFTV_CNB_TRIGGER_TOKEN for the default CNB mirror step."
+          if [[ -z "${CATSTV_CNB_TRIGGER_TOKEN:-}" ]]; then
+            echo "Missing GitHub Actions secret CATSTV_CNB_TRIGGER_TOKEN for the default CNB mirror step."
             exit 1
           fi
           if [[ -z "$RELEASE_ENDPOINT" || -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
@@ -88,17 +88,17 @@ jobs:
           python3 scripts/publish-desktop-r2.py check-store --provider r2 \
             --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
             --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
-          if [[ -z "${BEEFTV_UPDATER_PRIVATE_KEY:-}" ]]; then
-            echo "Missing GitHub Actions secret BEEFTV_UPDATER_PRIVATE_KEY."
+          if [[ -z "${CATSTV_UPDATER_PRIVATE_KEY:-}" ]]; then
+            echo "Missing GitHub Actions secret CATSTV_UPDATER_PRIVATE_KEY."
             echo "It must be standard base64 of a 64-byte Ed25519 private key."
             echo "Generate a keypair locally with:"
-            echo "  cd backend && go run ./cmd/update-release gen-key --private-key /path/to/beeftv-updater.private --public-key /path/to/beeftv-updater.public"
+            echo "  cd backend && go run ./cmd/update-release gen-key --private-key /path/to/catstv-updater.private --public-key /path/to/catstv-updater.public"
             echo "Put the private file contents in the repository secret. Do not commit that file."
             echo "Unsigned automatic updates are not published."
             exit 1
           fi
-          if [[ -z "${BEEFTV_UPDATER_PUBLIC_KEY:-}" ]]; then
-            echo "Missing GitHub Actions variable BEEFTV_UPDATER_PUBLIC_KEY."
+          if [[ -z "${CATSTV_UPDATER_PUBLIC_KEY:-}" ]]; then
+            echo "Missing GitHub Actions variable CATSTV_UPDATER_PUBLIC_KEY."
             echo "It must be standard base64 of the matching 32-byte Ed25519 public key."
             echo "Unsigned automatic updates are not published."
             exit 1
@@ -107,8 +107,8 @@ jobs:
       - name: Validate version, changelog, keys, and uniqueness
         id: meta
         env:
-          BEEFTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
           CONFIRM_VERSION: ${{ inputs.confirm_version }}
           REUSE_BUILD_RUN_ID: ${{ inputs.reuse_build_run_id }}
         working-directory: backend
@@ -121,14 +121,14 @@ jobs:
               echo "Invalid reuse_build_run_id: $REUSE_BUILD_RUN_ID"
               exit 1
             fi
-            run_meta="$(gh api "repos/glanderness/BeefTV/actions/runs/$REUSE_BUILD_RUN_ID")"
+            run_meta="$(gh api "repos/xiongrubing335100-beep/CatsTV/actions/runs/$REUSE_BUILD_RUN_ID")"
             run_branch="$(jq -r '.head_branch' <<< "$run_meta")"
             run_commit="$(jq -r '.head_sha' <<< "$run_meta")"
             if [[ "$run_branch" != "main" || -z "$run_commit" || "$run_commit" == "null" ]]; then
               echo "Reused build run $REUSE_BUILD_RUN_ID must come from main."
               exit 1
             fi
-            jobs_meta="$(gh api "repos/glanderness/BeefTV/actions/runs/$REUSE_BUILD_RUN_ID/jobs?per_page=100")"
+            jobs_meta="$(gh api "repos/xiongrubing335100-beep/CatsTV/actions/runs/$REUSE_BUILD_RUN_ID/jobs?per_page=100")"
             for required_job in "Validate and open draft" "Build darwin-arm64" "Build darwin-amd64" "Build windows-amd64" "Build linux-amd64"; do
               job_conclusion="$(jq -r --arg name "$required_job" '[.jobs[] | select(.name == $name)][0].conclusion // ""' <<< "$jobs_meta")"
               if [[ "$job_conclusion" != "success" ]]; then
@@ -183,9 +183,9 @@ jobs:
           go run ./cmd/update-release print-ldflags >/dev/null
 
           derived="$(go run ./cmd/update-release public-key | tr -d '\r\n')"
-          expected="$(printf '%s' "$BEEFTV_UPDATER_PUBLIC_KEY" | tr -d '\r\n')"
+          expected="$(printf '%s' "$CATSTV_UPDATER_PUBLIC_KEY" | tr -d '\r\n')"
           if [[ "$derived" != "$expected" ]]; then
-            echo "Private key does not derive GitHub variable BEEFTV_UPDATER_PUBLIC_KEY."
+            echo "Private key does not derive GitHub variable CATSTV_UPDATER_PUBLIC_KEY."
             echo "Release binaries and the signed feed must use the same public key."
             exit 1
           fi
@@ -225,7 +225,7 @@ jobs:
 
       - name: Local release contract gate
         if: inputs.reuse_build_run_id == ''
-        run: ./scripts/verify-beeftv-local-release.sh
+        run: ./scripts/verify-catstv-local-release.sh
 
       - name: Package corresponding WASM source
         if: inputs.reuse_build_run_id == ''
@@ -238,7 +238,7 @@ jobs:
         if: inputs.reuse_build_run_id == ''
         with:
           name: media-wasm-source
-          path: dist/BeefTV-${{ steps.meta.outputs.version }}-ffmpeg-wasm-sources.tar.gz
+          path: dist/CatsTV-${{ steps.meta.outputs.version }}-ffmpeg-wasm-sources.tar.gz
           if-no-files-found: error
           compression-level: 0
 
@@ -250,7 +250,7 @@ jobs:
           set -euo pipefail
           gh release create "$VERSION" \
             --draft \
-            --title "BeefTV $VERSION" \
+            --title "CatsTV $VERSION" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
             --target "${{ steps.meta.outputs.commit }}"
 
@@ -310,7 +310,7 @@ jobs:
       - name: Select bundled Node runtime
         shell: bash
         run: |
-          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `CATSTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
 
       - name: Restore native host Node on PATH for cross-builds
         if: matrix.platform == 'darwin-amd64'
@@ -322,7 +322,7 @@ jobs:
       - name: Verify agent host packaging contract
         if: runner.os == 'Linux'
         env:
-          BEEFTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
+          CATSTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
         shell: bash
         run: bun test scripts/package-agent-host.test.mjs
 
@@ -338,10 +338,10 @@ jobs:
 
       - name: Build macOS or Linux desktop
         env:
-          BEEFTV_SKIP_LOCAL_VERIFY: "1"
-          BEEFTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-        run: ./scripts/build-beeftv-release.sh
+          CATSTV_SKIP_LOCAL_VERIFY: "1"
+          CATSTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
+        run: ./scripts/build-catstv-release.sh
 
       - uses: actions/setup-python@v5
         with:
@@ -353,7 +353,7 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
           PREVIOUS_VERSION: ${{ needs.preflight.outputs.previous_version }}
           PLATFORM: ${{ matrix.platform }}
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: bash ../scripts/package-desktop-release.sh
 
@@ -366,22 +366,22 @@ jobs:
           set -euo pipefail
           payload='backend/cmd/desktop/build/bin'
           suffix='-setup.exe'
-          if [[ "$PLATFORM" == darwin-* ]]; then payload="$payload/BeefTV.app"; suffix='.dmg'; fi
-          if [[ "$PLATFORM" == linux-* ]]; then payload="$payload/BeefTV-linux"; suffix='.deb'; fi
-          command=(python scripts/smoke-desktop-installer.py --platform "$PLATFORM" --installer "dist/BeefTV-${VERSION}-${PLATFORM}${suffix}" --payload "$payload")
+          if [[ "$PLATFORM" == darwin-* ]]; then payload="$payload/CatsTV.app"; suffix='.dmg'; fi
+          if [[ "$PLATFORM" == linux-* ]]; then payload="$payload/CatsTV-linux"; suffix='.deb'; fi
+          command=(python scripts/smoke-desktop-installer.py --platform "$PLATFORM" --installer "dist/CatsTV-${VERSION}-${PLATFORM}${suffix}" --payload "$payload")
           if [[ "$PLATFORM" == linux-* ]]; then xvfb-run -a dbus-run-session -- "${command[@]}"; else "${command[@]}"; fi
 
       - name: Verify Linux desktop window from final archive
         if: runner.os == 'Linux'
-        run: xvfb-run -a dbus-run-session -- python3 scripts/smoke-linux-desktop.py --archive "dist/BeefTV-${{ needs.preflight.outputs.version }}-linux-amd64.zip"
+        run: xvfb-run -a dbus-run-session -- python3 scripts/smoke-linux-desktop.py --archive "dist/CatsTV-${{ needs.preflight.outputs.version }}-linux-amd64.zip"
 
       - name: Store platform zip for publication
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.platform }}
           path: |
-            dist/BeefTV-${{ needs.preflight.outputs.version }}-${{ matrix.platform }}*
-            dist/BeefTV-${{ needs.preflight.outputs.version }}-ffmpeg-${{ matrix.platform }}-sources.tar.gz
+            dist/CatsTV-${{ needs.preflight.outputs.version }}-${{ matrix.platform }}*
+            dist/CatsTV-${{ needs.preflight.outputs.version }}-ffmpeg-${{ matrix.platform }}-sources.tar.gz
           retention-days: 7
           if-no-files-found: error
 
@@ -417,7 +417,7 @@ jobs:
       - name: Select bundled Node runtime
         shell: bash
         run: |
-          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `CATSTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
 
       - name: Install MSYS2 UCRT64 GCC
         id: msys2
@@ -437,12 +437,12 @@ jobs:
 
       - name: Build Windows desktop
         env:
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-          BEEFTV_EXTRA_LDFLAGS: -X infinite-canvas/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_EXTRA_LDFLAGS: -X infinite-canvas/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
           CGO_ENABLED: "1"
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-beeftv-windows-release.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-catstv-windows-release.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($p in @('backend\cmd\desktop\build\bin\agent-host\runtime\node.exe', 'backend\cmd\desktop\build\bin\agent-host\runtime\npm.cmd', 'backend\cmd\desktop\build\bin\agent-host\runtime\node_modules\npm\bin\npm-cli.js')) {
             if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing bundled Windows agent-host file: $p" }
@@ -472,7 +472,7 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
           PREVIOUS_VERSION: ${{ needs.preflight.outputs.previous_version }}
           PLATFORM: windows-amd64
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: bash ../scripts/package-desktop-release.sh
 
@@ -488,7 +488,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-windows-amd64
-          path: dist/BeefTV-${{ needs.preflight.outputs.version }}-windows-amd64*
+          path: dist/CatsTV-${{ needs.preflight.outputs.version }}-windows-amd64*
           retention-days: 7
           if-no-files-found: error
 
@@ -526,11 +526,11 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           set -euo pipefail
-          test -f "backend/cmd/desktop/build/bin/BeefTV.exe"
-          test -f "dist/BeefTV-${VERSION}-windows-amd64-setup.exe"
+          test -f "backend/cmd/desktop/build/bin/CatsTV.exe"
+          test -f "dist/CatsTV-${VERSION}-windows-amd64-setup.exe"
           python scripts/smoke-desktop-installer.py \
             --platform windows-amd64 \
-            --installer "dist/BeefTV-${VERSION}-windows-amd64-setup.exe" \
+            --installer "dist/CatsTV-${VERSION}-windows-amd64-setup.exe" \
             --payload backend/cmd/desktop/build/bin
 
   verify-windows-upgrade:
@@ -550,7 +550,7 @@ jobs:
           path: dist
       - name: Verify upgrades from released Windows clients
         shell: pwsh
-        run: python scripts/test-windows-published-upgrade.py --archive "dist/BeefTV-${{ needs.preflight.outputs.version }}-windows-amd64.zip" --version "${{ needs.preflight.outputs.version }}" --output dist/windows-upgrade-evidence.json
+        run: python scripts/test-windows-published-upgrade.py --archive "dist/CatsTV-${{ needs.preflight.outputs.version }}-windows-amd64.zip" --version "${{ needs.preflight.outputs.version }}" --output dist/windows-upgrade-evidence.json
       - name: Preserve Windows upgrade acceptance
         if: always()
         uses: actions/upload-artifact@v4
@@ -573,10 +573,10 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       PREVIOUS_VERSION: ${{ needs.preflight.outputs.previous_version }}
       COMMIT: ${{ needs.preflight.outputs.commit }}
-      BEEFTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-      BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+      CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+      CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.CATSTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.CATSTV_R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
       AWS_EC2_METADATA_DISABLED: "true"
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
@@ -617,25 +617,25 @@ jobs:
       - name: Check complete platform set
         run: |
           set -euo pipefail
-          mapfile -t zips < <(find dist -maxdepth 1 -name "BeefTV-${VERSION}-*.zip" ! -name "*.delta.zip" | LC_ALL=C sort)
+          mapfile -t zips < <(find dist -maxdepth 1 -name "CatsTV-${VERSION}-*.zip" ! -name "*.delta.zip" | LC_ALL=C sort)
           if [[ "${#zips[@]}" -ne 4 ]]; then
             echo "Expected 4 platform zips on draft $VERSION before signing desktop-update.json, found ${#zips[@]}."
             printf '%s\n' "${zips[@]}"
             exit 1
           fi
           for name in "darwin-arm64.dmg" "darwin-amd64.dmg" "windows-amd64-setup.exe" "linux-amd64.deb"; do
-            test -s "dist/BeefTV-${VERSION}-${name}"
+            test -s "dist/CatsTV-${VERSION}-${name}"
           done
           if [[ -n "${PREVIOUS_VERSION:-}" ]]; then
             delta_count=0
             for platform in darwin-arm64 darwin-amd64 windows-amd64 linux-amd64; do
-              if [[ -s "dist/BeefTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
+              if [[ -s "dist/CatsTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
                 delta_count=$((delta_count + 1))
               fi
             done
             if [[ "$delta_count" -ne 4 ]]; then
               echo "::warning::Found ${delta_count}/4 delta archives from ${PREVIOUS_VERSION}; omitting incomplete delta set."
-              rm -f dist/BeefTV-"${VERSION}"-*-from-"${PREVIOUS_VERSION}".delta.zip
+              rm -f dist/CatsTV-"${VERSION}"-*-from-"${PREVIOUS_VERSION}".delta.zip
             fi
           fi
 
@@ -648,21 +648,21 @@ jobs:
             --commit "$COMMIT" \
             --changelog ../CHANGELOG.md \
             --download-base "$UPDATER_DOWNLOAD_BASE" \
-            --expect-public-key "$BEEFTV_UPDATER_PUBLIC_KEY" \
+            --expect-public-key "$CATSTV_UPDATER_PUBLIC_KEY" \
             --require-platforms darwin-arm64,darwin-amd64,windows-amd64,linux-amd64 \
-            --asset "darwin-arm64=../dist/BeefTV-${VERSION}-darwin-arm64.zip" \
-            --asset "darwin-amd64=../dist/BeefTV-${VERSION}-darwin-amd64.zip" \
-            --asset "windows-amd64=../dist/BeefTV-${VERSION}-windows-amd64.zip" \
-            --asset "linux-amd64=../dist/BeefTV-${VERSION}-linux-amd64.zip" \
+            --asset "darwin-arm64=../dist/CatsTV-${VERSION}-darwin-arm64.zip" \
+            --asset "darwin-amd64=../dist/CatsTV-${VERSION}-darwin-amd64.zip" \
+            --asset "windows-amd64=../dist/CatsTV-${VERSION}-windows-amd64.zip" \
+            --asset "linux-amd64=../dist/CatsTV-${VERSION}-linux-amd64.zip" \
             --output "../dist/desktop-update.json"
           go run ./cmd/update-release verify \
             --envelope "../dist/desktop-update.json" \
-            --public-key-text "$BEEFTV_UPDATER_PUBLIC_KEY"
+            --public-key-text "$CATSTV_UPDATER_PUBLIC_KEY"
           if python3 -c 'import os, re, sys; m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", os.environ["VERSION"]); sys.exit(0 if m and (int(m[1]), int(m[2]), int(m[3])) >= (2, 1, 0) else 1)'; then
             delta_args=()
-            if [[ -n "${PREVIOUS_VERSION:-}" ]] && [[ -s "../dist/BeefTV-${VERSION}-darwin-arm64-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
+            if [[ -n "${PREVIOUS_VERSION:-}" ]] && [[ -s "../dist/CatsTV-${VERSION}-darwin-arm64-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
               for platform in darwin-arm64 darwin-amd64 windows-amd64 linux-amd64; do
-                delta_args+=(--delta "${platform}=${PREVIOUS_VERSION}=../dist/BeefTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip")
+                delta_args+=(--delta "${platform}=${PREVIOUS_VERSION}=../dist/CatsTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip")
               done
             fi
             go run ./cmd/update-release sign \
@@ -670,12 +670,12 @@ jobs:
               --version "$VERSION" \
               --from-envelope "../dist/desktop-update.json" \
               --download-base "$UPDATER_DOWNLOAD_BASE" \
-              --expect-public-key "$BEEFTV_UPDATER_PUBLIC_KEY" \
+              --expect-public-key "$CATSTV_UPDATER_PUBLIC_KEY" \
               "${delta_args[@]}" \
               --output "../dist/desktop-update-v2-r2.json"
             go run ./cmd/update-release verify \
               --envelope "../dist/desktop-update-v2-r2.json" \
-              --public-key-text "$BEEFTV_UPDATER_PUBLIC_KEY"
+              --public-key-text "$CATSTV_UPDATER_PUBLIC_KEY"
           fi
 
       - name: Stage and verify immutable R2 assets
@@ -695,7 +695,7 @@ jobs:
       - name: Publish signed GitHub release
         run: |
           set -euo pipefail
-          gh release upload "$VERSION" --clobber "dist/desktop-update.json" dist/BeefTV-"$VERSION"-*.zip dist/BeefTV-"$VERSION"-*.dmg dist/BeefTV-"$VERSION"-*-setup.exe dist/BeefTV-"$VERSION"-*.deb dist/BeefTV-"$VERSION"-ffmpeg-darwin-*-sources.tar.gz dist/BeefTV-"$VERSION"-ffmpeg-wasm-sources.tar.gz
+          gh release upload "$VERSION" --clobber "dist/desktop-update.json" dist/CatsTV-"$VERSION"-*.zip dist/CatsTV-"$VERSION"-*.dmg dist/CatsTV-"$VERSION"-*-setup.exe dist/CatsTV-"$VERSION"-*.deb dist/CatsTV-"$VERSION"-ffmpeg-darwin-*-sources.tar.gz dist/CatsTV-"$VERSION"-ffmpeg-wasm-sources.tar.gz
           gh release edit "$VERSION" --draft=false --latest
 
       - name: Activate verified R2 update feed
@@ -718,7 +718,7 @@ jobs:
               --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
               --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
           fi
-          echo "Published $VERSION at $BEEFTV_UPDATER_FEED_URL."
+          echo "Published $VERSION at $CATSTV_UPDATER_FEED_URL."
 
   mirror:
     name: Verify CNB mirror and publish domestic v2 feed
@@ -728,7 +728,7 @@ jobs:
     with:
       version: ${{ needs.preflight.outputs.version }}
     secrets:
-      BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
-      BEEFTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-      BEEFTV_R2_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      BEEFTV_R2_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+      CATSTV_CNB_TRIGGER_TOKEN: ${{ secrets.CATSTV_CNB_TRIGGER_TOKEN }}
+      CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+      CATSTV_R2_ACCESS_KEY_ID: ${{ secrets.CATSTV_R2_ACCESS_KEY_ID }}
+      CATSTV_R2_SECRET_ACCESS_KEY: ${{ secrets.CATSTV_R2_SECRET_ACCESS_KEY }}

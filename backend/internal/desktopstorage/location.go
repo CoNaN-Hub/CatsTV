@@ -30,7 +30,16 @@ func DefaultRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Clean(filepath.Join(root, "BeefTV")), nil
+	current := filepath.Join(root, "CatsTV")
+	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
+		legacy := filepath.Join(root, "BeefTV")
+		for _, name := range []string{locationFile, "open_ai_canvas.db"} {
+			if _, err := os.Stat(filepath.Join(legacy, name)); err == nil {
+				return legacy, nil
+			}
+		}
+	}
+	return current, nil
 }
 
 // The pointer stays in the system profile, independent of the selected data volume.
@@ -205,7 +214,7 @@ func replaceLocationFile(tempPath, targetPath string) error {
 func canonical(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if !filepath.IsAbs(path) || filepath.Dir(filepath.Clean(path)) == filepath.Clean(path) {
-		return "", errors.New("请选择磁盘中的文件夹，例如 D:\\Cat‘s TV")
+		return "", errors.New("请选择磁盘中的文件夹，例如 D:\\Cat’s TV")
 	}
 	path = filepath.Clean(path)
 	missing := []string{}

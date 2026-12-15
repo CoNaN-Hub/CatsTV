@@ -17,7 +17,7 @@ import (
 
 const DefaultVideoPollInterval = 30 * time.Second
 
-const beefTVVideoPollInterval = 5 * time.Second
+const catsTVVideoPollInterval = 5 * time.Second
 
 type VideoPollPolicy struct {
 	QueryStage            string
@@ -73,12 +73,12 @@ func DefaultVideoPollPolicy() VideoPollPolicy {
 }
 
 func videoPollPolicyForConfig(ctx context.Context, config Config, policy VideoPollPolicy) VideoPollPolicy {
-	if IsBeefTVVideoConfig(ctx, config) {
+	if IsCatsTVVideoConfig(ctx, config) {
 		if policy.InitialDelay == DefaultVideoPollInterval {
-			policy.InitialDelay = beefTVVideoPollInterval
+			policy.InitialDelay = catsTVVideoPollInterval
 		}
 		if policy.Interval == DefaultVideoPollInterval {
-			policy.Interval = beefTVVideoPollInterval
+			policy.Interval = catsTVVideoPollInterval
 		}
 	}
 	return policy

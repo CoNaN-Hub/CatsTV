@@ -1,4 +1,4 @@
-import { isBeefTVEndpoint } from "@/lib/beeftv-video-contracts";
+import { isCatsTVEndpoint } from "@/lib/catstv-video-contracts";
 import { channelForId } from "@/lib/channel-identity";
 import { defaultImageCapabilityConfig, hasUserModelCapability, modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, STANDARD_IMAGE_SIZE_VALUES, videoDurationAllowed, videoReferencesForOperation, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { normalizeVideoBoolean } from "@/lib/video-generation-options";
@@ -355,7 +355,7 @@ export function inferVideoOperation(input: ModelInputSummary) {
     return "text_to_video";
 }
 
-export function isBeefTVModelRoute(model: string, config?: Partial<AiConfig>): boolean {
+export function isCatsTVModelRoute(model: string, config?: Partial<AiConfig>): boolean {
     const trimmed = model.trim();
     if (!trimmed) return false;
     const hasPrefix = trimmed.includes("::");
@@ -370,10 +370,10 @@ export function isBeefTVModelRoute(model: string, config?: Partial<AiConfig>): b
         const matched = channelForId(config.channels, channelId);
         const channel = matched && hasModel(matched) ? matched : undefined;
         if (!channel) return false;
-        return isBeefTVEndpoint(channel.baseUrl || "") || (!channel.baseUrl?.trim() && channel.id.trim().toLowerCase() === "beeftv");
+        return isCatsTVEndpoint(channel.baseUrl || "") || (!channel.baseUrl?.trim() && channel.id.trim().toLowerCase() === "beeftv");
     }
     if (hasPrefix) return channelId.toLowerCase() === "beeftv";
-    return Boolean(config?.baseUrl && isBeefTVEndpoint(config.baseUrl));
+    return Boolean(config?.baseUrl && isCatsTVEndpoint(config.baseUrl));
 }
 
 export type ResolveVideoOperationOptions = {

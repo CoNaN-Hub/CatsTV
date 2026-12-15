@@ -117,12 +117,12 @@ func TestSuperAgentRevisionRework(t *testing.T) {
 	}))
 	defer provider.Close()
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "revision-rework")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "24")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_GEMINI_FREE", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "revision-rework")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "24")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_GEMINI_FREE", "")
 	cli := &codexEval{Model: "model-a", Limit: 24, fixture: true, run: func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {
 		var prompt struct{ History []message }
 		if !req.RequireChatGPT || json.Unmarshal([]byte(req.Prompt[strings.LastIndex(req.Prompt, "\n")+1:]), &prompt) != nil {

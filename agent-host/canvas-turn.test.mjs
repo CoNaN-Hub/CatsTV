@@ -245,7 +245,7 @@ describe("供应商定义", () => {
         const registration = providerRegistration({ api: "anthropic-messages", baseUrl: "https://enterprise.example.com",
             modelId: "claude-fable-5", maxTokens: 4096, contextWindow: 200000 });
 
-        expect(registration.apiKey).toBe("$BEEFTV_AGENT_API_KEY");
+        expect(registration.apiKey).toBe("$CATSTV_AGENT_API_KEY");
         expect(registration.api).toBe("anthropic-messages");
         expect(registration.baseUrl).toBe("https://enterprise.example.com");
         expect(registration.models[0]).toMatchObject({ id: "claude-fable-5", name: "claude-fable-5", reasoning: true,
@@ -269,7 +269,7 @@ describe("供应商定义", () => {
     });
 
     test("宿主模型目录只包含登记的后端供应商，不内置默认 OpenAI 供应商", async () => {
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "beeftv-models-only-"));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catstv-models-only-"));
         try {
             const runtime = await ModelRuntime.create({
                 authPath: path.join(directory, "auth.json"),
@@ -294,7 +294,7 @@ describe("供应商定义", () => {
     });
 
     test("google-generative-ai 协议通过官方目录与原生 SSE 接口完成文本流式对话", async () => {
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "beeftv-gemini-native-"));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catstv-gemini-native-"));
         const requests = [];
         const server = createServer((req, res) => {
             let body = "";
@@ -307,8 +307,8 @@ describe("供应商定义", () => {
         });
         await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
         const port = server.address().port;
-        const prevKey = process.env.BEEFTV_AGENT_API_KEY;
-        process.env.BEEFTV_AGENT_API_KEY = "sk-test-gemini-native";
+        const prevKey = process.env.CATSTV_AGENT_API_KEY;
+        process.env.CATSTV_AGENT_API_KEY = "sk-test-gemini-native";
         try {
             const registration = providerRegistration({
                 api: "google-generative-ai",
@@ -341,8 +341,8 @@ describe("供应商定义", () => {
             expect(requests[0].url).toBe("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse");
             expect(requests[0].apiKey).toBe("sk-test-gemini-native");
         } finally {
-            if (prevKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-            else process.env.BEEFTV_AGENT_API_KEY = prevKey;
+            if (prevKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+            else process.env.CATSTV_AGENT_API_KEY = prevKey;
             server.closeAllConnections();
             await new Promise((resolve) => server.close(resolve));
             fs.rmSync(directory, { recursive: true, force: true });
@@ -350,7 +350,7 @@ describe("供应商定义", () => {
     });
 
     test("缺少模型或密钥时宿主仍然监听，只在 /health 里说明原因", async () => {
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "beeftv-health-nokey-"));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catstv-health-nokey-"));
         const reservation = createServer();
         await new Promise((resolve) => reservation.listen(0, "127.0.0.1", resolve));
         const port = reservation.address().port;
@@ -359,13 +359,13 @@ describe("供应商定义", () => {
         const child = spawn(process.execPath, [serverPath], {
             env: {
                 ...process.env,
-                BEEFTV_AGENT_DATA_DIR: directory,
-                BEEFTV_AGENT_HOST_TOKEN: "test-host-token",
-                BEEFTV_AGENT_PORT: String(port),
-                BEEFTV_AGENT_MODEL: "deepseek-v4.1-flash",
-                BEEFTV_AGENT_API: "openai-completions",
-                BEEFTV_AGENT_BASE_URL: "http://127.0.0.1:9/v1",
-                BEEFTV_AGENT_API_KEY: "",
+                CATSTV_AGENT_DATA_DIR: directory,
+                CATSTV_AGENT_HOST_TOKEN: "test-host-token",
+                CATSTV_AGENT_PORT: String(port),
+                CATSTV_AGENT_MODEL: "deepseek-v4.1-flash",
+                CATSTV_AGENT_API: "openai-completions",
+                CATSTV_AGENT_BASE_URL: "http://127.0.0.1:9/v1",
+                CATSTV_AGENT_API_KEY: "",
             },
             stdio: ["ignore", "pipe", "pipe"],
         });
@@ -413,7 +413,7 @@ describe("回合上下文", () => {
 
 describe('会话亲和性透传与升级恢复', () => {
   test('OpenAI 兼容请求携带 prompt_cache_key===entry.sessionId，Anthropic 请求携带 metadata.user_id===entry.sessionId 且保留 cache_control', async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-affinity-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-affinity-'));
     const openaiPayloads = [];
     const anthropicPayloads = [];
     const server = createServer(async (req, res) => {
@@ -439,8 +439,8 @@ describe('会话亲和性透传与升级恢复', () => {
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
-    const prevKey = process.env.BEEFTV_AGENT_API_KEY;
-    process.env.BEEFTV_AGENT_API_KEY = 'sk-test-affinity';
+    const prevKey = process.env.CATSTV_AGENT_API_KEY;
+    process.env.CATSTV_AGENT_API_KEY = 'sk-test-affinity';
     try {
       for (const [api, modelId, baseUrl] of [
         ['openai-completions', 'deepseek-v4.1-flash', `http://127.0.0.1:${port}/v1`],
@@ -474,8 +474,8 @@ describe('会话亲和性透传与升级恢复', () => {
         }
       }
     } finally {
-      if (prevKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-      else process.env.BEEFTV_AGENT_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+      else process.env.CATSTV_AGENT_API_KEY = prevKey;
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });
@@ -483,7 +483,7 @@ describe('会话亲和性透传与升级恢复', () => {
   });
 
   test('升级前未固定渠道亲和性的已有 Claude 会话恢复时降级旧 thinking 签名，新回合条目保留签名', async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-legacy-claude-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-legacy-claude-'));
     const anthropicPayloads = [];
     let callCount = 0;
     const server = createServer(async (req, res) => {
@@ -530,10 +530,10 @@ describe('会话亲和性透传与升级恢复', () => {
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
-    const prevKey = process.env.BEEFTV_AGENT_API_KEY;
-    process.env.BEEFTV_AGENT_API_KEY = 'sk-test-legacy-claude';
+    const prevKey = process.env.CATSTV_AGENT_API_KEY;
+    process.env.CATSTV_AGENT_API_KEY = 'sk-test-legacy-claude';
     const hostStateDoc = defineDoc({
-      kind: 'beeftv.host',
+      kind: 'catstv.host',
       version: 1,
       scope: 'session',
       initial: () => ({}),
@@ -593,8 +593,8 @@ describe('会话亲和性透传与升级恢复', () => {
         await store2.disposeAll();
       }
     } finally {
-      if (prevKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-      else process.env.BEEFTV_AGENT_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+      else process.env.CATSTV_AGENT_API_KEY = prevKey;
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });
@@ -602,7 +602,7 @@ describe('会话亲和性透传与升级恢复', () => {
   });
 
   test('长轮次超过默认 100 条观察窗口时，恢复快照会补读前半段正文与思考；宿主状态在轮次结束或达到增量阈值时写完整快照', async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-long-watch-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-long-watch-'));
     const server = createServer(async (_req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       res.write('data: ' + JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: '尾段正文。' }, finish_reason: null }] }) + '\n\n');
@@ -611,8 +611,8 @@ describe('会话亲和性透传与升级恢复', () => {
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
-    const prevKey = process.env.BEEFTV_AGENT_API_KEY;
-    process.env.BEEFTV_AGENT_API_KEY = 'sk-test-long-watch';
+    const prevKey = process.env.CATSTV_AGENT_API_KEY;
+    process.env.CATSTV_AGENT_API_KEY = 'sk-test-long-watch';
     try {
       const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
       runtime.registerProvider('beeftv', providerRegistration({
@@ -663,7 +663,7 @@ describe('会话亲和性透传与升级恢复', () => {
             }],
           });
           for (let i = 0; i < 110; i += 1) {
-            await tx.appendEntry(entry.root.id, { kind: 'beeftv.progress', data: { step: i } });
+            await tx.appendEntry(entry.root.id, { kind: 'catstv.progress', data: { step: i } });
           }
         }, BACKGROUND_CONTEXT);
         // 确认直接 watch({ from: status.entry + 1 }) 会因为超过 100 条而截断并产生 before
@@ -687,13 +687,13 @@ describe('会话亲和性透传与升级恢复', () => {
         await store.disposeAll();
       }
 
-      // 检查 SQLite 中 beeftv.host 文档的快照基线（轮次结束 active===null 时写 base 并裁掉历史 delta）
+      // 检查 SQLite 中 catstv.host 文档的快照基线（轮次结束 active===null 时写 base 并裁掉历史 delta）
       // Closing the writer removes the WAL sidecars. Allow SQLite to initialize them on
       // this temporary database before restricting the inspection connection to queries.
       const db = new DatabaseSync(sqliteFile);
       try {
         db.exec('PRAGMA query_only = ON');
-        const docRow = db.prepare('SELECT id FROM documents WHERE kind = ?').get(JSON.stringify('beeftv.host'));
+        const docRow = db.prepare('SELECT id FROM documents WHERE kind = ?').get(JSON.stringify('catstv.host'));
         expect(docRow).toBeDefined();
         const revisions = db.prepare('SELECT seq, kind FROM document_revisions WHERE document_id = ? ORDER BY seq ASC').all(docRow.id);
         expect(revisions).toHaveLength(1);
@@ -702,8 +702,8 @@ describe('会话亲和性透传与升级恢复', () => {
         db.close();
       }
     } finally {
-      if (prevKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-      else process.env.BEEFTV_AGENT_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+      else process.env.CATSTV_AGENT_API_KEY = prevKey;
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });
@@ -711,7 +711,7 @@ describe('会话亲和性透传与升级恢复', () => {
   });
 
   test('本轮中途发生压缩时，实时流、重连快照与终态历史均保留压缩前后的完整回复与思考', async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-midturn-compaction-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-midturn-compaction-'));
     let requestCount = 0;
     const server = createServer(async (_req, res) => {
       requestCount += 1;
@@ -760,8 +760,8 @@ describe('会话亲和性透传与升级恢复', () => {
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
-    const prevKey = process.env.BEEFTV_AGENT_API_KEY;
-    process.env.BEEFTV_AGENT_API_KEY = 'sk-test-midturn-compaction';
+    const prevKey = process.env.CATSTV_AGENT_API_KEY;
+    process.env.CATSTV_AGENT_API_KEY = 'sk-test-midturn-compaction';
     try {
       const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
       runtime.registerProvider('beeftv', providerRegistration({
@@ -847,8 +847,8 @@ describe('会话亲和性透传与升级恢复', () => {
         await store.disposeAll();
       }
     } finally {
-      if (prevKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-      else process.env.BEEFTV_AGENT_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+      else process.env.CATSTV_AGENT_API_KEY = prevKey;
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });

@@ -400,12 +400,12 @@ export async function getAgentHostStatus(options?: { signal?: AbortSignal }): Pr
 /** UI 会话头由页面内存里的凭据提供；助手的每条路由都走同一套认证。 */
 async function uiSessionConfig() {
     const token = await ensureAgentUiSession();
-    return { headers: { "X-Beeftv-Ui-Session": token } };
+    return { headers: { "X-Catstv-Ui-Session": token } };
 }
 
 function readAssistant<T>(path: string, signal?: AbortSignal, params?: Record<string, string>) {
     return withAgentUiReadSession(token => http.get<T>(path, {
-        headers: { "X-Beeftv-Ui-Session": token }, timeout: ASSISTANT_READ_TIMEOUT_MS, signal, params,
+        headers: { "X-Catstv-Ui-Session": token }, timeout: ASSISTANT_READ_TIMEOUT_MS, signal, params,
     }), signal);
 }
 
@@ -770,9 +770,9 @@ export async function streamAgentChat(
     if (requestId) body.requestId = requestId;
     if (attachments.length) body.attachments = attachments.map(attachmentRequestValue);
     if (skills.length) body.skills = skills.map(({ skillId, versionId, contentHash }) => ({ skillId, versionId, contentHash }));
-    const headers: Record<string, string> = { "Content-Type": "application/json", "X-Beeftv-Ui-Session": token };
+    const headers: Record<string, string> = { "Content-Type": "application/json", "X-Catstv-Ui-Session": token };
     if (!isDesktopStreamingAvailable()) {
-        headers["X-Beeftv-Observer-Mode"] = "detach";
+        headers["X-Catstv-Observer-Mode"] = "detach";
     }
     const response = await fetch(`${apiBaseURL}/assistant/chat`, {
         method: "POST",
@@ -787,7 +787,7 @@ export async function streamAgentChat(
         if (response.status === 403) resetAgentUiSession(token);
         const message = agentAssistantFailureText(reason);
         // These host-side validations run before the durable model turn is submitted.
-        if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected" || reason === "goal_adjustment_inactive" ||
+        if (response.headers.get("X-Catstv-Turn-Admission") === "rejected" || reason === "goal_adjustment_inactive" ||
             (response.status === 400 && (reason === "invalid_goal_request" || reason === "invalid_goal_revision"))) {
             throw new AgentChatNotAdmittedError(message);
         }
@@ -912,7 +912,7 @@ export async function cancelAgentChat(canvasId: string, target?: { sessionId: st
     const token = await ensureAgentUiSession();
     const response = await fetch(`${apiBaseURL}/assistant/cancel`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Beeftv-Ui-Session": token },
+        headers: { "Content-Type": "application/json", "X-Catstv-Ui-Session": token },
         body: JSON.stringify(target ? { canvasId, sessionId: target.sessionId, requestId: target.requestId } : { canvasId }),
     });
     const text = await response.text().catch(() => "");
@@ -932,7 +932,7 @@ export async function steerAgentChat(canvasId: string, sessionId: string, messag
     const token = await ensureAgentUiSession();
     const response = await fetch(`${apiBaseURL}/assistant/steer`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Beeftv-Ui-Session": token },
+        headers: { "Content-Type": "application/json", "X-Catstv-Ui-Session": token },
         body: JSON.stringify({ canvasId, sessionId, message, ...(input.references?.length ? { references: input.references } : {}), ...(input.attachments?.length ? { attachments: input.attachments.map(attachmentRequestValue) } : {}), ...(input.skills?.length ? { skills: input.skills.map(({ skillId, versionId, contentHash }) => ({ skillId, versionId, contentHash })) } : {}) }),
     });
     let payload: { code?: number; reason?: string; data?: { accepted?: boolean } } | null = null;

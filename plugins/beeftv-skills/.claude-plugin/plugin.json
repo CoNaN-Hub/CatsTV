@@ -1,9 +1,0 @@
-{
-  "name": "beeftv-skills",
-  "version": "0.1.0",
-  "description": "配合 Cat‘s TV 桌面版操作画布，查询技能，并协助作者整理投稿。",
-  "author": { "name": "Cat‘s TV", "url": "https://beeftv.app" },
-  "homepage": "https://beeftv.app",
-  "skills": "./skills/",
-  "mcpServers": "./mcp.claude.json"
-}

@@ -33,8 +33,8 @@ function installBrowserWindow(options: { embedded?: boolean; parentOrigin?: stri
     const fakeWindow = {
         __BEEFTV_HARNESS__: options.embedded === false ? undefined : {
             embedded: true,
-            apiBase: "/beeftv/app/api",
-            basePath: "/beeftv/app",
+            apiBase: "/catstv/app/api",
+            basePath: "/catstv/app",
             ...(options.parentOrigin === null ? {} : { parentOrigin: options.parentOrigin ?? "https://host.test" }),
         },
         location: { origin: "https://app.test" },

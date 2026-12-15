@@ -19,7 +19,7 @@ export function buildUnityPackage(project: UiPsdProject, overrides: Readonly<Rec
         return [manifestLayer(layer, override, file, board, Boolean(board && layer.id === artboardId))];
     });
     const manifest = {
-        format: "beeftv-psd-unity-ui",
+        format: "catstv-psd-unity-ui",
         version: 1,
         name: project.name,
         width: board?.width ?? project.width,

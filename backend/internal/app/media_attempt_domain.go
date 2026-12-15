@@ -38,10 +38,10 @@ func (p attemptConnections) SystemChannel(id string) (*model.ModelChannel, error
 }
 func (p attemptConnections) ReadLocalModelConfig() ([]byte, error) { return p.s.ReadLocalModelConfig() }
 func (p attemptConnections) HasManagedCredential() bool {
-	return p.s.beefTV != nil && p.s.beefTV.HasManagedCredential()
+	return p.s.catsTV != nil && p.s.catsTV.HasManagedCredential()
 }
 func (p attemptConnections) LookupManagedCredential() (string, string, string, string, error) {
-	return p.s.lookupBeefTVCredential()
+	return p.s.lookupCatsTVCredential()
 }
 func (p attemptConnections) ResolveProviderConfig(config generation.Config) (generation.Config, error) {
 	return p.s.resolveProviderConfig(config)

@@ -41,7 +41,7 @@ patch_frame_tween(output)
 patch_asset_gallery(output)
 patch_asset_flow(output)
 patch_workbench_brand(output)
-matting_cache = os.environ.get("BEEFTV_ATELIER_MATTING_CACHE")
+matting_cache = os.environ.get("CATSTV_ATELIER_MATTING_CACHE")
 if matting_cache:
     stage_local_matting(destination, Path(matting_cache).resolve())
 terrain = Path("tools", "procedural-terrains")

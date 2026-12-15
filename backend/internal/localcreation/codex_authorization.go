@@ -39,7 +39,7 @@ func (a *CodexAuthorization) Begin(ctx context.Context, owner string) (CodexChal
 	if err != nil {
 		return CodexChallenge{}, errors.New("未找到本机 Codex CLI")
 	}
-	dir, err := os.MkdirTemp("", "beeftv-codex-login-")
+	dir, err := os.MkdirTemp("", "catstv-codex-login-")
 	if err != nil {
 		return CodexChallenge{}, errors.New("无法创建 Codex 授权任务目录")
 	}

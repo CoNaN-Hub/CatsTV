@@ -66,7 +66,7 @@ func TestPublicationCloudEditRequiresFreshPreviewWithoutReupload(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"success": true, "data": value})
 	}))
 	defer server.Close()
-	t.Setenv("BEEFTV_SKILLHUB_URL", server.URL)
+	t.Setenv("CATSTV_SKILLHUB_URL", server.URL)
 	if e = writeMarketJSON(filepath.Join(s.marketUserDir("owner"), "authorization.json"), marketAuth{Endpoint: server.URL, AccessToken: "test-token", ExpiresAt: time.Now().Add(time.Minute)}); e != nil {
 		t.Fatal(e)
 	}

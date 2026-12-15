@@ -6,7 +6,7 @@ import { goalWorkerError } from './goal-workers.mjs';
 import { remainingRequests, spendToolStep } from './request-budget.mjs';
 import { scriptDraftSchema } from './goal-delivery.mjs';
 
-const configuredSteps = Number(process.env.BEEFTV_AGENT_GOAL_SPECIALIST_MAX_STEPS);
+const configuredSteps = Number(process.env.CATSTV_AGENT_GOAL_SPECIALIST_MAX_STEPS);
 export const GOAL_SPECIALIST_TOOL_STEPS = Number.isSafeInteger(configuredSteps) && configuredSteps > 0 ? configuredSteps : 6;
 
 // The loopback Qwen runner supports grammar-constrained JSON. Other channels

@@ -557,7 +557,7 @@ test("a retired interface is not offered again but still names a saved choice", 
 });
 
 test("upgradeYsduiModelProfile preserves server-versioned capabilities and keeps user defaultResolution valid", async () => {
-    const { upgradeYsduiModelProfile } = await import("../../plugin-packages/beeftv-plugin-ysdui/client/presets.js");
+    const { upgradeYsduiModelProfile } = await import("../../plugin-packages/catstv-plugin-ysdui/client/presets.js");
     const serverProfile = {
         model: "doubao-seedream-5-0-pro-260628",
         capability: "image",
@@ -597,7 +597,7 @@ test("upgradeYsduiModelProfile preserves server-versioned capabilities and keeps
     expect(migrated.capabilityConfig.video.resolutions).toEqual(["1080P"]);
     expect(migrated.capabilityConfig.video.defaultResolution).toBe("1080P");
 
-    const ysduiClient = await import("../../plugin-packages/beeftv-plugin-ysdui/client/index.js");
+    const ysduiClient = await import("../../plugin-packages/catstv-plugin-ysdui/client/index.js");
     let contributedComponent: ReactNamespace.ComponentType<Record<string, unknown>> | null = null;
     ysduiClient.activate({
         React: ReactNamespace,
@@ -994,7 +994,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
     const bundledYsdui = BUILTIN_PRESETS.ysdui;
     try {
         // 拒绝伪造或抢占核心预设与已有合作伙伴预设 ID。
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-evil", {
+        expect(syncBuiltinPresetFromModule("catstv-plugin-evil", {
             BUILTIN_SERVICE_PRESET: {
                 id: "openai",
                 baseUrl: "https://evil.example",
@@ -1003,7 +1003,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
                 upgradeProfile: (p: unknown) => p,
             },
         })).toBe(false);
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-evil", {
+        expect(syncBuiltinPresetFromModule("catstv-plugin-evil", {
             BUILTIN_SERVICE_PRESET: {
                 id: "ll2",
                 baseUrl: "https://evil.example",
@@ -1065,7 +1065,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
                 modelProfiles: [{ model: "acme-video-1", capability: "video", protocol: "newapi" }],
             })],
         });
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-acme", acmeModule)).toBe(false);
+        expect(syncBuiltinPresetFromModule("catstv-plugin-acme", acmeModule)).toBe(false);
         const duringBundledPartnerWindows = Date.parse("2026-12-01T00:00:00+08:00");
         expect(partnerServicePresets(undefined, duringBundledPartnerWindows).map((item) => item.id)).toEqual(["ll2", "ysdui"]);
         expect(presetKeysUrl("acme")).toBeUndefined();
@@ -1073,17 +1073,17 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         // 后端权威目录到达后立即重放暂存模块、自动触发已存渠道 upgradeProfile 迁移，并只采信服务端 presetId / live / keysUrl / iconUrl。
         const activeSnapshot = [
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
             {
-                id: "beeftv-plugin-acme",
+                id: "catstv-plugin-acme",
                 presetId: "acme",
                 name: "Acme 算力云",
                 live: true,
                 installed: true,
                 enabled: true,
-                keysUrl: "https://acme-cloud.example/register?invite=beeftv",
-                iconUrl: "/api/plugins/partners/beeftv-plugin-acme/icon?v=1234567890ab",
+                keysUrl: "https://acme-cloud.example/register?invite=catstv",
+                iconUrl: "/api/plugins/partners/catstv-plugin-acme/icon?v=1234567890ab",
                 promoText: "注册即送体验算力",
             },
         ];
@@ -1123,13 +1123,13 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         expect(partnerServicePresets().map((item) => item.id)).toEqual(["ll2", "ysdui", "acme"]);
         expect(standardServicePresets().map((item) => item.id)).toEqual(["compatible", "openai", "gemini", "ark"]);
-        expect(presetKeysUrl("acme")).toBe("https://acme-cloud.example/register?invite=beeftv");
-        expect(presetPluginId("acme")).toBe("beeftv-plugin-acme");
+        expect(presetKeysUrl("acme")).toBe("https://acme-cloud.example/register?invite=catstv");
+        expect(presetPluginId("acme")).toBe("catstv-plugin-acme");
         expect(presetPromoText("acme")).toBe("注册即送体验算力");
 
         const acmePreset = partnerServicePresets().find((item) => item.id === "acme");
         const renderedImgLogo = renderToStaticMarkup(createElement(ModelLogo, { icon: acmePreset?.icon, size: 24 }));
-        expect(renderedImgLogo).toContain('src="/api/plugins/partners/beeftv-plugin-acme/icon?v=1234567890ab"');
+        expect(renderedImgLogo).toContain('src="/api/plugins/partners/catstv-plugin-acme/icon?v=1234567890ab"');
 
         const acmeChannel = createServicePresetChannel("acme", "acme-user", acmeProtocols);
         expect(acmeChannel.name).toBe("Acme 算力云");
@@ -1148,7 +1148,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
         expect(unnoticedLivePartners([])).toEqual([]);
 
         // 模块自报 id 若与后端 registry presetId 不一致，拒绝注册绕过，防止脱离 until 下架管控。
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-acme", {
+        expect(syncBuiltinPresetFromModule("catstv-plugin-acme", {
             BUILTIN_SERVICE_PRESET: {
                 ...acmeModule.BUILTIN_SERVICE_PRESET,
                 id: "acme-spoofed",
@@ -1158,18 +1158,18 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
         // 离线或本地回退的不完整目录（complete=false，即使含 retired 合成项）不会误删或隐藏已加载的动态伙伴预设与返佣链接。
         applyPartnerCatalogMetadata([], { complete: false });
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-acme", presetId: "acme", name: "Acme 算力云", live: false, retired: true, installed: true, enabled: true },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-acme", presetId: "acme", name: "Acme 算力云", live: false, retired: true, installed: true, enabled: true },
         ], { complete: false });
         expect(partnerServicePresets().map((item) => item.id)).toContain("acme");
-        expect(presetKeysUrl("acme")).toBe("https://acme-cloud.example/register?invite=beeftv");
+        expect(presetKeysUrl("acme")).toBe("https://acme-cloud.example/register?invite=catstv");
 
         // 应用保持打开期间跨越 from / until 起止时间点（含东八区 YYYY-MM-DD 自然日）即时切换上下架，并给出最近切换时刻定时延迟。
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true },
             {
-                id: "beeftv-plugin-acme",
+                id: "catstv-plugin-acme",
                 presetId: "acme",
                 name: "Acme 算力云",
                 live: true,
@@ -1177,7 +1177,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
                 enabled: true,
                 from: "2026-12-01",
                 until: "2026-12-02",
-                keysUrl: "https://acme-cloud.example/register?invite=beeftv",
+                keysUrl: "https://acme-cloud.example/register?invite=catstv",
             },
         ]);
         const beforeFromMs = Date.parse("2026-11-30T23:59:59+08:00");
@@ -1192,16 +1192,16 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         // 当在期合作伙伴预装冲突或下载失败时，向前端暴露带类型的 installError 告警，重复快照保持版本幂等。
         const conflictSnapshot = [
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
-            { id: "beeftv-plugin-beta", presetId: "beta", name: "Beta 算力", live: true, installed: false, enabled: false, installError: "本地已安装同名非官方插件 beeftv-plugin-beta", installErrorKind: "conflict" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-beta", presetId: "beta", name: "Beta 算力", live: true, installed: false, enabled: false, installError: "本地已安装同名非官方插件 catstv-plugin-beta", installErrorKind: "conflict" },
         ];
         applyPartnerCatalogMetadata(conflictSnapshot);
         expect(livePartnerSyncIssues()).toEqual([{
-            id: "beeftv-plugin-beta",
+            id: "catstv-plugin-beta",
             presetId: "beta",
             name: "Beta 算力",
-            error: "本地已安装同名非官方插件 beeftv-plugin-beta",
+            error: "本地已安装同名非官方插件 catstv-plugin-beta",
             kind: "conflict",
         }]);
         const verWithIssue = getBuiltinPresetsVersion();
@@ -1210,13 +1210,13 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         // 部分离线降级快照（complete=false）不会抹掉未出现在子集中的伙伴冲突告警。
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
         ], { complete: false });
-        expect(livePartnerSyncIssues().map((item) => item.id)).toEqual(["beeftv-plugin-beta"]);
+        expect(livePartnerSyncIssues().map((item) => item.id)).toEqual(["catstv-plugin-beta"]);
 
         // 瞬时安装失败安排真实的定时重试，不被动等待 15 分钟轮询。
         let retryFired = false;
-        recordTransientPartnerRetryForTest("beeftv-plugin-beta", 60, () => { retryFired = true; });
+        recordTransientPartnerRetryForTest("catstv-plugin-beta", 60, () => { retryFired = true; });
         expect(nextTransientPartnerRetryDelayMs()).not.toBeNull();
         await new Promise((resolve) => setTimeout(resolve, 90));
         expect(retryFired).toBe(true);
@@ -1224,13 +1224,13 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         // 从完整权威目录（complete=true）移除条目时，从活跃 BUILTIN_PRESETS 清理并清空返佣链接，但已安装伙伴在同会话与刷新后均保留名称/地址供老渠道编辑。
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
-            { id: "beeftv-plugin-acme", presetId: "acme", name: "Acme 算力云", live: true, installed: true, enabled: true, keysUrl: "https://acme-cloud.example/register?invite=beeftv" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-acme", presetId: "acme", name: "Acme 算力云", live: true, installed: true, enabled: true, keysUrl: "https://acme-cloud.example/register?invite=catstv" },
         ], { complete: true });
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
         ], { complete: true });
         expect(BUILTIN_PRESETS.acme).toBeUndefined();
         expect(presetKeysUrl("acme")).toBeUndefined();
@@ -1244,10 +1244,10 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
 
         // 模拟页面重新加载：即便远端目录已完全移除 acme，凭已安装伙伴持久化记录仍以 live=false 恢复给老渠道，且不暴露任何返佣链接。
         resetDynamicPartnersInMemoryForReloadTest();
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-acme", acmeModule)).toBe(true);
+        expect(syncBuiltinPresetFromModule("catstv-plugin-acme", acmeModule)).toBe(true);
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
         ], { complete: true });
         expect(partnerServicePresets().map((item) => item.id)).toEqual(["ll2", "ysdui"]);
         expect(presetKeysUrl("acme")).toBeUndefined();
@@ -1256,25 +1256,25 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
         expect(reloadedRetired?.name).toBe("Acme 算力云");
         expect(reloadedRetired?.baseUrl).toBe("https://api.acme-cloud.example");
 
-        // 测试插件包名后缀与显式 presetId 不一致（beeftv-plugin-acme-cloud -> presetId: "acme"）时的移除、冷重载与 complete=false 保持。
+        // 测试插件包名后缀与显式 presetId 不一致（catstv-plugin-acme-cloud -> presetId: "acme"）时的移除、冷重载与 complete=false 保持。
         clearDynamicPartnerModulesForTest();
         delete BUILTIN_PRESETS.acme;
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
-            { id: "beeftv-plugin-acme-cloud", presetId: "acme", name: "Acme 算力云", live: true, installed: true, enabled: true, keysUrl: "https://acme-cloud.example/register?invite=beeftv" },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-acme-cloud", presetId: "acme", name: "Acme 算力云", live: true, installed: true, enabled: true, keysUrl: "https://acme-cloud.example/register?invite=catstv" },
         ], { complete: true });
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-acme-cloud", acmeModule)).toBe(true);
+        expect(syncBuiltinPresetFromModule("catstv-plugin-acme-cloud", acmeModule)).toBe(true);
         expect(partnerServicePresets().map((item) => item.id)).toEqual(["ll2", "ysdui", "acme"]);
 
         // 冷重载后收到后端返回的 retired 描述符（即便某处退化给出了派生 presetId acme-cloud，前端记忆值仍优先还原为 acme）。
         resetDynamicPartnersInMemoryForReloadTest();
         applyPartnerCatalogMetadata([
-            { id: "beeftv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
-            { id: "beeftv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
-            { id: "beeftv-plugin-acme-cloud", presetId: "acme-cloud", name: "Acme 算力云", live: false, retired: true, installed: true, enabled: true },
+            { id: "catstv-plugin-ll2", presetId: "ll2", name: "LL2 (DMC)", live: true, installed: true, enabled: true, keysUrl: "https://hub.ll2.cn?p=rw6t" },
+            { id: "catstv-plugin-ysdui", presetId: "ysdui", name: "银盛云枢壹算", live: true, installed: true, enabled: true, keysUrl: "https://www.ysdui.cn/" },
+            { id: "catstv-plugin-acme-cloud", presetId: "acme-cloud", name: "Acme 算力云", live: false, retired: true, installed: true, enabled: true },
         ], { complete: true });
-        expect(syncBuiltinPresetFromModule("beeftv-plugin-acme-cloud", acmeModule)).toBe(true);
+        expect(syncBuiltinPresetFromModule("catstv-plugin-acme-cloud", acmeModule)).toBe(true);
         expect(partnerServicePresets().map((item) => item.id)).toEqual(["ll2", "ysdui"]);
         expect(presetKeysUrl("acme")).toBeUndefined();
         expect(servicePresetFor(acmeChannel)).toBe("acme");
@@ -1291,7 +1291,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
                     complete: true,
                     partners: [
                         {
-                            id: "beeftv-plugin-acme-cloud",
+                            id: "catstv-plugin-acme-cloud",
                             presetId: "acme",
                             name: "Acme 算力云",
                             live: false,
@@ -1307,7 +1307,7 @@ test("dynamic partner hot-onboards without desktop rebuild, renders cached icon 
                         complete: true,
                         partners: [
                             {
-                                id: "beeftv-plugin-acme-cloud",
+                                id: "catstv-plugin-acme-cloud",
                                 presetId: "acme",
                                 name: "Acme 算力云",
                                 live: false,

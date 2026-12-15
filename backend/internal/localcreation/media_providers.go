@@ -32,7 +32,7 @@ func NewMediaProviders(dataDir string) *MediaProviders {
 	client := outbound.StrictPublicHTTPSClient(0)
 	// Provider endpoints are fixed. Never forward credentials across redirects.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &MediaProviders{root: dataDir, lovartClientID: strings.TrimSpace(os.Getenv("BEEFTV_LOVART_OAUTH_CLIENT_ID")), logins: make(map[string]*mediaOAuthLogin), http: client}
+	return &MediaProviders{root: dataDir, lovartClientID: strings.TrimSpace(os.Getenv("CATSTV_LOVART_OAUTH_CLIENT_ID")), logins: make(map[string]*mediaOAuthLogin), http: client}
 }
 
 func (p *MediaProviders) credentialFile(owner, provider string) (string, error) {

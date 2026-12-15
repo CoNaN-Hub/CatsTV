@@ -13,15 +13,15 @@ description: 插件的 package.json 字段、权限、界面挂点、宿主事�
 
 | 字段 | 用途 |
 | --- | --- |
-| `name` | 插件 ID，全小写加连字符。约定以 `beeftv-plugin-` 开头 |
-| `version` | 版本号。Cat‘s TV 只比较 `x.y.z` 三段数字，写成别的形式不会提示更新 |
+| `name` | 插件 ID，全小写加连字符。约定以 `catstv-plugin-` 开头 |
+| `version` | 版本号。Cat’s TV 只比较 `x.y.z` 三段数字，写成别的形式不会提示更新 |
 | `description`、`author` | 显示在插件中心 |
-| `keywords` | 写上 `"beeftv-plugin"`，才能被插件市场的 npm 搜索发现 |
-| `dependencies` | Cat‘s TV 安装插件时用自带的 npm 一起装好 |
+| `keywords` | 写上 `"catstv-plugin"`，才能被插件市场的 npm 搜索发现 |
+| `dependencies` | Cat’s TV 安装插件时用自带的 npm 一起装好 |
 | `pi.extensions` | 创作助手工具的入口文件 |
 | `pi.skills` | 技能所在的目录 |
 
-`beeftv` 里只能写下面这些键。写了别的键（比如 `beeftv.id`、`beeftv.apiVersion`、顶层的 `canvasNodes`），Cat‘s TV 会拒绝安装，并逐条说明该怎么改。
+`catstv` 里只能写下面这些键。写了别的键（比如 `catstv.id`、`catstv.apiVersion`、顶层的 `canvasNodes`），Cat’s TV 会拒绝安装，并逐条说明该怎么改。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -66,7 +66,7 @@ description: 插件的 package.json 字段、权限、界面挂点、宿主事�
 
 ## 权限
 
-Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面和本机环境，因此仍应只安装信任来源的插件），但宿主对能力接口会按 `package.json` 声明的 `permissions` 做实际校验：
+Cat’s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面和本机环境，因此仍应只安装信任来源的插件），但宿主对能力接口会按 `package.json` 声明的 `permissions` 做实际校验：
 
 - 缺少对应能力权限时，`host.ai`、`host.assets`、`host.media`、`host.api`、`host.ops.call` 和 `host.channels` 会按权限裁剪或直接拒绝调用。
 - 缺少剪辑权限时，对应 `editor.*` 挂点不会展示。
@@ -105,7 +105,7 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 
 ## 界面挂点
 
-用 `host.contribute(挂点, 内容)` 往 Cat‘s TV 的界面加东西。它返回一个撤销函数；插件停用或卸载时，Cat‘s TV 会自动撤掉这个插件加的所有内容。
+用 `host.contribute(挂点, 内容)` 往 Cat’s TV 的界面加东西。它返回一个撤销函数；插件停用或卸载时，Cat’s TV 会自动撤掉这个插件加的所有内容。
 
 点击回调的名字：工具栏按钮和提示词按钮用 `onClick`，其余用 `onSelect`。
 
@@ -120,7 +120,7 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 | 画布 | `canvas.nodePanel` | `id`、`title`、`nodeTypes`、`render` | 节点配置面板里的区域 |
 | 画布 | `canvas.promptActions` | `id`、`label`、`onClick` 或 `render` | 提示词输入框旁的按钮 |
 | 画布 | `canvas.sidePanel` | `id`、`label`、`render` | 画布右侧面板，和创作助手并列 |
-| 生成 | `generation.beforeSubmit` | `id`、`label`、`transform` | 提交生成前改写提示词。Cat‘s TV 会告诉用户是哪个插件改的，模型参数保持用户的设置 |
+| 生成 | `generation.beforeSubmit` | `id`、`label`、`transform` | 提交生成前改写提示词。Cat’s TV 会告诉用户是哪个插件改的，模型参数保持用户的设置 |
 | 剪辑 | `editor.timeline-panel` | `render` | 时间线面板 |
 | 剪辑 | `editor.preview-renderer` | `render` | 预览渲染 |
 | 剪辑 | `editor.inspector` | `render` | 属性面板 |
@@ -139,7 +139,7 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 | 项目 | `project.view` | `id`、`label`、`render` | 项目详情页的分页 |
 | 助手 | `assistant.toolCard` | `toolName`、`label`、`render` | 助手对话里这个工具结果的卡片 |
 
-字段的完整类型见 `@beeftv/plugin-sdk` 的 `BeefTVSlotMap`。
+字段的完整类型见 `@catstv/plugin-sdk` 的 `CatsTVSlotMap`。
 
 ## 宿主事件
 
@@ -162,7 +162,7 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 | 接口 | 用途 |
 | --- | --- |
 | `host.pluginId`、`host.manifest` | 这个插件自己的 ID 和清单 |
-| `host.React` | Cat‘s TV 的 React，不要再带一份 |
+| `host.React` | Cat’s TV 的 React，不要再带一份 |
 | `host.contribute(slot, payload)` | 往挂点加内容 |
 | `host.events.on(event, callback)` | 订阅事件 |
 | `host.ops.call(op, params)` | 调用业务操作 |
@@ -170,7 +170,7 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 | `host.assets.list()` | 当前已加载的素材 |
 | `host.storage.get/set/remove` | 插件自己的键值存储 |
 | `host.config.get/getAll/set` | 用户在插件设置里填的值 |
-| `host.channels.list/upsert/fetchCatalog` | 声明 `settings.write` 权限时，读取、一键写入本插件创建的自有命名空间模型渠道（允许 ID 形式：`<插件ID>`、`<去 beeftv-plugin- 前缀名>`、`<去前缀名>-channel`、`<插件ID>:*`；无归属标记但与目标 ID 同名且网关同源的存量渠道，在用户提交非空 API Key 时将归入该插件管理并覆盖更新，官方与历史官方渠道标识、内置预设、系统与受管凭证渠道及异源渠道均受保护不可覆盖）并探测上游模型列表 |
+| `host.channels.list/upsert/fetchCatalog` | 声明 `settings.write` 权限时，读取、一键写入本插件创建的自有命名空间模型渠道（允许 ID 形式：`<插件ID>`、`<去 catstv-plugin- 前缀名>`、`<去前缀名>-channel`、`<插件ID>:*`；无归属标记但与目标 ID 同名且网关同源的存量渠道，在用户提交非空 API Key 时将归入该插件管理并覆盖更新，官方与历史官方渠道标识、内置预设、系统与受管凭证渠道及异源渠道均受保护不可覆盖）并探测上游模型列表 |
 | `host.ui.notify(message, level)` | 弹出提示，`level` 是 `info`、`success`、`warning`、`error` |
 | `host.ui.navigate(path)` | 跳转页面 |
 | `host.ui.requestInstallPlugin({ source, registry? })` | 打开安装确认框，用户确认后才会安装 |
@@ -222,6 +222,6 @@ Cat‘s TV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一�
 这张表只列插件常用的操作。完整清单和每个操作的参数用命令行查看：
 
 ```bash
-beeftv ops          # 操作清单
-beeftv ops --json   # 含每个操作的 JSON 参数结构
+catstv ops          # 操作清单
+catstv ops --json   # 含每个操作的 JSON 参数结构
 ```

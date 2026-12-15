@@ -12,7 +12,7 @@ import (
 	"infinite-canvas/backend/internal/operations"
 )
 
-func TestAgentModelCatalogBeefTVVideoContractAndAudioPayload(t *testing.T) {
+func TestAgentModelCatalogCatsTVVideoContractAndAudioPayload(t *testing.T) {
 	for _, tc := range []struct {
 		name, baseURL                     string
 		configured, audioDefault, sourced bool
@@ -76,7 +76,7 @@ func TestAgentModelCatalogBeefTVVideoContractAndAudioPayload(t *testing.T) {
 				t.Fatalf("does not match generation contract: %#v", video)
 			}
 			for _, audio := range []bool{video.GenerateAudio.Default, true, false} {
-				payload, err := generation.BeefTVVideoRequestBody(generation.Input{Mode: "video", Prompt: "synthetic scene", Config: generation.Config{Model: "kling-video-v3", VideoSeconds: strconv.Itoa(video.Duration.Default), VQuality: video.DefaultResolution, Size: video.DefaultRatio, VideoGenerateAudio: strconv.FormatBool(audio)}})
+				payload, err := generation.CatsTVVideoRequestBody(generation.Input{Mode: "video", Prompt: "synthetic scene", Config: generation.Config{Model: "kling-video-v3", VideoSeconds: strconv.Itoa(video.Duration.Default), VQuality: video.DefaultResolution, Size: video.DefaultRatio, VideoGenerateAudio: strconv.FormatBool(audio)}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -91,7 +91,7 @@ func TestAgentModelCatalogBeefTVVideoContractAndAudioPayload(t *testing.T) {
 func TestAgentModelCatalogDesktopUsesActualSnapshotWithoutCredentials(t *testing.T) {
 	svc, _ := newModelCatalogTestService(t)
 	svc.mode = serviceModeLocal
-	body := []byte(`{"channels":[{"id":"beeftv","name":"BeefTV","credentialRef":"beeftv","apiKey":"private-key","baseUrl":"https://private-provider.test/v1","headers":[{"name":"Authorization","value":"private-header"}],"enabled":true,"models":["gemini-native","image-model"],"modelProfiles":[{"model":"gemini-native","displayName":"Native Gemini","capability":"text","protocol":"chat-completion"},{"model":"image-model","displayName":"Reference Image","capability":"image","protocol":"openai-image"}]},{"id":"disabled","enabled":false,"models":["hidden"]}]}`)
+	body := []byte(`{"channels":[{"id":"beeftv","name":"CatsTV","credentialRef":"beeftv","apiKey":"private-key","baseUrl":"https://private-provider.test/v1","headers":[{"name":"Authorization","value":"private-header"}],"enabled":true,"models":["gemini-native","image-model"],"modelProfiles":[{"model":"gemini-native","displayName":"Native Gemini","capability":"text","protocol":"chat-completion"},{"model":"image-model","displayName":"Reference Image","capability":"image","protocol":"openai-image"}]},{"id":"disabled","enabled":false,"models":["hidden"]}]}`)
 	if err := svc.SaveLocalModelConfig(body); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAgentModelCatalogDesktopUsesActualSnapshotWithoutCredentials(t *testing
 		t.Fatalf("catalog=%#v", catalog)
 	}
 	ch := catalog.Channels[0]
-	if ch.ID != "beeftv" || ch.Name != "Cat‘s TV" || len(ch.Models) != 2 || ch.Models[0].ModelKey != "gemini-native" || !ch.Models[0].Available || ch.Models[1].Capability != "image" {
+	if ch.ID != "beeftv" || ch.Name != "Cat’s TV" || len(ch.Models) != 2 || ch.Models[0].ModelKey != "gemini-native" || !ch.Models[0].Available || ch.Models[1].Capability != "image" {
 		t.Fatalf("channel=%#v", ch)
 	}
 	registry := operations.NewRegistry(svc, operations.NewStore(svc.repo.DB()))
@@ -138,11 +138,11 @@ func TestAgentModelCatalogDesktopUsesActualSnapshotWithoutCredentials(t *testing
 	}
 }
 
-// BeefTV publishes image models without a prompt limit as promptMaxChars 0.
+// CatsTV publishes image models without a prompt limit as promptMaxChars 0.
 func TestAgentModelCatalogKeepsUnlimitedPromptImageModelsPriced(t *testing.T) {
 	svc, _ := newModelCatalogTestService(t)
 	svc.mode = serviceModeLocal
-	body := []byte(`{"channels":[{"id":"beeftv","name":"BeefTV","credentialRef":"beeftv","enabled":true,"models":["gpt-image-2"],"modelProfiles":[{"model":"gpt-image-2","capability":"image","protocol":"openai-image",` +
+	body := []byte(`{"channels":[{"id":"beeftv","name":"CatsTV","credentialRef":"beeftv","enabled":true,"models":["gpt-image-2"],"modelProfiles":[{"model":"gpt-image-2","capability":"image","protocol":"openai-image",` +
 		`"capabilityConfig":{"version":1,"image":{"references":{"promptMaxChars":0,"maxImages":16,"maxImageBytes":0,"maskSupported":true},"size":{"parameter":"size","values":["1024x1024","2048x2048"],"default":"1024x1024","allowCustom":true},"quality":{"supported":true,"values":["low","high"],"default":"low"},"transparentBackground":{"supported":false},"responseFormat":{"supported":false},"outputFormat":{"supported":true},"maxOutputs":4}},` +
 		`"pricing":{"mode":"per_request","per_request_cny":0.35,"display_kind":"image","image_price_table":{"output":{"low":{"1K":0.35,"2K":0.7}},"reference":0.15,"default_quality":"low","default_size":"1K"}}}]}]}`)
 	if err := svc.SaveLocalModelConfig(body); err != nil {
@@ -195,7 +195,7 @@ func TestAgentModelCatalogPreservesDesktopGenerationProfiles(t *testing.T) {
 	profile := func(name, kind, protocol string, config any) map[string]any {
 		return map[string]any{"model": name, "displayName": name, "capability": kind, "protocol": protocol, "capabilityConfig": config}
 	}
-	body, err := json.Marshal(map[string]any{"channels": []any{map[string]any{"id": "beeftv", "name": "BeefTV", "enabled": true, "models": []string{"seedance-2.0-fast", "gpt-image-2.5"}, "modelProfiles": []any{profile("seedance-2.0-fast", "video", "new-api-channel-2", video), profile("gpt-image-2.5", "image", "openai-image", image)}}}})
+	body, err := json.Marshal(map[string]any{"channels": []any{map[string]any{"id": "beeftv", "name": "CatsTV", "enabled": true, "models": []string{"seedance-2.0-fast", "gpt-image-2.5"}, "modelProfiles": []any{profile("seedance-2.0-fast", "video", "new-api-channel-2", video), profile("gpt-image-2.5", "image", "openai-image", image)}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestAgentModelCatalogCapabilityDeclaredMatchesWebSourceRules(t *testing.T) 
 			},
 			map[string]any{
 				"id":      "beeftv",
-				"name":    "BeefTV",
+				"name":    "CatsTV",
 				"scope":   "system",
 				"baseUrl": "https://beeftv.app/v1",
 				"enabled": true,
@@ -376,12 +376,12 @@ func TestAgentModelCatalogCapabilityDeclaredMatchesWebSourceRules(t *testing.T) 
 	managedByKey := map[string]bool{}
 	for _, ch := range catalog.Channels {
 		for _, m := range ch.Models {
-			if m.CapabilityDeclared == nil || m.ManagedBeefTV == nil {
+			if m.CapabilityDeclared == nil || m.ManagedCatsTV == nil {
 				t.Fatalf("missing internal flags for %s::%s", ch.ID, m.ModelKey)
 			}
 			key := ch.ID + "::" + m.ModelKey
 			declaredByKey[key] = *m.CapabilityDeclared
-			managedByKey[key] = *m.ManagedBeefTV
+			managedByKey[key] = *m.ManagedCatsTV
 			if key == "beeftv::empty-oprefs" {
 				videoMap, _ := m.CapabilityConfig["video"].(map[string]any)
 				if _, ok := videoMap["operationReferences"]; !ok {
@@ -420,6 +420,6 @@ func TestAgentModelCatalogCapabilityDeclaredMatchesWebSourceRules(t *testing.T) 
 		}
 	}
 	if managedByKey["custom::versioned-cap"] || managedByKey["sys::sys-cap"] || !managedByKey["beeftv::empty-oprefs"] {
-		t.Fatalf("ManagedBeefTV flags = %#v", managedByKey)
+		t.Fatalf("ManagedCatsTV flags = %#v", managedByKey)
 	}
 }

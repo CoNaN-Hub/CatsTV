@@ -2,7 +2,7 @@
 set -euo pipefail
 runtime="${1:?usage: test-media-runtime-macos.sh media-runtime-directory}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/beeftv-probe-test.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/catstv-probe-test.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 # Relocate the real runtime beside test binaries at both GUI and CLI positions.
 bundle="$scratch/中文 bundle fixture/Contents"
@@ -48,13 +48,13 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bundled_ffmpeg" -hide_banner -loglevel erro
 
 (
   cd "$root/backend"
-  go test -c ./internal/asset -o "$bundle/MacOS/BeefTV"
+  go test -c ./internal/asset -o "$bundle/MacOS/CatsTV"
   go test -c ./internal/mediatools -o "$bundle/MacOS/MediaProbe"
   go test -c ./internal/editing -o "$bundle/MacOS/MediaEditing"
 )
-for executable in "$bundle/MacOS/BeefTV" "$bundle/MacOS/cli/beeftv"; do
-  if [[ "$executable" == */cli/beeftv ]]; then cp "$bundle/MacOS/BeefTV" "$executable"; fi
-  env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin BEEFTV_TEST_BUNDLED_MEDIA=1 \
+for executable in "$bundle/MacOS/CatsTV" "$bundle/MacOS/cli/catstv"; do
+  if [[ "$executable" == */cli/catstv ]]; then cp "$bundle/MacOS/CatsTV" "$executable"; fi
+  env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin CATSTV_TEST_BUNDLED_MEDIA=1 \
     "$executable" -test.run '^TestBundledMediaMetadataWithoutSystemFFprobe$' -test.v
 done
 env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin \

@@ -52,7 +52,7 @@ func TestAssistantProductionRetryOwnerAndOriginalOutcome(t *testing.T) {
 		}
 		return envelope.Data.Proposals[0].Targets[0]
 	}
-	host := map[string]string{assistantHostTokenHeader: assistantTestHostToken, "X-Beeftv-Ui-Session": e.uiToken}
+	host := map[string]string{assistantHostTokenHeader: assistantTestHostToken, "X-Catstv-Ui-Session": e.uiToken}
 	if blocked := e.callWithHeaders(t, http.MethodPost, proposal+"/retry", body, host); blocked.Code != http.StatusForbidden {
 		t.Fatalf("host self-approved retry: %d %s", blocked.Code, blocked.Body)
 	}

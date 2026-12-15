@@ -112,7 +112,7 @@ beforeAll(async () => {
                     return Response.json({ code: 502, msg: "测试推荐源暂不可用" }, { status: 502 });
                 }
                 return ok({
-                    items: [{ id: "beeftv-plugin-comfyui", name: "ComfyUI", description: "用于验证冷启动加载态", version: "0.1.0", recommended: true }],
+                    items: [{ id: "catstv-plugin-comfyui", name: "ComfyUI", description: "用于验证冷启动加载态", version: "0.1.0", recommended: true }],
                 });
             }
             if (path === "/api/plugins/market/search") {
@@ -435,7 +435,7 @@ test("contact flyout shows labelled links, WeChat and diagnostics", async () => 
         expect((await options.boundingBox())!.x).toBeGreaterThan(menuBox.x + menuBox.width);
         for (const [label, href] of [
             ["上游项目官网", "https://beeftv.app/"],
-            ["上游项目 GitHub", "https://github.com/glanderness/BeefTV"],
+            ["上游项目 GitHub", "https://github.com/xiongrubing335100-beep/CatsTV"],
             ["上游项目 X 账号", "https://x.com/beefnoode"],
         ]) {
             const link = options.getByRole("link", { name: label, exact: true });

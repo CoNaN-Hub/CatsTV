@@ -44,13 +44,13 @@ func BuiltinChannels() []ChannelPreset {
 	return result
 }
 
-func BeefTV() ChannelPreset {
+func CatsTV() ChannelPreset {
 	for _, preset := range builtins {
 		if preset.ID == "beeftv" {
 			return preset.Clone()
 		}
 	}
-	panic("Cat‘s TV preset missing")
+	panic("Cat’s TV preset missing")
 }
 
 func (preset ChannelPreset) Model(name string) (ModelProfile, bool) {

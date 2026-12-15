@@ -83,7 +83,7 @@ func saveState(name string, state *publishingState) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(name), ".beeftv-publish-")
+	file, err := os.CreateTemp(filepath.Dir(name), ".catstv-publish-")
 	if err != nil {
 		return err
 	}

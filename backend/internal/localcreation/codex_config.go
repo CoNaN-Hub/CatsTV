@@ -45,9 +45,6 @@ func (flags codexMCPFlags) active() []string {
 	return names
 }
 
-func codexMCPOverrides(home, workDir string) ([]string, error) {
-	return isolatedMCPFlags(home, workDir, false)
-}
 func isolatedMCPFlags(home, workDir string, lovart bool) ([]string, error) {
 	// An empty `mcp_servers={}` override merges with the inherited table. Flag
 	// each user registration explicitly, without asking app-server to send its

@@ -8,7 +8,7 @@ type ConvertedFile = { path: string; name: string; mimeType: string; mediaType: 
 type ConversionRow = { id: string; name: string; sources: string[]; state: "completed" | "failed"; outputs: ConvertedFile[]; error?: string };
 type ConversionBatch = { id: string; options: ConversionOptions; rows: ConversionRow[]; createdAt: number };
 
-const browserRoot = "Cat‘s TV · 浏览器";
+const browserRoot = "Cat’s TV · 浏览器";
 const files = new Map<string, File>();
 const active = new Map<string, AbortController>();
 let conversionHistory: ConversionBatch[] = [];
@@ -113,7 +113,7 @@ export async function browserUpscaleStatus(action: string) {
         realEsrganReady = health?.ready === true;
         creativeUpscaleReady = health?.creativeReady === true;
         return {
-            imageUpscaleCacheRoot: realEsrganReady ? "Cat‘s TV · 本地 Real-ESRGAN" : browserRoot,
+            imageUpscaleCacheRoot: realEsrganReady ? "Cat’s TV · 本地 Real-ESRGAN" : browserRoot,
             imageUpscaleFaithfulReady: realEsrganReady,
             imageUpscaleCreativeSupported: creativeUpscaleReady,
             hardware: { gpuName: creativeUpscaleReady ? "Apple MLX" : browserUpscaleLabel(), error: "" },

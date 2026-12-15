@@ -474,7 +474,7 @@ html[data-tool="script"] .sw-workspace {
 #host .cr-empty > small,
 #host .sc-empty > :is(strong, p),
 #host .sc-settings .sc-section-heading > small,
-#host .iw-model-location button[title="Cat‘s TV · 浏览器"] .iw-model-location-value,
+#host .iw-model-location button[title="Cat’s TV · 浏览器"] .iw-model-location-value,
 #host .fc-results:has(> .fc-output-list:empty) .fc-empty > strong,
 #mount .sw-empty > h2,
 #mount .sw-empty > div:has(> span:nth-child(3):last-child) {

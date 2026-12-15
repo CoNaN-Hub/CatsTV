@@ -373,7 +373,7 @@ func TestInstallUpdateRealSubprocessTimeoutKillsAndCleansUp(t *testing.T) {
 	root := t.TempDir()
 	platform, targetPath, archive, data := writeNativeSubprocessFixture(t, root)
 	sum := sha256.Sum256(data)
-	t.Setenv("BEEFTV_UPDATER_TEST_HANG_HELPER", "1")
+	t.Setenv("CATSTV_UPDATER_TEST_HANG_HELPER", "1")
 
 	logPath := filepath.Join(t.TempDir(), "update.log")
 	engine := &Engine{
@@ -416,7 +416,7 @@ func TestInstallUpdateRealSubprocessTimeoutKillsAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+		if strings.HasPrefix(entry.Name(), ".catstv-update-") {
 			t.Fatalf("workDir leaked after subprocess kill: %s", entry.Name())
 		}
 	}
@@ -428,7 +428,7 @@ func TestInstallUpdateEarlyHelperExitLogsReasonBeforeCleanup(t *testing.T) {
 	sum := sha256.Sum256(data)
 
 	// Hold the install lock so the real spawned helper exits immediately before creating prepared.
-	unlock, err := lockInstall(filepath.Join(root, ".BeefTV.update.lock"))
+	unlock, err := lockInstall(filepath.Join(root, ".CatsTV.update.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func TestInstallUpdateEarlyHelperExitLogsReasonBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+		if strings.HasPrefix(entry.Name(), ".catstv-update-") {
 			t.Fatalf("workDir was not cleaned up: %s", entry.Name())
 		}
 	}
@@ -507,8 +507,8 @@ func TestInstallUpdateRealSubprocessSuccessReplacesAndMonitorsHelper(t *testing.
 		files[windowsExeName] = exeBytes
 		platform = "windows-amd64"
 		targetPath = filepath.Join(root, windowsExeName)
-		installed = filepath.Join(root, pluginDirName, "official.beeftv-plugin")
-		t.Setenv("BEEFTV_UPDATER_TEST_LAUNCH", "1")
+		installed = filepath.Join(root, pluginDirName, "official.catstv-plugin")
+		t.Setenv("CATSTV_UPDATER_TEST_LAUNCH", "1")
 	} else {
 		if err := WriteDarwinLayout(root, "OLD"); err != nil {
 			t.Fatal(err)
@@ -516,7 +516,7 @@ func TestInstallUpdateRealSubprocessSuccessReplacesAndMonitorsHelper(t *testing.
 		files, execFiles = DarwinZipFiles("NEW")
 		platform = "darwin-arm64"
 		targetPath = filepath.Join(root, appBundleName)
-		installed = filepath.Join(targetPath, "Contents", "MacOS", "BeefTV")
+		installed = filepath.Join(targetPath, "Contents", "MacOS", "CatsTV")
 	}
 	archive := filepath.Join(t.TempDir(), "update.zip")
 	if err := WriteZip(archive, files, execFiles); err != nil {

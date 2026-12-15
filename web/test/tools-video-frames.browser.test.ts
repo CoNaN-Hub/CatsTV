@@ -14,7 +14,7 @@ test("range sampling merges marks, keeps their order and refuses oversized batch
 });
 
 test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("marking first and last on the video timeline exports their actual frames", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "beeftv-tools-frame-"));
+    const dir = mkdtempSync(join(tmpdir(), "catstv-tools-frame-"));
     try {
         const clip = join(dir, "fixture.webm");
         const ffmpeg = spawnSync("ffmpeg", [

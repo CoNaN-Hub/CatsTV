@@ -40,7 +40,7 @@ func registerAssistantProductionMediaRoutes(
 	})
 
 	r.POST("/assistant/turns/:turnId/proposals/:proposalId/retry", func(c *gin.Context) {
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
+		if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" || isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "agent_token_cannot_approve", "msg": "重试生成需要工作区所有者确认"})
 			return
 		}

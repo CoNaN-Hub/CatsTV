@@ -145,7 +145,7 @@ func TestSuperAgentHarborMediaEndToEnd(t *testing.T) {
 	proposalPath := turnPath + "/proposals/" + proposalID
 	approval := string(harborJSON(t, map[string]any{"canvasId": env.canvasID, "kind": "image",
 		"nodeIds": harborImages, "continuePlan": true}))
-	agentHeaders := map[string]string{"X-Beeftv-Ui-Session": env.uiToken, "X-Beeftv-Client": "fixture-agent"}
+	agentHeaders := map[string]string{"X-Catstv-Ui-Session": env.uiToken, "X-Catstv-Client": "fixture-agent"}
 	if rejected := env.callWithHeaders(t, http.MethodPost, proposalPath+"/production", approval, agentHeaders); rejected.Code != http.StatusForbidden {
 		t.Fatalf("agent was able to confirm its own proposal: %d %s", rejected.Code, rejected.Body.String())
 	}

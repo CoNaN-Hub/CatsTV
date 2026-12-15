@@ -47,7 +47,7 @@ type startupMonitorInfo struct {
 }
 
 func startupWindowClassName() string {
-	return fmt.Sprintf("BeefTVMainWindow-%d", os.Getpid())
+	return fmt.Sprintf("CatsTVMainWindow-%d", os.Getpid())
 }
 
 func configureStartupWindow(opts *options.App) {
@@ -118,14 +118,14 @@ func isSameWorkspaceInstanceActive(opts *options.App) bool {
 }
 
 func notifyBlockingWebViewProfileError(err error) {
-	if strings.TrimSpace(os.Getenv("BEEFTV_NO_ERROR_DIALOG")) == "1" {
+	if strings.TrimSpace(os.Getenv("CATSTV_NO_ERROR_DIALOG")) == "1" {
 		return
 	}
 	msg := blockingWebViewErrorMessage(err)
 	if msg == "" {
 		return
 	}
-	title, err1 := windows.UTF16PtrFromString("Cat‘s TV 启动受阻")
+	title, err1 := windows.UTF16PtrFromString("Cat’s TV 启动受阻")
 	body, err2 := windows.UTF16PtrFromString(msg)
 	if err1 != nil || err2 != nil {
 		return

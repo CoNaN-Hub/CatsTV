@@ -25,7 +25,7 @@ import {
 import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { isActiveBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveCatsTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { SMART_ERASE_TYPE_LABELS, VideoSmartEraseControls, type SmartEraseControlState } from "./video-smart-erase-controls";
 
@@ -204,7 +204,7 @@ export function CanvasVideoSubtitleEraseDialog({
 }: CanvasVideoSubtitleEraseDialogProps) {
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
-    const officialConnected = config.channels.some(isActiveBeefTVChannel);
+    const officialConnected = config.channels.some(isActiveCatsTVChannel);
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);

@@ -14,7 +14,7 @@ import { createDurableTurnLifecycle } from './durable-watch-observer.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let receipt;
 beforeAll(() => {
-  const scratch = mkdtempSync(path.join(tmpdir(), 'beeftv runtime receipt '));
+  const scratch = mkdtempSync(path.join(tmpdir(), 'catstv runtime receipt '));
   try {
     const output = path.join(scratch, 'receipt.json');
     const child = spawnSync('node', [path.join(root, 'agent-host/test-support/host-runtime-probe.mjs'), root, output], { cwd: root, encoding: 'utf8', timeout: 150000 });
@@ -561,7 +561,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
   });
 
   test('resolveCurrentSession is pure on read fallback and handles directory or missing pointers', async () => {
-    const scratch = mkdtempSync(path.join(tmpdir(), 'beeftv-resolve-live-'));
+    const scratch = mkdtempSync(path.join(tmpdir(), 'catstv-resolve-live-'));
     const store = createDurableSessionStore({
       sessionRoot: path.join(scratch, 'sessions'),
       workspaceRoot: path.join(scratch, 'workspace'),
@@ -620,7 +620,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
   });
 
   test('submit deduplicates an already-finished requestId without settling a paused active turn, and refreshCanvasBusy settles finished detached turns', async () => {
-    const scratch = mkdtempSync(path.join(tmpdir(), 'beeftv-submit-dedup-'));
+    const scratch = mkdtempSync(path.join(tmpdir(), 'catstv-submit-dedup-'));
     const completedTurns = [];
     const runtime = await ModelRuntime.create({
       authPath: path.join(scratch, 'auth.json'),
@@ -1069,7 +1069,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
     expect(rootlessInspected.unresumableTurn?.errorReason).toBe('turn_interrupted');
 
     // Part C: Live supplement() hitting ConversationIdle rolls back supplementIds/supplements AND pending.cancel() avoids pendingInputError!
-    const scratchLive = mkdtempSync(path.join(tmpdir(), 'beeftv-steer-idle-rollback-'));
+    const scratchLive = mkdtempSync(path.join(tmpdir(), 'catstv-steer-idle-rollback-'));
     const liveRuntime = await ModelRuntime.create({
       authPath: path.join(scratchLive, 'auth.json'),
       modelsPath: null,

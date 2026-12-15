@@ -97,7 +97,7 @@ type curatedRegistryPayload struct {
 	// Builtins 登记随桌面版预装的官方内置插件在线热更新包（带 SHA-256 校验），不混入插件市场未安装卡片。
 	Builtins []curatedRegistryEntry `json:"builtins,omitempty"`
 	// Packages 只写 npm 包名，名称、说明和版本从 npm 读，上架只需加一行。
-	// 已发布的旧版 BeefTV 不认这个键，会直接忽略，不会出现缺信息的卡片。
+	// 已发布的旧版 CatsTV 不认这个键，会直接忽略，不会出现缺信息的卡片。
 	Packages []string `json:"packages"`
 }
 
@@ -160,7 +160,7 @@ func curatedRegistryCandidateURLs(registry string) []string {
 }
 
 func readBundledCuratedRegistry() []byte {
-	if marketDir, ok := BundledSampleDir("beeftv-plugin-market"); ok {
+	if marketDir, ok := BundledSampleDir("catstv-plugin-market"); ok {
 		if bundled, err := os.ReadFile(filepath.Join(marketDir, "registry.json")); err == nil && validCuratedRegistryPayload(bundled) {
 			return bundled
 		}
@@ -421,4 +421,19 @@ func lookupCuratedPluginEntry(ctx context.Context, idOrSpec, registry, cachePath
 		}
 	}
 	return curatedRegistryEntry{}, false
+}
+
+// Upstream package names and download URLs stay unchanged. The internal ID
+// must match the bundled plugin so a refresh does not create a second entry.
+func (entry *curatedRegistryEntry) UnmarshalJSON(raw []byte) error {
+	type wireEntry curatedRegistryEntry
+	var decoded wireEntry
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return err
+	}
+	*entry = curatedRegistryEntry(decoded)
+	if strings.HasPrefix(entry.ID, "beeftv-plugin-") {
+		entry.ID = "catstv-plugin-" + strings.TrimPrefix(entry.ID, "beeftv-plugin-")
+	}
+	return nil
 }

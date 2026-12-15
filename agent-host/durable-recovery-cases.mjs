@@ -10,7 +10,7 @@ import { createDurableSessionStore } from './durable-session-owner.mjs';
 
 // A synthetic model whose first answer waits for the test, so a turn stays live.
 async function gatedFixture(t, { completeTurn, beforeReply = async () => {}, isTurnOpen = () => true } = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-durable-recovery-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-durable-recovery-'));
   let release; const gate = new Promise((resolve) => { release = resolve; });
   let requested; const started = new Promise((resolve) => { requested = resolve; });
   let modelCalls = 0;

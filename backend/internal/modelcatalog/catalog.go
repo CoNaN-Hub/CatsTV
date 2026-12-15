@@ -92,7 +92,7 @@ func PublicSystemChannelCatalog(channels []model.ModelChannel, modelsForChannel 
 		if err != nil {
 			return nil, err
 		}
-		managedBeefTV := providerpreset.IsBeefTVEndpoint(channel.BaseURL) || (strings.TrimSpace(channel.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(channel.ID), "beeftv"))
+		managedCatsTV := providerpreset.IsCatsTVEndpoint(channel.BaseURL) || (strings.TrimSpace(channel.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(channel.ID), "beeftv"))
 		publicModels := make([]PublicChannelModel, 0, len(channelModels))
 		for _, cm := range channelModels {
 			if !cm.Enabled {
@@ -113,7 +113,7 @@ func PublicSystemChannelCatalog(channels []model.ModelChannel, modelsForChannel 
 				log.Printf("system channel model omitted from catalog id=%s: %v", cm.ID, sanitizeErr)
 				continue
 			}
-			publicModel.ManagedBeefTV = &managedBeefTV
+			publicModel.ManagedCatsTV = &managedCatsTV
 			publicModels = append(publicModels, publicModel)
 		}
 		if len(publicModels) > 0 {

@@ -64,7 +64,7 @@ export type DreaminaChallenge = { verificationUrl: string; userCode: string; exp
 
 const root = "/assistant/local-creation";
 async function config() {
-    return { headers: { "X-Beeftv-Ui-Session": await ensureAgentUiSession() }, timeout: 15_000 };
+    return { headers: { "X-Catstv-Ui-Session": await ensureAgentUiSession() }, timeout: 15_000 };
 }
 
 export async function getLocalCreationStatus(provider: LocalCreationStatusProvider, signal?: AbortSignal) {
@@ -81,7 +81,7 @@ export function getModelOptions(provider: "lovart" | "libtv" | "dreamina", kind:
 
 function readLocalCreation<T>(path: string, signal?: AbortSignal, timeout = 15_000) {
     return withAgentUiReadSession(token => http.get<T>(`${root}${path}`, {
-        headers: { "X-Beeftv-Ui-Session": token }, timeout, signal,
+        headers: { "X-Catstv-Ui-Session": token }, timeout, signal,
     }), signal);
 }
 

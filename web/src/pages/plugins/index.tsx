@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { applicationSearch } from "@/pages/applications/navigation";
 import { formatCatalogCopy, pluginGuide } from "@/lib/product-brand";
-import { createMarketView } from "../../../../plugin-packages/beeftv-plugin-market/client/index.js";
+import { createMarketView } from "../../../../plugin-packages/catstv-plugin-market/client/index.js";
 import { installedPlugins } from "./installed-plugins";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CatalogToolbar } from "@/pages/applications/catalog-controls";
@@ -46,7 +46,7 @@ const surfaceLabels: Record<string, string> = {
     "asset-source": "素材库",
 };
 
-const marketId = "beeftv-plugin-market";
+const marketId = "catstv-plugin-market";
 type MarketView = React.ComponentType<PluginCenterSectionProps & {
     formatCatalogCopy?: typeof formatCatalogCopy;
     pluginGuide?: typeof pluginGuide;

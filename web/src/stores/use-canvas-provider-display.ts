@@ -18,7 +18,7 @@ export const useCanvasProviderDisplay = create<ProviderDisplay>()(persist(set =>
     setDreaminaVisible: value => set({ dreaminaVisible: value }),
     setOpenAIVisible: value => set({ openAIVisible: value }),
     setOpenAIBalance: (amount, org) => set({ openAIBalance: { amount, org, checkedAt: Date.now() } }),
-}), { name: "beeftv:canvas-provider-display", storage: createJSONStorage(() => scopedLocalStorage) }));
+}), { name: "catstv:canvas-provider-display", storage: createJSONStorage(() => scopedLocalStorage) }));
 
 export const usdBalance = new Intl.NumberFormat("zh-CN", {
     style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 2,

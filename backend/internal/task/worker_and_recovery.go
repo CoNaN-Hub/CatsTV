@@ -11,7 +11,7 @@ import (
 	"time"
 
 	localasset "infinite-canvas/backend/internal/asset"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
@@ -414,7 +414,7 @@ func UpdateTimelineTaskProgress(repo *repository.Repository, task *model.Task, s
 func ProcessTimelineTranscription(
 	ctx context.Context,
 	repo *repository.Repository,
-	beef *beeftv.Service,
+	beef *catstv.Service,
 	requireFeature func() error,
 	newExecutor func(userID, baseURL string) *transcription.Executor,
 	logInfo func(userID, taskID, msg, extra string),
@@ -445,15 +445,15 @@ func ProcessTimelineTranscription(
 			return FailTimelineTask(repo, logInfo, task, "转写已中断", "上次云端转写结果未确认，未重复提交。请检查原任务和用量后重新创建转写")
 		}
 		if beef == nil {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "请先连接 Cat‘s TV")
+			return FailTimelineTask(repo, logInfo, task, "转写失败", "请先连接 Cat’s TV")
 		}
 		cred, err := beef.Resolve()
 		if err != nil || input.ManagedTokenID == "" || cred.TokenID != input.ManagedTokenID {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "Cat‘s TV 连接已改变，请重新提交转写")
+			return FailTimelineTask(repo, logInfo, task, "转写失败", "Cat’s TV 连接已改变，请重新提交转写")
 		}
 		executor.Client = transcription.NewClient(cred.BaseURL)
 		if _, err := outbound.ValidateOutboundURL(cred.BaseURL); err != nil {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "云端转写地址不可用，请重新连接 Cat‘s TV")
+			return FailTimelineTask(repo, logInfo, task, "转写失败", "云端转写地址不可用，请重新连接 Cat’s TV")
 		}
 		executor.Client.HTTP = outbound.OutboundHTTPClient(20 * time.Minute)
 		executor.Client.Model, executor.Client.APIKey = input.Model, cred.APIKey
@@ -481,9 +481,9 @@ func ProcessTimelineTranscription(
 	return nil
 }
 
-func BindTranscriptionModel(beef *beeftv.Service, modelID string) (string, error) {
+func BindTranscriptionModel(beef *catstv.Service, modelID string) (string, error) {
 	if beef == nil {
-		return "", kernel.BadAuthRequest("请先连接 Cat‘s TV")
+		return "", kernel.BadAuthRequest("请先连接 Cat’s TV")
 	}
 	cred, err := beef.Resolve()
 	if err != nil {
@@ -510,7 +510,7 @@ func BindTranscriptionModel(beef *beeftv.Service, modelID string) (string, error
 	}
 	next, err := beef.Resolve()
 	if err != nil || next.TokenID != cred.TokenID || next.AccountID != cred.AccountID {
-		return "", kernel.BadAuthRequest("Cat‘s TV 连接已改变，请重新提交转写")
+		return "", kernel.BadAuthRequest("Cat’s TV 连接已改变，请重新提交转写")
 	}
 	return cred.TokenID, nil
 }

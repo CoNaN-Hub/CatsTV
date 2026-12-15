@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -24,7 +24,7 @@ const MaxSends = 12
 const RecoveryLifetime = 23 * time.Hour
 
 // FrozenRequestExpired 表示发出前冻结的完整原请求已不可用：已被清理，或超过 23 小时
-// 保存期（比 BeefTV 24 小时回执保留期早一小时，留出余量）。之后既不能按原字节重发，也不能补交。
+// 保存期（比 CatsTV 24 小时回执保留期早一小时，留出余量）。之后既不能按原字节重发，也不能补交。
 func FrozenRequestExpired(row *model.ImageSubmission) bool {
 	return row == nil || row.RequestCipher == "" || time.Since(row.CreatedAt) >= RecoveryLifetime
 }
@@ -129,7 +129,7 @@ func IsImageRecoveryError(err error) bool {
 // Only a definite gateway rate-limit rejection can start a new paid attempt.
 // The executor caps the entire logical task to three attempts and backs off.
 func (s *Service) RetryRejectedImageAttempt(task *model.Task, previous *model.RouteAttempt, taskErr error) (*model.RouteAttempt, error) {
-	if config, ok := s.ResolveImageRecoveryConfig(*task); ok && config.CredentialRef == beeftv.CredentialRef {
+	if config, ok := s.ResolveImageRecoveryConfig(*task); ok && config.CredentialRef == catstv.CredentialRef {
 		return nil, nil
 	}
 	if previous.DispatchState != "rejected_no_job" || !DefiniteImageThrottle(taskErr) {
@@ -200,20 +200,20 @@ func (s *Service) ShouldDeferImageRecovery(task model.Task, taskErr error, provi
 	return row.SendCount < MaxSends && IsImageRecoveryError(taskErr) && errors.Is(taskErr, context.DeadlineExceeded)
 }
 
-// ImageTaskEnded 表示没有可继续取回的结果：BeefTV 已给出终态失败、请求在发出前就失败，
+// ImageTaskEnded 表示没有可继续取回的结果：CatsTV 已给出终态失败、请求在发出前就失败，
 // 或提交被明确拒绝（4xx，超时、冲突和限流除外）。这些任务直接按失败结束，不进入恢复轮询。
 func ImageTaskEnded(err error) bool {
 	return imageTaskEnded(err)
 }
 
 func imageTaskEnded(err error) bool {
-	var media *beeftv.MediaTaskError
+	var media *catstv.MediaTaskError
 	var preparation generation.RequestPreparationError
 	var notSent generation.RequestNotSentError
 	if errors.As(err, &media) {
 		return !media.Pending()
 	}
-	return errors.As(err, &preparation) || errors.As(err, &notSent) || beeftv.IsDefiniteMediaRejection(err)
+	return errors.As(err, &preparation) || errors.As(err, &notSent) || catstv.IsDefiniteMediaRejection(err)
 }
 
 func (s *Service) DeferImageRecovery(task model.Task) error {
@@ -245,7 +245,7 @@ func RecoverableImageEndpoint(req *http.Request) bool {
 
 // PrepareImageSubmission runs before the first network write. The request is
 // encrypted with the existing workspace key, including credentials and media.
-// Recoverable BeefTV canvas_image routes fail closed when the bound owner or
+// Recoverable CatsTV canvas_image routes fail closed when the bound owner or
 // attempt identity is missing; other hosts decline so the normal POST proceeds.
 func PrepareImageSubmission(s *Service, req *http.Request) (*model.ImageSubmission, bool, error) {
 	if req == nil || (!RecoverableImageEndpoint(req) && !isManagedMediaRequest(req)) {
@@ -301,8 +301,8 @@ func PrepareImageSubmission(s *Service, req *http.Request) (*model.ImageSubmissi
 	protocol := generation.ImageReplayProtocol
 	mediaType := ""
 	if isManagedMediaRequest(req) {
-		protocol = beeftv.MediaProtocolVersion
-		var envelope beeftv.MediaRequest
+		protocol = catstv.MediaProtocolVersion
+		var envelope catstv.MediaRequest
 		if json.Unmarshal(body, &envelope) != nil || envelope.TaskRef != key || (envelope.MediaType != "image" && envelope.MediaType != "video" && envelope.MediaType != "upscale" && envelope.MediaType != "audio") {
 			return nil, true, errors.New("媒体请求的持久化身份或类型无效")
 		}
@@ -385,7 +385,7 @@ func (s *Service) SendImageSubmissionWithMode(ctx context.Context, task model.Ta
 		return nil, "", imageRecoveryError{err}
 	}
 	if managedFrozenImage(task, wire) {
-		return nil, "", imageRecoveryError{errors.New("Cat‘s TV 图片任务只能按原编号查询")}
+		return nil, "", imageRecoveryError{errors.New("Cat’s TV 图片任务只能按原编号查询")}
 	}
 	deadline := time.Now().Add(RecoveryWait)
 	if expires := row.CreatedAt.Add(RecoveryLifetime); expires.Before(deadline) {
@@ -441,7 +441,7 @@ func (s *Service) SendImageSubmissionWithMode(ctx context.Context, task model.Ta
 		})
 		if sendErr == nil {
 			if len(data) > 0 && s.repo != nil {
-				if jobID := generation.ExtractBeefTVImageJobID(nil, data); jobID != "" {
+				if jobID := generation.ExtractCatsTVImageJobID(nil, data); jobID != "" {
 					_ = s.repo.UpdateTaskImageJobID(task.ID, jobID)
 				}
 			}
@@ -463,7 +463,7 @@ func (s *Service) SendImageSubmissionWithMode(ctx context.Context, task model.Ta
 		if s.repo != nil {
 			var httpErr generation.HTTPError
 			if errors.As(sendErr, &httpErr) && httpErr.Body != "" {
-				if jobID := generation.ExtractBeefTVImageJobID(nil, []byte(httpErr.Body)); jobID != "" {
+				if jobID := generation.ExtractCatsTVImageJobID(nil, []byte(httpErr.Body)); jobID != "" {
 					_ = s.repo.UpdateTaskImageJobID(task.ID, jobID)
 				}
 			}

@@ -115,7 +115,7 @@ func ProcessCanvasMedia(
 		if err != nil {
 			return localasset.RecoveredArtifact{}, err
 		}
-		dir, err := os.MkdirTemp("", "beeftv-media-")
+		dir, err := os.MkdirTemp("", "catstv-media-")
 		if err != nil {
 			return localasset.RecoveredArtifact{}, err
 		}
@@ -548,11 +548,11 @@ func ShouldDeferVideoProviderTask(task model.Task, decryptedInput string, err er
 	if !deferSignal {
 		return false
 	}
-	if input.Config.ChannelID == "" && generation.IsBeefTVVideoConfig(context.Background(), input.Config) {
+	if input.Config.ChannelID == "" && generation.IsCatsTVVideoConfig(context.Background(), input.Config) {
 		return true
 	}
 	resolved, resolveErr := resolveConfig(input.Config)
-	return resolveErr == nil && (resolved.InterfaceType == string(model.ChannelInterfaceNewAPIChannel2) || generation.IsBeefTVVideoConfig(context.Background(), resolved))
+	return resolveErr == nil && (resolved.InterfaceType == string(model.ChannelInterfaceNewAPIChannel2) || generation.IsCatsTVVideoConfig(context.Background(), resolved))
 }
 
 func NewAPIChannel2TaskSyncExpired(task model.Task, err error, now time.Time) bool {

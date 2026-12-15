@@ -18,8 +18,8 @@ declare global {
 
 const channel = createModelChannel({
     id: "beeftv",
-    name: "Cat‘s TV 官方算力",
-    baseUrl: "https://beeftv.example",
+    name: "Cat’s TV 官方算力",
+    baseUrl: "https://catstv.example",
     apiKey: "fixture",
     models: ["fixture-image", "fixture-video"],
 });

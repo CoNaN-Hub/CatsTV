@@ -83,7 +83,7 @@ func TestAssistantBackgroundContinuationHTTPUnknownAdmissionDoesNotFinalize(t *t
 						http.NotFound(w, r)
 						return
 					}
-					if r.Header.Get("X-Beeftv-Agent-Token") != assistantTestHostToken {
+					if r.Header.Get("X-Catstv-Agent-Token") != assistantTestHostToken {
 						w.WriteHeader(http.StatusForbidden)
 						return
 					}

@@ -14,7 +14,7 @@ const layoutActor = `{"taskId":"arrange","role":"layout","revision":1,"dependenc
 
 func specialistOp(t *testing.T, e *assistantTestEnv, turn, actor, op, id, params string) *httptest.ResponseRecorder {
 	t.Helper()
-	return e.callWithHeaders(t, http.MethodPost, "/ops/"+op, `{"specialist":`+actor+`,"opId":"`+id+`","params":`+params+`}`, map[string]string{"X-Beeftv-Agent-Turn": turn, "X-Beeftv-Agent-Token": assistantTestHostToken})
+	return e.callWithHeaders(t, http.MethodPost, "/ops/"+op, `{"specialist":`+actor+`,"opId":"`+id+`","params":`+params+`}`, map[string]string{"X-Catstv-Agent-Turn": turn, "X-Catstv-Agent-Token": assistantTestHostToken})
 }
 
 func TestSpecialistIdentityAndScope(t *testing.T) {
@@ -29,7 +29,7 @@ func TestSpecialistIdentityAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, actor := range []string{layoutActor, "null"} {
-		fake := e.callWithHeaders(t, http.MethodPost, "/ops/canvas.get", `{"specialist":`+actor+`,"params":`+read+`}`, map[string]string{"X-Beeftv-Owner": ownerToken})
+		fake := e.callWithHeaders(t, http.MethodPost, "/ops/canvas.get", `{"specialist":`+actor+`,"params":`+read+`}`, map[string]string{"X-Catstv-Owner": ownerToken})
 		if fake.Code != 403 {
 			t.Errorf("owner supplied specialist: %d %s", fake.Code, fake.Body)
 		}

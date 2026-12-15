@@ -15,7 +15,7 @@ const makeImageRefs = (count: number): CanvasResourceReference[] =>
         previewUrl: `https://example.com/img-${index + 1}.png`,
     }));
 
-describe("Video capability declarations & BeefTV route boundaries", () => {
+describe("Video capability declarations & CatsTV route boundaries", () => {
     test("CanvasConfigComposer 与 CanvasConfigNodePanel 遵循显式 middleFrame 与 operationReferences 声明", async () => {
         const { CanvasConfigComposer } = await import("../src/components/canvas/canvas-config-composer");
         const { buildConfigNodeVideoOperationOptions, CanvasConfigNodePanel } = await import("../src/components/canvas/canvas-config-node-panel");
@@ -24,7 +24,7 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
         const { CanvasNodeType } = await import("../src/types/canvas");
         const { mergeFetchedChannelModelProfiles } = await import("../src/lib/channel-model-catalog");
         const { defaultModelCapabilityConfig, videoReferencesForOperation } = await import("../src/lib/model-capabilities");
-        const { isBeefTVModelRoute, modelCompatibilityError, resolveVideoOperation } = await import("../src/lib/model-selection");
+        const { isCatsTVModelRoute, modelCompatibilityError, resolveVideoOperation } = await import("../src/lib/model-selection");
         const { createModelChannel, defaultConfig, normalizeConfigSnapshot } = await import("../src/stores/use-config-store");
         const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
@@ -71,7 +71,7 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
         };
         const channel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             scope: "system",
             pinned: true,
             credentialRef: "beeftv",
@@ -270,28 +270,28 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
             baseUrl: "https://custom.example/v1",
             models: ["minimax-h3-max", "kling-video-v3"],
         });
-        const beeftvWithKlingChannel = createModelChannel({
+        const catstvWithKlingChannel = createModelChannel({
             ...channel,
             models: [...channel.models, "kling-video-v3"],
         });
-        expect(isBeefTVModelRoute("minimax-h3-max")).toBe(false);
-        expect(isBeefTVModelRoute("minimax-h3-max", defaultConfig)).toBe(false);
-        expect(isBeefTVModelRoute("minimax-h3-max", { ...defaultConfig, baseUrl: "https://beeftv.app/v1" })).toBe(true);
-        expect(isBeefTVModelRoute("minimax-h3-max", nextConfig)).toBe(false);
-        expect(isBeefTVModelRoute("kling-video-v3", { ...nextConfig, channels: [beeftvWithKlingChannel, customDupChannel] })).toBe(false);
-        expect(isBeefTVModelRoute("minimax-h3-max", { ...nextConfig, channels: [customDupChannel, beeftvWithKlingChannel] })).toBe(false);
-        expect(isBeefTVModelRoute("custom::removed-model", nextConfig)).toBe(false);
-        expect(isBeefTVModelRoute("beeftv::removed-model", nextConfig)).toBe(false);
-        expect(isBeefTVModelRoute("beeftv::wan3.0-video", nextConfig)).toBe(true);
+        expect(isCatsTVModelRoute("minimax-h3-max")).toBe(false);
+        expect(isCatsTVModelRoute("minimax-h3-max", defaultConfig)).toBe(false);
+        expect(isCatsTVModelRoute("minimax-h3-max", { ...defaultConfig, baseUrl: "https://beeftv.app/v1" })).toBe(true);
+        expect(isCatsTVModelRoute("minimax-h3-max", nextConfig)).toBe(false);
+        expect(isCatsTVModelRoute("kling-video-v3", { ...nextConfig, channels: [catstvWithKlingChannel, customDupChannel] })).toBe(false);
+        expect(isCatsTVModelRoute("minimax-h3-max", { ...nextConfig, channels: [customDupChannel, catstvWithKlingChannel] })).toBe(false);
+        expect(isCatsTVModelRoute("custom::removed-model", nextConfig)).toBe(false);
+        expect(isCatsTVModelRoute("beeftv::removed-model", nextConfig)).toBe(false);
+        expect(isCatsTVModelRoute("beeftv::wan3.0-video", nextConfig)).toBe(true);
 
         const baseUnversionedCap = defaultModelCapabilityConfig("newapi-channel-2", "minimax-h3-max");
-        const unversionedBeeftvChannel = createModelChannel({
-            id: "my-beeftv",
-            name: "My BeefTV",
+        const unversionedCatstvChannel = createModelChannel({
+            id: "my-catstv",
+            name: "My CatsTV",
             baseUrl: "https://beeftv.app/v1",
             models: ["minimax-h3-max", "minimax-h3"],
         });
-        unversionedBeeftvChannel.modelProfiles = [
+        unversionedCatstvChannel.modelProfiles = [
             {
                 model: "minimax-h3-max",
                 capability: "video",
@@ -318,7 +318,7 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
             },
         ];
         const unversionedNormalized = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [unversionedBeeftvChannel], model: "my-beeftv::minimax-h3-max", videoModel: "my-beeftv::minimax-h3-max" },
+            config: { ...defaultConfig, channels: [unversionedCatstvChannel], model: "my-beeftv::minimax-h3-max", videoModel: "my-beeftv::minimax-h3-max" },
         }).config;
         const normalizedH3Max = unversionedNormalized.channels[0]!.modelProfiles!.find((p) => p.model === "minimax-h3-max")!.capabilityConfig!.video!;
         expect(normalizedH3Max.middleFrame).toBe(false);
@@ -373,7 +373,7 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
 
         const liveH3MaxChannel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             scope: "system",
             pinned: true,
             apiKey: "synthetic-ui-test-key",
@@ -386,7 +386,7 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
         }).config;
         const offH3MaxChannel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             scope: "system",
             pinned: true,
             apiKey: "synthetic-ui-test-key",

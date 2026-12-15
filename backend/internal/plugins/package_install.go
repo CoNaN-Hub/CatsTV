@@ -37,7 +37,7 @@ type MarketPluginItem struct {
 	Enabled       bool     `json:"enabled"`
 	Recommended   bool     `json:"recommended,omitempty"`
 	Category      string   `json:"category,omitempty"`
-	// Bundled marks a built-in package shipped inside BeefTV.
+	// Bundled marks a built-in package shipped inside CatsTV.
 	Bundled bool `json:"bundled,omitempty"`
 }
 

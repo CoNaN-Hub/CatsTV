@@ -109,8 +109,8 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cnbURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip"
-	r2URL := "https://updates.beefapi.com/beeftv/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip"
+	cnbURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip"
+	r2URL := "https://updates.beefapi.com/catstv/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip"
 	valid := Payload{
 		Schema:  payloadSchemaV2,
 		Version: "v2.1.0",
@@ -145,7 +145,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "unknown domain in v2 urls",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{"https://evil.example.com/beeftv/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip", r2URL},
+					URLs:   []string{"https://evil.example.com/catstv/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip", r2URL},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -155,7 +155,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "untrusted path on cnb.cool",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{"https://cnb.cool/other-org/desktop/-/releases/download/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip"},
+					URLs:   []string{"https://cnb.cool/other-org/desktop/-/releases/download/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip"},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -250,7 +250,7 @@ func TestLegacySchema1EnvelopeReadableByV206StrictParser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2URL := "https://updates.beefapi.com/beeftv/v2.1.0/BeefTV-v2.1.0-windows-amd64.zip"
+	r2URL := "https://updates.beefapi.com/catstv/v2.1.0/CatsTV-v2.1.0-windows-amd64.zip"
 	v1Payload := testPayload("v2.1.0", "windows-amd64", r2URL, strings.Repeat("cd", 32), 280362215, "兼容 v2.0.6 旧客户端")
 	raw, err := SignEnvelope(priv, v1Payload)
 	if err != nil {
@@ -292,8 +292,8 @@ func TestLegacySchema1EnvelopeReadableByV206StrictParser(t *testing.T) {
 }
 
 func TestSourceOrderingByMainlandChinaLocaleAndTimezone(t *testing.T) {
-	cnbURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip"
-	r2URL := "https://updates.beefapi.com/beeftv/v2.1.0/BeefTV-v2.1.0-darwin-arm64.zip"
+	cnbURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip"
+	r2URL := "https://updates.beefapi.com/catstv/v2.1.0/CatsTV-v2.1.0-darwin-arm64.zip"
 	input := []string{r2URL, cnbURL}
 
 	cases := []struct {

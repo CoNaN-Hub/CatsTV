@@ -141,11 +141,11 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
+		if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" || isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,
 				"reason": "agent_token_cannot_approve",
-				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 Cat‘s TV 界面确认",
+				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 Cat’s TV 界面确认",
 			})
 			return
 		}
@@ -155,7 +155,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			return
 		}
 		approvedBy := ""
-		if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
+		if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Catstv-Owner"))) {
 			approvedBy = "owner-cli"
 		} else if trustedDesktopUI(c) {
 			approvedBy = "ui"
@@ -300,7 +300,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 		// 让一次外部写入被误当成助手的改动（撤销会因此抹掉外部修改）。
 		var scope *agentops.AssistantScope
 		var turnID string
-		if header := c.GetHeader("X-Beeftv-Goal-Lease"); header != "" {
+		if header := c.GetHeader("X-Catstv-Goal-Lease"); header != "" {
 			var lease assistantturns.GoalTaskLease
 			if caller.Kind != agentops.CallerAssistant || c.GetHeader(assistantTurnHeader) != "" ||
 				len(req.Specialist) != 0 || len(header) > 1024 || json.Unmarshal([]byte(header), &lease) != nil {
@@ -361,7 +361,7 @@ func resolveCaller(c *gin.Context, svc ownerCredentialDirs, clients *agentops.Cl
 			ApprovalMode: agentops.ApprovalModeAsk,
 		}, "assistant-host", nil
 	}
-	clientID := strings.TrimSpace(c.GetHeader("X-Beeftv-Client"))
+	clientID := strings.TrimSpace(c.GetHeader("X-Catstv-Client"))
 	if clientID != "" {
 		token := strings.TrimSpace(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))
 		reg, found := clients.Lookup(clientID, token)
@@ -376,7 +376,7 @@ func resolveCaller(c *gin.Context, svc ownerCredentialDirs, clients *agentops.Cl
 			ApprovalMode: agentops.ApprovalMode(reg.ApprovalMode),
 		}, reg.Label, nil
 	}
-	if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
+	if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Catstv-Owner"))) {
 		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "owner"}, "owner", nil
 	}
 	if trustedDesktopUI(c) {
@@ -408,7 +408,7 @@ func requireTrustedDesktopWritePrincipal(c *gin.Context, message string) bool {
 		fail(c, http.StatusForbidden, app.Forbidden("此连接仅支持读取"))
 		return false
 	}
-	if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
+	if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" {
 		fail(c, http.StatusForbidden, app.Forbidden(message))
 		return false
 	}
@@ -497,7 +497,7 @@ func isLoopbackRequest(r *http.Request) bool {
 
 // allowedOrigins 允许显式配置的正式前端 Origin（例如 Wails 宿主页面）。
 func allowedOrigins() []string {
-	raw := strings.TrimSpace(os.Getenv("BEEFTV_ALLOWED_ORIGINS"))
+	raw := strings.TrimSpace(os.Getenv("CATSTV_ALLOWED_ORIGINS"))
 	if raw == "" {
 		return nil
 	}

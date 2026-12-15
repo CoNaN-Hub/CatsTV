@@ -23,10 +23,10 @@ export type RemotePartnerMeta = {
     order: number;
 };
 
-const NOTICED_PARTNERS_STORAGE_KEY = "beeftv:noticed-partner-presets:v1";
-const REMEMBERED_PARTNERS_STORAGE_KEY = "beeftv:installed-partner-presets:v1";
+const NOTICED_PARTNERS_STORAGE_KEY = "catstv:noticed-partner-presets:v1";
+const REMEMBERED_PARTNERS_STORAGE_KEY = "catstv:installed-partner-presets:v1";
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_PARTNER_PLUGIN_ID = /^beeftv-plugin-[a-z0-9][a-z0-9-]{0,49}$/;
+const VALID_PARTNER_PLUGIN_ID = /^catstv-plugin-[a-z0-9][a-z0-9-]{0,49}$/;
 const VALID_PRESET_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 
 const metaByPluginId = new Map<string, RemotePartnerMeta>();

@@ -14,10 +14,10 @@ import (
 	"time"
 )
 
-func TestProviderConfigMigratesLegacyBeefTVStateWithoutLosingLocalChoices(t *testing.T) {
+func TestProviderConfigMigratesLegacyCatsTVStateWithoutLosingLocalChoices(t *testing.T) {
 	dir := t.TempDir()
 	legacy := `{
-        "channels":[{"id":"beeftv","name":"BeefTV old","baseUrl":"https://old.invalid","apiKey":"local-secret","headers":[{"name":"X-Site","value":"desktop"}],"enabled":false,"models":["legacy-model"],"modelProfiles":[{"model":"seedance-2.0-fast","protocol":"newapi-channel-1","capability":"video"}]}],
+        "channels":[{"id":"beeftv","name":"CatsTV old","baseUrl":"https://old.invalid","apiKey":"local-secret","headers":[{"name":"X-Site","value":"desktop"}],"enabled":false,"models":["legacy-model"],"modelProfiles":[{"model":"seedance-2.0-fast","protocol":"newapi-channel-1","capability":"video"}]}],
         "imageModel":"beeftv::gpt-image-2","videoModel":"beeftv::seedance-2.0-fast","textModel":"beeftv::gpt-5.6-sol","audioModel":"beeftv::minimax-music-v3.0"
     }`
 	if err := os.WriteFile(filepath.Join(dir, LocalProviderConfigFile), []byte(legacy), 0o600); err != nil {
@@ -36,7 +36,7 @@ func TestProviderConfigMigratesLegacyBeefTVStateWithoutLosingLocalChoices(t *tes
 		t.Fatalf("health = %q", health)
 	}
 	channel := requireEffectiveChannel(t, effective, "beeftv")
-	if channel["name"] != "Cat‘s TV" || channel["baseUrl"] != "https://beeftv.app" {
+	if channel["name"] != "Cat’s TV" || channel["baseUrl"] != "https://beeftv.app" {
 		t.Fatal("preset-owned identity was not repaired")
 	}
 	if channel["apiKey"] != "local-secret" || channel["enabled"] != false {
@@ -81,7 +81,7 @@ func TestProviderConfigStartsEmptyAndDropsOnlyLegacyPlaceholder(t *testing.T) {
 	}
 	if err := store.SaveLocalModelConfig([]byte(`{"channels":[
 		{"id":"beeftv","pinned":true,"models":[],"apiKey":"","headers":[]},
-		{"id":"custom","name":"BeefTV","baseUrl":"https://example.test","apiKey":"local-key","models":["chat"]}
+		{"id":"custom","name":"CatsTV","baseUrl":"https://example.test","apiKey":"local-key","models":["chat"]}
 	],"assistantModel":"custom::chat"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestProviderConfigIdenticalSaveKeepsRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repeated, err := store.SaveLocalModelConfigRevision([]byte(`{"channels":[{"enabled":true,"apiKey":"__BEEFTV_REDACTED__","id":"custom"}]}`), revision)
+	repeated, err := store.SaveLocalModelConfigRevision([]byte(`{"channels":[{"enabled":true,"apiKey":"__CATSTV_REDACTED__","id":"custom"}]}`), revision)
 	if err != nil {
 		t.Fatal(err)
 	}

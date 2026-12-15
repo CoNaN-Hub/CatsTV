@@ -101,38 +101,38 @@ function streamGeminiToolCalls(provider, fn, selected, context, options = {}) {
 
 export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativePartStore, turnBudgetContext }) {
   const env = process.env;
-  const { baseUrl, isRaw } = parseHostBaseUrlEnv(env.BEEFTV_AGENT_BASE_URL || '');
-  const apiKey = env.BEEFTV_AGENT_API_KEY || '';
-  const localRuntime = env.BEEFTV_AGENT_LOCAL_RUNTIME || '';
-  const localThinking = env.BEEFTV_AGENT_LOCAL_THINKING || '';
-  const reviewerModelId = (env.BEEFTV_AGENT_GOAL_REVIEWER_MODEL || '').trim();
+  const { baseUrl, isRaw } = parseHostBaseUrlEnv(env.CATSTV_AGENT_BASE_URL || '');
+  const apiKey = env.CATSTV_AGENT_API_KEY || '';
+  const localRuntime = env.CATSTV_AGENT_LOCAL_RUNTIME || '';
+  const localThinking = env.CATSTV_AGENT_LOCAL_THINKING || '';
+  const reviewerModelId = (env.CATSTV_AGENT_GOAL_REVIEWER_MODEL || '').trim();
   // The SDK includes thinking tokens in the model's output ceiling.
-  const maxTokens = Number(env.BEEFTV_AGENT_MAX_TOKENS || 16384);
-  const contextWindow = Number(env.BEEFTV_AGENT_CONTEXT_WINDOW || 200000);
-  const maxRequests = Number(env.BEEFTV_AGENT_MAX_REQUESTS_PER_TURN || 40);
-  const maxToolSteps = Number(env.BEEFTV_AGENT_MAX_TOOL_STEPS_PER_TURN || 40);
+  const maxTokens = Number(env.CATSTV_AGENT_MAX_TOKENS || 16384);
+  const contextWindow = Number(env.CATSTV_AGENT_CONTEXT_WINDOW || 200000);
+  const maxRequests = Number(env.CATSTV_AGENT_MAX_REQUESTS_PER_TURN || 40);
+  const maxToolSteps = Number(env.CATSTV_AGENT_MAX_TOOL_STEPS_PER_TURN || 40);
   const goalLimits = resolveGoalTeamLimits({
-    maxTasks: env.BEEFTV_AGENT_GOAL_MAX_TASKS,
-    maxTotalTasks: env.BEEFTV_AGENT_GOAL_MAX_TOTAL_TASKS,
-    maxConcurrency: env.BEEFTV_AGENT_GOAL_MAX_CONCURRENCY,
-    maxAttempts: env.BEEFTV_AGENT_GOAL_MAX_ATTEMPTS,
-    maxOutputTokens: env.BEEFTV_AGENT_GOAL_MAX_TOKENS,
+    maxTasks: env.CATSTV_AGENT_GOAL_MAX_TASKS,
+    maxTotalTasks: env.CATSTV_AGENT_GOAL_MAX_TOTAL_TASKS,
+    maxConcurrency: env.CATSTV_AGENT_GOAL_MAX_CONCURRENCY,
+    maxAttempts: env.CATSTV_AGENT_GOAL_MAX_ATTEMPTS,
+    maxOutputTokens: env.CATSTV_AGENT_GOAL_MAX_TOKENS,
   });
-  const goalRequestOverride = Number(env.BEEFTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN);
+  const goalRequestOverride = Number(env.CATSTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN);
   const maxGoalRequests = limits => Number.isSafeInteger(goalRequestOverride) && goalRequestOverride > 0
     ? goalRequestOverride : limits.maxTotalTasks * limits.maxAttempts * 3;
   const maxGoalToolSteps = limits => limits.maxTotalTasks * limits.maxAttempts * GOAL_SPECIALIST_TOOL_STEPS;
   const agentDir = path.join(dataDir, 'pi-agent');
   fs.mkdirSync(agentDir, { recursive: true });
   const diagnostics = createDispatchDiagnostics(path.join(dataDir, 'agent-requests.jsonl'), runId);
-  const lifetimeBudget = createDurableRequestBudget({ limit: Number(env.BEEFTV_AGENT_TOTAL_REQUEST_BUDGET || 0),
+  const lifetimeBudget = createDurableRequestBudget({ limit: Number(env.CATSTV_AGENT_TOTAL_REQUEST_BUDGET || 0),
     file: path.join(dataDir, 'agent-request-budget.json') });
   const baseOrigin = baseUrl ? new URL(baseUrl).origin : '';
   const realFetch = globalThis.fetch;
   let reason = '';
   let model;
   let runtime;
-  const evalRemaining = Number(env.BEEFTV_AGENT_EVAL_REMAINING || Infinity);
+  const evalRemaining = Number(env.CATSTV_AGENT_EVAL_REMAINING || Infinity);
   let dispatched = 0;
   const sharedRemaining = () => Math.min(Number.isSafeInteger(evalRemaining) ? evalRemaining - dispatched : Infinity,
     lifetimeBudget.limit > 0 ? lifetimeBudget.limit - lifetimeBudget.used : Infinity);
@@ -294,7 +294,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         model: requestModel || modelId, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId,
         requestId: budget?.requestId, ...(retryAttempt ? { retryAttempt, retryFromStatus: 503 } : {}) };
       diagnostics.record(lastOutbound);
-      if (localRuntime && parsed.hostname === 'beeftv-local-model.invalid') {
+      if (localRuntime && parsed.hostname === 'catstv-local-model.invalid') {
         return dispatchLocalModel({ body: options.body, ops, runtime: localRuntime, model: modelId,
           thinkingLevel: localThinking, budget, signal });
       }

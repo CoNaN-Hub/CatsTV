@@ -30,9 +30,9 @@ const defaultVideoPollInterval = generation.DefaultVideoPollInterval
 const videoPollEventRetrying = generation.VideoPollEventRetrying
 const videoPollEventRecovered = generation.VideoPollEventRecovered
 
-type beefTVSeedanceMediaGroup = generation.BeefTVSeedanceMediaGroup
+type catsTVSeedanceMediaGroup = generation.CatsTVSeedanceMediaGroup
 
-const beefTVSeedanceImageMaxBytes = generation.BeefTVSeedanceImageMaxBytes
-const beefTVSeedanceVideoMaxBytes = generation.BeefTVSeedanceVideoMaxBytes
-var errBeefTVSeedanceUploadUnavailable = generation.ErrBeefTVSeedanceUploadUnavailable
-var errBeefTVSeedanceUploadIncomplete = generation.ErrBeefTVSeedanceUploadIncomplete
+const catsTVSeedanceImageMaxBytes = generation.CatsTVSeedanceImageMaxBytes
+const catsTVSeedanceVideoMaxBytes = generation.CatsTVSeedanceVideoMaxBytes
+var errCatsTVSeedanceUploadUnavailable = generation.ErrCatsTVSeedanceUploadUnavailable
+var errCatsTVSeedanceUploadIncomplete = generation.ErrCatsTVSeedanceUploadIncomplete

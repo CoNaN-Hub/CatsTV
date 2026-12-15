@@ -41,18 +41,18 @@ test("embedded bootstrap uses the same-origin Host API without desktop credentia
     Object.assign(globalThis, {
         window: {
             location: { origin: "http://127.0.0.1:3901" },
-            __BEEFTV_HARNESS__: { embedded: true, basePath: "/beeftv/app/session-1", apiBase: "/beeftv/app/session-1/api" },
+            __CATSTV_HARNESS__: { embedded: true, basePath: "/catstv/app/session-1", apiBase: "/catstv/app/session-1/api" },
             go: { main: { DesktopApp: { StartupState: async () => { bindingRead = true; throw new Error("unexpected desktop bootstrap"); } } } },
         },
     });
     apiClient.defaults.headers.common["X-Desktop-Token"] = "old-desktop-token";
-    apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"] = "old-bootstrap-token";
+    apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"] = "old-bootstrap-token";
 
     expect(await bootstrapDesktopRuntime()).toBe(true);
     expect(bindingRead).toBe(false);
-    expect(apiBaseURL).toBe("/beeftv/app/session-1/api");
+    expect(apiBaseURL).toBe("/catstv/app/session-1/api");
     expect(apiClient.defaults.headers.common["X-Desktop-Token"]).toBeUndefined();
-    expect(apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"]).toBeUndefined();
+    expect(apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"]).toBeUndefined();
 });
 
 test("desktop runtime configures axios and same-runtime fetches without persisting the token", async () => {
@@ -67,12 +67,12 @@ test("desktop runtime configures axios and same-runtime fetches without persisti
     expect(apiBaseURL).toBe("http://127.0.0.1:43123/api");
     expect(apiClient.defaults.baseURL).toBe("http://127.0.0.1:43123/api");
     expect(apiClient.defaults.headers.common["X-Desktop-Token"]).toBe("ephemeral-token");
-    expect(apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"]).toBe("ui-only-token");
+    expect(apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"]).toBe("ui-only-token");
 
     await fetch("http://127.0.0.1:43123/api/tasks", { headers: { Accept: "application/json" } });
     expect(captured?.headers.get("X-Desktop-Token")).toBe("ephemeral-token");
     expect(captured?.headers.get("Accept")).toBe("application/json");
-    expect(captured?.headers.get("X-Beeftv-UI-Bootstrap")).toBeNull();
+    expect(captured?.headers.get("X-Catstv-UI-Bootstrap")).toBeNull();
 });
 
 test("desktop bootstrap obtains ephemeral runtime configuration from the Wails binding", async () => {
@@ -191,9 +191,9 @@ test("desktop bootstrap throws structured DesktopStartupError when backend boot 
                             state: "failed" as const,
                             phase: "lock",
                             reason: "workspace_locked",
-                            error: "当前数据目录正被另一个 Cat‘s TV 窗口占用，请先关闭其他窗口或结束残留进程后重试。",
-                            dataDir: "D:\\BeefTV-Workspace",
-                            diagnosticPath: "D:\\BeefTV-Workspace\\diagnostics\\beeftv-startup-diagnostics.zip",
+                            error: "当前数据目录正被另一个 Cat’s TV 窗口占用，请先关闭其他窗口或结束残留进程后重试。",
+                            dataDir: "D:\\CatsTV-Workspace",
+                            diagnosticPath: "D:\\CatsTV-Workspace\\diagnostics\\catstv-startup-diagnostics.zip",
                         }),
                     },
                 },
@@ -212,8 +212,8 @@ test("desktop bootstrap throws structured DesktopStartupError when backend boot 
         stage: "desktop_boot",
         phase: "lock",
         reason: "workspace_locked",
-        dataDir: "D:\\BeefTV-Workspace",
-        diagnosticPath: "D:\\BeefTV-Workspace\\diagnostics\\beeftv-startup-diagnostics.zip",
+        dataDir: "D:\\CatsTV-Workspace",
+        diagnosticPath: "D:\\CatsTV-Workspace\\diagnostics\\catstv-startup-diagnostics.zip",
     });
 });
 
@@ -237,7 +237,7 @@ test("Windows WebView2 falls back to same-origin /api when loopback port is bloc
         },
     });
     apiClient.defaults.headers.common["X-Desktop-Token"] = "stale-token";
-    apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"] = "stale-ui-token";
+    apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"] = "stale-ui-token";
 
     globalThis.fetch = (async (input: RequestInfo | URL) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -256,7 +256,7 @@ test("Windows WebView2 falls back to same-origin /api when loopback port is bloc
     expect(await bootstrapDesktopRuntime({ loopbackProbeTimeoutMs: 50, loopbackRetryDelaysMs: [5, 5], upgradeProbeIntervalMs: 0 })).toBe(true);
     expect(apiBaseURL).toBe("/api");
     expect(apiClient.defaults.headers.common["X-Desktop-Token"]).toBe("blocked-loopback-token");
-    expect(apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"]).toBe("blocked-ui-token");
+    expect(apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"]).toBe("blocked-ui-token");
     expect(getDesktopBootSnapshot().transportMode).toBe("same-origin-fallback");
     expect(getDesktopBootSnapshot().streamAvailable).toBe(false);
     expect(desktopTransportChecks()[0]).toMatchObject({ id: "desktop-loopback", status: "warning" });
@@ -386,7 +386,7 @@ test("same-origin fallback disables buffered SSE streams and detaches assistant 
     let chatObserverHeader: string | null = null;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = new Request(input instanceof URL ? input.toString() : typeof input === "string" ? `http://wails.localhost${input}` : input, init);
-        chatObserverHeader = req.headers.get("X-Beeftv-Observer-Mode");
+        chatObserverHeader = req.headers.get("X-Catstv-Observer-Mode");
         return new Response('{"type":"observer_error","reason":"buffered_transport"}\n', {
             status: 200,
             headers: { "Content-Type": "application/x-ndjson" },

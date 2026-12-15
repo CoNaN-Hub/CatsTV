@@ -85,7 +85,7 @@ type SourceRevisions = Pick<ProposalSourceState, "canvasId" | "canvasRevision" |
 
 function comparableConfig(config: AiConfig) {
     // Managed credentials and backend-owned catalog ordering/profiles on the
-    // pinned beeftv channel are supplied by the backend, never by the proposal.
+    // pinned catstv channel are supplied by the backend, never by the proposal.
     const { models: _m, imageModels: _im, videoModels: _vm, textModels: _tm, audioModels: _am, ...rest } = config;
     return canonicalize({
         ...rest,

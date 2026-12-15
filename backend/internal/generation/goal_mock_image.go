@@ -16,8 +16,8 @@ import (
 
 // GoalMockImageProvider is process configuration, never a user-supplied URL.
 func GoalMockImageProvider() (modelKey, baseURL string) {
-	key := strings.TrimSpace(os.Getenv("BEEFTV_GOAL_MOCK_IMAGE_MODEL"))
-	base := strings.TrimRight(strings.TrimSpace(os.Getenv("BEEFTV_GOAL_MOCK_IMAGE_URL")), "/")
+	key := strings.TrimSpace(os.Getenv("CATSTV_GOAL_MOCK_IMAGE_MODEL"))
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("CATSTV_GOAL_MOCK_IMAGE_URL")), "/")
 	address, err := url.Parse(base)
 	if err != nil || key == "" || address.Scheme != "http" || address.User != nil ||
 		address.Port() == "" || address.RawQuery != "" || address.ForceQuery || address.Fragment != "" {

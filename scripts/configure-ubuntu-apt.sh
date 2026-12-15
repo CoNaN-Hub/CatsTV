@@ -14,4 +14,4 @@ for source in "$apt_root/sources.list" "$apt_root"/sources.list.d/*.sources "$ap
     "$source"
 done
 printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
-  | sudo tee "$apt_root/apt.conf.d/80beeftv-network" >/dev/null
+  | sudo tee "$apt_root/apt.conf.d/80catstv-network" >/dev/null

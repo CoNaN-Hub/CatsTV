@@ -29,7 +29,7 @@ func AssistantProvider(channel, model, thinking string) (assistant.Provider, boo
 	}
 	return assistant.Provider{
 		ChannelID: channel, ChannelName: title, Model: model, ModelKey: channel + "::" + model,
-		Protocol: "chat-completion", BaseURL: "https://beeftv-local-model.invalid/v1", APIKey: "local-runtime",
+		Protocol: "chat-completion", BaseURL: "https://catstv-local-model.invalid/v1", APIKey: "local-runtime",
 		LocalRuntime: runtime, ThinkingLevel: thinking,
 	}, true, nil
 }

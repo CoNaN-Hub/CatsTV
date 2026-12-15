@@ -9,7 +9,7 @@ import (
 )
 
 func TestSteerRunningGoalKeepsIndependentLeaseAndFencesStaleWork(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "2")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "2")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	goal := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{
@@ -63,7 +63,7 @@ func TestSteerRunningGoalKeepsIndependentLeaseAndFencesStaleWork(t *testing.T) {
 }
 
 func TestGoalSharedSteerFencesOnlyBoundDrafts(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "3")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "3")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	var tasks []assistantturns.GoalTaskSpec

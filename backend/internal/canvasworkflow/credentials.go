@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -95,8 +95,8 @@ func ChannelID(host CompileHost, input map[string]any, logical string) (string, 
 	if config == nil {
 		return "", BadRequest("原生成步骤缺少模型配置")
 	}
-	if beeftv.IsManagedChannel(stringValue(config["channelId"]), stringValue(config["credentialRef"]), stringValue(config["baseUrl"])) {
-		return "@beeftv", nil
+	if catstv.IsManagedChannel(stringValue(config["channelId"]), stringValue(config["credentialRef"]), stringValue(config["baseUrl"])) {
+		return "@catstv", nil
 	}
 	snapshot, e := host.ProviderConfig()
 	if e != nil {
@@ -138,7 +138,7 @@ func RefreshCredentials(host CompileHost, input map[string]any, channelID string
 			return e
 		}
 		if key == "" {
-			return BadRequest("Cat‘s TV 连接已断开，请先在设置中重新连接")
+			return BadRequest("Cat’s TV 连接已断开，请先在设置中重新连接")
 		}
 		config["apiKey"] = key
 		config["baseUrl"] = base

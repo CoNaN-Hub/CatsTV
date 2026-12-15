@@ -33,7 +33,7 @@ function goalTaskTools(ops, job, request, imageEnabled, author, reviewer, budget
 }
 
 export function createGoalProjectRuntime({ ops, readLiveCanvas, dataDir, modelDispatch, getDurable, followTurn }) {
-  const imageEnabled = Boolean(process.env.BEEFTV_GOAL_MOCK_IMAGE_URL && process.env.BEEFTV_GOAL_MOCK_IMAGE_MODEL);
+  const imageEnabled = Boolean(process.env.CATSTV_GOAL_MOCK_IMAGE_URL && process.env.CATSTV_GOAL_MOCK_IMAGE_MODEL);
   const budgetDirectory = path.join(dataDir, 'goal-task-budgets');
   fs.mkdirSync(budgetDirectory, { recursive: true, mode: 0o700 });
   function runtime(action, body, signal) {

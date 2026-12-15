@@ -39,7 +39,7 @@ func TestUpdateLogWindowRotationAndPrivacy(t *testing.T) {
 	if !strings.Contains(log.Text, "permission-denied") || !strings.Contains(log.Text, "completedFiles=34") {
 		t.Fatal(log.Text)
 	}
-	data, err := buildZIP("BeefTV", "test", manifest{}, &collection{Window: window, UpdateLog: log})
+	data, err := buildZIP("CatsTV", "test", manifest{}, &collection{Window: window, UpdateLog: log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestUpdateLogStructuredPrepFailureAndLocalizedRedaction(t *testing.T) {
 	}
 	content := strings.Join([]string{
 		line("install failure phase=preparing completedFiles=0 totalFiles=0 timeout=false step=start_helper reason=sharing_violation errno=32"),
-		line(`install preparation failed: step=start_helper reason=sharing_violation errno=32: fork/exec C:\Users\private-user\AppData\Local\BeefTV\.beeftv-update-1\BeefTV-update-helper.exe: 另一个程序正在使用此文件 token=private-token https://user:secret@example.com/path`),
+		line(`install preparation failed: step=start_helper reason=sharing_violation errno=32: fork/exec C:\Users\private-user\AppData\Local\CatsTV\.catstv-update-1\CatsTV-update-helper.exe: 另一个程序正在使用此文件 token=private-token https://user:secret@example.com/path`),
 		line("install failure phase=preparing completedFiles=0 totalFiles=0 timeout=false step=wait_prepared reason=install_locked exitCode=1"),
 		line(`install preparation failed: step=wait_prepared reason=install_locked exitCode=1: helper exited before signaling prepared: exit status 1`),
 		// Windows 64-bit NTSTATUS exit code (0xC0000005 = 3221225477) and negative Unix signal exit code.
@@ -102,7 +102,7 @@ func TestUpdateLogStructuredPrepFailureAndLocalizedRedaction(t *testing.T) {
 		line(`install preparation failed: write C:\Users\private-user\AppData\file: There is not enough space on the disk.`),
 		line(`install preparation failed: open C:\Users\private-user\AppData\file: 拒绝访问。`),
 		line(`install preparation failed: fork/exec C:\Users\private-user\helper.exe: 另一个程序正在使用此文件，进程无法访问。`),
-		line(`install preparation failed: 更新包格式无效: 更新包缺少 BeefTV.exe`),
+		line(`install preparation failed: 更新包格式无效: 更新包缺少 CatsTV.exe`),
 		line(`install preparation failed: open C:\Users\private-user\mystery.bin: mysterious localized failure token=private-token`),
 		// Safe operational degradation notices pass through without leaking details.
 		line("install helper log unavailable"),
@@ -122,7 +122,7 @@ func TestUpdateLogStructuredPrepFailureAndLocalizedRedaction(t *testing.T) {
 	if log.Status != "available" || log.Lines != 21 {
 		t.Fatalf("unexpected summary: %+v\n%s", log, log.Text)
 	}
-	for _, forbidden := range []string{"private", "secret", "token=", "example.com", `C:\Users`, "AppData", "BeefTV-update-helper", "mystery.bin", "futureField"} {
+	for _, forbidden := range []string{"private", "secret", "token=", "example.com", `C:\Users`, "AppData", "CatsTV-update-helper", "mystery.bin", "futureField"} {
 		if strings.Contains(log.Text, forbidden) {
 			t.Fatalf("leaked %q in redacted update log:\n%s", forbidden, log.Text)
 		}

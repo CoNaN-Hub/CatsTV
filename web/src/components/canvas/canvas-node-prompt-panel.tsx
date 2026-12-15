@@ -9,7 +9,7 @@ import { modelOptionName, useEffectiveConfig, type AiConfig } from "@/stores/use
 import { buildGenerationConfig as buildNodeConfig, canvasVideoOperationPreference } from "@/lib/canvas/canvas-generation-config";
 import { PROMPT_EDITOR_VIEWPORT_MARGIN } from "@/lib/canvas/canvas-prompt-editor-size";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
+import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isCatsTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { DEFAULT_PROMPT_FONT_SIZE, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { isNodeRegenerateBlocked } from "@/lib/task-outcome";
@@ -161,7 +161,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const { config, requirements, priceChannel, currentModelCompatibilityError, livePreflightError } = preview;
     const activeReferenceCount = activeReferences.length;
     const videoFrameOptions = useMemo(() => resolvedMentionReferences.filter((item) => item.active && item.kind === "image").map((item) => ({ nodeId: item.nodeId, label: item.label, title: item.title, previewUrl: item.previewUrl })), [resolvedMentionReferences]);
-    const isBeefTVRoute = isBeefTVModelRoute(config.model, config);
+    const isCatsTVRoute = isCatsTVModelRoute(config.model, config);
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const preferredReferenceMode = useCreationPreferencesStore((state) => state.preferences.videoReferenceMode ?? "all");
     const effectiveVideoOperation = mode === "video" && requirements.input
@@ -188,7 +188,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         controlsSupported,
         preferReferenceMode,
     } = mode === "video"
-        ? resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isBeefTVRoute)
+        ? resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isCatsTVRoute)
         : {
               endFrameSupported: false,
               referenceVideoSupported: false,

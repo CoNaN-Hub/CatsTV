@@ -15,7 +15,7 @@ import (
 // downloads a package, connects an account or confirms an installation.
 func skillLinkRoute(raw string) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 1024 || u.Scheme != "beeftv" || u.Host != "skills" || u.Path != "/install" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+	if err != nil || len(raw) > 1024 || u.Scheme != "catstv" || u.Host != "skills" || u.Path != "/install" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return "", fmt.Errorf("技能链接无效")
 	}
 	q, err := url.ParseQuery(u.RawQuery)
@@ -55,7 +55,7 @@ func (a *DesktopApp) ConsumeSkillLink() string {
 }
 
 func skillInstanceID(dataDir string) string {
-	return fmt.Sprintf("beeftv-%x", sha256.Sum256([]byte(dataDir)))
+	return fmt.Sprintf("catstv-%x", sha256.Sum256([]byte(dataDir)))
 }
 
 func validSkillWebsite(raw string) bool {
@@ -72,7 +72,7 @@ func validSkillWebsite(raw string) bool {
 
 func (a *DesktopApp) OpenSkillMarketURL(raw string) error {
 	if !validSkillWebsite(raw) {
-		return fmt.Errorf("只能打开 Cat‘s TV 技能页面")
+		return fmt.Errorf("只能打开 Cat’s TV 技能页面")
 	}
 	ctx, err := a.dialogContext()
 	if err != nil {

@@ -59,7 +59,7 @@ func (c *Runtime) sweepStartupLeftovers(committed []RegistryRecord) {
 	}
 }
 
-// isContentAddressedBlob matches the <sha256>.beeftv-plugin names the runtime
+// isContentAddressedBlob matches the <sha256>.catstv-plugin names the runtime
 // writes, so files a user dropped into the directory are never touched.
 func isContentAddressedBlob(name string) bool {
 	hash, ok := strings.CutSuffix(name, protocol.PluginPackageExtension)

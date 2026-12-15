@@ -137,7 +137,7 @@ def stage_local_matting(destination, cache):
     old = '.default("https://staticimgly.com/@imgly/background-removal-data/${PACKAGE_VERSION}/dist/")'
     new = f'.default(new URL("../../models/{RESOURCE_NAME}/",import.meta.url).href)'
     ndarray = "Ve(Le())"
-    adapter = "({default:beeftvMattingArray})"
+    adapter = "({default:catstvMattingArray})"
     if code.count(new) == 1 and code.count(adapter) == 4 and old not in code and ndarray not in code:
         return
     if code.count(old) != 1 or code.count(ndarray) != 4 or new in code or adapter in code:
@@ -145,7 +145,7 @@ def stage_local_matting(destination, cache):
     # The package uses only contiguous HWC indexing in its resampler. Its generic ndarray
     # factory generates JS through eval, which is unavailable under the renderer CSP.
     view = (
-        "function beeftvMattingArray(data,shape){"
+        "function catstvMattingArray(data,shape){"
         "const columns=shape[1],channels=shape[2];return{data,shape,"
         "get(row,column,channel){return data[(row*columns+column)*channels+channel]},"
         "set(row,column,channel,value){data[(row*columns+column)*channels+channel]=value}"

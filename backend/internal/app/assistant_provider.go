@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"infinite-canvas/backend/internal/assistant"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/localcreation"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/workspace"
@@ -60,8 +60,8 @@ func (s *Service) ResolveAssistantProvider() (AssistantProvider, error) {
 		}
 	}
 	for index, channel := range snapshot.Channels {
-		if strings.TrimSpace(channel.Name) == "" && channel.ID == beeftv.ChannelID {
-			snapshot.Channels[index].Name = "Cat‘s TV"
+		if strings.TrimSpace(channel.Name) == "" && channel.ID == catstv.ChannelID {
+			snapshot.Channels[index].Name = "Cat’s TV"
 		}
 	}
 	return modelcatalog.ResolveAssistantProvider(snapshot, s.assistantManagedCredentialLookup())
@@ -69,10 +69,10 @@ func (s *Service) ResolveAssistantProvider() (AssistantProvider, error) {
 
 func (s *Service) assistantManagedCredentialLookup() modelcatalog.ManagedCredentialLookup {
 	return func(channelID, credentialRef, baseURL string) (string, string, bool) {
-		if !(beeftv.IsManagedChannel(channelID, credentialRef, baseURL) || channelID == beeftv.ChannelID) {
+		if !(catstv.IsManagedChannel(channelID, credentialRef, baseURL) || channelID == catstv.ChannelID) {
 			return "", "", false
 		}
-		apiKey, resolvedBaseURL, _, _, lookupErr := s.lookupBeefTVCredential()
+		apiKey, resolvedBaseURL, _, _, lookupErr := s.lookupCatsTVCredential()
 		if lookupErr != nil || strings.TrimSpace(apiKey) == "" {
 			return "", "", false
 		}

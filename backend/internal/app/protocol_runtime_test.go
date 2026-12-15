@@ -28,7 +28,7 @@ func TestPluginViewIncludesDocumentationForEveryOfficialProtocol(t *testing.T) {
 	for _, plugin := range plugins {
 		pluginsByID[plugin.Manifest.ID] = plugin
 	}
-	packages, err := filepath.Glob(filepath.Join("..", "..", "..", "plugin-packages", "*.beeftv-plugin"))
+	packages, err := filepath.Glob(filepath.Join("..", "..", "..", "plugin-packages", "*.catstv-plugin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestPluginViewIncludesDocumentationForEveryOfficialProtocol(t *testing.T) {
 	}
 	expectedCount := localPackages
 	// The plugin market and built-in channel plugins ship next to the protocol packages as preinstalled npm-format packages.
-	for _, builtinDir := range []string{"beeftv-plugin-market", "beeftv-plugin-ll2", "beeftv-plugin-ysdui"} {
+	for _, builtinDir := range []string{"catstv-plugin-market", "catstv-plugin-ll2", "catstv-plugin-ysdui"} {
 		if _, err := os.Stat(filepath.Join("..", "..", "..", "plugin-packages", builtinDir, "package.json")); err == nil {
 			expectedCount++
 		}
@@ -91,7 +91,7 @@ func TestPluginViewIncludesDocumentationForEveryOfficialProtocol(t *testing.T) {
 }
 
 func TestPluginRuntimeRefreshesExistingOfficialPackageDocumentation(t *testing.T) {
-	packagePath := filepath.Join("..", "..", "..", "plugin-packages", "openai-images.beeftv-plugin")
+	packagePath := filepath.Join("..", "..", "..", "plugin-packages", "openai-images.catstv-plugin")
 	packageData, err := os.ReadFile(packagePath)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestPluginRuntimeRefreshesExistingOfficialPackageDocumentation(t *testing.T
 }
 
 func TestPluginRuntimeUpgradesInstalledWanMediaTransport(t *testing.T) {
-	packageData, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", "dashscope-wan-video.beeftv-plugin"))
+	packageData, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", "dashscope-wan-video.catstv-plugin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestPluginRuntimeUpgradesInstalledWanMediaTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := json.Marshal([]pluginRegistryRecord{{ID: "dashscope-wan-video", Raw: staleRaw, Source: PluginOriginOfficial, FileName: "dashscope-wan-video.beeftv-plugin", PackageSHA256: "stale"}})
+	records, err := json.Marshal([]pluginRegistryRecord{{ID: "dashscope-wan-video", Raw: staleRaw, Source: PluginOriginOfficial, FileName: "dashscope-wan-video.catstv-plugin", PackageSHA256: "stale"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestPluginRuntimeIsTheProtocolSourceOfTruth(t *testing.T) {
 		t.Fatal("bare JSON manifest was accepted by the upload runtime")
 	}
 	manifest := []byte(`{"apiVersion":"beeftv.plugin/v1","id":"uploaded-runtime","version":"1.0.0","name":"Uploaded Runtime","author":"Test","documentation":"# Uploaded Runtime","contributes":{"providers":[{"id":"uploaded-runtime","label":"Uploaded Runtime","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks","fields":{"prompt":"request.prompt"}},"response":{"statusPaths":["status"]}}]}}`)
-	plugin, err := center.install(testPluginPackage(t, manifest), "uploaded-runtime.beeftv-plugin")
+	plugin, err := center.install(testPluginPackage(t, manifest), "uploaded-runtime.catstv-plugin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestPluginRuntimeIsTheProtocolSourceOfTruth(t *testing.T) {
 		t.Fatalf("installed plugin was not activated: %#v", plugin)
 	}
 	updatedManifest := []byte(`{"apiVersion":"beeftv.plugin/v1","id":"uploaded-runtime","version":"2.0.0","name":"Uploaded Runtime v2","author":"Test","documentation":"# Uploaded Runtime v2","contributes":{"providers":[{"id":"uploaded-runtime","label":"Uploaded Runtime v2","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks","fields":{"prompt":"request.prompt"}},"response":{"statusPaths":["status"]}}]}}`)
-	updated, err := center.install(testPluginPackage(t, updatedManifest), "uploaded-runtime-v2.beeftv-plugin")
+	updated, err := center.install(testPluginPackage(t, updatedManifest), "uploaded-runtime-v2.catstv-plugin")
 	if err != nil || updated.Manifest.Version != "2.0.0" || updated.Manifest.Name != "Uploaded Runtime v2" {
 		t.Fatalf("plugin update = %#v, err = %v", updated, err)
 	}
@@ -277,7 +277,7 @@ func TestSeedanceLegacyProtocolResolvesInstalledProvider(t *testing.T) {
 }
 
 func TestPluginRuntimeDropsRemovedOfficialProtocol(t *testing.T) {
-	staleManifest := json.RawMessage(`{"apiVersion":"beeftv.plugin/v2","id":"removed-official-protocol","version":"1.0.0","name":"Removed Official Protocol","author":"Test","documentation":"# Removed\n\n## BeefTV运行时合同","contributes":{"providers":[{"id":"removed-official-protocol","label":"Removed","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks","body":{"prompt":{"$ref":"request.prompt"}}},"response":{"status":"pending"}}]}}`)
+	staleManifest := json.RawMessage(`{"apiVersion":"beeftv.plugin/v2","id":"removed-official-protocol","version":"1.0.0","name":"Removed Official Protocol","author":"Test","documentation":"# Removed\n\n## CatsTV运行时合同","contributes":{"providers":[{"id":"removed-official-protocol","label":"Removed","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks","body":{"prompt":{"$ref":"request.prompt"}}},"response":{"status":"pending"}}]}}`)
 	registryData, err := json.Marshal([]pluginRegistryRecord{{ID: "removed-official-protocol", Raw: staleManifest, Source: PluginOriginOfficial}})
 	if err != nil {
 		t.Fatal(err)
@@ -366,7 +366,7 @@ func TestDeclarativeProtocolRuntimeExecutesCreatePollAndDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-video-runtime.beeftv-plugin"); err != nil {
+	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-video-runtime.catstv-plugin"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -532,7 +532,7 @@ func TestDeclarativeProtocolRuntimeGeneratesPerCreateIdempotencyKey(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := center.install(testPluginPackage(t, manifest), "test-idempotency-key-runtime.beeftv-plugin"); err != nil {
+	if _, err := center.install(testPluginPackage(t, manifest), "test-idempotency-key-runtime.catstv-plugin"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -710,7 +710,7 @@ func TestDeclarativeProtocolRecoveryQueriesExistingTaskWithoutCreating(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-video-recovery.beeftv-plugin"); err != nil {
+	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-video-recovery.catstv-plugin"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -763,7 +763,7 @@ func TestDeclarativeProtocolRuntimeMapsReferenceImageURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-reference-image-runtime.beeftv-plugin"); err != nil {
+	if _, err := center.install(testPluginPackage(t, manifest), "test-declarative-reference-image-runtime.catstv-plugin"); err != nil {
 		t.Fatal(err)
 	}
 

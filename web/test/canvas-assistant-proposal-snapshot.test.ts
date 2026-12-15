@@ -271,12 +271,12 @@ test("unsaved generation settings fail at once without waiting", async () => {
     expect(slept).toBe(0);
 });
 
-test("managed beeftv catalog ordering and profile synthesis differences do not false-positive settings_changed", async () => {
+test("managed catstv catalog ordering and profile synthesis differences do not false-positive settings_changed", async () => {
     const live = fixture();
     const persisted = fixture();
     live.config.channels = [{
         id: "beeftv",
-        name: "BeefTV",
+        name: "CatsTV",
         pinned: true,
         apiFormat: "openai",
         baseUrl: "https://beeftv.app",
@@ -292,7 +292,7 @@ test("managed beeftv catalog ordering and profile synthesis differences do not f
 
     persisted.config.channels = [{
         id: "beeftv",
-        name: "BeefTV",
+        name: "CatsTV",
         pinned: true,
         apiFormat: "openai",
         baseUrl: "https://beeftv.app/v1",

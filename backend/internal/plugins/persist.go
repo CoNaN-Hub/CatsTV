@@ -436,7 +436,7 @@ func validateRecordPackageIdentity(record RegistryRecord) error {
 	if !validPackageSHA256(hash) {
 		return fmt.Errorf("包哈希无效")
 	}
-	if blobFileName(hash) != path {
+	if blobFileName(hash) != path && path != hash+".beeftv-plugin" {
 		return fmt.Errorf("包路径与哈希不一致")
 	}
 	return nil

@@ -23,7 +23,7 @@ public static class CatsTVPsdUiImporter
         public Layer[] layers;
     }
 
-    [MenuItem("Tools/Cat‘s TV/Import PSD UI Manifest")]
+    [MenuItem("Tools/Cat’s TV/Import PSD UI Manifest")]
     private static void ImportSelected()
     {
         string manifestPath = AssetDatabase.GetAssetPath(Selection.activeObject);
@@ -31,16 +31,16 @@ public static class CatsTVPsdUiImporter
         if (text == null || !manifestPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Select the exported manifest.json in the Project window.");
         Manifest manifest = JsonUtility.FromJson<Manifest>(text.text);
-        if (manifest == null || manifest.format != "beeftv-psd-unity-ui" || manifest.version != 1 ||
+        if (manifest == null || manifest.format != "catstv-psd-unity-ui" || manifest.version != 1 ||
             manifest.width < 1 || manifest.height < 1 || manifest.layers == null)
-            throw new InvalidOperationException("Unrecognized Cat‘s TV PSD UI manifest.");
+            throw new InvalidOperationException("Unrecognized Cat’s TV PSD UI manifest.");
 
         string directory = Path.GetDirectoryName(manifestPath).Replace('\u005C', '/');
-        string legacyPath = directory + "/BeefTV-UI.prefab";
+        string legacyPath = directory + "/CatsTV-UI.prefab";
         string prefabPath = AssetDatabase.LoadAssetAtPath<GameObject>(legacyPath) != null
             ? legacyPath : directory + "/CatsTV-UI.prefab";
         bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) != null;
-        GameObject root = exists ? PrefabUtility.LoadPrefabContents(prefabPath) : new GameObject("Cat‘s TV UI", typeof(RectTransform));
+        GameObject root = exists ? PrefabUtility.LoadPrefabContents(prefabPath) : new GameObject("Cat’s TV UI", typeof(RectTransform));
         try
         {
             RectTransform rootRect = root.GetComponent<RectTransform>();

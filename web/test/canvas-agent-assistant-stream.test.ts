@@ -64,7 +64,7 @@ beforeEach(() => {
     previousFetch = globalThis.fetch;
     previousBaseURL = requestRuntime.apiBaseURL;
     previousDesktopToken = apiClient.defaults.headers.common["X-Desktop-Token"];
-    previousBootstrapToken = apiClient.defaults.headers.common["X-Beeftv-UI-Bootstrap"];
+    previousBootstrapToken = apiClient.defaults.headers.common["X-Catstv-UI-Bootstrap"];
     configureApiRuntime("http://127.0.0.1:54321/api", "");
     httpGetSpy = spyOn(http, "get").mockImplementation(async () => ({ available: true }) as never);
     httpPostSpy = spyOn(http, "post").mockImplementation(async () => {
@@ -119,7 +119,7 @@ describe("创作助手回合流边界", () => {
         expect(capturedUrl).toBe("/assistant/turns/turn-1/script-proposals/sp-1/run");
         expect(capturedBody).toEqual({ canvasId: "canvas-1", alwaysAllowSession: true });
         expect(capturedConfig?.timeout).toBe(1_830_000);
-        expect((capturedConfig?.headers as Record<string, string>)?.["X-Beeftv-Ui-Session"]).toBe("ui-token");
+        expect((capturedConfig?.headers as Record<string, string>)?.["X-Catstv-Ui-Session"]).toBe("ui-token");
     });
     test("交接会话身份在 observer_error 和断流前交给界面，不能冒充回合完成", async () => {
         let sessionId = "legacy-session";
@@ -211,7 +211,7 @@ describe("创作助手回合流边界", () => {
     test("明确的403接纳拒绝清除旧凭据但绝不自动重放消息", async () => {
         let issued = 0;
         sessionResponse = () => new Response(JSON.stringify({ data: { token: `token-${++issued}`, expiresAt: new Date(Date.now() + 1_800_000).toISOString() } }));
-        chatResponse = () => new Response(JSON.stringify({ reason: "unauthenticated" }), { status: 403, headers: { "X-Beeftv-Turn-Admission": "rejected" } });
+        chatResponse = () => new Response(JSON.stringify({ reason: "unauthenticated" }), { status: 403, headers: { "X-Catstv-Turn-Admission": "rejected" } });
         await expect(streamAgentChat("c1", "hi", {})).rejects.toBeInstanceOf(AgentChatNotAdmittedError);
         expect(requests.filter((r) => r.url.endsWith("/chat"))).toHaveLength(1);
         expect(await ensureAgentUiSession()).toBe("token-2");
@@ -237,7 +237,7 @@ describe("创作助手回合流边界", () => {
         await dispatched;
         resetAgentUiSession();
         expect(await ensureAgentUiSession()).toBe("token-2");
-        rejectResponse(new Response(JSON.stringify({ reason: "unauthenticated" }), { status: 403, headers: { "X-Beeftv-Turn-Admission": "rejected" } }));
+        rejectResponse(new Response(JSON.stringify({ reason: "unauthenticated" }), { status: 403, headers: { "X-Catstv-Turn-Admission": "rejected" } }));
         expect(await oldRequest).toBeInstanceOf(AgentChatNotAdmittedError);
         expect(await ensureAgentUiSession()).toBe("token-2");
         expect(issued).toBe(2);
@@ -245,7 +245,7 @@ describe("创作助手回合流边界", () => {
 
     test("没有明确拒绝标记的HTTP错误和已接纳断流继续视为结果未知", async () => {
         for (const admission of [null, "unknown", "admitted"]) {
-            chatResponse = () => new Response(JSON.stringify({ reason: "host_unreachable" }), { status: 503, headers: admission ? { "X-Beeftv-Turn-Admission": admission } : {} });
+            chatResponse = () => new Response(JSON.stringify({ reason: "host_unreachable" }), { status: 503, headers: admission ? { "X-Catstv-Turn-Admission": admission } : {} });
             const error = await streamAgentChat("c1", "hi", {}).catch((e: unknown) => e);
             expect(error).toBeInstanceOf(Error);
             expect(error).not.toBeInstanceOf(AgentChatNotAdmittedError);
@@ -471,7 +471,7 @@ test("goal presence reconnect renews the UI session rejected after backend resta
     const original = globalThis.fetch;
     globalThis.fetch = (async (input, init) => {
         if (!String(input).endsWith("/goal-collaboration")) return original(input, init);
-        const token = new Headers(init?.headers).get("X-Beeftv-Ui-Session") ?? "";
+        const token = new Headers(init?.headers).get("X-Catstv-Ui-Session") ?? "";
         usedTokens.push(token);
         if (token !== "goal-session-2") return Response.json({ reason: "unauthenticated" }, { status: 403 });
         return new Response(`event: snapshot\ndata: ${JSON.stringify([event])}\n\n`, {

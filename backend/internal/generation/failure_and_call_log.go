@@ -19,7 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/buildinfo"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -362,7 +362,7 @@ func RecordProviderRequest(repo *repository.Repository, logCall func(model.ApiCa
 		SyncProviderTaskProgress(repo, call.TaskID, responseBody)
 	}
 	if call.TaskID != "" && call.Capability == "video" && (requestKind == "create" || requestKind == "poll") && repo != nil {
-		settlement := ExtractBeefTVVideoSettlementBytes(responseBody)
+		settlement := ExtractCatsTVVideoSettlementBytes(responseBody)
 		if settlement.UsageState != nil || settlement.ReconcileDeadline != nil {
 			_ = repo.UpdateTaskBeefVideoSettlement(call.TaskID, settlement.UsageState, settlement.ReconcileDeadline)
 		}
@@ -435,17 +435,17 @@ func ProviderRequestKind(method string, path string) string {
 	return "create"
 }
 
-func PrepareBeefTVSeedanceReferencesForUser(ctx context.Context, userID string, input *Input, openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error)) error {
-	if input == nil || input.Mode != "video" || !IsBeefTVSeedancePreuploadConfig(ctx, input.Config) {
+func PrepareCatsTVSeedanceReferencesForUser(ctx context.Context, userID string, input *Input, openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error)) error {
+	if input == nil || input.Mode != "video" || !IsCatsTVSeedancePreuploadConfig(ctx, input.Config) {
 		return nil
 	}
-	return PrepareBeefTVVideoReferences(ctx, input.Config, input, func(kind string, media Media) ([]byte, string, bool, error) {
-		return ReadBeefTVSeedanceMedia(userID, kind, media, openResource)
+	return PrepareCatsTVVideoReferences(ctx, input.Config, input, func(kind string, media Media) ([]byte, string, bool, error) {
+		return ReadCatsTVSeedanceMedia(userID, kind, media, openResource)
 	})
 }
 
-func ReadBeefTVSeedanceMedia(userID string, kind string, media Media, openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error)) ([]byte, string, bool, error) {
-	if SkipBeefTVSeedanceMedia(media) {
+func ReadCatsTVSeedanceMedia(userID string, kind string, media Media, openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error)) ([]byte, string, bool, error) {
+	if SkipCatsTVSeedanceMedia(media) {
 		return nil, "", true, nil
 	}
 	if raw := firstNonEmpty(media.DataURL, media.URL); strings.HasPrefix(strings.TrimSpace(raw), "data:") {
@@ -459,7 +459,7 @@ func ReadBeefTVSeedanceMedia(userID string, kind string, media Media, openResour
 		return nil, "", true, nil
 	}
 	if media.Bytes > 0 {
-		if err := ValidateBeefTVSeedanceMediaSize(kind, media.Bytes); err != nil {
+		if err := ValidateCatsTVSeedanceMediaSize(kind, media.Bytes); err != nil {
 			return nil, "", false, err
 		}
 	}
@@ -469,7 +469,7 @@ func ReadBeefTVSeedanceMedia(userID string, kind string, media Media, openResour
 		return nil, "", false, fmt.Errorf("读取任务参考资源失败：%w", err)
 	}
 	defer body.Close()
-	limit := BeefTVSeedanceKindMaxBytes(kind)
+	limit := CatsTVSeedanceKindMaxBytes(kind)
 	data, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
 		return nil, "", false, fmt.Errorf("读取任务参考资源失败：%w", err)
@@ -685,8 +685,8 @@ func CaptureTaskFailureDiagnostics(task *model.Task, err error, source string) {
 		d.Source, d.Stage, d.RequestID, d.HTTPStatus = "local_response", "本地响应大小校验", last.RequestID, last.HTTPStatus
 	}
 	var httpErr HTTPError
-	var managedHTTP *beeftv.MediaHTTPError
-	var managedTask *beeftv.MediaTaskError
+	var managedHTTP *catstv.MediaHTTPError
+	var managedTask *catstv.MediaTaskError
 	var payload PayloadError
 	var appErr *kernel.AppError
 	var upload *ReferenceUploadError

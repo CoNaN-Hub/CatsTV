@@ -67,7 +67,7 @@ export function isSafeDirectBrowserDownloadUrl(rawUrl: string): boolean {
         const baseHref =
             typeof window !== "undefined" && typeof window.location?.href === "string" && /^https?:\/\//i.test(window.location.href)
                 ? window.location.href
-                : "https://beeftv.invalid/";
+                : "https://catstv.invalid/";
         try {
             const base = new URL(baseHref);
             const resolved = new URL(trimmed, base);

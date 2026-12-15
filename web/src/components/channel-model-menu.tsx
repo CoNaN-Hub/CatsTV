@@ -2,7 +2,7 @@ import { Popover, theme } from "antd";
 import { Check, ChevronDown, Layers2, Search, SlidersHorizontal } from "lucide-react";
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { isBeefTVEndpoint } from "@/lib/beeftv-video-contracts";
+import { isCatsTVEndpoint } from "@/lib/catstv-video-contracts";
 import { localCreationProviderIcon } from "@/lib/creation-channels";
 import { modelChannelGroup, modelChannelGroups, modelChannelVisible, modelPlatformIcon, nativeModelChannelGroups, nativeModelProviderById } from "@/lib/model-channel-display";
 import { MODEL_SERVICE_PRESETS, servicePresetFor } from "@/lib/model-service-presets";
@@ -15,7 +15,7 @@ export type ChannelModelOption = { value: string; label: string; channelId: stri
 export type ChannelModelEmptyState = { label: string; detail: string; action: string; onAction: () => void };
 
 export function ApiChannelIcon({ channel }: { channel?: ModelChannel }) {
-    if (channel && (channel.id === "beeftv" || isBeefTVEndpoint(channel.baseUrl))) {
+    if (channel && (channel.id === "beeftv" || isCatsTVEndpoint(channel.baseUrl))) {
         return <BrandLogo className="size-3.5 shrink-0" fallback={<ModelIcon />} />;
     }
     if (!channel) return <ModelIcon />;

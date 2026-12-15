@@ -131,11 +131,11 @@ func TestSecondWorkspaceSkipsReclamationWhilePrimaryHoldsSharedProfileLease(t *t
 }
 
 func TestFilterOrphanWebViewHoldersProtectsLiveParentAndReportsAccessDenied(t *testing.T) {
-	// Include an unrelated running CLI/MCP beeftv.exe (PID 7777) AND multi-hop
+	// Include an unrelated running CLI/MCP catstv.exe (PID 7777) AND multi-hop
 	// msedgewebview2.exe child trees (both under live host 1001 and dead host 9999).
 	snap := map[uint32]procSnapshotEntry{
-		1001: {parentPID: 400, exeName: "beeftv.exe"},
-		7777: {parentPID: 500, exeName: "beeftv.exe"}, // CLI/MCP `beeftv.exe mcp serve`
+		1001: {parentPID: 400, exeName: "catstv.exe"},
+		7777: {parentPID: 500, exeName: "catstv.exe"}, // CLI/MCP `catstv.exe mcp serve`
 		2001: {parentPID: 1001, exeName: "msedgewebview2.exe"},
 		2003: {parentPID: 2001, exeName: "msedgewebview2.exe"},
 		2002: {parentPID: 9999, exeName: "msedgewebview2.exe"},
@@ -231,20 +231,20 @@ func TestUnreadableLockfileAndRestartManagerFailureFailClosed(t *testing.T) {
 		t.Fatalf("expected ErrWebViewProfileBusy when held lockfile has zero Rm holders, got %v", err)
 	}
 
-	// 4a. A live pre-lease BeefTV.exe window owning the profile for a DIFFERENT workspace
+	// 4a. A live pre-lease CatsTV.exe window owning the profile for a DIFFERENT workspace
 	// (sameWorkspaceActive=false, so Wails will NOT forward) must return ErrWebViewProfileBusy.
 	findLockHoldersFn = func(string) ([]lockHolder, error) {
-		return []lockHolder{{pid: 4242, imageName: "BeefTV.exe"}}, nil
+		return []lockHolder{{pid: 4242, imageName: "CatsTV.exe"}}, nil
 	}
 	if _, err := PrepareAndLeaseProfile(profileDir, false, 10*time.Millisecond, 10*time.Millisecond); !errors.Is(err, ErrWebViewProfileBusy) {
-		t.Fatalf("expected ErrWebViewProfileBusy when different-workspace pre-lease BeefTV.exe holds profile, got %v", err)
+		t.Fatalf("expected ErrWebViewProfileBusy when different-workspace pre-lease CatsTV.exe holds profile, got %v", err)
 	}
 
-	// 4b. A live pre-lease BeefTV.exe window owning the profile for the SAME workspace
+	// 4b. A live pre-lease CatsTV.exe window owning the profile for the SAME workspace
 	// (sameWorkspaceActive=true) must return nil so Wails SingleInstanceLock can forward.
 	releaseLive, err := PrepareAndLeaseProfile(profileDir, true, 10*time.Millisecond, 10*time.Millisecond)
 	if err != nil {
-		t.Fatalf("expected nil when same-workspace BeefTV.exe owns profile so Wails can forward, got %v", err)
+		t.Fatalf("expected nil when same-workspace CatsTV.exe owns profile so Wails can forward, got %v", err)
 	}
 	releaseLive()
 
@@ -287,7 +287,7 @@ func TestUnreadableLockfileAndRestartManagerFailureFailClosed(t *testing.T) {
 	}
 
 	// 6. Even when probeLockFileFn reports accessDenied=true or orphan termination returns
-	// ERROR_ACCESS_DENIED, a live BeefTV host must yield nil for sameWorkspaceActive=true
+	// ERROR_ACCESS_DENIED, a live CatsTV host must yield nil for sameWorkspaceActive=true
 	// and ErrWebViewProfileBusy (never ErrElevatedWebViewResidual) for sameWorkspaceActive=false.
 	probeLockFileFn = func(string) (bool, bool) {
 		return true, true

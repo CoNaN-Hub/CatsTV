@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
-import { createFlowProject, openCreationTab } from "../../tools/beeftv-browser-bridge/creation-tabs.mjs";
-import { downloadPageMedia, flowMusicPage, flowPage, geminiPage, readPageMedia } from "../../tools/beeftv-browser-bridge/pages.mjs";
+import { createFlowProject, openCreationTab } from "../../tools/catstv-browser-bridge/creation-tabs.mjs";
+import { downloadPageMedia, flowMusicPage, flowPage, geminiPage, readPageMedia } from "../../tools/catstv-browser-bridge/pages.mjs";
 
 test("Flow bridge requests one video and ignores older and unrelated results", async () => {
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
@@ -253,7 +253,7 @@ test("Gemini sends the Flow template with the selected image and verifies a Flow
                 };
             </script>`);
         const request = { kind: "image", model: "gemini-flow-shot-explorer", prompt: "A single right-front view",
-            reference: { name: "beeftv-flow-reference.png", mime: "image/png", data: "AA==" } };
+            reference: { name: "catstv-flow-reference.png", mime: "image/png", data: "AA==" } };
         const run = (action: string) => page.evaluate(({ fn, action, request }) =>
             new Function(`return (${fn})`)()(action, request), { fn: geminiPage.toString(), action, request });
         expect(await run("submit")).toEqual({ submitted: true });
@@ -263,9 +263,9 @@ test("Gemini sends the Flow template with the selected image and verifies a Flow
         expect(await run("observe")).toEqual({});
         await page.waitForFunction(() => Boolean(document.querySelector("model-response img")?.naturalWidth));
         await page.locator("model-response").evaluate(e => e.insertAdjacentHTML("beforeend",
-            '<a href="https://flow.google.com/project/beeftv-test">Open in Google Flow</a>'));
+            '<a href="https://flow.google.com/project/catstv-test">Open in Google Flow</a>'));
         expect(await run("observe")).toMatchObject({ source: "https://lh3.googleusercontent.com/template-output",
-            flowProjectURL: "https://flow.google.com/project/beeftv-test" });
+            flowProjectURL: "https://flow.google.com/project/catstv-test" });
         await page.locator("generated-image").evaluate(e => e.insertAdjacentHTML("beforeend",
             '<img src="https://lh3.googleusercontent.com/template-output"><img src="https://lh3.googleusercontent.com/template-output2">'));
         await page.waitForFunction(() => [...document.querySelectorAll("generated-image img")].every(i => (i as HTMLImageElement).naturalWidth));
@@ -519,7 +519,7 @@ test("a fresh Flow request opens the dashboard and creates a project without tou
         await page.route("https://flow.google.com/**", route => route.fulfill({
             contentType: "text/html; charset=utf-8", body: new URL(route.request().url()).pathname === "/" ?
                 `<button id="create"><span aria-hidden="true">add</span>新建项目</button>
-                    <script>document.getElementById("create").onclick = () => location.assign("/project/new-beeftv");</script>` :
+                    <script>document.getElementById("create").onclick = () => location.assign("/project/new-catstv");</script>` :
                 '<button id="generate">开始生成</button>',
         }));
         const tabs = {
@@ -540,7 +540,7 @@ test("a fresh Flow request opens the dashboard and creates a project without tou
             createProject: async () => {
                 const result = await page.evaluate(fn => new Function(`return (${fn})`)()(), createFlowProject.toString());
                 expect(result).toBe("created");
-                await page.waitForURL("**/project/new-beeftv", { waitUntil: "domcontentloaded", timeout: 5000 });
+                await page.waitForURL("**/project/new-catstv", { waitUntil: "domcontentloaded", timeout: 5000 });
                 return result;
             },
         };
@@ -548,7 +548,7 @@ test("a fresh Flow request opens the dashboard and creates a project without tou
         const fresh = await openCreationTab(tabs, { ...hooks, task: { request: {} },
             saved: { tabId: 3, url: "https://flow.google.com/project/historical-project" } });
         expect(opened).toEqual(["https://flow.google.com/"]);
-        expect(fresh.binding).toEqual({ tabId, url: "https://flow.google.com/project/new-beeftv" });
+        expect(fresh.binding).toEqual({ tabId, url: "https://flow.google.com/project/new-catstv" });
 
         const reused = await openCreationTab(tabs, { ...hooks, task: { request: {} }, managed: fresh.binding });
         expect(reused.binding).toEqual(fresh.binding);

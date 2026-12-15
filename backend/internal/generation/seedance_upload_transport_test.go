@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/model"
 )
 
@@ -35,9 +35,9 @@ func TestReferenceUploadTLSDeadlineIsRecordedBeforeGeneration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	receipts := &recordingReceipts{}
-	ctx = WithRuntime(ctx, Runtime{Receipts: receipts, Endpoints: Endpoints{BeefTVVideoBaseURL: address}})
+	ctx = WithRuntime(ctx, Runtime{Receipts: receipts, Endpoints: Endpoints{CatsTVVideoBaseURL: address}})
 	ctx = withReferenceUpload(ctx, ReferenceUploadMeta{Kind: "image", Index: 2})
-	err := PutBeefTVSeedanceBytes(ctx, BeefTVSeedanceUploadSession{UploadURL: address + "/?X-Amz-Signature=PRIVATE"}, []byte("owned-fixture"))
+	err := PutCatsTVSeedanceBytes(ctx, CatsTVSeedanceUploadSession{UploadURL: address + "/?X-Amz-Signature=PRIVATE"}, []byte("owned-fixture"))
 	var upload *ReferenceUploadError
 	if !errors.As(err, &upload) || !errors.Is(err, context.DeadlineExceeded) || upload.Meta.Index != 2 || strings.Contains(err.Error(), "PRIVATE") {
 		t.Fatalf("upload cause lost or unsafe: %v", err)
@@ -82,7 +82,7 @@ func TestManagedMediaUpload400PreservesReferenceAudioIndexAndServerMessage(t *te
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
-			w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+			w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"media_protocol":{"version":"managed-media-v1","supported_media_types":["video"],"task_submit_url":"/v1/media/tasks","task_query_url_template":"/v1/media/tasks/{task_ref}","uploads_url":"/v1/media/uploads"},"data":[]}`))
 		case "/v1/media/uploads":
@@ -100,14 +100,14 @@ func TestManagedMediaUpload400PreservesReferenceAudioIndexAndServerMessage(t *te
 	ctx := WithRuntime(context.Background(), Runtime{
 		ManagedMedia: stubManagedMediaState{},
 		Receipts:     receipts,
-		Endpoints:    Endpoints{BeefTVVideoBaseURL: server.URL},
+		Endpoints:    Endpoints{CatsTVVideoBaseURL: server.URL},
 	})
 	client := managedMediaClient(ctx, Config{BaseURL: server.URL, APIKey: "test-key"})
-	request := beeftv.MediaRequest{TaskRef: "task-ref-upload-audio", MediaType: "video", Model: "video-test-model", Operation: "reference_to_video"}
-	refs := []beeftv.LocalMediaReference{
-		{MediaReference: beeftv.MediaReference{Kind: "image", Role: "reference", URL: server.URL + "/ref-1.png"}},
-		{MediaReference: beeftv.MediaReference{Kind: "image", Role: "reference", URL: server.URL + "/ref-2.png"}},
-		{MediaReference: beeftv.MediaReference{Kind: "audio", Role: "reference"}, DataURL: "data:audio/mp4;base64,AAAAIGZ0eXBNNEEg"},
+	request := catstv.MediaRequest{TaskRef: "task-ref-upload-audio", MediaType: "video", Model: "video-test-model", Operation: "reference_to_video"}
+	refs := []catstv.LocalMediaReference{
+		{MediaReference: catstv.MediaReference{Kind: "image", Role: "reference", URL: server.URL + "/ref-1.png"}},
+		{MediaReference: catstv.MediaReference{Kind: "image", Role: "reference", URL: server.URL + "/ref-2.png"}},
+		{MediaReference: catstv.MediaReference{Kind: "audio", Role: "reference"}, DataURL: "data:audio/mp4;base64,AAAAIGZ0eXBNNEEg"},
 	}
 
 	_, err := executeManagedMedia(ctx, client, request, refs)
@@ -230,7 +230,7 @@ func TestManagedMediaUpload5xxAndPutFailuresStayNonPaidPreupload(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/v1/models":
-					w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+					w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
 					w.Header().Set("Content-Type", "application/json")
 					_, _ = w.Write([]byte(`{"media_protocol":{"version":"managed-media-v1","supported_media_types":["video"],"task_submit_url":"/v1/media/tasks","task_query_url_template":"/v1/media/tasks/{task_ref}","uploads_url":"/v1/media/uploads"},"data":[]}`))
 				case "/v1/media/uploads":
@@ -260,13 +260,13 @@ func TestManagedMediaUpload5xxAndPutFailuresStayNonPaidPreupload(t *testing.T) {
 			ctx := WithRuntime(context.Background(), Runtime{
 				ManagedMedia: stubManagedMediaState{},
 				Receipts:     &recordingReceipts{},
-				Endpoints:    Endpoints{BeefTVVideoBaseURL: server.URL},
+				Endpoints:    Endpoints{CatsTVVideoBaseURL: server.URL},
 			})
 			client := managedMediaClient(ctx, Config{BaseURL: server.URL, APIKey: "test-key"})
 			client.AllowHTTPTest = true
-			request := beeftv.MediaRequest{TaskRef: "task-ref-upload-5xx", MediaType: "video", Model: "video-test-model", Operation: "reference_to_video"}
-			refs := []beeftv.LocalMediaReference{
-				{MediaReference: beeftv.MediaReference{Kind: "audio", Role: "reference"}, DataURL: "data:audio/mpeg;base64,SUQzBAAAAAA="},
+			request := catstv.MediaRequest{TaskRef: "task-ref-upload-5xx", MediaType: "video", Model: "video-test-model", Operation: "reference_to_video"}
+			refs := []catstv.LocalMediaReference{
+				{MediaReference: catstv.MediaReference{Kind: "audio", Role: "reference"}, DataURL: "data:audio/mpeg;base64,SUQzBAAAAAA="},
 			}
 
 			_, err := executeManagedMedia(ctx, client, request, refs)

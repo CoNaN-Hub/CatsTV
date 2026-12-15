@@ -34,16 +34,16 @@ func testEndpoint(t *testing.T, label string) string {
 }
 
 func TestValidWindowsPipeName(t *testing.T) {
-	if !validWindowsPipeName(`\\.\pipe\beeftv-ws-abcdef123456-42`) {
+	if !validWindowsPipeName(`\\.\pipe\catstv-ws-abcdef123456-42`) {
 		t.Fatal("expected valid windows pipe name to pass")
 	}
 	for _, bad := range []string{
 		"",
 		`\\.\pipe\other-app`,
-		`\\192.168.1.2\pipe\beeftv-ws-123`,
-		`\\.\pipe\beeftv-..\escape`,
-		`\\.\pipe\beeftv-a/b`,
-		`C:\temp\beeftv.pipe`,
+		`\\192.168.1.2\pipe\catstv-ws-123`,
+		`\\.\pipe\catstv-..\escape`,
+		`\\.\pipe\catstv-a/b`,
+		`C:\temp\catstv.pipe`,
 	} {
 		if validWindowsPipeName(bad) {
 			t.Fatalf("expected %q to be rejected", bad)
@@ -194,7 +194,7 @@ func TestWrapPipeConnError(t *testing.T) {
 		t.Fatalf("io.EOF should stay io.EOF, got %v", got)
 	}
 
-	deadlineErr := &os.PathError{Op: "read", Path: `\\.\pipe\beeftv-test`, Err: os.ErrDeadlineExceeded}
+	deadlineErr := &os.PathError{Op: "read", Path: `\\.\pipe\catstv-test`, Err: os.ErrDeadlineExceeded}
 	wrapped := wrapPipeConnError("read", local, remote, deadlineErr)
 	netErr, ok := wrapped.(net.Error)
 	if !ok {
@@ -212,7 +212,7 @@ func TestWrapPipeConnError(t *testing.T) {
 
 	nestedDeadlineErr := &os.PathError{
 		Op:   "read",
-		Path: `\\.\pipe\beeftv-test`,
+		Path: `\\.\pipe\catstv-test`,
 		Err:  fmt.Errorf("pipe poll: %w", os.ErrDeadlineExceeded),
 	}
 	wrappedNested := wrapPipeConnError("read", local, remote, nestedDeadlineErr)
@@ -221,7 +221,7 @@ func TestWrapPipeConnError(t *testing.T) {
 		t.Fatalf("multi-wrapped deadline error must normalize to timeout net.Error, got %T: %v", wrappedNested, wrappedNested)
 	}
 
-	closedErr := &os.PathError{Op: "read", Path: `\\.\pipe\beeftv-test`, Err: os.ErrClosed}
+	closedErr := &os.PathError{Op: "read", Path: `\\.\pipe\catstv-test`, Err: os.ErrClosed}
 	wrappedClosed := wrapPipeConnError("read", local, remote, closedErr)
 	if _, ok := wrappedClosed.(net.Error); !ok {
 		t.Fatalf("wrapped closed error %T must implement net.Error", wrappedClosed)
@@ -246,7 +246,7 @@ func (c *pathErrorSimConn) Read(b []byte) (int, error) {
 		if ne, ok := err.(net.Error); ok && ne.Timeout() {
 			// Match *os.File.Read on Windows Named Pipes: returns *os.PathError
 			// wrapping os.ErrDeadlineExceeded, which does NOT implement net.Error.
-			err = &os.PathError{Op: "read", Path: `\\.\pipe\beeftv-sim`, Err: os.ErrDeadlineExceeded}
+			err = &os.PathError{Op: "read", Path: `\\.\pipe\catstv-sim`, Err: os.ErrDeadlineExceeded}
 		}
 		err = wrapPipeConnError("read", c.LocalAddr(), c.RemoteAddr(), err)
 	}

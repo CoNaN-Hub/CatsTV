@@ -30,7 +30,7 @@ func TestBuiltInAgentPreparesPrivateDraftButCannotUploadOrSubmit(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer remote.Close()
-	t.Setenv("BEEFTV_SKILLHUB_URL", remote.URL)
+	t.Setenv("CATSTV_SKILLHUB_URL", remote.URL)
 	registry := operations.NewRegistry(env.service, operations.NewStore(env.service.Database()))
 	operations.RegisterDefaultOps(registry)
 	scope := &agentops.AssistantScope{CanvasID: env.canvasID, PermissionMode: "canvas"}

@@ -7,7 +7,7 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState } from "@/lib/canvas/canvas-upscale";
 import { canRecoverUpscaleNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { isActiveBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveCatsTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import {
     availableUpscaleModesForMedia,
@@ -34,7 +34,7 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
     const imageCount = inputs.filter(item => item.type === CanvasNodeType.Image).length;
     const videoCount = inputs.length - imageCount;
     const config = useEffectiveConfig();
-    const officialConnected = config.channels.some(isActiveBeefTVChannel);
+    const officialConnected = config.channels.some(isActiveCatsTVChannel);
     const savedSettings = node.metadata?.upscale || createDefaultUpscaleSettings();
     const baseSettings = savedSettings.image.mode === "transparent"
         ? { ...savedSettings, image: { ...savedSettings.image, mode: "precision" as const, model: createDefaultUpscaleSettings().image.model } }

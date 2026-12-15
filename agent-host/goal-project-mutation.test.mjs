@@ -36,7 +36,7 @@ function job(id, revision = 1, extra = {}) {
 }
 
 function startRuntime(t, { serve, dispatch, durable, followTurn, readLiveCanvas, sharedRemaining }) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-mutation-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-mutation-'));
   const models = { getModel: () => model, streamSimple: (_model, context) => dispatch(context) };
   const runtime = createGoalProjectRuntime({
     dataDir, readLiveCanvas, getDurable: () => durable, followTurn,
@@ -223,7 +223,7 @@ test('a rejected prerequisite returns the backend reason to the author and allow
 });
 
 test('Super Agent calls dynamic mutation in the originating turn and saves the goal reference', { timeout: 6000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-mutate-tool-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-mutate-tool-'));
   let fixture;
   const mutationCalls = [];
   try {
@@ -267,7 +267,7 @@ test('Super Agent calls dynamic mutation in the originating turn and saves the g
 });
 
 test('a running project adjustment receives the current task graph and can only mutate the selected project once', { timeout: 6000 }, async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-goal-adjust-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-goal-adjust-'));
   let fixture;
   const mutations = [];
   const task = { id: 'script', title: '开场分镜', instruction: '两镜', kind: 'script', status: 'running', dependsOn: ['line'] };

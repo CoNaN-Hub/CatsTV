@@ -165,8 +165,8 @@ func seedancePollStatusAndURL(state map[string]interface{}) (string, string) {
 	return generation.SeedancePollStatusAndURL(state)
 }
 
-func beefTVVideoRequestBody(input canvasGenerationInput) (map[string]interface{}, error) {
-	return generation.BeefTVVideoRequestBody(input)
+func catsTVVideoRequestBody(input canvasGenerationInput) (map[string]interface{}, error) {
+	return generation.CatsTVVideoRequestBody(input)
 }
 
 func runSeedanceAgentPlanVideoTask(ctx context.Context, input canvasGenerationInput, pollPolicy videoPollPolicy) (map[string]interface{}, error) {
@@ -193,8 +193,8 @@ func seedanceVideosPromptText(input canvasGenerationInput) string {
 	return generation.SeedanceVideosPromptText(input)
 }
 
-func beefTVAudioURL(media providerMedia) (string, error) {
-	return generation.BeefTVAudioURL(media)
+func catsTVAudioURL(media providerMedia) (string, error) {
+	return generation.CatsTVAudioURL(media)
 }
 
 func seedanceErrorMessage(state map[string]interface{}) string {

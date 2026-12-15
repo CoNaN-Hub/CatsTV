@@ -26,38 +26,38 @@ func (h *Host) buildEnv(provider assistant.Provider, pin childPin) []string {
 	set := func(key, value string) {
 		env = setEnvValue(env, key, value)
 	}
-	set("BEEFTV_AGENT_DATA_DIR", h.dataDir())
-	set("BEEFTV_AGENT_MODEL", provider.Model)
-	set("BEEFTV_AGENT_BASE_URL", hostBaseURL(provider.BaseURL, provider.Protocol))
-	set("BEEFTV_AGENT_API", hostAPI(provider.Protocol))
-	set("BEEFTV_OPS_URL", opsBaseURL(pin.OpsURL, h.backendAddr()))
-	set("BEEFTV_AGENT_HOST_TOKEN", h.hostToken())
-	set("BEEFTV_AGENT_DESKTOP_TOKEN", pin.DesktopTok)
-	set("BEEFTV_AGENT_API_KEY", provider.APIKey)
-	set("BEEFTV_AGENT_LOCAL_RUNTIME", provider.LocalRuntime)
-	set("BEEFTV_AGENT_LOCAL_THINKING", provider.ThinkingLevel)
+	set("CATSTV_AGENT_DATA_DIR", h.dataDir())
+	set("CATSTV_AGENT_MODEL", provider.Model)
+	set("CATSTV_AGENT_BASE_URL", hostBaseURL(provider.BaseURL, provider.Protocol))
+	set("CATSTV_AGENT_API", hostAPI(provider.Protocol))
+	set("CATSTV_OPS_URL", opsBaseURL(pin.OpsURL, h.backendAddr()))
+	set("CATSTV_AGENT_HOST_TOKEN", h.hostToken())
+	set("CATSTV_AGENT_DESKTOP_TOKEN", pin.DesktopTok)
+	set("CATSTV_AGENT_API_KEY", provider.APIKey)
+	set("CATSTV_AGENT_LOCAL_RUNTIME", provider.LocalRuntime)
+	set("CATSTV_AGENT_LOCAL_THINKING", provider.ThinkingLevel)
 	if provider.ContextWindow > 0 {
-		set("BEEFTV_AGENT_CONTEXT_WINDOW", strconv.Itoa(provider.ContextWindow))
+		set("CATSTV_AGENT_CONTEXT_WINDOW", strconv.Itoa(provider.ContextWindow))
 	}
 	if provider.MaxTokens > 0 {
-		set("BEEFTV_AGENT_MAX_TOKENS", strconv.Itoa(provider.MaxTokens))
+		set("CATSTV_AGENT_MAX_TOKENS", strconv.Itoa(provider.MaxTokens))
 	}
 	if pin.Port > 0 {
-		set("BEEFTV_AGENT_PORT", strconv.Itoa(pin.Port))
+		set("CATSTV_AGENT_PORT", strconv.Itoa(pin.Port))
 	} else {
-		set("BEEFTV_AGENT_PORT", "")
+		set("CATSTV_AGENT_PORT", "")
 	}
-	set("BEEFTV_AGENT_INSTANCE_NONCE", pin.Nonce)
-	set("BEEFTV_AGENT_LISTEN_FD", pin.ListenFD)
-	set("BEEFTV_AGENT_PIPE", strings.TrimSpace(pin.ListenPipe))
-	set("BEEFTV_OPS_PIPE", strings.TrimSpace(pin.OpsPipe))
+	set("CATSTV_AGENT_INSTANCE_NONCE", pin.Nonce)
+	set("CATSTV_AGENT_LISTEN_FD", pin.ListenFD)
+	set("CATSTV_AGENT_PIPE", strings.TrimSpace(pin.ListenPipe))
+	set("CATSTV_OPS_PIPE", strings.TrimSpace(pin.OpsPipe))
 	if pin.Lifetime {
-		set("BEEFTV_AGENT_LIFETIME_STDIN", "1")
+		set("CATSTV_AGENT_LIFETIME_STDIN", "1")
 	} else {
-		set("BEEFTV_AGENT_LIFETIME_STDIN", "")
+		set("CATSTV_AGENT_LIFETIME_STDIN", "")
 	}
-	set("BEEFTV_OWNER_TOKEN", "")
-	set("BEEFTV_AGENT_HOST_URL", "")
+	set("CATSTV_OWNER_TOKEN", "")
+	set("CATSTV_AGENT_HOST_URL", "")
 	return env
 }
 
@@ -79,7 +79,7 @@ func filterInheritedEnv(inherited []string) []string {
 func stripInheritedKey(key string) bool {
 	upper := strings.ToUpper(strings.TrimSpace(key))
 	switch upper {
-	case "BEEFTV_OWNER_TOKEN", "BEEFTV_OPS_URL", "BEEFTV_OPS_PIPE", "BEEFTV_AGENT_HOST_URL":
+	case "CATSTV_OWNER_TOKEN", "CATSTV_OPS_URL", "CATSTV_OPS_PIPE", "CATSTV_AGENT_HOST_URL":
 		return true
 	case "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_ORG_ID", "OPENAI_ORGANIZATION":
 		return true
@@ -96,7 +96,7 @@ func stripInheritedKey(key string) bool {
 		"CLAUDE_API_KEY", "NPM_TOKEN", "NODE_AUTH_TOKEN":
 		return true
 	}
-	if strings.HasPrefix(upper, "BEEFTV_AGENT_") {
+	if strings.HasPrefix(upper, "CATSTV_AGENT_") {
 		return !agentTunableKey(upper)
 	}
 	return false
@@ -106,14 +106,14 @@ func stripInheritedKey(key string) bool {
 // Credentials, listen identity, model, and ops URL are never tunables.
 func agentTunableKey(upper string) bool {
 	switch upper {
-	case "BEEFTV_AGENT_MAX_TOKENS", "BEEFTV_AGENT_CONTEXT_WINDOW",
-		"BEEFTV_AGENT_TURN_TIMEOUT_MS", "BEEFTV_AGENT_MAX_REQUESTS_PER_TURN",
-		"BEEFTV_AGENT_MAX_TOOL_STEPS_PER_TURN", "BEEFTV_AGENT_TOTAL_REQUEST_BUDGET",
-		"BEEFTV_AGENT_GOAL_MAX_TASKS", "BEEFTV_AGENT_GOAL_MAX_TOTAL_TASKS", "BEEFTV_AGENT_GOAL_MAX_CONCURRENCY",
-		"BEEFTV_AGENT_GOAL_MAX_ATTEMPTS", "BEEFTV_AGENT_GOAL_MAX_TOKENS", "BEEFTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN",
-		"BEEFTV_AGENT_GOAL_REVIEWER_MODEL", "BEEFTV_AGENT_GOAL_SPECIALIST_MAX_STEPS",
-		"BEEFTV_AGENT_ALLOWED_ORIGIN", "BEEFTV_AGENT_READ_ONLY",
-		"BEEFTV_AGENT_MAX_REQUESTS", "BEEFTV_AGENT_THINKING":
+	case "CATSTV_AGENT_MAX_TOKENS", "CATSTV_AGENT_CONTEXT_WINDOW",
+		"CATSTV_AGENT_TURN_TIMEOUT_MS", "CATSTV_AGENT_MAX_REQUESTS_PER_TURN",
+		"CATSTV_AGENT_MAX_TOOL_STEPS_PER_TURN", "CATSTV_AGENT_TOTAL_REQUEST_BUDGET",
+		"CATSTV_AGENT_GOAL_MAX_TASKS", "CATSTV_AGENT_GOAL_MAX_TOTAL_TASKS", "CATSTV_AGENT_GOAL_MAX_CONCURRENCY",
+		"CATSTV_AGENT_GOAL_MAX_ATTEMPTS", "CATSTV_AGENT_GOAL_MAX_TOKENS", "CATSTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN",
+		"CATSTV_AGENT_GOAL_REVIEWER_MODEL", "CATSTV_AGENT_GOAL_SPECIALIST_MAX_STEPS",
+		"CATSTV_AGENT_ALLOWED_ORIGIN", "CATSTV_AGENT_READ_ONLY",
+		"CATSTV_AGENT_MAX_REQUESTS", "CATSTV_AGENT_THINKING":
 		return true
 	}
 	return false

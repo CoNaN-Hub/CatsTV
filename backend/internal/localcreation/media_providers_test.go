@@ -43,7 +43,7 @@ func TestDirectLovartSignsOfficialCallsAndKeepsOriginalTask(t *testing.T) {
 			return providerJSON(`{"code":0,"data":{"project_id":"project-1"}}`), nil
 		case "/v1/openapi/chat":
 			submissions++
-			if r.Header.Get("Idempotency-Key") != "beeftv-direct-job-001-prompt" {
+			if r.Header.Get("Idempotency-Key") != "catstv-direct-job-001-prompt" {
 				t.Fatal("submission requires stable idempotency")
 			}
 			return providerJSON(`{"code":0,"data":{"thread_id":"lovart-task-1"}}`), nil
@@ -74,7 +74,7 @@ func TestDirectLovartSignsOfficialCallsAndKeepsOriginalTask(t *testing.T) {
 		t.Fatal("credentials must be isolated by account")
 	}
 	req := Request{Owner: "owner", Kind: "video", Prompt: "A model testing a video"}
-	dir := filepath.Join(root, "beeftv-direct-job-001", "output")
+	dir := filepath.Join(root, "catstv-direct-job-001", "output")
 	job, err := p.runLovartAPI(ctx, req, dir)
 	if err != nil || !job.Pending || job.JobID != "lovart-task-1" {
 		t.Fatalf("job=%+v err=%v", job, err)
@@ -86,7 +86,7 @@ func TestDirectLovartSignsOfficialCallsAndKeepsOriginalTask(t *testing.T) {
 	}
 }
 
-func TestLibTVAuthorizationIssuesBeefTVClientAndChecksCallbackState(t *testing.T) {
+func TestLibTVAuthorizationIssuesCatsTVClientAndChecksCallbackState(t *testing.T) {
 	p := NewMediaProviders(t.TempDir())
 	var redirect string
 	p.http = &http.Client{Transport: providerFixtureTransport(func(r *http.Request) (*http.Response, error) {
@@ -96,16 +96,16 @@ func TestLibTVAuthorizationIssuesBeefTVClientAndChecksCallbackState(t *testing.T
 				Name      string   `json:"client_name"`
 				Redirects []string `json:"redirect_uris"`
 			}
-			if json.NewDecoder(r.Body).Decode(&registration) != nil || registration.Name != "Cat‘s TV" || len(registration.Redirects) != 1 {
+			if json.NewDecoder(r.Body).Decode(&registration) != nil || registration.Name != "Cat’s TV" || len(registration.Redirects) != 1 {
 				t.Fatal("invalid DCR request")
 			}
 			redirect = registration.Redirects[0]
 			if !strings.HasPrefix(redirect, "http://127.0.0.1:") {
 				t.Fatal("callback is not loopback")
 			}
-			return providerJSON(`{"client_id":"beeftv-fixture"}`), nil
+			return providerJSON(`{"client_id":"catstv-fixture"}`), nil
 		case libTVIssuer + "/token":
-			if r.ParseForm() != nil || r.Form.Get("client_id") != "beeftv-fixture" || r.Form.Get("code_verifier") == "" || r.Form.Get("code") != "official-code" {
+			if r.ParseForm() != nil || r.Form.Get("client_id") != "catstv-fixture" || r.Form.Get("code_verifier") == "" || r.Form.Get("code") != "official-code" {
 				t.Fatal("callback did not exchange the code using PKCE")
 			}
 			return providerJSON(`{"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_in":3600,"token_type":"Bearer"}`), nil
@@ -196,7 +196,7 @@ func TestLovartOAuthUsesConfiguredPublicClientAndExchangesWithLovart(t *testing.
 	query := target.Query()
 	callback := query.Get("redirect_uri")
 	if !strings.HasPrefix(callback, "http://127.0.0.1:") {
-		t.Fatal("authorization did not come back to BeefTV")
+		t.Fatal("authorization did not come back to CatsTV")
 	}
 	response, err := http.Get(callback + "?" + (url.Values{"code": {"test-code"}, "state": {query.Get("state")}}).Encode())
 	if err != nil {

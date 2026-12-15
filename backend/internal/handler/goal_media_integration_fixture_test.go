@@ -82,11 +82,11 @@ func launchAssistantIntegrationHost(t *testing.T, ctx context.Context, env *assi
 	hostCtx, stop := context.WithCancel(ctx)
 	host := exec.CommandContext(hostCtx, "node", filepath.Join(root, "agent-host/server.mjs"))
 	host.Env = append(os.Environ(),
-		"BEEFTV_AGENT_PORT="+fmt.Sprint(hostAddr.Port), "BEEFTV_AGENT_INSTANCE_NONCE="+assistantTestNonce,
-		"BEEFTV_AGENT_DATA_DIR="+dataDir, "BEEFTV_OPS_URL="+backendURL+"/api", "BEEFTV_AGENT_BASE_URL="+modelURL+"/v1",
-		"BEEFTV_AGENT_MODEL=synthetic", "BEEFTV_AGENT_GOAL_REVIEWER_MODEL=synthetic-review",
-		"BEEFTV_AGENT_API=openai-completions", "BEEFTV_AGENT_API_KEY=fixture-only",
-		"BEEFTV_AGENT_TOTAL_REQUEST_BUDGET=0", "BEEFTV_AGENT_MAX_REQUESTS_PER_TURN=40")
+		"CATSTV_AGENT_PORT="+fmt.Sprint(hostAddr.Port), "CATSTV_AGENT_INSTANCE_NONCE="+assistantTestNonce,
+		"CATSTV_AGENT_DATA_DIR="+dataDir, "CATSTV_OPS_URL="+backendURL+"/api", "CATSTV_AGENT_BASE_URL="+modelURL+"/v1",
+		"CATSTV_AGENT_MODEL=synthetic", "CATSTV_AGENT_GOAL_REVIEWER_MODEL=synthetic-review",
+		"CATSTV_AGENT_API=openai-completions", "CATSTV_AGENT_API_KEY=fixture-only",
+		"CATSTV_AGENT_TOTAL_REQUEST_BUDGET=0", "CATSTV_AGENT_MAX_REQUESTS_PER_TURN=40")
 	var logs bytes.Buffer
 	host.Stdout, host.Stderr = &logs, &logs
 	if err := host.Start(); err != nil {
@@ -106,7 +106,7 @@ func launchAssistantIntegrationHost(t *testing.T, ctx context.Context, env *assi
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("X-Beeftv-Instance-Nonce", assistantTestNonce)
+	req.Header.Set("X-Catstv-Instance-Nonce", assistantTestNonce)
 	client := &http.Client{Timeout: time.Second}
 	for {
 		response, err := client.Do(req)

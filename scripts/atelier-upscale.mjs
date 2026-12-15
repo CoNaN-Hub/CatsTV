@@ -8,10 +8,10 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const modelIds = { general: "realesrgan-x4plus", anime: "realesrgan-x4plus-anime" };
-const pin = process.env.BEEFTV_ATELIER_REALESRGAN_DIR;
-const binary = process.env.BEEFTV_ATELIER_REALESRGAN || (pin && join(pin, "realesrgan-ncnn-vulkan"));
-const models = process.env.BEEFTV_ATELIER_REALESRGAN_MODELS || (binary && join(dirname(binary), "models"));
-const creativeRuntime = process.env.BEEFTV_ATELIER_CREATIVE_DIR || (pin && dirname(pin));
+const pin = process.env.CATSTV_ATELIER_REALESRGAN_DIR;
+const binary = process.env.CATSTV_ATELIER_REALESRGAN || (pin && join(pin, "realesrgan-ncnn-vulkan"));
+const models = process.env.CATSTV_ATELIER_REALESRGAN_MODELS || (binary && join(dirname(binary), "models"));
+const creativeRuntime = process.env.CATSTV_ATELIER_CREATIVE_DIR || (pin && dirname(pin));
 const creativeEditor = creativeRuntime && resolve(creativeRuntime, "mflux-venv/bin/mflux-generate-flux2-edit");
 const creativeModel = creativeRuntime && resolve(creativeRuntime, "flux2-klein-4b-4bit");
 const creativeWeights = {
@@ -37,7 +37,7 @@ const creativePresets = {
     fidelity: "Concentrate on subtle restoration and preserve existing details.",
     smart: "Resolve the most visible defects while preserving clean areas.",
 };
-const suppliedPython = process.env.BEEFTV_ATELIER_PYTHON;
+const suppliedPython = process.env.CATSTV_ATELIER_PYTHON;
 const codexPython = join(homedir(), ".cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3");
 const imagePrep = fileURLToPath(new URL("./atelier-upscale.py", import.meta.url));
 const sizeLimit = 36 * 1024 * 1024;

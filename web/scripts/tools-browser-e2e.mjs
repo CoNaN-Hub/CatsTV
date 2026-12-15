@@ -94,8 +94,8 @@ try {
             localStorage.setItem("infinite-canvas:theme_store", JSON.stringify({ state: { theme: "light", preference: "light" }, version: 0 }));
         });
         const titles = await checkDirectory(page, host);
-        if (host === "localhost" && process.env.BEEFTV_TOOLS_SCREENSHOT) {
-            await page.screenshot({ path: process.env.BEEFTV_TOOLS_SCREENSHOT, animations: "disabled" });
+        if (host === "localhost" && process.env.CATSTV_TOOLS_SCREENSHOT) {
+            await page.screenshot({ path: process.env.CATSTV_TOOLS_SCREENSHOT, animations: "disabled" });
         }
         const opened = [];
         for (const title of titles) {

@@ -33,9 +33,9 @@ func runFogFixture(t *testing.T, scenario string, passes int, injectMismatch boo
 	asked, resumed := false, false
 	badPlan := conflict
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", scenario)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", scenario)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
 	limit := 7 // plan, two drafts and their reviews, joint gate, independent judge
 	if conflict {
 		limit += 4 // rejected plan, consultation, reply and reply review
@@ -43,8 +43,8 @@ func runFogFixture(t *testing.T, scenario string, passes int, injectMismatch boo
 	if injectMismatch {
 		limit += 3 // selective rewrite, draft review, second joint review
 	}
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", strconv.Itoa(limit))
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_FOG_REVIEW", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", strconv.Itoa(limit))
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_FOG_REVIEW", "1")
 	first, joint := true, false
 	seen := map[string]bool{}
 	cli := &codexEval{Model: "model-a", Limit: limit, fixture: true, run: func(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {

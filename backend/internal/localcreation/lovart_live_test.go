@@ -21,7 +21,7 @@ func TestLovartBridgeIsolation(t *testing.T) {
 	if err != nil || strings.Join(flags, " ") != "-c mcp_servers.other.enabled=false" {
 		t.Fatal(flags, err)
 	}
-	flags, err = codexMCPOverrides(home, work)
+	flags, err = isolatedMCPFlags(home, work, false)
 	if err != nil || !strings.Contains(strings.Join(flags, " "), "mcp_servers.lovart.enabled=false") {
 		t.Fatal(flags, err)
 	}

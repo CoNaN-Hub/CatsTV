@@ -40,7 +40,7 @@ export async function watchAssistantGoalCollaboration(
         const base = apiBaseURL.replace(/\/+$/, "");
         const response = await withAgentUiReadSession(async token => {
             const result = await fetch(`${base}/assistant/canvases/${encodeURIComponent(canvasId)}/goal-collaboration`, {
-                headers: { Accept: "text/event-stream", "X-Beeftv-Ui-Session": token },
+                headers: { Accept: "text/event-stream", "X-Catstv-Ui-Session": token },
                 credentials: "include",
                 signal,
             });

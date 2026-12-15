@@ -69,7 +69,7 @@ func TestJSONClientConnectRepairAndDisconnect(t *testing.T) {
 				t.Fatal(err)
 			}
 			config := readTestMCPConfig(t, path)
-			actual := config.Servers["beeftv"]
+			actual := config.Servers["catstv"]
 			if actual == nil || actual.Command != launch.Command || !reflect.DeepEqual(actual.Args, []string{"mcp", "serve", "--read-only"}) ||
 				!reflect.DeepEqual(actual.Env, launch.EnvMap()) || !m.ConfigMatches(kind, launch) {
 				t.Fatalf("unexpected launch: %#v", actual)
@@ -91,7 +91,7 @@ func TestJSONClientConnectRepairAndDisconnect(t *testing.T) {
 			if err := m.Connect(kind, repaired); err != nil {
 				t.Fatal(err)
 			}
-			updated := readTestMCPConfig(t, path).Servers["beeftv"]
+			updated := readTestMCPConfig(t, path).Servers["catstv"]
 			if m.ConfigMatches(kind, launch) || !m.ConfigMatches(kind, repaired) || updated == nil ||
 				!reflect.DeepEqual(updated.DisabledTools, actual.DisabledTools) {
 				t.Fatal("repair must refresh the launch and retain client tool preferences")
@@ -120,8 +120,8 @@ func TestJSONClientLeavesForeignOrMalformedConfigIntact(t *testing.T) {
 	for input, want := range map[string]error{
 		`{"mcpServers":{`:     ErrInvalidConfig,
 		`{"mcpServers":null}`: ErrInvalidConfig,
-		`{"mcpServers":{"beeftv":{"command":"custom"}}}`:                          ErrConfigConflict,
-		`{"mcpServers":{"beeftv":{"env":{"BEEFTV_CLIENT_TOKEN_FILE":"/other"}}}}`: ErrConfigConflict,
+		`{"mcpServers":{"catstv":{"command":"custom"}}}`:                          ErrConfigConflict,
+		`{"mcpServers":{"catstv":{"env":{"CATSTV_CLIENT_TOKEN_FILE":"/other"}}}}`: ErrConfigConflict,
 	} {
 		if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
 			t.Fatal(err)

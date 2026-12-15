@@ -60,16 +60,16 @@ export async function runIsolatedPool(files, concurrency, spawnFile = defaultSpa
     return firstExitCode;
 }
 
-export function selectShard(items, shardSpec = process.env.BEEFTV_TEST_SHARD) {
+export function selectShard(items, shardSpec = process.env.CATSTV_TEST_SHARD) {
     if (!shardSpec) return items;
     const match = /^(\d+)\/(\d+)$/.exec(shardSpec.trim());
     if (!match) {
-        throw new Error(`Invalid BEEFTV_TEST_SHARD "${shardSpec}"; expected <index>/<total>`);
+        throw new Error(`Invalid CATSTV_TEST_SHARD "${shardSpec}"; expected <index>/<total>`);
     }
     const shardIndex = Number(match[1]);
     const shardTotal = Number(match[2]);
     if (shardTotal < 1 || shardIndex < 1 || shardIndex > shardTotal) {
-        throw new Error(`Out-of-range BEEFTV_TEST_SHARD "${shardSpec}"`);
+        throw new Error(`Out-of-range CATSTV_TEST_SHARD "${shardSpec}"`);
     }
     return items.filter((_, index) => index % shardTotal === shardIndex - 1);
 }
@@ -88,7 +88,7 @@ if (import.meta.main) {
     const isolatedSet = new Set(isolatedAll);
     const shared = selectShard(files.filter((file) => !isolatedSet.has(file)));
     const isolated = selectShard(isolatedAll);
-    const concurrency = Math.max(1, Math.min(Number(process.env.BEEFTV_TEST_CONCURRENCY) || Math.min(availableParallelism(), 4), 4));
+    const concurrency = Math.max(1, Math.min(Number(process.env.CATSTV_TEST_CONCURRENCY) || Math.min(availableParallelism(), 4), 4));
 
     run(shared);
     if (concurrency <= 1) {

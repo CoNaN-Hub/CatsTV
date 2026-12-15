@@ -9,8 +9,8 @@ import (
 func TestProfileDirForExecutable(t *testing.T) {
 	appData := filepath.Join(t.TempDir(), "Roaming")
 	t.Setenv("AppData", appData)
-	portable := ProfileDirForExecutable(filepath.Join(t.TempDir(), "BeefTV.exe"))
-	want := filepath.Join(appData, "BeefTV.exe")
+	portable := ProfileDirForExecutable(filepath.Join(t.TempDir(), "CatsTV.exe"))
+	want := filepath.Join(appData, "CatsTV.exe")
 	if portable != want {
 		t.Fatalf("ProfileDirForExecutable=%q want %q", portable, want)
 	}
@@ -27,7 +27,7 @@ func TestProfileDirForExecutable(t *testing.T) {
 		t.Fatalf("missing lockfile should succeed immediately: %v", err)
 	}
 
-	exe := filepath.Join(t.TempDir(), "BeefTV.exe")
+	exe := filepath.Join(t.TempDir(), "CatsTV.exe")
 	defDir := filepath.Join(t.TempDir(), "default-ws")
 	customDir := filepath.Join(t.TempDir(), "custom-ws")
 	if got := ProfileDirForWorkspaceWithDefault(exe, defDir, defDir); got != want {

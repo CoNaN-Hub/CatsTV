@@ -20,8 +20,8 @@ const (
 	cchRmMaxSvcName   = 63
 	errorMoreData     = windows.ERROR_MORE_DATA
 	webviewExeName    = "msedgewebview2.exe"
-	desktopExeName    = "beeftv.exe"
-	hostLeaseFileName = ".beeftv-host.lock"
+	desktopExeName    = "catstv.exe"
+	hostLeaseFileName = ".catstv-host.lock"
 )
 
 var (
@@ -76,7 +76,7 @@ func prepareAndLeasePlatformProfile(profileDir string, sameWorkspaceActive bool,
 	}
 
 	var ov windows.Overlapped
-	// Attempt non-blocking exclusive lock first: if another live BeefTV host
+	// Attempt non-blocking exclusive lock first: if another live CatsTV host
 	// already holds a shared lease on this profile, skip reclamation immediately.
 	if exErr := windows.LockFileEx(leaseHandle, windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov); exErr == nil {
 		reclaimErr := reclaimUnderExclusiveLease(profileDir, sameWorkspaceActive, gracefulWait, reclaimWait)
@@ -117,7 +117,7 @@ func waitAndReclaimPlatformProfile(profileDir string, gracefulWait, reclaimWait 
 
 	var ov windows.Overlapped
 	if exErr := windows.LockFileEx(leaseHandle, windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov); exErr != nil {
-		// Another live BeefTV workspace owns this profile; never touch its WebView2.
+		// Another live CatsTV workspace owns this profile; never touch its WebView2.
 		return nil
 	}
 	defer func() {
@@ -285,7 +285,7 @@ func hasLiveHostAncestor(
 		}
 		parentEntry, hasParent := snap[parentPID]
 		if !hasParent || parentEntry.exeName != webviewExeName {
-			// Reached a live non-WebView2 host ancestor (such as BeefTV.exe).
+			// Reached a live non-WebView2 host ancestor (such as CatsTV.exe).
 			return true
 		}
 		curPID = parentPID

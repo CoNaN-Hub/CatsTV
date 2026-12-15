@@ -48,14 +48,14 @@ func TestComputeOutcome(t *testing.T) {
 		{"取消后证据读取失败保留evidence_unavailable不误报未确认", with(func(t *model.Task) { t.Status = model.TaskStatusCancelled }), "", OutcomeFacts{Unreadable: true}, want("retrievable", "blocked", "evidence_unavailable")},
 		{"取消前确认未发送可重新生成", with(func(t *model.Task) { t.Status = model.TaskStatusCancelled }), "", OutcomeFacts{DispatchState: "not_sent"}, want("failed", "allowed", "task_failed")},
 		{"取消后确认无结果保留终态", with(func(t *model.Task) { t.Status = model.TaskStatusCancelled; t.RecoveryOutcome = &noResult }), "", OutcomeFacts{DispatchState: "accepted"}, want("failed", "confirm", "no_result")},
-		{"取消后BeefTV视频已确认扣费保留已扣费结论并退出活跃轮询", with(func(t *model.Task) {
+		{"取消后CatsTV视频已确认扣费保留已扣费结论并退出活跃轮询", with(func(t *model.Task) {
 			u := "completed"
 			t.Type = "canvas_video"
 			t.Status = model.TaskStatusCancelled
 			t.ProviderRequestID = "vid-cancelled-completed"
 			t.BeefUsageState = &u
 		}), "", OutcomeFacts{}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"取消后BeefTV视频已确认扣费优先于未清零的reserved计费状态", with(func(t *model.Task) {
+		{"取消后CatsTV视频已确认扣费优先于未清零的reserved计费状态", with(func(t *model.Task) {
 			u := "completed"
 			b := "reserved"
 			t.Type = "canvas_video"
@@ -64,7 +64,7 @@ func TestComputeOutcome(t *testing.T) {
 			t.BeefUsageState = &u
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"取消后BeefTV视频已确认扣费优先于空串计费状态", with(func(t *model.Task) {
+		{"取消后CatsTV视频已确认扣费优先于空串计费状态", with(func(t *model.Task) {
 			u := "completed"
 			b := ""
 			t.Type = "canvas_video"
@@ -73,13 +73,13 @@ func TestComputeOutcome(t *testing.T) {
 			t.BeefUsageState = &u
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"取消后BeefTV图片已确认扣费保留已扣费结论并退出活跃轮询", with(func(t *model.Task) {
+		{"取消后CatsTV图片已确认扣费保留已扣费结论并退出活跃轮询", with(func(t *model.Task) {
 			b := "settled"
 			t.Status = model.TaskStatusCancelled
 			t.ImageJobID = "img-cancelled-settled"
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"取消后BeefTV已结算优先于未清零的pending用量状态", with(func(t *model.Task) {
+		{"取消后CatsTV已结算优先于未清零的pending用量状态", with(func(t *model.Task) {
 			u := "pending"
 			b := "settled"
 			t.Type = "canvas_video"
@@ -128,7 +128,7 @@ func TestComputeOutcome(t *testing.T) {
 		{"视频已接受尚无ProviderRequestID失败后等待上游结果取回", with(func(t *model.Task) {
 			t.Type = "canvas_video"
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("retrievable", "blocked", "provider_result_pending")},
-		{"取消后BeefTV待结算继续阻塞重生成并透传截止时间", with(func(t *model.Task) {
+		{"取消后CatsTV待结算继续阻塞重生成并透传截止时间", with(func(t *model.Task) {
 			u := "pending"
 			dl := "2026-04-20T12:00:00Z"
 			t.Type = "canvas_video"
@@ -137,7 +137,7 @@ func TestComputeOutcome(t *testing.T) {
 			t.BeefUsageState = &u
 			t.BeefReconcileDeadline = &dl
 		}), "", OutcomeFacts{}, Outcome{Phase: "failed", Regenerate: "blocked", Reason: "settlement_pending", ReconcileDeadline: "2026-04-20T12:00:00Z"}},
-		{"取消后BeefTV图片已退款允许直接重生成", with(func(t *model.Task) {
+		{"取消后CatsTV图片已退款允许直接重生成", with(func(t *model.Task) {
 			b := "refunded"
 			t.Status = model.TaskStatusCancelled
 			t.ImageJobID = "img-cancelled-refunded"
@@ -184,14 +184,14 @@ func TestComputeOutcome(t *testing.T) {
 			t.ProviderRequestID = "upscale-req-1"
 			t.RecoveryOutcome = &unrecoverable
 		}), "", OutcomeFacts{}, want("failed", "confirm", "result_unrecoverable")},
-		{"BeefTV视频已结算失败允许直接重生成", with(func(t *model.Task) {
+		{"CatsTV视频已结算失败允许直接重生成", with(func(t *model.Task) {
 			u := "failed"
 			t.Type = "canvas_video"
 			t.ProviderRequestID = "vid-failed"
 			t.RecoveryOutcome = &noResult
 			t.BeefUsageState = &u
 		}), "", OutcomeFacts{}, want("failed", "allowed", "no_result")},
-		{"BeefTV视频待结算阻塞重生成并透传截止时间", with(func(t *model.Task) {
+		{"CatsTV视频待结算阻塞重生成并透传截止时间", with(func(t *model.Task) {
 			u := "pending"
 			dl := "2026-04-20T12:00:00Z"
 			t.Type = "canvas_video"
@@ -200,37 +200,37 @@ func TestComputeOutcome(t *testing.T) {
 			t.BeefUsageState = &u
 			t.BeefReconcileDeadline = &dl
 		}), "", OutcomeFacts{}, Outcome{Phase: "failed", Regenerate: "blocked", Reason: "settlement_pending", ReconcileDeadline: "2026-04-20T12:00:00Z"}},
-		{"BeefTV视频已扣费可取回阶段阻塞重生成", with(func(t *model.Task) {
+		{"CatsTV视频已扣费可取回阶段阻塞重生成", with(func(t *model.Task) {
 			u := "completed"
 			t.Type = "canvas_video"
 			t.ProviderRequestID = "vid-completed"
 			t.BeefUsageState = &u
 		}), "", OutcomeFacts{}, want("retrievable", "blocked", "provider_result_pending")},
-		{"BeefTV视频已扣费但结果无法取回需确认重生成", with(func(t *model.Task) {
+		{"CatsTV视频已扣费但结果无法取回需确认重生成", with(func(t *model.Task) {
 			u := "completed"
 			t.Type = "canvas_video"
 			t.ProviderRequestID = "vid-completed"
 			t.RecoveryOutcome = &unrecoverable
 			t.BeefUsageState = &u
 		}), "", OutcomeFacts{}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"BeefTV图片已退款允许直接重生成", with(func(t *model.Task) {
+		{"CatsTV图片已退款允许直接重生成", with(func(t *model.Task) {
 			b := "refunded"
 			t.ImageJobID = "img-job-1"
 			t.RecoveryOutcome = &noResult
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("failed", "allowed", "no_result")},
-		{"BeefTV图片已扣费可取回阶段阻塞重生成", with(func(t *model.Task) {
+		{"CatsTV图片已扣费可取回阶段阻塞重生成", with(func(t *model.Task) {
 			b := "settled"
 			t.ImageJobID = "img-job-2"
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("retrievable", "blocked", "image_recovery_pending")},
-		{"BeefTV图片已扣费但结果无法取回需确认重生成", with(func(t *model.Task) {
+		{"CatsTV图片已扣费但结果无法取回需确认重生成", with(func(t *model.Task) {
 			b := "settled"
 			t.ImageJobID = "img-job-2"
 			t.RecoveryOutcome = &noResult
 			t.BeefBillingState = &b
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("failed", "confirm", "charged_result_unrecoverable")},
-		{"BeefTV图片待结算空串阻塞重生成并透传截止时间", with(func(t *model.Task) {
+		{"CatsTV图片待结算空串阻塞重生成并透传截止时间", with(func(t *model.Task) {
 			b := ""
 			dl := "2026-04-20T12:30:00Z"
 			t.ImageJobID = "img-job-3"
@@ -238,12 +238,12 @@ func TestComputeOutcome(t *testing.T) {
 			t.BeefBillingState = &b
 			t.BeefReconcileDeadline = &dl
 		}), "", OutcomeFacts{DispatchState: "accepted"}, Outcome{Phase: "failed", Regenerate: "blocked", Reason: "settlement_pending", ReconcileDeadline: "2026-04-20T12:30:00Z"}},
-		{"BeefTV图片缺失billing_state键按第三方兜底需确认", with(func(t *model.Task) {
+		{"CatsTV图片缺失billing_state键按第三方兜底需确认", with(func(t *model.Task) {
 			t.ImageJobID = "img-job-no-billing-key"
 			t.RecoveryOutcome = &unrecoverable
 			t.BeefBillingState = nil
 		}), "", OutcomeFacts{DispatchState: "accepted"}, want("failed", "confirm", "result_unrecoverable")},
-		{"BeefTV图片无job_id且未发出按第三方兜底允许重生成", with(func(t *model.Task) {
+		{"CatsTV图片无job_id且未发出按第三方兜底允许重生成", with(func(t *model.Task) {
 			t.BeefBillingState = nil
 		}), "", OutcomeFacts{DispatchState: "not_sent"}, want("failed", "allowed", "task_failed")},
 		{"Ark成片版权拦截且已退款标记输入拒绝并允许直接重生成", with(func(t *model.Task) {

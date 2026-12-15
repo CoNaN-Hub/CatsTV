@@ -39,7 +39,7 @@ describe("canvas rich text serializer", () => {
                         {
                             type: "text",
                             text: "查看文档",
-                            marks: [{ type: "link", attrs: { href: "https://beeftv.example/docs?q=1&v=2" } }],
+                            marks: [{ type: "link", attrs: { href: "https://catstv.example/docs?q=1&v=2" } }],
                         },
                     ],
                 },
@@ -75,7 +75,7 @@ describe("canvas rich text serializer", () => {
         expect(html).toContain('color: #e11d48');
         expect(html).toContain('data-color="#fef08a"');
         expect(html).toContain("<br>");
-        expect(html).toContain('href="https://beeftv.example/docs?q=1&amp;v=2"');
+        expect(html).toContain('href="https://catstv.example/docs?q=1&amp;v=2"');
         expect(html).toContain("<ul><li><p>第一项</p></li></ul>");
         expect(html).toContain('<ol start="3"><li><p>第三步</p></li></ol>');
         expect(html).toContain("<blockquote><p>引用内容</p></blockquote>");
@@ -115,8 +115,8 @@ describe("canvas rich text serializer", () => {
     });
 
     test("validates allowed link protocols consistently", () => {
-        expect(isSafeCanvasRichTextLink("https://beeftv.cn")).toBe(true);
-        expect(isSafeCanvasRichTextLink("mailto:hi@beeftv.cn")).toBe(true);
+        expect(isSafeCanvasRichTextLink("https://catstv.cn")).toBe(true);
+        expect(isSafeCanvasRichTextLink("mailto:hi@catstv.cn")).toBe(true);
         expect(isSafeCanvasRichTextLink("tel:+8613800000000")).toBe(true);
         expect(isSafeCanvasRichTextLink("javascript:alert(1)")).toBe(false);
         expect(isSafeCanvasRichTextLink("data:text/html,<script>")).toBe(false);

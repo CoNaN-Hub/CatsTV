@@ -9,8 +9,8 @@ const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const maxBody = 4 * 1024 * 1024;
 
 export function readSuperAgentModel({ env = process.env, budgetCny, freeLocal = false } = {}) {
-  const origin = env.BEEFTV_SUPER_AGENT_EVAL_URL?.trim();
-  const model = env.BEEFTV_SUPER_AGENT_EVAL_MODEL?.trim();
+  const origin = env.CATSTV_SUPER_AGENT_EVAL_URL?.trim();
+  const model = env.CATSTV_SUPER_AGENT_EVAL_MODEL?.trim();
   if (!origin || !model) throw failure('model_unconfigured');
   let upstream;
   try { upstream = new URL(origin); } catch { throw failure('model_endpoint_invalid'); }
@@ -18,16 +18,16 @@ export function readSuperAgentModel({ env = process.env, budgetCny, freeLocal = 
   if (upstream.username || upstream.password || upstream.search || upstream.hash ||
     !(upstream.protocol === 'https:' || (local && upstream.protocol === 'http:'))) throw failure('model_endpoint_invalid');
   if (freeLocal && (!local || budgetCny !== undefined)) throw failure('invalid_free_provider');
-  const freeGemini = env.BEEFTV_SUPER_AGENT_EVAL_GEMINI_FREE === '1';
+  const freeGemini = env.CATSTV_SUPER_AGENT_EVAL_GEMINI_FREE === '1';
   if (freeGemini && (origin !== 'https://generativelanguage.googleapis.com/v1beta' ||
       model !== 'gemini-3.5-flash-lite' || budgetCny !== undefined)) throw failure('invalid_free_provider');
   if (!freeLocal && !freeGemini && !(Number.isFinite(budgetCny) && budgetCny > 0)) throw failure('budget_unconfigured');
-  const apiKey = env.BEEFTV_SUPER_AGENT_EVAL_KEY?.trim();
+  const apiKey = env.CATSTV_SUPER_AGENT_EVAL_KEY?.trim();
   if (!freeLocal && !apiKey) throw failure('model_unconfigured');
   let budget;
   try {
-    budget = createCnyBudget({ budgetCny, priceIn: env.BEEFTV_EVAL_PRICE_IN,
-      priceCache: env.BEEFTV_EVAL_PRICE_CACHE, priceOut: env.BEEFTV_EVAL_PRICE_OUT });
+    budget = createCnyBudget({ budgetCny, priceIn: env.CATSTV_EVAL_PRICE_IN,
+      priceCache: env.CATSTV_EVAL_PRICE_CACHE, priceOut: env.CATSTV_EVAL_PRICE_OUT });
   } catch { throw failure('price_unconfigured'); }
   const api = freeGemini ? 'google-generative-ai' : agentApi('openai-completions', origin, model);
   if (freeGemini) {

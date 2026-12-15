@@ -1,7 +1,7 @@
 import { onStorageNamespaceChange, scopedLocalStorage } from "@/lib/user-scope";
 
-export const TASK_COMPLETION_SOUND_ENABLED_KEY = "beeftv.taskCompletionSoundEnabled";
-export const SOUND_NOTIFIED_TASK_IDS_SESSION_KEY = "beeftv.soundNotifiedTaskIds";
+export const TASK_COMPLETION_SOUND_ENABLED_KEY = "catstv.taskCompletionSoundEnabled";
+export const SOUND_NOTIFIED_TASK_IDS_SESSION_KEY = "catstv.soundNotifiedTaskIds";
 export const TASK_COMPLETION_CHIME_THROTTLE_MS = 1500;
 
 const MAX_TRACKED_TASK_IDS = 500;

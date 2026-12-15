@@ -395,9 +395,9 @@ export function getPluginCanvasNodeRenderer(
 }
 
 const KNOWN_EXTERNAL_CANVAS_NODE_PLUGINS: Readonly<Record<string, { pluginId: string; pluginName: string }>> = Object.freeze({
-    "media-conversion": { pluginId: "beeftv-plugin-media-conversion", pluginName: "媒体转换节点" },
-    "ai-art-critique": { pluginId: "beeftv-plugin-ai-art-critique", pluginName: "AI 审美批改" },
-    "character-replacement": { pluginId: "beeftv-plugin-character-replacement", pluginName: "AI 角色替换工作室" },
+    "media-conversion": { pluginId: "catstv-plugin-media-conversion", pluginName: "媒体转换节点" },
+    "ai-art-critique": { pluginId: "catstv-plugin-ai-art-critique", pluginName: "AI 审美批改" },
+    "character-replacement": { pluginId: "catstv-plugin-character-replacement", pluginName: "AI 角色替换工作室" },
 });
 
 export function getKnownExternalCanvasNodePlugin(

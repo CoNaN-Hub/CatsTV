@@ -73,10 +73,10 @@ describe("总预算", () => {
 
 describe("server 接线", () => {
     test("ops 调用带宿主凭据与当前回合，不再用 owner 凭据自报身份", () => {
-        expect(bridgeSource).toContain("'X-Beeftv-Agent-Token': hostToken");
-        expect(bridgeSource).toContain("'X-Beeftv-Agent-Turn': turnId");
-        expect(serverSource).not.toContain("X-Beeftv-Owner");
-        expect(bridgeSource).not.toContain("X-Beeftv-Owner");
+        expect(bridgeSource).toContain("'X-Catstv-Agent-Token': hostToken");
+        expect(bridgeSource).toContain("'X-Catstv-Agent-Turn': turnId");
+        expect(serverSource).not.toContain("X-Catstv-Owner");
+        expect(bridgeSource).not.toContain("X-Catstv-Owner");
     });
 
     test("模型能力描述里不再有 operationId，幂等键只由宿主生成", () => {

@@ -76,7 +76,7 @@ func TestSaveOwnedArchiveCancelAndInvalidReferencesKeepDestination(t *testing.T)
 			t.Fatal("existing destination changed")
 		}
 	}
-	leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(dest), ".beeftv-save-*"))
+	leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(dest), ".catstv-save-*"))
 	if len(leftovers) != 0 {
 		t.Fatalf("temporary archive leaked: %v", leftovers)
 	}

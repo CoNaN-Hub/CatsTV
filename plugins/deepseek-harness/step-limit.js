@@ -1,5 +1,5 @@
 // 每轮步数上限：按会话记录这一轮的工具调用数，达到上限后拒绝后续步骤。
-// 只有连着 Cat‘s TV 的会话才启用；用户自己发的新消息会重新计数，不会被上限一起吞掉。
+// 只有连着 Cat’s TV 的会话才启用；用户自己发的新消息会重新计数，不会被上限一起吞掉。
 
 import { stepLimitNotice } from './runtime.js'
 
@@ -15,28 +15,28 @@ export function createStepLimit() {
     if (!sessionId) return null
     let state = sessions.get(sessionId)
     if (!state) {
-      state = { turn: null, count: 0, started: 0, beefTV: false, stop: false }
+      state = { turn: null, count: 0, started: 0, catsTV: false, stop: false }
       sessions.set(sessionId, state)
     }
     return state
   }
 
   return {
-    noteToolCall({ sessionId, beefTV, limit }) {
+    noteToolCall({ sessionId, catsTV, limit }) {
       const state = sessionOf(sessionId)
       if (!state) return
       state.started = Math.max(0, (state.started || 0) - 1)
       state.count += 1
-      if (beefTV) state.beefTV = true
-      if (!state.stop && state.beefTV && state.count >= limit) {
+      if (catsTV) state.catsTV = true
+      if (!state.stop && state.catsTV && state.count >= limit) {
         state.stop = true
         state.limit = limit
       }
     },
 
-    startTurn({ sessionId, turn, beefTV }) {
+    startTurn({ sessionId, turn, catsTV }) {
       if (!sessionId) return
-      sessions.set(sessionId, { turn: turn ?? null, count: 0, started: 0, beefTV: Boolean(beefTV), stop: false })
+      sessions.set(sessionId, { turn: turn ?? null, count: 0, started: 0, catsTV: Boolean(catsTV), stop: false })
       if (notice?.sessionId === sessionId) notice = null
     },
 
@@ -50,12 +50,12 @@ export function createStepLimit() {
     },
 
     // tools/pre-execute 用它为即将启动的工具预占名额；并行安全工具在结果回来前也算已用。
-    reserve({ sessionId, beefTV, limit }) {
+    reserve({ sessionId, catsTV, limit }) {
       const state = sessionOf(sessionId)
       if (!state) return null
-      if (beefTV) state.beefTV = true
+      if (catsTV) state.catsTV = true
       const used = state.count + (state.started || 0)
-      if (state.stop || (state.beefTV && used >= limit)) {
+      if (state.stop || (state.catsTV && used >= limit)) {
         state.stop = true
         state.limit = limit
         if (!notice || notice.sessionId !== sessionId) notice = { sessionId, text: stepLimitNotice(limit) }

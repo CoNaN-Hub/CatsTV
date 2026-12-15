@@ -25,7 +25,7 @@ import {
     getPluginEventListenerCount,
     onPluginEvent,
 } from "../src/lib/plugins/plugin-events";
-import { createBeefTVPluginHost } from "../src/lib/plugins/plugin-host-runtime";
+import { createCatsTVPluginHost } from "../src/lib/plugins/plugin-host-runtime";
 import {
     clearAllPluginContributions,
     contributeSlot,
@@ -54,7 +54,7 @@ test("plugin origin follows installation source independently of trust and offic
     for (const source of ["package", "unknown"]) {
         expect(pluginOrigin({ ...plugin, source })).toBe("thirdParty");
     }
-    expect(pluginOrigin({ manifest: { id: "beeftv-plugin-eagle-asset-connector", trusted: true }, source: "package" } as RegisteredPlugin)).toBe("thirdParty");
+    expect(pluginOrigin({ manifest: { id: "catstv-plugin-eagle-asset-connector", trusted: true }, source: "package" } as RegisteredPlugin)).toBe("thirdParty");
 });
 
 test("community-contributed built-in plugins preserve upstream and community author attribution", () => {
@@ -92,8 +92,8 @@ describe("plugin host slots, events, and lifecycle", () => {
     });
 
     test("installed package host registers node, menu (with or without explicit onSelect), assets, and cleans up when disabled", async () => {
-        const pluginId = "beeftv-plugin-eagle-asset-connector";
-        const conversionId = "beeftv-plugin-media-conversion";
+        const pluginId = "catstv-plugin-eagle-asset-connector";
+        const conversionId = "catstv-plugin-media-conversion";
         usePluginStore.getState().ensurePlugin({
             id: pluginId,
             name: "Eagle 素材库",
@@ -115,11 +115,11 @@ describe("plugin host slots, events, and lifecycle", () => {
 
         const createdTypes: string[] = [];
         const eagleMod = {
-            activate(host: ReturnType<typeof createBeefTVPluginHost>) {
+            activate(host: ReturnType<typeof createCatsTVPluginHost>) {
                 expect(host.api?.get).toBeDefined();
                 expect(host.assets?.uploadImageBlob).toBeDefined();
                 host.contribute("app.page", { path: "", title: "Eagle", component: DummyComponent });
-                host.contribute("app.sidebar", { id: pluginId, label: "Eagle", path: "/p/beeftv-plugin-eagle-asset-connector" });
+                host.contribute("app.sidebar", { id: pluginId, label: "Eagle", path: "/p/catstv-plugin-eagle-asset-connector" });
                 host.contribute("app.settings", { title: "Eagle 设置", component: DummyComponent });
                 host.contribute("assets.source", {
                     id: pluginId,
@@ -129,7 +129,7 @@ describe("plugin host slots, events, and lifecycle", () => {
             },
         };
         const conversionMod = {
-            activate(host: ReturnType<typeof createBeefTVPluginHost>) {
+            activate(host: ReturnType<typeof createCatsTVPluginHost>) {
                 expect(host.media?.getLocalRuntimeState).toBeDefined();
                 host.contribute("canvas.node", {
                     type: "media-conversion",
@@ -152,7 +152,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         await activateClientPluginModule(conversionId, conversionMod);
 
         expect(getPluginSlotEntries("app.page").some((e) => e.pluginId === pluginId)).toBe(true);
-        expect(getPluginSlotEntries("app.sidebar").some((e) => e.pluginId === pluginId && e.payload.path === "/p/beeftv-plugin-eagle-asset-connector")).toBe(true);
+        expect(getPluginSlotEntries("app.sidebar").some((e) => e.pluginId === pluginId && e.payload.path === "/p/catstv-plugin-eagle-asset-connector")).toBe(true);
         expect(getPluginSlotEntries("app.settings").some((e) => e.pluginId === pluginId)).toBe(true);
         expect(getPluginSlotEntries("assets.source").some((e) => e.pluginId === pluginId)).toBe(true);
         expect(getNodeMinSize("media-conversion")).toEqual({ width: 400, height: 360 });
@@ -191,7 +191,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         });
         usePluginStore.getState().setEnabled(pluginId, true);
 
-        const host = createBeefTVPluginHost(pluginId);
+        const host = createCatsTVPluginHost(pluginId);
 
         // 1. canvas.node
         host.contribute("canvas.node", {
@@ -351,7 +351,7 @@ describe("plugin host slots, events, and lifecycle", () => {
     });
 
     test("media-conversion plugin node can be registered, created via createCanvasNode without menu id collisions, and receives canvas.node:activate", () => {
-        const pluginId = "beeftv-plugin-media-conversion";
+        const pluginId = "catstv-plugin-media-conversion";
         usePluginStore.getState().ensurePlugin({
             apiVersion: "beeftv.plugin/v2",
             id: pluginId,
@@ -363,7 +363,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         });
         usePluginStore.getState().setEnabled(pluginId, true);
 
-        const host = createBeefTVPluginHost(pluginId);
+        const host = createCatsTVPluginHost(pluginId);
         host.contribute("canvas.node", {
             type: CanvasNodeType.MediaConversion,
             label: "转换",
@@ -491,22 +491,22 @@ describe("plugin host slots, events, and lifecycle", () => {
     });
 
     test("install confirmation labels where the code comes from, and requests cannot mark themselves trusted", () => {
-        expect(installSourceLabel({ source: "beeftv-plugin-example" })).toBe("npm 包");
+        expect(installSourceLabel({ source: "catstv-plugin-example" })).toBe("npm 包");
         expect(installSourceLabel({ source: "/Users/me/my-plugin" })).toBe("本地目录");
-        expect(installSourceLabel({ source: "beeftv-plugin-sticky-note" })).toBe("npm 包");
+        expect(installSourceLabel({ source: "catstv-plugin-sticky-note" })).toBe("npm 包");
     });
 
     test("activates real bundled ESM client plugins from plugin-packages and cleans up on disable", async () => {
-        const marketMod = await import("../../plugin-packages/beeftv-plugin-market/client/index.js");
-        const ll2Mod = await import("../../plugin-packages/beeftv-plugin-ll2/client/index.js");
-        const ysduiMod = await import("../../plugin-packages/beeftv-plugin-ysdui/client/index.js");
-        const slotTestMod = await import("../../plugin-packages/beeftv-plugin-slot-test/client/index.js");
+        const marketMod = await import("../../plugin-packages/catstv-plugin-market/client/index.js");
+        const ll2Mod = await import("../../plugin-packages/catstv-plugin-ll2/client/index.js");
+        const ysduiMod = await import("../../plugin-packages/catstv-plugin-ysdui/client/index.js");
+        const slotTestMod = await import("../../plugin-packages/catstv-plugin-slot-test/client/index.js");
 
         const packages = [
-            { id: "beeftv-plugin-market", name: "插件市场", mod: marketMod },
-            { id: "beeftv-plugin-ll2", name: "LL2 算力与视频渠道", mod: ll2Mod },
-            { id: "beeftv-plugin-ysdui", name: "银盛云枢壹算算力与多模态渠道", mod: ysduiMod },
-            { id: "beeftv-plugin-slot-test", name: "挂点测试套件", mod: slotTestMod },
+            { id: "catstv-plugin-market", name: "插件市场", mod: marketMod },
+            { id: "catstv-plugin-ll2", name: "LL2 算力与视频渠道", mod: ll2Mod },
+            { id: "catstv-plugin-ysdui", name: "银盛云枢壹算算力与多模态渠道", mod: ysduiMod },
+            { id: "catstv-plugin-slot-test", name: "挂点测试套件", mod: slotTestMod },
         ];
 
         for (const pkg of packages) {
@@ -525,12 +525,12 @@ describe("plugin host slots, events, and lifecycle", () => {
 
         // Market plugin contributes pluginCenter.section
         expect(
-            getPluginSlotEntries("pluginCenter.section").some((e) => e.pluginId === "beeftv-plugin-market"),
+            getPluginSlotEntries("pluginCenter.section").some((e) => e.pluginId === "catstv-plugin-market"),
         ).toBe(true);
 
         // LL2 plugin contributes app.settings and builds a complete BYOK channel
         expect(
-            getPluginSlotEntries("app.settings").some((e) => e.pluginId === "beeftv-plugin-ll2"),
+            getPluginSlotEntries("app.settings").some((e) => e.pluginId === "catstv-plugin-ll2"),
         ).toBe(true);
         const builtChannel = ll2Mod.buildLL2ModelChannel({ apiKey: "sk-test-demo", baseUrl: "https://api.ll2.cn" });
         expect(builtChannel.id).toBe("ll2");
@@ -577,7 +577,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         const prevLL2Preset = builtinPreset("ll2")!;
         try {
             await activateClientPluginModule(
-                "beeftv-plugin-ll2",
+                "catstv-plugin-ll2",
                 {
                     activate: ll2Mod.activate,
                     BUILTIN_SERVICE_PRESET: {
@@ -632,26 +632,26 @@ describe("plugin host slots, events, and lifecycle", () => {
                 },
             });
             try {
-                await activateClientPluginModule("beeftv-plugin-ll2", ll2Mod, { reportBackendError: false });
+                await activateClientPluginModule("catstv-plugin-ll2", ll2Mod, { reportBackendError: false });
                 expect(replaceCount).toBe(1);
                 const afterMigration = useConfigStore.getState().config.channels;
                 expect(afterMigration.some((c) => c.scope === "system")).toBe(false);
                 expect(afterMigration.find((c) => c.id === "ll2")?.modelProfiles?.[0]?.protocol).toBe("ll2-wan3-video");
 
                 // 再次激活但渠道未发生任何变化时，不再调用 replaceConfig。
-                await activateClientPluginModule("beeftv-plugin-ll2", ll2Mod, { reportBackendError: false });
+                await activateClientPluginModule("catstv-plugin-ll2", ll2Mod, { reportBackendError: false });
                 expect(replaceCount).toBe(1);
             } finally {
                 useConfigStore.setState({ replaceConfig: origReplace, config: prevConfigSnapshot });
             }
         } finally {
-            await activateClientPluginModule("beeftv-plugin-ll2", ll2Mod, { reportBackendError: false });
+            await activateClientPluginModule("catstv-plugin-ll2", ll2Mod, { reportBackendError: false });
             expect(builtinPreset("ll2")?.models).toHaveLength(prevLL2Preset.models.length);
             expect(builtinPreset("ll2")?.baseUrl).toBe("https://api.ll2.cn");
         }
 
         expect(
-            getPluginSlotEntries("app.settings").some((e) => e.pluginId === "beeftv-plugin-ysdui"),
+            getPluginSlotEntries("app.settings").some((e) => e.pluginId === "catstv-plugin-ysdui"),
         ).toBe(true);
         const builtYsduiChannel = ysduiMod.buildYsduiModelChannel({
             apiKey: "sk-test-demo",
@@ -674,7 +674,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         expect(defaultYsduiChannel.modelProfiles).toHaveLength(32);
 
         // Untrusted plugins without settings.write cannot read or mutate channels
-        const untrustedHost = createBeefTVPluginHost("untrusted-plugin", {
+        const untrustedHost = createCatsTVPluginHost("untrusted-plugin", {
             apiVersion: "beeftv.plugin/v2",
             id: "untrusted-plugin",
             name: "Untrusted",
@@ -686,9 +686,9 @@ describe("plugin host slots, events, and lifecycle", () => {
         expect(() => untrustedHost.channels?.list()).toThrow();
 
         // Trusted plugin with settings.write gets redacted channel copies
-        const trustedHost = createBeefTVPluginHost("beeftv-plugin-ll2", {
+        const trustedHost = createCatsTVPluginHost("catstv-plugin-ll2", {
             apiVersion: "beeftv.plugin/v2",
-            id: "beeftv-plugin-ll2",
+            id: "catstv-plugin-ll2",
             name: "LL2",
             version: "1.0.0",
             description: "LL2",
@@ -705,7 +705,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         ).rejects.toThrow("仅允许写入自身命名空间下的模型渠道");
 
         // Slot test plugin contributes to every slot and listens to every event
-        expect(getPluginCanvasNodeRenderer("slot-test-node")?.pluginId).toBe("beeftv-plugin-slot-test");
+        expect(getPluginCanvasNodeRenderer("slot-test-node")?.pluginId).toBe("catstv-plugin-slot-test");
         expect(getPluginEventListenerCount("generation.completed")).toBeGreaterThanOrEqual(1);
         expect(getPluginEventListenerCount("assistant.turnCompleted")).toBeGreaterThanOrEqual(1);
 
@@ -752,7 +752,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         ]);
 
         expect(migrated).toHaveLength(1);
-        expect(migrated[0]?.manifest.id).toBe("beeftv-plugin-eagle-asset-connector");
+        expect(migrated[0]?.manifest.id).toBe("catstv-plugin-eagle-asset-connector");
         expect(migrated[0]?.enabled).toBe(false);
         expect(migrated[0]?.config).toEqual({
             baseUrl: "http://127.0.0.1:41595",
@@ -765,7 +765,7 @@ describe("plugin host slots, events, and lifecycle", () => {
                 {
                     manifest: {
                         apiVersion: "beeftv.plugin/v2",
-                        id: "beeftv-plugin-eagle-asset-connector",
+                        id: "catstv-plugin-eagle-asset-connector",
                         name: "Eagle 素材库连接器",
                         version: "0.2.0",
                         description: "External Eagle",
@@ -779,7 +779,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         );
         const synced = usePluginStore
             .getState()
-            .installations.find((item) => item.manifest.id === "beeftv-plugin-eagle-asset-connector");
+            .installations.find((item) => item.manifest.id === "catstv-plugin-eagle-asset-connector");
         expect(synced?.enabled).toBe(true);
         expect(synced?.config).toEqual({
             baseUrl: "http://127.0.0.1:41595",
@@ -818,14 +818,14 @@ describe("plugin host slots, events, and lifecycle", () => {
 
         usePluginStore.getState().ensurePlugin({
             apiVersion: "beeftv.plugin/v2",
-            id: "beeftv-plugin-media-conversion",
+            id: "catstv-plugin-media-conversion",
             name: "媒体转换节点",
             version: "0.2.0",
             description: "图片与视频首帧转换",
             permissions: ["canvas.read", "canvas.write", "media.read"],
             contributes: {},
         });
-        usePluginStore.getState().setEnabled("beeftv-plugin-media-conversion", false);
+        usePluginStore.getState().setEnabled("catstv-plugin-media-conversion", false);
 
         const initialSnapshot = usePluginStore.getInitialState();
         const prevInstallations = initialSnapshot.installations;
@@ -861,8 +861,8 @@ describe("plugin host slots, events, and lifecycle", () => {
         const { clientEntryFor } = await import("../src/lib/plugins/plugin-client-loader");
         const revA = "a".repeat(64);
         const revB = "b".repeat(64);
-        const entryA = clientEntryFor("beeftv-plugin-ll2", {
-            id: "beeftv-plugin-ll2",
+        const entryA = clientEntryFor("catstv-plugin-ll2", {
+            id: "catstv-plugin-ll2",
             name: "LL2",
             version: "1.1.0",
             revision: revA,
@@ -871,8 +871,8 @@ describe("plugin host slots, events, and lifecycle", () => {
             permissions: [],
             contributes: {},
         });
-        const entryB = clientEntryFor("beeftv-plugin-ll2", {
-            id: "beeftv-plugin-ll2",
+        const entryB = clientEntryFor("catstv-plugin-ll2", {
+            id: "catstv-plugin-ll2",
             name: "LL2",
             version: "1.2.0",
             revision: revB,
@@ -881,10 +881,10 @@ describe("plugin host slots, events, and lifecycle", () => {
             permissions: [],
             contributes: {},
         });
-        expect(entryA).toBe(`/api/plugins/beeftv-plugin-ll2/files/@rev-${revA}/client/index.js`);
-        expect(entryB).toBe(`/api/plugins/beeftv-plugin-ll2/files/@rev-${revB}/client/index.js`);
+        expect(entryA).toBe(`/api/plugins/catstv-plugin-ll2/files/@rev-${revA}/client/index.js`);
+        expect(entryB).toBe(`/api/plugins/catstv-plugin-ll2/files/@rev-${revB}/client/index.js`);
 
-        const tmpRoot = mkdtempSync(join(tmpdir(), "beeftv-rev-import-"));
+        const tmpRoot = mkdtempSync(join(tmpdir(), "catstv-rev-import-"));
         try {
             const pathA = join(tmpRoot, entryA!);
             const pathB = join(tmpRoot, entryB!);

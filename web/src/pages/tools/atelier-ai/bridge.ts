@@ -155,7 +155,7 @@ function validMode(value: unknown): value is AtelierMode {
 }
 
 function supportsImageLayers(model: string) {
-    // Match the model families already exposed by BeefTV's Seedream settings.
+    // Match the model families already exposed by CatsTV's Seedream settings.
     return ["5.5", "pro", "flash"].includes(seedreamFamily(model));
 }
 

@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { distributionNotices } from "./distribution-notices.mjs";
 
 function fixture(t) {
-    const root = mkdtempSync(resolve(tmpdir(), "beeftv-notices-"));
+    const root = mkdtempSync(resolve(tmpdir(), "catstv-notices-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     for (const name of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses/GPL-2.0.txt", "licenses/GPL-3.0.txt", "licenses/LGPL-2.1.txt",
         "web/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm", "web/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js"]) {
@@ -56,7 +56,7 @@ test("macOS source download names and hashes match the generated packet", (t) =>
         probeSHA256: "probe-hash-fixture",
         encoderSHA256: "encoder-hash-fixture",
     }));
-    const name = "BeefTV-v1.7.28-ffmpeg-darwin-arm64-sources.tar.gz";
+    const name = "CatsTV-v1.7.28-ffmpeg-darwin-arm64-sources.tar.gz";
     writeFileSync(resolve(root, "dist", name), "source-packet");
     const files = distributionNotices({ root, version: "v1.7.28", platform: "darwin-arm64", mediaRuntimeDir: resolve(root, "media-runtime") });
     const darwinComponent = JSON.parse(files.get("sources.json")).components[1];
@@ -69,16 +69,16 @@ test("macOS source download names and hashes match the generated packet", (t) =>
     assert.ok(source.url.endsWith(`/v1.7.28/${name}`));
     assert.ok(files.get("index.html").toString().includes(source.url));
 
-    // Verify BEEFTV_MEDIA_RUNTIME_DIR env fallback used by Vite frontend build.
-    const prevEnv = process.env.BEEFTV_MEDIA_RUNTIME_DIR;
-    process.env.BEEFTV_MEDIA_RUNTIME_DIR = resolve(root, "media-runtime");
+    // Verify CATSTV_MEDIA_RUNTIME_DIR env fallback used by Vite frontend build.
+    const prevEnv = process.env.CATSTV_MEDIA_RUNTIME_DIR;
+    process.env.CATSTV_MEDIA_RUNTIME_DIR = resolve(root, "media-runtime");
     try {
         const viteFiles = distributionNotices({ root, version: "v1.7.28", platform: "darwin-arm64" });
         const viteDarwin = JSON.parse(viteFiles.get("sources.json")).components[1];
         assert.deepEqual(viteDarwin.binaryHashes, { ffmpeg: "encoder-hash-fixture", ffprobe: "probe-hash-fixture" });
     } finally {
-        if (prevEnv === undefined) delete process.env.BEEFTV_MEDIA_RUNTIME_DIR;
-        else process.env.BEEFTV_MEDIA_RUNTIME_DIR = prevEnv;
+        if (prevEnv === undefined) delete process.env.CATSTV_MEDIA_RUNTIME_DIR;
+        else process.env.CATSTV_MEDIA_RUNTIME_DIR = prevEnv;
     }
 });
 
@@ -87,7 +87,7 @@ test("WASM source links require the matching published core", (t) => {
     const binaryHashes = JSON.parse(distributionNotices({ root, version: "v1.7.27" }).get("sources.json")).components[0].binaryHashes;
     writeFileSync(resolve(root, "licenses/ffmpeg-wasm-sources.json"), JSON.stringify({ version: "0.12.10", binaryHashes }));
     mkdirSync(resolve(root, "dist"));
-    const name = "BeefTV-v1.7.27-ffmpeg-wasm-sources.tar.gz";
+    const name = "CatsTV-v1.7.27-ffmpeg-wasm-sources.tar.gz";
     writeFileSync(resolve(root, "dist", name), "source-packet");
     const files = distributionNotices({ root, version: "v1.7.27" });
     assert.equal(JSON.parse(files.get("sources.json")).components[0].source.name, name);
@@ -126,7 +126,7 @@ test("external links use the desktop browser bridge but retain normal browser na
         let click;
         runInNewContext(script, { window, document: { addEventListener(name, handler) { assert.equal(name, "click"); click = handler; } } });
         let prevented = false;
-        const href = "https://github.com/glanderness/BeefTV/releases/download/v1.7.28/source.tar.gz";
+        const href = "https://github.com/xiongrubing335100-beep/CatsTV/releases/download/v1.7.28/source.tar.gz";
         click({ target: { closest() { return { href }; } }, preventDefault() { prevented = true; } });
         const desktop = mode.endsWith("runtime");
         assert.equal(prevented, desktop);

@@ -180,7 +180,7 @@ func PublicCatalogFromLocalSnapshot(body []byte, workflow ...WorkflowLookup) (*C
 		}
 		cm := model.ChannelModel{ID: item.Model, ModelKey: item.Model, DisplayName: item.DisplayName, Capability: item.Capability, Protocol: model.ChannelInterfaceType(item.Protocol), Enabled: true}
 		if item.Capability == "video" {
-			if _, protocol, ok := providerpreset.HostedBeefTVVideoProfile(item.BaseURL, item.Model); ok {
+			if _, protocol, ok := providerpreset.HostedCatsTVVideoProfile(item.BaseURL, item.Model); ok {
 				cm.Protocol = model.ChannelInterfaceType(protocol)
 			}
 		}
@@ -222,9 +222,9 @@ func PublicCatalogFromLocalSnapshot(body []byte, workflow ...WorkflowLookup) (*C
 		if err != nil {
 			continue
 		}
-		managedBeefTV := isLocalBeefTVRoute(item)
+		managedCatsTV := isLocalCatsTVRoute(item)
 		public.CapabilityDeclared = &declared
-		public.ManagedBeefTV = &managedBeefTV
+		public.ManagedCatsTV = &managedCatsTV
 		public.VideoPricing, public.Pricing = item.PublicPrices()
 		index, exists := indexes[item.ChannelID]
 		if !exists {

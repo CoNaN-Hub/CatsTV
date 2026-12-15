@@ -93,29 +93,29 @@ func cliManager(t *testing.T) (*Manager, *fakeRunner) {
 }
 
 func spec(tokenFile string) LaunchSpec {
-	return Launch("/Applications/BeefTV.app/Contents/MacOS/cli/beeftv", "/tmp/beeftv data", tokenFile, agentops.ClientReadWrite, "client-1")
+	return Launch("/Applications/CatsTV.app/Contents/MacOS/cli/catstv", "/tmp/catstv data", tokenFile, agentops.ClientReadWrite, "client-1")
 }
 
 func TestLaunchUsesTokenFileForOneClickAndTokenForManualSetup(t *testing.T) {
-	oneClick := Launch("/cli/beeftv", "/data", "/data/agent-clients/claude.token", agentops.ClientReadOnly, "client-1")
-	if oneClick.Command != "/cli/beeftv" {
+	oneClick := Launch("/cli/catstv", "/data", "/data/agent-clients/claude.token", agentops.ClientReadOnly, "client-1")
+	if oneClick.Command != "/cli/catstv" {
 		t.Fatalf("command = %q", oneClick.Command)
 	}
 	if got := strings.Join(oneClick.Args, " "); got != "mcp serve --read-only" {
 		t.Fatalf("args = %q", got)
 	}
-	if len(oneClick.Env) != 3 || oneClick.Env[0].Key != "BEEFTV_DATA_DIR" || oneClick.Env[1].Key != "BEEFTV_CLIENT_ID" || oneClick.Env[2].Key != "BEEFTV_CLIENT_TOKEN_FILE" {
+	if len(oneClick.Env) != 3 || oneClick.Env[0].Key != "CATSTV_DATA_DIR" || oneClick.Env[1].Key != "CATSTV_CLIENT_ID" || oneClick.Env[2].Key != "CATSTV_CLIENT_TOKEN_FILE" {
 		t.Fatalf("env order = %#v", oneClick.Env)
 	}
-	if oneClick.EnvMap()["BEEFTV_CLIENT_TOKEN_FILE"] != "/data/agent-clients/claude.token" {
+	if oneClick.EnvMap()["CATSTV_CLIENT_TOKEN_FILE"] != "/data/agent-clients/claude.token" {
 		t.Fatalf("env map = %#v", oneClick.EnvMap())
 	}
-	if _, ok := oneClick.EnvMap()["BEEFTV_CLIENT_TOKEN"]; ok {
+	if _, ok := oneClick.EnvMap()["CATSTV_CLIENT_TOKEN"]; ok {
 		t.Fatal("one-click launch must not carry the raw token")
 	}
 
-	manual := ManualLaunch("/cli/beeftv", "/data", agentops.ClientReadWrite, "client-1", "secret")
-	if manual.EnvMap()["BEEFTV_CLIENT_TOKEN"] != "secret" {
+	manual := ManualLaunch("/cli/catstv", "/data", agentops.ClientReadWrite, "client-1", "secret")
+	if manual.EnvMap()["CATSTV_CLIENT_TOKEN"] != "secret" {
 		t.Fatalf("manual env = %#v", manual.EnvMap())
 	}
 }
@@ -131,15 +131,15 @@ func TestConnectUsesClaudeCLIAndInstallsManagedSkill(t *testing.T) {
 		t.Fatalf("calls = %#v", calls)
 	}
 	remove := calls[0]
-	if remove.name != "/fake/claude" || strings.Join(remove.args, " ") != "mcp remove --scope user beeftv" {
+	if remove.name != "/fake/claude" || strings.Join(remove.args, " ") != "mcp remove --scope user catstv" {
 		t.Fatalf("remove call = %#v", remove)
 	}
 	add := calls[1]
-	if add.name != "/fake/claude" || add.args[0] != "mcp" || add.args[1] != "add" || add.args[2] != "beeftv" || add.args[3] != "--scope" || add.args[4] != "user" {
+	if add.name != "/fake/claude" || add.args[0] != "mcp" || add.args[1] != "add" || add.args[2] != "catstv" || add.args[3] != "--scope" || add.args[4] != "user" {
 		t.Fatalf("add call = %#v", add)
 	}
 	joined := strings.Join(add.args, " ")
-	for _, want := range []string{"-e BEEFTV_DATA_DIR=/tmp/beeftv data", "-e BEEFTV_CLIENT_TOKEN_FILE=" + tokenFile, "-- /Applications/BeefTV.app/Contents/MacOS/cli/beeftv mcp serve"} {
+	for _, want := range []string{"-e CATSTV_DATA_DIR=/tmp/catstv data", "-e CATSTV_CLIENT_TOKEN_FILE=" + tokenFile, "-- /Applications/CatsTV.app/Contents/MacOS/cli/catstv mcp serve"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("add call missing %q: %s", want, joined)
 		}
@@ -484,11 +484,11 @@ func TestIntegrationOriginDoesNotDependOnLabel(t *testing.T) {
 }
 
 func TestWindowsBatchCommandLineQuotesAndRejectsUnsafeCharacters(t *testing.T) {
-	line, err := windowsBatchCommandLine(`C:\Windows\System32\cmd.exe`, `C:\Users\A B\claude.cmd`, []string{"mcp", "add", "beeftv", "--", `C:\Program Files\BeefTV\cli\beeftv.exe`, "mcp", "serve"})
+	line, err := windowsBatchCommandLine(`C:\Windows\System32\cmd.exe`, `C:\Users\A B\claude.cmd`, []string{"mcp", "add", "catstv", "--", `C:\Program Files\CatsTV\cli\catstv.exe`, "mcp", "serve"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `"C:\Windows\System32\cmd.exe" /d /s /c ""C:\Users\A B\claude.cmd" "mcp" "add" "beeftv" "--" "C:\Program Files\BeefTV\cli\beeftv.exe" "mcp" "serve""`
+	want := `"C:\Windows\System32\cmd.exe" /d /s /c ""C:\Users\A B\claude.cmd" "mcp" "add" "catstv" "--" "C:\Program Files\CatsTV\cli\catstv.exe" "mcp" "serve""`
 	if line != want {
 		t.Fatalf("line = %s\nwant = %s", line, want)
 	}
@@ -620,7 +620,7 @@ func TestRetryStaleOneClickCredentialsSkipsCorruptState(t *testing.T) {
 }
 
 func TestEmbeddedCanvasSkillMatchesCanonicalPluginSource(t *testing.T) {
-	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "beeftv-skills", "skills", SkillName, "SKILL.md"))
+	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "catstv-skills", "skills", SkillName, "SKILL.md"))
 	if err != nil {
 		t.Fatalf("read canonical skill: %v", err)
 	}

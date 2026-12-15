@@ -175,7 +175,7 @@ func TestSkillScriptRunOperationAuthorizationAndIdempotentReplay(t *testing.T) {
 	zw := zip.NewWriter(&zipBuf)
 	for name, content := range map[string]string{
 		"SKILL.md":          "---\nname: 计数器脚本\ndescription: 验证 opId 幂等与权限边界\n---\n运行 scripts/count.js",
-		"scripts/count.js":  "const fs=require('fs'),p=require('path');const f=p.join(process.env.BEEFTV_OUTPUT_DIR,'count.txt');const n=fs.existsSync(f)?Number(fs.readFileSync(f,'utf8'))+1:1;fs.writeFileSync(f,String(n));console.log('COUNT:'+n);",
+		"scripts/count.js":  "const fs=require('fs'),p=require('path');const f=p.join(process.env.CATSTV_OUTPUT_DIR,'count.txt');const n=fs.existsSync(f)?Number(fs.readFileSync(f,'utf8'))+1:1;fs.writeFileSync(f,String(n));console.log('COUNT:'+n);",
 	} {
 		f, err := zw.Create(name)
 		if err != nil {

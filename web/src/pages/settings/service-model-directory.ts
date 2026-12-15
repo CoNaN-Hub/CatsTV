@@ -3,11 +3,11 @@ import type { ModelProtocolDefinition } from "@/lib/model-protocols";
 import { serviceModelProfile } from "@/lib/model-service-presets";
 import { serviceCredentialGuide } from "@/lib/service-credentials";
 import type { ChannelModelFetchResult } from "@/services/api/image-models";
-import { isBuiltinBeefTVChannel, type ModelChannel } from "@/stores/use-config-store";
+import { isBuiltinCatsTVChannel, type ModelChannel } from "@/stores/use-config-store";
 
 // 未勾选的目录模型仍可在详情中找到。只收录可用同一份凭证、协议明确的模型。
 export function includePausedModels(channel: ModelChannel, catalog: ChannelModelCatalogItem[], protocols: ModelProtocolDefinition[]): ModelChannel {
-    if (!catalog.length || isBuiltinBeefTVChannel(channel)) return channel;
+    if (!catalog.length || isBuiltinCatsTVChannel(channel)) return channel;
     const { kind } = serviceCredentialGuide(channel, protocols);
     if (kind === "mixed" || kind === "signature") return channel;
     const known = new Set(channel.models);

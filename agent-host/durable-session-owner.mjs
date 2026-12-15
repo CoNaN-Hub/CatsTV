@@ -41,7 +41,7 @@ export {
 export const DURABLE_VERSION = '1.0.4';
 export const HOST_STATE_CHECKPOINT_DELTAS = 32;
 const STATE = defineDoc({
-  kind: 'beeftv.host',
+  kind: 'catstv.host',
   version: 1,
   scope: 'session',
   initial: () => ({
@@ -60,10 +60,10 @@ const STATE = defineDoc({
 });
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high'];
 export function agentThinkingLevel(env = process.env) {
-  const value = String(env.BEEFTV_AGENT_THINKING || '').trim().toLowerCase();
+  const value = String(env.CATSTV_AGENT_THINKING || '').trim().toLowerCase();
   // Compatibility endpoints may reject even low. Leave effort to the provider unless explicitly configured.
-  return THINKING_LEVELS.includes(value) ? value : env.BEEFTV_AGENT_API === 'openai-completions' &&
-    /^gpt-5\.4-mini(?:-|$)/.test(env.BEEFTV_AGENT_MODEL || '') ? 'off' : 'low';
+  return THINKING_LEVELS.includes(value) ? value : env.CATSTV_AGENT_API === 'openai-completions' &&
+    /^gpt-5\.4-mini(?:-|$)/.test(env.CATSTV_AGENT_MODEL || '') ? 'off' : 'low';
 }
 const CTX = BACKGROUND_CONTEXT;
 const idPattern = /^durable:([a-f0-9-]{36})$/;

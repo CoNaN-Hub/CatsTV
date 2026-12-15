@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/providerpreset"
 )
 
 // Managed connections expose content intent, never a supplier request body.
 // Model discovery/validation is server-owned; BYOK still uses its own plugin.
-func managedConnection(config Config) bool { return config.CredentialRef == beeftv.CredentialRef }
+func managedConnection(config Config) bool { return config.CredentialRef == catstv.CredentialRef }
 
 func legacyMediaError(err error) error {
-	var upstream *beeftv.MediaHTTPError
+	var upstream *catstv.MediaHTTPError
 	if errors.As(err, &upstream) {
 		body, _ := json.Marshal(map[string]any{"error": upstream.TaskError})
 		if upstream.Body != "" {
@@ -31,7 +31,7 @@ func legacyMediaError(err error) error {
 	return err
 }
 
-func withManagedUploadMeta(ctx context.Context, meta beeftv.UploadMeta) context.Context {
+func withManagedUploadMeta(ctx context.Context, meta catstv.UploadMeta) context.Context {
 	existing, _ := ReferenceUploadFromContext(ctx)
 	if existing.Kind == "" && meta.Kind != "" {
 		existing.Kind = meta.Kind
@@ -50,7 +50,7 @@ func withManagedUploadMeta(ctx context.Context, meta beeftv.UploadMeta) context.
 }
 
 func referenceMediaUploadError(ctx context.Context, err error) *ReferenceUploadError {
-	var upload *beeftv.UploadError
+	var upload *catstv.UploadError
 	if errors.As(err, &upload) {
 		ctx = withManagedUploadMeta(ctx, upload.Meta)
 	}
@@ -67,9 +67,9 @@ func runManagedImageTask(ctx context.Context, input Input) (map[string]any, erro
 	if runtime.ManagedMedia == nil || SubmissionKeyFromContext(ctx) == "" {
 		return nil, RequestPreparationError{Cause: errors.New("图片请求缺少持久化提交标识")}
 	}
-	request := beeftv.MediaRequest{TaskRef: SubmissionKeyFromContext(ctx), MediaType: "image", Model: input.Config.Model, Operation: "generate", Options: managedImageOptions(input)}
+	request := catstv.MediaRequest{TaskRef: SubmissionKeyFromContext(ctx), MediaType: "image", Model: input.Config.Model, Operation: "generate", Options: managedImageOptions(input)}
 	request.Input.Prompt = WithSystemPrompt(input.Config, input.Prompt)
-	refs := make([]beeftv.LocalMediaReference, 0, len(input.ReferenceImages)+1)
+	refs := make([]catstv.LocalMediaReference, 0, len(input.ReferenceImages)+1)
 	for _, image := range input.ReferenceImages {
 		refs = append(refs, managedReference(image, "reference"))
 	}
@@ -87,25 +87,25 @@ func runManagedImageTask(ctx context.Context, input Input) (map[string]any, erro
 	return executeManagedMedia(ctx, client, request, refs)
 }
 
-func executeManagedMedia(ctx context.Context, client *beeftv.MediaClient, request beeftv.MediaRequest, refs []beeftv.LocalMediaReference) (map[string]any, error) {
+func executeManagedMedia(ctx context.Context, client *catstv.MediaClient, request catstv.MediaRequest, refs []catstv.LocalMediaReference) (map[string]any, error) {
 	runtime, _ := RuntimeFromContext(ctx)
 	if runtime.ManagedMedia == nil || request.TaskRef == "" {
 		return nil, RequestPreparationError{Cause: errors.New("媒体请求缺少持久化提交标识")}
 	}
 	result, err := client.Execute(ctx, request, refs)
 	if err != nil {
-		var task *beeftv.MediaTaskError
+		var task *catstv.MediaTaskError
 		if errors.As(err, &task) {
 			if !task.Pending() {
 				return nil, err
 			}
 			return nil, SubmissionUnknownError{Cause: err}
 		}
-		var upload *beeftv.UploadError
+		var upload *catstv.UploadError
 		if errors.As(err, &upload) {
 			return nil, RequestPreparationError{Cause: referenceMediaUploadError(ctx, err)}
 		}
-		if beeftv.IsDefiniteMediaRejection(err) {
+		if catstv.IsDefiniteMediaRejection(err) {
 			return nil, err
 		}
 		if sent, lookupErr := runtime.ManagedMedia.Sent(ctx); lookupErr != nil || sent {
@@ -116,8 +116,8 @@ func executeManagedMedia(ctx context.Context, client *beeftv.MediaClient, reques
 	return result, nil
 }
 
-func managedReference(media Media, role string) beeftv.LocalMediaReference {
-	return beeftv.LocalMediaReference{MediaReference: beeftv.MediaReference{Kind: "image", Role: role, URL: media.URL}, StorageKey: media.StorageKey, DataURL: media.DataURL, MIME: media.MimeType, Bytes: media.Bytes}
+func managedReference(media Media, role string) catstv.LocalMediaReference {
+	return catstv.LocalMediaReference{MediaReference: catstv.MediaReference{Kind: "image", Role: role, URL: media.URL}, StorageKey: media.StorageKey, DataURL: media.DataURL, MIME: media.MimeType, Bytes: media.Bytes}
 }
 
 func managedImageOptions(input Input) map[string]any {
@@ -314,11 +314,11 @@ func closestImageSize(values []string, width, height int, fallback string) strin
 	return best
 }
 
-func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient {
+func managedMediaClient(ctx context.Context, config Config) *catstv.MediaClient {
 	runtime, _ := RuntimeFromContext(ctx)
-	client := &beeftv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: runtime.Endpoints.BeefTVVideoBaseURL != ""}
+	client := &catstv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: runtime.Endpoints.CatsTVVideoBaseURL != ""}
 	client.Headers = make(http.Header)
-	if projection, ok := runtime.ManagedMedia.(beeftv.MediaProjectionPort); ok {
+	if projection, ok := runtime.ManagedMedia.(catstv.MediaProjectionPort); ok {
 		client.Project = projection.Project
 	}
 	for _, header := range config.Headers {
@@ -359,7 +359,7 @@ func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient 
 		if runtime.Receipts == nil {
 			return
 		}
-		if meta := beeftv.UploadMetaFromContext(req.Context()); meta.Stage != "" {
+		if meta := catstv.UploadMetaFromContext(req.Context()); meta.Stage != "" {
 			req = req.WithContext(withManagedUploadMeta(req.Context(), meta))
 		}
 		observation := TransportObservation{Request: req, Body: body, Err: legacyMediaError(err), StartedAt: startedAt, Dispatched: true, ResponseLimitBytes: 4 << 20, ReceivedBytes: int64(len(body))}
@@ -371,11 +371,11 @@ func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient 
 		}
 		runtime.Receipts.Observe(observation)
 	}
-	client.StorageObserve = func(observation beeftv.UploadObservation) {
+	client.StorageObserve = func(observation catstv.UploadObservation) {
 		if runtime.Receipts == nil {
 			return
 		}
-		meta := beeftv.UploadMetaFromContext(observation.Request.Context())
+		meta := catstv.UploadMetaFromContext(observation.Request.Context())
 		meta.Stage = "put"
 		req := observation.Request.WithContext(withManagedUploadMeta(observation.Request.Context(), meta))
 		value := TransportObservation{Request: req, StartedAt: observation.StartedAt, Err: observation.Err, Dispatched: observation.Dispatched, TransportPhase: observation.Phase, TransportRoute: observation.Route, ReceivedBytes: observation.ReceivedBytes, ResponseLimitBytes: 1 << 20}

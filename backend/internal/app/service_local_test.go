@@ -228,10 +228,10 @@ func TestLocalServiceSkipsMultiTenantQuotaScansLedgersAndRateMap(t *testing.T) {
 	}
 
 	// 4. Explicit external-service rate limits still work in local mode.
-	if ok, err := svc.AllowRequest(context.Background(), "beeftv-start", 1, time.Minute); err != nil || !ok {
+	if ok, err := svc.AllowRequest(context.Background(), "catstv-start", 1, time.Minute); err != nil || !ok {
 		t.Fatalf("first explicit AllowRequest = %v, %v", ok, err)
 	}
-	if ok, err := svc.AllowRequest(context.Background(), "beeftv-start", 1, time.Minute); err != nil || ok {
+	if ok, err := svc.AllowRequest(context.Background(), "catstv-start", 1, time.Minute); err != nil || ok {
 		t.Fatalf("second explicit AllowRequest = %v, %v, want false", ok, err)
 	}
 }

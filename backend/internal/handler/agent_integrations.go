@@ -16,7 +16,7 @@ import (
 )
 
 // One-click integrations use the client's CLI or its MCP configuration file.
-// Credentials stay in a 0600 file under BeefTV's data directory.
+// Credentials stay in a 0600 file under CatsTV's data directory.
 
 // Test seams: production uses the real home and bundled CLI path.
 var (
@@ -71,7 +71,7 @@ func integrationClients(clients agentClientRegistry, kind agentops.ClientKind) (
 }
 
 func registryUnreadable(kind agentops.ClientKind) error {
-	return agentops.PreconditionFailed("registry_unreadable", "没能读取 Cat‘s TV 的连接记录，暂时无法确认 "+agentconnect.DisplayName(kind)+" 的连接状态。请稍后重试。", nil)
+	return agentops.PreconditionFailed("registry_unreadable", "没能读取 Cat’s TV 的连接记录，暂时无法确认 "+agentconnect.DisplayName(kind)+" 的连接状态。请稍后重试。", nil)
 }
 
 func integrationDetected(manager *agentconnect.Manager, kind agentops.ClientKind, cliPath string) bool {
@@ -142,7 +142,7 @@ func integrationFailure(kind agentops.ClientKind, err error) error {
 	case errors.Is(err, agentconnect.ErrAgentNotFound):
 		return agentops.PreconditionFailed("agent_not_found", "没有检测到 "+name+"。安装后打开一次，再回到这里接入。", nil)
 	case errors.Is(err, agentconnect.ErrConfigConflict):
-		return agentops.PreconditionFailed("agent_config_conflict", name+" 中已有同名的 MCP 配置。请检查与 Cat‘s TV 冲突的配置后重新接入。", nil)
+		return agentops.PreconditionFailed("agent_config_conflict", name+" 中已有同名的 MCP 配置。请检查与 Cat’s TV 冲突的配置后重新接入。", nil)
 	case errors.Is(err, agentconnect.ErrInvalidConfig):
 		return agentops.PreconditionFailed("agent_config_invalid", name+" 的 MCP 配置无法读取。请检查文件格式和权限后重试。", nil)
 	case errors.Is(err, agentconnect.ErrUnsafeCommand):
@@ -228,7 +228,7 @@ func registerAgentIntegrationRoutes(r gin.IRouter, svc ownerCredentialDirs, clie
 
 		cliPath, available := integrationCLIPath()
 		if !available {
-			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 Cat‘s TV。", nil))
+			failAgentOps(c, agentops.PreconditionFailed("cli_unavailable", "安装文件不完整，无法连接外部工具。请重新下载并完整解压 Cat’s TV。", nil))
 			return
 		}
 		dataDir, err := filepath.Abs(svc.DataDir())
@@ -264,7 +264,7 @@ func registerAgentIntegrationRoutes(r gin.IRouter, svc ownerCredentialDirs, clie
 		tokenFile, err := manager.WriteToken(kind, token)
 		if err != nil {
 			if cleanupErr := cleanupAfterTokenWriteFailure(clients, reg.ID); cleanupErr != nil {
-				failAgentOps(c, agentops.PreconditionFailed("connect_cleanup_failed", "没能保存连接凭据，也没能撤销刚生成的连接。请重启 Cat‘s TV 后重试。", nil))
+				failAgentOps(c, agentops.PreconditionFailed("connect_cleanup_failed", "没能保存连接凭据，也没能撤销刚生成的连接。请重启 Cat’s TV 后重试。", nil))
 				return
 			}
 			failAgentOps(c, integrationFailure(kind, err))
@@ -273,7 +273,7 @@ func registerAgentIntegrationRoutes(r gin.IRouter, svc ownerCredentialDirs, clie
 		spec := agentconnect.Launch(cliPath, dataDir, tokenFile, reg.Mode, reg.ID)
 		if err := manager.Connect(kind, spec); err != nil {
 			if cleanupErr := cleanupFailedConnect(manager, clients, kind, reg.ID); cleanupErr != nil {
-				failAgentOps(c, agentops.PreconditionFailed("connect_cleanup_failed", "没能写入 "+name+" 配置，也没能撤销刚生成的连接。请重启 Cat‘s TV 后重试。", nil))
+				failAgentOps(c, agentops.PreconditionFailed("connect_cleanup_failed", "没能写入 "+name+" 配置，也没能撤销刚生成的连接。请重启 Cat’s TV 后重试。", nil))
 				return
 			}
 			failAgentOps(c, integrationFailure(kind, err))
@@ -355,7 +355,7 @@ func registerAgentIntegrationRoutes(r gin.IRouter, svc ownerCredentialDirs, clie
 		warning := ""
 		if err := manager.RemoveConfig(kind); err != nil {
 			name := agentconnect.DisplayName(kind)
-			warning = "Cat‘s TV 已停止接受 " + name + " 的访问。" + name + " 里的 Cat‘s TV 连接没能自动移除，可以在它的 MCP 设置里手动删除。"
+			warning = "Cat’s TV 已停止接受 " + name + " 的访问。" + name + " 里的 Cat’s TV 连接没能自动移除，可以在它的 MCP 设置里手动删除。"
 		}
 		_ = manager.RemoveSkill(kind)
 		cliPath, _ := integrationCLIPath()

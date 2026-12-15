@@ -9,7 +9,7 @@ let serveFixture: (route: Route) => Promise<void>;
 
 async function viewportPage(deviceScaleFactor = 1) {
     const fixture = await browser.newPage({ viewport: { width: 900, height: 650 }, deviceScaleFactor });
-    await fixture.route("https://beeftv-viewport.test/**", serveFixture);
+    await fixture.route("https://catstv-viewport.test/**", serveFixture);
     return fixture;
 }
 
@@ -40,7 +40,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); });
 
 async function mount(query = "", fixture = page) {
-    await fixture.goto("https://beeftv-viewport.test/?" + query);
+    await fixture.goto("https://catstv-viewport.test/?" + query);
     await fixture.locator('[data-node-id="0"]').waitFor();
 }
 

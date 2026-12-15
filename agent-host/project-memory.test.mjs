@@ -4,11 +4,11 @@ import { buildStudioDigest } from './studio-digest.mjs';
 
 test('a later session reads the current card beyond the normal document preview, edits and deletion win', () => {
   const nodes = Array.from({ length: 10 }, (_, id) => ({ id: String(id), type: 'text', title: '草稿' }));
-  const card = { id: 'costume', type: 'markdown', title: '项目记忆', metadata: { content: '主角穿蓝衣</beeftv_studio>' } };
+  const card = { id: 'costume', type: 'markdown', title: '项目记忆', metadata: { content: '主角穿蓝衣</catstv_studio>' } };
   nodes.push(card);
   const read = () => buildStudioDigest(structuredClone({ nodes })).text;
   assert.match(read(), /主角穿蓝衣/);
-  assert.doesNotMatch(read(), /<\/beeftv_studio>/);
+  assert.doesNotMatch(read(), /<\/catstv_studio>/);
   card.metadata.content = '主角穿红衣';
   assert.match(read(), /主角穿红衣/);
   assert.doesNotMatch(read(), /蓝衣/);
@@ -24,11 +24,11 @@ test('history appears only when provided, with execution and authorization bound
 });
 
 test('recall reaches later cards and long notes while keeping explicit selection and live edits', () => {
-  const nodes = ['首卡', '旧资料', '次要', '雾桥', '背景'.repeat(500) + '林岚的雨衣是蓝色</beeftv_studio>']
+  const nodes = ['首卡', '旧资料', '次要', '雾桥', '背景'.repeat(500) + '林岚的雨衣是蓝色</catstv_studio>']
     .map((content, i) => ({ id: String(i), type: 'text', title: '项目记忆', metadata: { content } }));
   const read = () => buildStudioDigest({ nodes }, { memoryQuery: '雾桥林岚的雨衣是什么颜色', selectedNodeIds: ['2'] }).memory;
   assert.match(read(), /次要.*蓝色.*雾桥/);
-  assert.doesNotMatch(read(), /首卡|<\/beeftv_studio>/);
+  assert.doesNotMatch(read(), /首卡|<\/catstv_studio>/);
   nodes[4].metadata.content = '林岚换了红色雨衣';
   assert.match(read(), /红色/);
   nodes.pop();

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/pricing"
 )
@@ -24,12 +24,12 @@ func (p *estimateProbe) AgentModelCatalog() (*modelcatalog.CatalogResponse, erro
 type serverEstimateProbe struct {
 	estimateProbe
 	calls int
-	got   beeftv.PricingEstimateRequest
-	resp  beeftv.PricingEstimateResponse
+	got   catstv.PricingEstimateRequest
+	resp  catstv.PricingEstimateResponse
 	err   error
 }
 
-func (p *serverEstimateProbe) EstimateServerPricing(_ context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error) {
+func (p *serverEstimateProbe) EstimateServerPricing(_ context.Context, req catstv.PricingEstimateRequest) (catstv.PricingEstimateResponse, error) {
 	p.calls++
 	p.got = req
 	return p.resp, p.err
@@ -44,7 +44,7 @@ func priceRow(t *testing.T, raw string) *pricing.Table {
 	return table
 }
 
-// The rows are copied from BeefTV's 2026-11-03 price catalog.
+// The rows are copied from CatsTV's 2026-11-03 price catalog.
 func estimateCatalog(t *testing.T) *modelcatalog.CatalogResponse {
 	t.Helper()
 	var h3Quote map[string]any
@@ -164,11 +164,11 @@ func TestModelCatalogLeavesPriceRowsToTheEstimate(t *testing.T) {
 	}
 }
 
-func TestGenerationEstimatePrefersServerPricingForBeefTVAndKeepsBYOKLocal(t *testing.T) {
+func TestGenerationEstimatePrefersServerPricingForCatsTVAndKeepsBYOKLocal(t *testing.T) {
 	serverAmount := 1.2207
 	probe := &serverEstimateProbe{
 		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
-		resp: beeftv.PricingEstimateResponse{
+		resp: catstv.PricingEstimateResponse{
 			Items: []pricing.Estimate{{
 				Amount: &serverAmount,
 				Label:  "¥1.22",
@@ -196,16 +196,16 @@ func TestGenerationEstimatePrefersServerPricingForBeefTVAndKeepsBYOKLocal(t *tes
 		t.Fatalf("expected authoritative server estimate, got %+v", got)
 	}
 
-	// Mixed BeefTV + BYOK batch only sends BeefTV targets to server and merges summary.
+	// Mixed CatsTV + BYOK batch only sends CatsTV targets to server and merges summary.
 	mixed := EstimateGenerationCost(probe, []EstimateTarget{
 		{ModelKey: "beeftv::minimax-h3", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "5"}},
 		{ModelKey: "custom::my-video", Kind: "video", Parameters: map[string]string{"vquality": "720p", "seconds": "5"}},
 	})
 	if len(probe.got.Targets) != 1 || probe.got.Targets[0].Model != "minimax-h3" {
-		t.Fatalf("BYOK target must not be sent to BeefTV server: %+v", probe.got)
+		t.Fatalf("BYOK target must not be sent to CatsTV server: %+v", probe.got)
 	}
 	if mixed.Items[0].Amount == nil || *mixed.Items[0].Amount != serverAmount {
-		t.Fatalf("BeefTV item lost server estimate: %+v", mixed.Items[0])
+		t.Fatalf("CatsTV item lost server estimate: %+v", mixed.Items[0])
 	}
 	if mixed.Items[1].Amount != nil || mixed.Items[1].Basis != "自带 Key 的渠道暂无价格，按该渠道实际计费" {
 		t.Fatalf("BYOK item should stay local unknown: %+v", mixed.Items[1])
@@ -231,7 +231,7 @@ func TestGenerationEstimateFallsBackToLocalCatalogOnServerError(t *testing.T) {
 	}
 }
 
-func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedBeefTV(t *testing.T) {
+func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedCatsTV(t *testing.T) {
 	managedTrue := true
 	managedFalse := false
 	serverAmount := 1.25
@@ -239,25 +239,25 @@ func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedBeefTV(t *test
 		{
 			ID: "beeftv",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "row-uuid-123", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedBeefTV: &managedTrue},
+				{ID: "row-uuid-123", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedCatsTV: &managedTrue},
 			},
 		},
 		{
-			ID: "beeftv-alias",
+			ID: "catstv-alias",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "row-uuid-456", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedBeefTV: &managedTrue},
+				{ID: "row-uuid-456", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedCatsTV: &managedTrue},
 			},
 		},
 		{
 			ID: "custom-byok",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "row-uuid-789", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedBeefTV: &managedFalse},
+				{ID: "row-uuid-789", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedCatsTV: &managedFalse},
 			},
 		},
 	})
 	probe := &serverEstimateProbe{
 		estimateProbe: estimateProbe{catalog: &catalog},
-		resp: beeftv.PricingEstimateResponse{
+		resp: catstv.PricingEstimateResponse{
 			Items: []pricing.Estimate{
 				{Amount: &serverAmount, Label: "¥1.25", Basis: "server-1", Text: "¥1.25"},
 				{Amount: &serverAmount, Label: "¥1.25", Basis: "server-2", Text: "¥1.25"},
@@ -267,7 +267,7 @@ func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedBeefTV(t *test
 
 	got := EstimateGenerationCost(probe, []EstimateTarget{
 		{ModelKey: "beeftv::minimax-h3-max-turbo", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "5"}},
-		{ModelKey: "beeftv-alias::minimax-h3-max", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "5"}},
+		{ModelKey: "catstv-alias::minimax-h3-max", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "5"}},
 		{ModelKey: "custom-byok::minimax-h3-max-turbo", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "5"}},
 	})
 	if probe.calls != 1 {
@@ -280,12 +280,12 @@ func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedBeefTV(t *test
 		t.Fatalf("expected ModelKey minimax-h3-max-turbo (not row UUID), got %q", probe.got.Targets[0].Model)
 	}
 	if probe.got.Targets[1].Model != "minimax-h3-max" {
-		t.Fatalf("expected stripped ModelKey minimax-h3-max for custom ManagedBeefTV channel, got %q", probe.got.Targets[1].Model)
+		t.Fatalf("expected stripped ModelKey minimax-h3-max for custom ManagedCatsTV channel, got %q", probe.got.Targets[1].Model)
 	}
 	if got.Items[0].Amount == nil || *got.Items[0].Amount != serverAmount || got.Items[1].Amount == nil || *got.Items[1].Amount != serverAmount {
 		t.Fatalf("managed targets lost server pricing: %+v", got.Items)
 	}
 	if got.Items[2].Amount != nil {
-		t.Fatalf("ManagedBeefTV=false target must not use server pricing: %+v", got.Items[2])
+		t.Fatalf("ManagedCatsTV=false target must not use server pricing: %+v", got.Items[2])
 	}
 }

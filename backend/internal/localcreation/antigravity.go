@@ -38,7 +38,7 @@ func AntigravityStatus(ctx context.Context) (ProviderStatus, error) {
 	if err != nil {
 		return ProviderStatus{Detail: "未找到本机 Antigravity CLI（agy）。"}, nil
 	}
-	dir, err := os.MkdirTemp("", "beeftv-antigravity-status-")
+	dir, err := os.MkdirTemp("", "catstv-antigravity-status-")
 	if err != nil {
 		return ProviderStatus{Available: true}, errors.New("无法创建 Antigravity 检测目录")
 	}
@@ -125,7 +125,7 @@ func RunAntigravity(ctx context.Context, req Request, _ string) (Result, error) 
 	if err := verifyAntigravityHooks(); err != nil {
 		return Result{}, err
 	}
-	dir, err := os.MkdirTemp("", "beeftv-antigravity-run-")
+	dir, err := os.MkdirTemp("", "catstv-antigravity-run-")
 	if err != nil {
 		return Result{}, errors.New("无法创建 Antigravity 对话目录")
 	}

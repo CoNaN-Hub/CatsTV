@@ -8,11 +8,11 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const runtimePython = join(homedir(), ".cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3");
-const python = process.env.BEEFTV_ATELIER_PYTHON || (existsSync(runtimePython) ? runtimePython : "python3");
+const python = process.env.CATSTV_ATELIER_PYTHON || (existsSync(runtimePython) ? runtimePython : "python3");
 const pythonConverter = fileURLToPath(new URL("./atelier-file-convert.py", import.meta.url));
-const ffmpeg = process.env.BEEFTV_ATELIER_FFMPEG || "ffmpeg";
-const soffice = process.env.BEEFTV_ATELIER_SOFFICE || "soffice";
-const bsdtar = process.env.BEEFTV_ATELIER_BSDTAR || "bsdtar";
+const ffmpeg = process.env.CATSTV_ATELIER_FFMPEG || "ffmpeg";
+const soffice = process.env.CATSTV_ATELIER_SOFFICE || "soffice";
+const bsdtar = process.env.CATSTV_ATELIER_BSDTAR || "bsdtar";
 const sips = "sips";
 const maxBytes = 120 * 1024 * 1024;
 const maxFiles = 40;

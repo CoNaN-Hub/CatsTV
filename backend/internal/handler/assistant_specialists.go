@@ -15,7 +15,7 @@ func registerSpecialistUndo(r gin.IRouter, svc agentProxyService, guard func(*gi
 		if !guard(c, true) {
 			return
 		}
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
+		if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" || isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{"code": 403, "reason": "owner_required", "msg": "撤销专员改动需要工作区界面身份"})
 			return
 		}

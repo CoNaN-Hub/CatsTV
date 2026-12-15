@@ -263,7 +263,7 @@ func TestGoalSchedulerPrioritizesLongestReadyBranch(t *testing.T) {
 }
 
 func TestGoalSharesWorkerCapacityAcrossProjects(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "4")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "4")
 	fx := openTurnFixture(t)
 	for _, turn := range []string{continuationSource, "abcde0aabbccddee"} {
 		openGoalSource(t, fx, turn, assistantturns.PermissionCanvas)
@@ -325,7 +325,7 @@ func TestGoalProjectControls(t *testing.T) {
 }
 
 func TestGoalOfflineYieldFencesWriterAndFreesSlot(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "1")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "1")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("first"), graphTask("second")})
@@ -355,7 +355,7 @@ func TestGoalOfflineYieldFencesWriterAndFreesSlot(t *testing.T) {
 }
 
 func TestGoalSchedulerPrefersFanoutThenReclaimsSavedReceipt(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "2")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "2")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{graphTask("solo"), graphTask("soloEnd", "solo"), graphTask("shared"), graphTask("scene", "shared"), graphTask("sound", "shared"), graphTask("done")})

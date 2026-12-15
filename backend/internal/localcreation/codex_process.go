@@ -131,7 +131,7 @@ func startCodex(ctx context.Context, command codexCommand, dir string) (*codexPr
 	go p.read()
 	if err := p.call(ctx, "initialize", map[string]any{
 		"capabilities": map[string]bool{"experimentalApi": command.lovart},
-		"clientInfo":   map[string]string{"name": "beeftv", "title": "Cat‘s TV", "version": "1"},
+		"clientInfo":   map[string]string{"name": "catstv", "title": "Cat’s TV", "version": "1"},
 	}, nil); err != nil {
 		p.close()
 		return nil, err
@@ -195,7 +195,7 @@ func (p *codexProcess) next(ctx context.Context) (codexPacket, error) {
 			}
 			// Reject shell, file, permission, and credential requests from the server.
 			if err := p.write(ctx, map[string]any{"id": msg.ID, "error": map[string]any{
-				"code": -32601, "message": "Unavailable in Cat‘s TV creation tasks",
+				"code": -32601, "message": "Unavailable in Cat’s TV creation tasks",
 			}}); err != nil {
 				return codexPacket{}, err
 			}

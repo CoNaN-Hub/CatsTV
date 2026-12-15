@@ -9,10 +9,10 @@ import type { PluginState } from "@/services/api/plugins";
 export const PLUGIN_STORE_KEY = "infinite-canvas:plugin-store";
 
 export const LEGACY_PLUGIN_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
-    "eagle-asset-connector": "beeftv-plugin-eagle-asset-connector",
-    "prompt-optimizer": "beeftv-plugin-prompt-optimizer",
-    "ai-art-critique": "beeftv-plugin-ai-art-critique",
-    "media-conversion": "beeftv-plugin-media-conversion",
+    "eagle-asset-connector": "catstv-plugin-eagle-asset-connector",
+    "prompt-optimizer": "catstv-plugin-prompt-optimizer",
+    "ai-art-critique": "catstv-plugin-ai-art-critique",
+    "media-conversion": "catstv-plugin-media-conversion",
 });
 
 type PluginLifecycleListener = (pluginId?: string) => void;

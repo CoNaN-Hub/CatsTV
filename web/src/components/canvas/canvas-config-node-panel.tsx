@@ -4,7 +4,7 @@ import { ChevronDown, Image as ImageIcon, LoaderCircle, MessageSquare, Music2, P
 
 import { modelCapabilityConfigFor, videoSupportsAdvancedControls, videoSupportsTaskTypeConstraints } from "@/lib/model-capabilities";
 import { CanvasH3Controls, CanvasH3UnsupportedFrames } from "./canvas-h3-controls";
-import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
+import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isCatsTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
 import { resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
 
 import { useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
@@ -40,7 +40,7 @@ const videoOperationOptions: Array<{ label: string; value: CanvasVideoEditOperat
 
 export function buildConfigNodeVideoOperationOptions(config: AiConfig, inputSummary: CanvasConfigNodePanelProps["inputSummary"]) {
     const videoProfile = modelCapabilityConfigFor(config, config.model).video;
-    const { maxFrameImages, maxFrameAudios } = resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isBeefTVModelRoute(config.model, config));
+    const { maxFrameImages, maxFrameAudios } = resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isCatsTVModelRoute(config.model, config));
     const visualCount = inputSummary.imageCount + inputSummary.characterCount;
     const totalMediaCount = visualCount + inputSummary.videoCount + inputSummary.audioCount;
     return videoOperationOptions
@@ -79,7 +79,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
     const config = buildNodeConfig(globalConfig, node, mode, requirements);
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const videoRefCaps = mode === "video"
-        ? resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isBeefTVModelRoute(config.model, config))
+        ? resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isCatsTVModelRoute(config.model, config))
         : undefined;
     const controlsSupported = videoSupportsAdvancedControls(videoProfile);
     const chipStyle = { background: theme.node.fill, color: theme.node.text };

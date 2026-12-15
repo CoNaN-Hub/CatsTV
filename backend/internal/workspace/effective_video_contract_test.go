@@ -83,7 +83,7 @@ func staleHostedSeedanceConfig() []byte {
 		"channels":[
 			{
 				"id":"beeftv",
-				"name":"BeefTV",
+				"name":"CatsTV",
 				"baseUrl":"https://beeftv.app",
 				"enabled":true,
 				"pinned":true,

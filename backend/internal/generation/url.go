@@ -91,7 +91,7 @@ func ProviderDownloadURL(baseURL string, rawURL string) string {
 	if baseErr != nil || targetErr != nil || !strings.EqualFold(base.Scheme, "https") || !strings.EqualFold(target.Scheme, "https") {
 		return rawURL
 	}
-	if isBeefTVHost(base.Hostname()) && isBeefTVHost(target.Hostname()) {
+	if isCatsTVHost(base.Hostname()) && isCatsTVHost(target.Hostname()) {
 		target.Scheme = base.Scheme
 		target.Host = base.Host
 		return target.String()
@@ -99,7 +99,7 @@ func ProviderDownloadURL(baseURL string, rawURL string) string {
 	return rawURL
 }
 
-func isBeefTVHost(host string) bool {
+func isCatsTVHost(host string) bool {
 	host = strings.ToLower(strings.TrimSpace(host))
 	return host == "beeftv.app"
 }

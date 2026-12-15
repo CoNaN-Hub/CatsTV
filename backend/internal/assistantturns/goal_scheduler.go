@@ -17,7 +17,7 @@ import (
 const offlineLeasePrefix = "offline:"
 
 func goalMaxConcurrency() int {
-	limit, err := strconv.Atoi(strings.TrimSpace(os.Getenv("BEEFTV_GOAL_MAX_CONCURRENCY")))
+	limit, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CATSTV_GOAL_MAX_CONCURRENCY")))
 	if err != nil {
 		return 4
 	}

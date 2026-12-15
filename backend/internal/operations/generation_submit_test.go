@@ -270,51 +270,51 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 		{
 			ID: "beeftv",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "wan3.0-video", ModelKey: "wan3.0-video", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: wanCap},
-				{ID: "agnes-2.5", ModelKey: "agnes-2.5", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: agnesCap},
-				{ID: "kling-video-v3", ModelKey: "kling-video-v3", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: klingCap},
-				{ID: "minimax-h3-max-turbo", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: hostedH3Cap},
-				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: contractH3MaxCap},
-				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: versionedH3LiveCap},
+				{ID: "wan3.0-video", ModelKey: "wan3.0-video", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: wanCap},
+				{ID: "agnes-2.5", ModelKey: "agnes-2.5", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: agnesCap},
+				{ID: "kling-video-v3", ModelKey: "kling-video-v3", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: klingCap},
+				{ID: "minimax-h3-max-turbo", ModelKey: "minimax-h3-max-turbo", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: hostedH3Cap},
+				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: contractH3MaxCap},
+				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: versionedH3LiveCap},
 			},
 		},
 		{
 			ID: "live",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: hostedH3MidCap},
+				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: hostedH3MidCap},
 			},
 		},
 		{
-			ID: "beeftv-omni",
+			ID: "catstv-omni",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "opaque-omni-mid", ModelKey: "opaque-omni-mid", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: omniMidCap},
+				{ID: "opaque-omni-mid", ModelKey: "opaque-omni-mid", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: omniMidCap},
 			},
 		},
 		{
-			ID: "partial-beeftv",
+			ID: "partial-catstv",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: partialOpRefH3Cap},
+				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: partialOpRefH3Cap},
 			},
 		},
 		{
-			ID: "empty-beeftv",
+			ID: "empty-catstv",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: emptyOpRefH3Cap},
+				{ID: "minimax-h3", ModelKey: "minimax-h3", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: emptyOpRefH3Cap},
 			},
 		},
 		{
 			ID: "override",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedBeefTV: &managedRoute, CapabilityConfig: explicitNoMidH3MaxCap},
+				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedCatsTV: &managedRoute, CapabilityConfig: explicitNoMidH3MaxCap},
 			},
 		},
 		{
 			ID: "custom",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "opaque-video", ModelKey: "opaque-video", Capability: "video", Available: true, ManagedBeefTV: &customRoute, CapabilityDeclared: &undeclared, CapabilityConfig: autoDefaultCustomCap},
-				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedBeefTV: &customRoute, CapabilityConfig: customControlsNoMidCap},
-				{ID: "kling-video-v3", ModelKey: "kling-video-v3", Capability: "video", Available: true, ManagedBeefTV: &customRoute, CapabilityConfig: customKlingTwoFrameCap},
-				{ID: "frame9-video", ModelKey: "frame9-video", Capability: "video", Available: true, ManagedBeefTV: &customRoute, CapabilityConfig: customFrame9Cap},
+				{ID: "opaque-video", ModelKey: "opaque-video", Capability: "video", Available: true, ManagedCatsTV: &customRoute, CapabilityDeclared: &undeclared, CapabilityConfig: autoDefaultCustomCap},
+				{ID: "minimax-h3-max", ModelKey: "minimax-h3-max", Capability: "video", Available: true, ManagedCatsTV: &customRoute, CapabilityConfig: customControlsNoMidCap},
+				{ID: "kling-video-v3", ModelKey: "kling-video-v3", Capability: "video", Available: true, ManagedCatsTV: &customRoute, CapabilityConfig: customKlingTwoFrameCap},
+				{ID: "frame9-video", ModelKey: "frame9-video", Capability: "video", Available: true, ManagedCatsTV: &customRoute, CapabilityConfig: customFrame9Cap},
 			},
 		},
 	})
@@ -411,7 +411,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	liveH3MaxMid["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
 	liveH3MaxMid["metadata"].(map[string]any)["videoMiddleFrameTime"] = 2.5
 
-	omniH3MaxMid := imageNode("omni-h3max-mid", "beeftv-omni::opaque-omni-mid")
+	omniH3MaxMid := imageNode("omni-h3max-mid", "catstv-omni::opaque-omni-mid")
 	omniH3MaxMid["type"] = "video"
 	omniH3MaxMid["metadata"].(map[string]any)["videoEditOperation"] = "image_to_video"
 	omniH3MaxMid["metadata"].(map[string]any)["videoStartFrameNodeId"] = "img-1"

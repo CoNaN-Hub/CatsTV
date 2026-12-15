@@ -63,7 +63,7 @@ func (e *Engine) prepareAndStartHelper(ctx context.Context, staged *stagedUpdate
 	}
 	// Prepare on the target volume before exit, so denied access or disk-full
 	// cannot leave a closed application with half-copied replacement files.
-	workDir, err = os.MkdirTemp(filepath.Dir(target.Path), ".beeftv-update-*")
+	workDir, err = os.MkdirTemp(filepath.Dir(target.Path), ".catstv-update-*")
 	if err != nil {
 		return wrapPrepError(prepStepStage, err)
 	}
@@ -273,9 +273,9 @@ func physicalPath(path string) (string, error) {
 
 func helperFileName() string {
 	if runtime.GOOS == "windows" {
-		return "BeefTV-update-helper.exe"
+		return "CatsTV-update-helper.exe"
 	}
-	return "BeefTV-update-helper"
+	return "CatsTV-update-helper"
 }
 
 func sameInstalledExecutable(runningExe, targetPath string) bool {

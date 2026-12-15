@@ -35,7 +35,7 @@ func runPublishing(ctx context.Context, c *skillhub.Client, a arguments, out io.
 	}
 	if a.command == "authorize" {
 		var auth skillhub.Authorization
-		if err = c.JSON(ctx, "POST", "authorizations", "", "", map[string]string{"clientName": "Cat‘s TV Skills CLI"}, &auth); err != nil {
+		if err = c.JSON(ctx, "POST", "authorizations", "", "", map[string]string{"clientName": "Cat’s TV Skills CLI"}, &auth); err != nil {
 			return err
 		}
 		state.DeviceCode = auth.DeviceCode

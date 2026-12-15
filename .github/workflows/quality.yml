@@ -97,9 +97,9 @@ jobs:
           }
 
           emit backend '^(backend/|agent-host/|plugin-packages/|plugins/|scripts/deadcode|\.github/workflows/quality\.yml$)'
-          emit web '^(web/|plugins/deepseek-harness/|plugin-packages/|scripts/(public-release-(export|audit)|audit-public-docs|verify-beeftv-local-release|build-beeftv-release)\.sh$|(backend/)?Dockerfile$|docker-compose.*\.yml$|\.github/workflows/(quality|publish-images)\.yml$)'
+          emit web '^(web/|plugins/deepseek-harness/|plugin-packages/|scripts/(public-release-(export|audit)|audit-public-docs|verify-catstv-local-release|build-catstv-release)\.sh$|(backend/)?Dockerfile$|docker-compose.*\.yml$|\.github/workflows/(quality|publish-images)\.yml$)'
           emit agent_host '^(agent-host/|plugins/deepseek-harness/|backend/internal/assistant|scripts/package-agent-host|\.github/workflows/quality\.yml$)'
-          emit windows_storage '^(agent-host/|backend/cmd/(desktop|beeftv)/|backend/internal/(desktopstorage|desktopupdate|environment|database|diagnostics|localipc|webviewlock|assistantruntime|supporttrace|assistantdiagnostics)/|scripts/.*windows|scripts/installers/|\.github/workflows/quality\.yml$)'
+          emit windows_storage '^(agent-host/|backend/cmd/(desktop|catstv)/|backend/internal/(desktopstorage|desktopupdate|environment|database|diagnostics|localipc|webviewlock|assistantruntime|supporttrace|assistantdiagnostics)/|scripts/.*windows|scripts/installers/|\.github/workflows/quality\.yml$)'
           emit release_scripts '^(\.github/workflows/|scripts/|licenses/|VERSION$|CHANGELOG\.md$|NOTICE$|THIRD_PARTY_NOTICES\.md$)'
           emit docker '^((backend/)?Dockerfile$|docker-compose.*\.yml$|\.github/workflows/publish-images\.yml$)'
 
@@ -142,7 +142,7 @@ jobs:
         run: echo "RUNNER_IMAGE_VERSION=${ImageVersion:-ubuntu}" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/beeftv-apt-backend
+          path: ~/.cache/catstv-apt-backend
           key: apt-backend-v2-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-ffmpeg-fontconfig-fonts-noto-cjk
       - uses: actions/setup-go@v5
         with:
@@ -170,21 +170,21 @@ jobs:
             done
             ffmpeg -version >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1 && fc-list ':lang=zh-cn' | grep -q .
           }
-          if ! deps_ready && compgen -G "$HOME/.cache/beeftv-apt-backend/*.deb" >/dev/null; then
-            sudo dpkg -i "$HOME/.cache/beeftv-apt-backend/"*.deb || true
+          if ! deps_ready && compgen -G "$HOME/.cache/catstv-apt-backend/*.deb" >/dev/null; then
+            sudo dpkg -i "$HOME/.cache/catstv-apt-backend/"*.deb || true
             if command -v fc-cache >/dev/null 2>&1; then
               fc-cache -f || true
             fi
           fi
           if ! deps_ready; then
-            mkdir -p "$HOME/.cache/beeftv-apt-backend"
+            mkdir -p "$HOME/.cache/catstv-apt-backend"
             sudo apt-get update
             sudo apt-get -f install -y --no-install-recommends
-            sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Dir::Cache::Archives="$HOME/.cache/beeftv-apt-backend" "${pkgs[@]}"
+            sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Dir::Cache::Archives="$HOME/.cache/catstv-apt-backend" "${pkgs[@]}"
             fc-cache -f
-            sudo rm -f "$HOME/.cache/beeftv-apt-backend/lock"
-            sudo rm -rf "$HOME/.cache/beeftv-apt-backend/partial"
-            sudo chown -R "$USER:$USER" "$HOME/.cache/beeftv-apt-backend"
+            sudo rm -f "$HOME/.cache/catstv-apt-backend/lock"
+            sudo rm -rf "$HOME/.cache/catstv-apt-backend/partial"
+            sudo chown -R "$USER:$USER" "$HOME/.cache/catstv-apt-backend"
           fi
           fc-match ':lang=zh-cn'
           ffmpeg -version
@@ -233,7 +233,7 @@ jobs:
           bun-version: 1.4.2
       - name: Select bundled Node runtime
         run: |
-          node -e 'const fs=require("fs"),p=require("path"); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${p.dirname(p.dirname(process.execPath))}\n`);'
+          node -e 'const fs=require("fs"),p=require("path"); fs.appendFileSync(process.env.GITHUB_ENV, `CATSTV_NODE_RUNTIME=${p.dirname(p.dirname(process.execPath))}\n`);'
       - name: Install agent host dependencies
         working-directory: agent-host
         run: bun install --frozen-lockfile
@@ -270,7 +270,7 @@ jobs:
         run: echo "RUNNER_IMAGE_VERSION=${ImageVersion:-ubuntu2404}" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/beeftv-apt-web
+          path: ~/.cache/catstv-apt-web
           key: apt-web-v2-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-ffmpeg
       - uses: actions/cache@v4
         with:
@@ -293,17 +293,17 @@ jobs:
             done
             ffmpeg -version >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1
           }
-          if ! deps_ready && compgen -G "$HOME/.cache/beeftv-apt-web/*.deb" >/dev/null; then
-            sudo dpkg -i "$HOME/.cache/beeftv-apt-web/"*.deb || true
+          if ! deps_ready && compgen -G "$HOME/.cache/catstv-apt-web/*.deb" >/dev/null; then
+            sudo dpkg -i "$HOME/.cache/catstv-apt-web/"*.deb || true
           fi
           if ! deps_ready; then
-            mkdir -p "$HOME/.cache/beeftv-apt-web"
+            mkdir -p "$HOME/.cache/catstv-apt-web"
             sudo apt-get update
             sudo apt-get -f install -y --no-install-recommends
-            sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Dir::Cache::Archives="$HOME/.cache/beeftv-apt-web" "${pkgs[@]}"
-            sudo rm -f "$HOME/.cache/beeftv-apt-web/lock"
-            sudo rm -rf "$HOME/.cache/beeftv-apt-web/partial"
-            sudo chown -R "$USER:$USER" "$HOME/.cache/beeftv-apt-web"
+            sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Dir::Cache::Archives="$HOME/.cache/catstv-apt-web" "${pkgs[@]}"
+            sudo rm -f "$HOME/.cache/catstv-apt-web/lock"
+            sudo rm -rf "$HOME/.cache/catstv-apt-web/partial"
+            sudo chown -R "$USER:$USER" "$HOME/.cache/catstv-apt-web"
           fi
           ffmpeg -version
           ffprobe -version
@@ -320,7 +320,7 @@ jobs:
           fi
       - name: Run tests
         env:
-          BEEFTV_TEST_SHARD: ${{ matrix.shard }}/4
+          CATSTV_TEST_SHARD: ${{ matrix.shard }}/4
         run: bun run test
       - name: Run DeepSeek Harness plugin browser tests
         if: matrix.shard == 4
@@ -384,7 +384,7 @@ jobs:
             $parseErrors | ForEach-Object { Write-Error $_.ToString() }
             exit 1
           }
-          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\scripts\installers\reclaim-webview.ps1 "$env:TEMP\beeftv-empty-webview"
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\scripts\installers\reclaim-webview.ps1 "$env:TEMP\catstv-empty-webview"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify migration with real Windows file locks
         working-directory: backend
@@ -423,7 +423,7 @@ jobs:
           }
           go test ./internal/supporttrace ./internal/diagnostics ./internal/assistantdiagnostics -count=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test ./cmd/beeftv -run '^TestOfflineDiagnostics|^TestCLI' -count=1 -v
+          go test ./cmd/catstv -run '^TestOfflineDiagnostics|^TestCLI' -count=1 -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   released-windows-upgrades:
@@ -439,7 +439,7 @@ jobs:
       - name: Download known final package
         shell: pwsh
         run: |
-          curl.exe -fLsS --retry 2 https://github.com/glanderness/BeefTV/releases/download/v1.7.2/BeefTV-v1.7.2-windows-amd64.zip -o candidate.zip
+          curl.exe -fLsS --retry 2 https://github.com/xiongrubing335100-beep/CatsTV/releases/download/v1.7.2/CatsTV-v1.7.2-windows-amd64.zip -o candidate.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((Get-FileHash candidate.zip -Algorithm SHA256).Hash.ToLower() -ne 'bb2cb4e152c7b2eb1d54adb7553c69d59aef755b242d2cbf0c14e7472a8b4f65') { throw 'Candidate hash mismatch' }
       - name: Real released helpers, backend startup, SQLite and rollback
@@ -499,7 +499,7 @@ jobs:
               for name in ['manifest.json', 'README.md', 'docs', 'assets', 'web', 'backend', 'LICENSE']:
                   source = package / name
                   files.extend([source] if source.is_file() else [item for item in source.rglob('*') if item.is_file()])
-              with ZipFile(root / (package.name + '.beeftv-plugin'), 'w', ZIP_DEFLATED) as archive:
+              with ZipFile(root / (package.name + '.catstv-plugin'), 'w', ZIP_DEFLATED) as archive:
                   for source in sorted(files):
                       archive.write(source, source.relative_to(package).as_posix())
           PY
@@ -510,7 +510,7 @@ jobs:
       - name: Local provider task persistence and restart matrix
         run: go test ./internal/app -run '^TestDBRuntime' -count=1 -json | tee matrix-evidence/runtime.jsonl
       - name: Actual CLI, MCP startup and native process lifecycle
-        run: go test ./cmd/beeftv ./internal/runtimeinfo ./internal/assistantruntime -count=1 -json | tee matrix-evidence/cli-mcp.jsonl
+        run: go test ./cmd/catstv ./internal/runtimeinfo ./internal/assistantruntime -count=1 -json | tee matrix-evidence/cli-mcp.jsonl
       - name: Preserve per-test results and platform evidence
         if: always()
         uses: actions/upload-artifact@v4

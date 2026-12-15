@@ -404,14 +404,14 @@ func TestCodexJobBelowHomeIsolatesUserConfigOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "config.toml"), config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	args, err := codexMCPOverrides(home, work)
+	args, err := isolatedMCPFlags(home, work, false)
 	if err != nil || strings.Join(args, " ") != "-c mcp_servers.external.enabled=false" {
 		t.Fatalf("expected one override, got %v, %v", args, err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "project", ".codex", "config.toml"), config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := codexMCPOverrides(home, work); err == nil {
+	if _, err := isolatedMCPFlags(home, work, false); err == nil {
 		t.Fatal("project MCP must still be rejected")
 	}
 }

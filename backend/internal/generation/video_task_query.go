@@ -9,17 +9,17 @@ import (
 	"strings"
 )
 
-// BeefTVVideoSettlement holds the raw billing/settlement fields returned by
-// BeefTV video task endpoints (GET /v1/video/generations/{id} or /v1/videos/{id}).
-type BeefTVVideoSettlement struct {
+// CatsTVVideoSettlement holds the raw billing/settlement fields returned by
+// CatsTV video task endpoints (GET /v1/video/generations/{id} or /v1/videos/{id}).
+type CatsTVVideoSettlement struct {
 	UsageState        *string
 	ReconcileDeadline *string
 }
 
-// ExtractBeefTVVideoSettlement extracts BeefTV's raw usage_state and
+// ExtractCatsTVVideoSettlement extracts CatsTV's raw usage_state and
 // reconcile_deadline from a video task response map (including nested data).
-func ExtractBeefTVVideoSettlement(state map[string]interface{}) BeefTVVideoSettlement {
-	var out BeefTVVideoSettlement
+func ExtractCatsTVVideoSettlement(state map[string]interface{}) CatsTVVideoSettlement {
+	var out CatsTVVideoSettlement
 	curr := state
 	for curr != nil {
 		if out.UsageState == nil {
@@ -47,17 +47,17 @@ func ExtractBeefTVVideoSettlement(state map[string]interface{}) BeefTVVideoSettl
 	return out
 }
 
-// ExtractBeefTVVideoSettlementBytes parses a JSON response body and extracts
-// BeefTV's raw usage_state and reconcile_deadline if present.
-func ExtractBeefTVVideoSettlementBytes(body []byte) BeefTVVideoSettlement {
+// ExtractCatsTVVideoSettlementBytes parses a JSON response body and extracts
+// CatsTV's raw usage_state and reconcile_deadline if present.
+func ExtractCatsTVVideoSettlementBytes(body []byte) CatsTVVideoSettlement {
 	if len(body) == 0 {
-		return BeefTVVideoSettlement{}
+		return CatsTVVideoSettlement{}
 	}
 	var state map[string]interface{}
 	if err := json.Unmarshal(body, &state); err != nil {
-		return BeefTVVideoSettlement{}
+		return CatsTVVideoSettlement{}
 	}
-	return ExtractBeefTVVideoSettlement(state)
+	return ExtractCatsTVVideoSettlement(state)
 }
 
 // ValidateVideoTaskState checks every task envelope before exposing its result.

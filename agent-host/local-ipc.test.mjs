@@ -16,7 +16,7 @@ const SERVER_MJS = path.join(AGENT_HOST_DIR, 'server.mjs');
 function makeEndpoint(tag) {
   const suffix = `${tag}-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
   if (process.platform === 'win32') {
-    return `\\\\.\\pipe\\beeftv-${suffix}`;
+    return `\\\\.\\pipe\\catstv-${suffix}`;
   }
   const base = fs.realpathSync('/tmp');
   return path.join(base, `btv-${suffix.slice(-24)}.sock`);
@@ -88,7 +88,7 @@ describe('local IPC pipe transport (agent-host & operation-bridge)', () => {
       seen.push({
         url: req.url,
         host: req.headers.host,
-        agentToken: req.headers['x-beeftv-agent-token'],
+        agentToken: req.headers['x-catstv-agent-token'],
         desktopToken: req.headers['x-desktop-token'],
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -121,7 +121,7 @@ describe('local IPC pipe transport (agent-host & operation-bridge)', () => {
     }
   });
 
-  test('server.mjs boots on BEEFTV_AGENT_PIPE and loads ops via BEEFTV_OPS_PIPE with zero TCP ports', async () => {
+  test('server.mjs boots on CATSTV_AGENT_PIPE and loads ops via CATSTV_OPS_PIPE with zero TCP ports', async () => {
     const opsPipe = makeEndpoint('ops-srv');
     const agentPipe = makeEndpoint('agent-srv');
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'btv-pipe-host-'));
@@ -148,18 +148,18 @@ describe('local IPC pipe transport (agent-host & operation-bridge)', () => {
     const child = spawn('node', [SERVER_MJS], {
       env: {
         ...process.env,
-        BEEFTV_AGENT_DATA_DIR: dataDir,
-        BEEFTV_AGENT_HOST_TOKEN: hostToken,
-        BEEFTV_AGENT_INSTANCE_NONCE: nonce,
-        BEEFTV_AGENT_PIPE: agentPipe,
-        BEEFTV_AGENT_PORT: '',
-        BEEFTV_AGENT_LISTEN_FD: '',
-        BEEFTV_OPS_URL: 'http://127.0.0.1:1/api',
-        BEEFTV_OPS_PIPE: opsPipe,
-        BEEFTV_AGENT_MODEL: 'deepseek-chat',
-        BEEFTV_AGENT_API: 'openai-completions',
-        BEEFTV_AGENT_BASE_URL: 'http://127.0.0.1:1/v1',
-        BEEFTV_AGENT_API_KEY: 'sk-test-pipe',
+        CATSTV_AGENT_DATA_DIR: dataDir,
+        CATSTV_AGENT_HOST_TOKEN: hostToken,
+        CATSTV_AGENT_INSTANCE_NONCE: nonce,
+        CATSTV_AGENT_PIPE: agentPipe,
+        CATSTV_AGENT_PORT: '',
+        CATSTV_AGENT_LISTEN_FD: '',
+        CATSTV_OPS_URL: 'http://127.0.0.1:1/api',
+        CATSTV_OPS_PIPE: opsPipe,
+        CATSTV_AGENT_MODEL: 'deepseek-chat',
+        CATSTV_AGENT_API: 'openai-completions',
+        CATSTV_AGENT_BASE_URL: 'http://127.0.0.1:1/v1',
+        CATSTV_AGENT_API_KEY: 'sk-test-pipe',
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -179,8 +179,8 @@ describe('local IPC pipe transport (agent-host & operation-bridge)', () => {
         try {
           const resp = await requestPipe(agentPipe, '/health', {
             headers: {
-              'X-Beeftv-Agent-Token': hostToken,
-              'X-Beeftv-Instance-Nonce': nonce,
+              'X-Catstv-Agent-Token': hostToken,
+              'X-Catstv-Instance-Nonce': nonce,
             },
           });
           if (resp.status === 200) {

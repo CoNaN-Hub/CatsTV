@@ -95,7 +95,7 @@ beforeAll(async () => {
         import { MemoryRouter, Route, Routes } from "react-router";
 
         import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
-        import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
+        import { CatsTVConnectionProvider } from "@/components/layout/catstv-connection-provider";
         import { WorkspaceTopBarExtensionProvider, WorkspaceTopBarExtensionSlot } from "@/components/layout/workspace-top-bar-extension";
         import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
         import CreatePage, { CreatePageView } from "@/pages/create/index";
@@ -223,7 +223,7 @@ beforeAll(async () => {
                             <div data-testid="topbar-host">
                                 <WorkspaceTopBarExtensionSlot />
                             </div>
-                            {scenario === "recovery" ? <RecoveryHarness /> : <BeefTVConnectionProvider>
+                            {scenario === "recovery" ? <RecoveryHarness /> : <CatsTVConnectionProvider>
                                 <AppWorkspaceShell>
                                     <Routes>
                                         <Route path="/" element={<main aria-label="Canvas 首页"><h1>Canvas 首页</h1></main>} />
@@ -231,7 +231,7 @@ beforeAll(async () => {
                                         <Route path="/tools" element={<main><h1>工具</h1></main>} />
                                     </Routes>
                                 </AppWorkspaceShell>
-                            </BeefTVConnectionProvider>}
+                            </CatsTVConnectionProvider>}
                         </WorkspaceTopBarExtensionProvider>
                     </App>
                 </MemoryRouter>

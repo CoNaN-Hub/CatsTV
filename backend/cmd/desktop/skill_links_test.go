@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestSkillLinkOnlyQueuesExactVersion(t *testing.T) {
-	link := "beeftv://skills/install?id=official-storyboard-text&version=r_123"
+	link := "catstv://skills/install?id=official-storyboard-text&version=r_123"
 	route, err := skillLinkRoute(link)
 	if err != nil || route != "/skills?releaseId=r_123&skillId=official-storyboard-text" {
 		t.Fatalf("%q %v", route, err)
@@ -25,7 +25,7 @@ func TestSkillLinkOnlyQueuesExactVersion(t *testing.T) {
 }
 
 func TestSkillLinkRejectsAmbiguousOrExecutableInput(t *testing.T) {
-	for _, raw := range []string{"https://skills/install?id=a&version=b", "beeftv://evil/install?id=a&version=b", "beeftv://skills/install?id=a", "beeftv://skills/install?id=a&version=b&version=c", "beeftv://skills/install?id=a&version=b&install=true", "beeftv://skills/install?id=..%2fa&version=b", "beeftv://skills/install?id=a&version=b#auto", "beeftv://user@skills/install?id=a&version=b", "beeftv://skills/install?id=a&version=", "beeftv://skills/install?id=a&version=b%00"} {
+	for _, raw := range []string{"https://skills/install?id=a&version=b", "catstv://evil/install?id=a&version=b", "catstv://skills/install?id=a", "catstv://skills/install?id=a&version=b&version=c", "catstv://skills/install?id=a&version=b&install=true", "catstv://skills/install?id=..%2fa&version=b", "catstv://skills/install?id=a&version=b#auto", "catstv://user@skills/install?id=a&version=b", "catstv://skills/install?id=a&version=", "catstv://skills/install?id=a&version=b%00"} {
 		if _, err := skillLinkRoute(raw); err == nil {
 			t.Errorf("accepted %q", raw)
 		}

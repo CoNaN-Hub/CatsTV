@@ -46,8 +46,8 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	authorization := &localcreation.DreaminaAuthorization{}
 	codexAuthorization := &localcreation.CodexAuthorization{}
 	allowUI := func(c *gin.Context) bool {
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("外部渠道仅支持从当前 Cat‘s TV 界面操作"))
+		if strings.TrimSpace(c.GetHeader("X-Catstv-Client")) != "" || isAssistantHostRequest(c, svc) {
+			fail(c, http.StatusForbidden, app.Forbidden("外部渠道仅支持从当前 Cat’s TV 界面操作"))
 			return false
 		}
 		return guard(c, true)
@@ -208,7 +208,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		if input.Provider == "google-flow" || input.Provider == "gemini-web" {
 			status := browser.Status(input.Provider)
 			if (input.ImageEdit != "" || input.ReferenceResourceID != "") && !status.GeminiImageEdit {
-				fail(c, http.StatusBadRequest, errors.New("请重新加载 Cat‘s TV Google 浏览器桥接扩展以支持图片编辑。"))
+				fail(c, http.StatusBadRequest, errors.New("请重新加载 Cat’s TV Google 浏览器桥接扩展以支持图片编辑。"))
 				return
 			}
 			connected := status.Connected
@@ -381,7 +381,7 @@ func readOwnedImageReference(service *asset.Service, owner, resourceID string) (
 	if extension == "" {
 		return nil, errors.New("参考图片须为 JPEG、PNG 或 WebP。")
 	}
-	return &localcreation.BrowserImageReference{Name: "beeftv-flow-reference." + extension, Mime: mime, Data: data}, nil
+	return &localcreation.BrowserImageReference{Name: "catstv-flow-reference." + extension, Mime: mime, Data: data}, nil
 }
 
 func legacyFlowResultPrompt(document json.RawMessage, job localcreation.Job) string {

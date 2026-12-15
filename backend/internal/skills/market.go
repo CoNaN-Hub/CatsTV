@@ -28,7 +28,7 @@ func (s *Service) lockMarket(user string) func() {
 	return m.Unlock
 }
 func marketClient() (*skillhub.Client, error) {
-	base := os.Getenv("BEEFTV_SKILLHUB_URL")
+	base := os.Getenv("CATSTV_SKILLHUB_URL")
 	if base == "" {
 		base = skillhub.DefaultURL
 	}
@@ -124,7 +124,7 @@ func populateReleaseCompatibility(r *skillhub.Release) {
 	}
 	if !marketClientCompatible(buildinfo.Current().Version, r.MinClientVersion) {
 		status = "unsupported"
-		reasons = appendUniqueReason(reasons, "请先更新 Cat‘s TV，再安装这个技能")
+		reasons = appendUniqueReason(reasons, "请先更新 Cat’s TV，再安装这个技能")
 	}
 	if status == "unsupported" || len(reasons) > 0 || r.Compatibility != nil {
 		r.Compatibility = &skillhub.Compatibility{Status: status, Reasons: reasons}
@@ -153,7 +153,7 @@ func (s *Service) InstallMarket(ctx context.Context, user, id, version string) (
 		return nil, e
 	}
 	if !marketClientCompatible(buildinfo.Current().Version, r.MinClientVersion) {
-		return nil, kernel.BadAuthRequest("请先更新 Cat‘s TV，再安装这个技能")
+		return nil, kernel.BadAuthRequest("请先更新 Cat’s TV，再安装这个技能")
 	}
 	c, e := marketClient()
 	if e != nil {

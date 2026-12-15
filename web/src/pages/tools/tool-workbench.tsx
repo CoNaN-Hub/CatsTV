@@ -141,7 +141,7 @@ export function ToolWorkbench({ tool, title, onBack, mediaKinds, initialSource, 
     const inFlight = useRef(false);
     const mounted = useRef(true);
     const observation = useRef<AbortController | null>(null);
-    const historyKey = scopedStorageKey(`beeftv:tools:history:${tool}`);
+    const historyKey = scopedStorageKey(`catstv:tools:history:${tool}`);
     const [source, setSource] = useState(initialSource);
     const [inputPreview, setInputPreview] = useState("");
     const [previewError, setPreviewError] = useState("");

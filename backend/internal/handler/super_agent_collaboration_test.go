@@ -14,13 +14,13 @@ import (
 // Hold the upstream material constant. The specialist must identify the
 // missing decision, choose a tool (or decline), and finish under real review.
 func TestFogLiveCollaboration(t *testing.T) {
-	if os.Getenv("BEEFTV_FOG_LIVE_COLLAB") != "1" {
+	if os.Getenv("CATSTV_FOG_LIVE_COLLAB") != "1" {
 		t.Skip("opt-in live specialist evaluation")
 	}
-	scenario := os.Getenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO")
-	model := os.Getenv("BEEFTV_SUPER_AGENT_EVAL_MODEL")
-	limit, err := strconv.Atoi(os.Getenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS"))
-	if err != nil || limit < 1 || limit > 10 || model == "" || !localcreation.ValidNativeModelID(model) || os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OUT") == "" {
+	scenario := os.Getenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO")
+	model := os.Getenv("CATSTV_SUPER_AGENT_EVAL_MODEL")
+	limit, err := strconv.Atoi(os.Getenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS"))
+	if err != nil || limit < 1 || limit > 10 || model == "" || !localcreation.ValidNativeModelID(model) || os.Getenv("CATSTV_SUPER_AGENT_EVAL_OUT") == "" {
 		t.Fatal("choose output, model and 1-10 calls")
 	}
 	material := "机位固定在桥西端，水面和两侧石墙有多次反射。导演要求独立核实仅靠单声道回声能否可靠辨位，若不可行，给出替代声音线索。"
@@ -30,10 +30,10 @@ func TestFogLiveCollaboration(t *testing.T) {
 		t.Fatal("choose fog-gap or fog-conflict")
 	}
 	live := &codexEval{Model: model, Limit: limit, run: localcreation.RunCodex}
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
 	// The fixed plan, upstream record and its review use three simulated steps.
 	steps := limit + 3
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", strconv.Itoa(steps))
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", strconv.Itoa(steps))
 	started, resumed, premature := false, false, false
 	expected := make(map[string]bool)
 	cli := &codexEval{Model: model, Limit: steps, fixture: true, run: func(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {
@@ -104,7 +104,7 @@ func TestFogLiveCollaboration(t *testing.T) {
 	live.mu.Lock()
 	defer live.mu.Unlock()
 	t.Logf("actual CLI calls %d/%d", live.calls, limit)
-	raw, err := os.ReadFile(os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OUT") + "/super-agent-p4.json")
+	raw, err := os.ReadFile(os.Getenv("CATSTV_SUPER_AGENT_EVAL_OUT") + "/super-agent-p4.json")
 	var report struct {
 		Cases []struct {
 			Status, CreativeReview string

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
 import { applyFetchedChannelModelCatalog } from "@/lib/channel-model-catalog";
-import { withChannels } from "@/lib/managed-beeftv-catalog";
+import { withChannels } from "@/lib/managed-catstv-catalog";
 import { mediaReviewModelOptions } from "@/lib/media-review-model";
 import { mergeSavedServiceChannel } from "@/lib/model-service-presets";
 import { backendProviderConfig } from "@/services/api/generation-task";

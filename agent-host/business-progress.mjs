@@ -5,7 +5,7 @@ const GOAL_TOOLS = new Set(['goal_team_run', 'goal_delivery_bind', 'goal_deliver
 const STAGES = new Set(['processing', 'downloading', 'saving', 'saved', 'binding', 'rendering', 'exporting', 'checking', 'observation_unavailable']);
 
 export function businessLifecycle(toolName, details) {
-  const progress = details?.beeftvProgress;
+  const progress = details?.catstvProgress;
   if (GOAL_TOOLS.has(toolName) && progress?.stage === 'delegating' && Array.isArray(progress.goalTeam?.tasks)) {
     return { type: 'lifecycle', phase: 'business', toolName, stage: 'delegating', goalTeam: progress.goalTeam };
   }

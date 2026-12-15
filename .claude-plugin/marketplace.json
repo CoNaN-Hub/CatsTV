@@ -1,11 +1,11 @@
 {
-  "name": "beeftv",
-  "owner": { "name": "Cat‘s TV" },
+  "name": "catstv",
+  "owner": { "name": "Cat’s TV" },
   "plugins": [
     {
-      "name": "beeftv-skills",
-      "source": "./plugins/beeftv-skills",
-      "description": "在 Cat‘s TV 画布上创作，查找创作技能并协助作者准备投稿。",
+      "name": "catstv-skills",
+      "source": "./plugins/catstv-skills",
+      "description": "在 Cat’s TV 画布上创作，查找创作技能并协助作者准备投稿。",
       "version": "0.1.0"
     }
   ]

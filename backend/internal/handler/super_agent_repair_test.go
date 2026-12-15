@@ -13,10 +13,10 @@ import (
 func TestFogRepair(t *testing.T) { runFogRepair(t, t.TempDir(), nil) }
 
 func TestFogRepairLive(t *testing.T) {
-	if os.Getenv("BEEFTV_FOG_REPAIR_LIVE") != "1" {
+	if os.Getenv("CATSTV_FOG_REPAIR_LIVE") != "1" {
 		t.Skip("opt-in fault injection")
 	}
-	model, out := os.Getenv("BEEFTV_SUPER_AGENT_EVAL_MODEL"), os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OUT")
+	model, out := os.Getenv("CATSTV_SUPER_AGENT_EVAL_MODEL"), os.Getenv("CATSTV_SUPER_AGENT_EVAL_OUT")
 	if model == "" || !localcreation.ValidNativeModelID(model) || out == "" {
 		t.Fatal("select model and output")
 	}
@@ -31,10 +31,10 @@ func runFogRepair(t *testing.T, out string, live *codexEval) {
 	if live != nil {
 		model = live.Model
 	}
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "fog-repair")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "10")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "fog-repair")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "10")
 	first, replanned, light, recap := true, false, 0, 0
 	cli := &codexEval{Model: model, Limit: 10, fixture: true, run: func(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {
 		if first {

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/outbound"
@@ -213,7 +213,7 @@ func ValidateResolvedImageCapability(repo *repository.Repository, readLocalConfi
 }
 
 func ResolveImageCapability(repo *repository.Repository, readLocalConfig func() ([]byte, error), input *Input) error {
-	if input.Config.CredentialRef == beeftv.CredentialRef {
+	if input.Config.CredentialRef == catstv.CredentialRef {
 		body, err := readLocalConfig()
 		if err != nil {
 			return err
@@ -297,7 +297,7 @@ func ValidateResolvedVideoCapabilityContext(ctx context.Context, repo *repositor
 }
 
 func ResolveVideoCapability(ctx context.Context, repo *repository.Repository, readLocalConfig func() ([]byte, error), input *Input) error {
-	if input.Config.CredentialRef == beeftv.CredentialRef {
+	if input.Config.CredentialRef == catstv.CredentialRef {
 		body, err := readLocalConfig()
 		if err != nil {
 			return err
@@ -310,7 +310,7 @@ func ResolveVideoCapability(ctx context.Context, repo *repository.Repository, re
 			}
 			config, _ := item.CapabilityConfig.(map[string]any)
 			rawVideo, _ := json.Marshal(config["video"])
-			video, valid := beeftv.NormalizeVersionedVideoCapability(rawVideo, *item.VideoCapabilitiesVersion)
+			video, valid := catstv.NormalizeVersionedVideoCapability(rawVideo, *item.VideoCapabilitiesVersion)
 			if !valid {
 				continue
 			}
@@ -354,7 +354,7 @@ func ResolveVideoCapability(ctx context.Context, repo *repository.Repository, re
 			return nil
 		}
 		input.Config.CapabilityConfig = normalized
-		RestoreBeefTVSeedanceAudioControl(ctx, input.Config, normalized.Video)
+		RestoreCatsTVSeedanceAudioControl(ctx, input.Config, normalized.Video)
 		input.VideoCapability = normalized.Video
 		applyFixedVideoResolution(input, normalized.Video)
 		return nil
@@ -372,7 +372,7 @@ func ResolveVideoCapability(ctx context.Context, repo *repository.Repository, re
 		return errors.New("当前视频模型能力参数无效")
 	}
 	input.VideoCapability = normalized.Video
-	RestoreBeefTVSeedanceAudioControl(ctx, input.Config, normalized.Video)
+	RestoreCatsTVSeedanceAudioControl(ctx, input.Config, normalized.Video)
 	applyFixedVideoResolution(input, normalized.Video)
 	return nil
 }

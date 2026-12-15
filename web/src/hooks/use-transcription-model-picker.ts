@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 
 import type { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
-import { BeefTVConnectionChangedError } from "@/services/api/beeftv-connection";
+import { CatsTVConnectionChangedError } from "@/services/api/catstv-connection";
 import { getTranscriptionModels, type TimelineTranscriptionCreateRequest } from "@/services/api/timeline-tasks";
 
 const defaultModel = "base";
@@ -36,7 +36,7 @@ export function useTranscriptionModelPicker() {
             if (controller.signal.aborted) return;
             setModels([]);
             setSelection(current => current.startsWith(cloudPrefix) ? defaultModel : current);
-            if (!(error instanceof BeefTVConnectionChangedError)) {
+            if (!(error instanceof CatsTVConnectionChangedError)) {
                 setStatus({ message: error instanceof Error ? error.message : "读取转写模型失败。", error: true });
             }
         } finally {

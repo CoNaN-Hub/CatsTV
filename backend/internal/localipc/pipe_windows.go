@@ -29,11 +29,11 @@ func platformWorkspaceEndpoint(dataDir string) string {
 	if strings.TrimSpace(dataDir) == "" {
 		return ""
 	}
-	return `\\.\pipe\beeftv-ws-` + canonicalDataDirDigest(dataDir) + "-" + strconv.Itoa(os.Getpid())
+	return `\\.\pipe\catstv-ws-` + canonicalDataDirDigest(dataDir) + "-" + strconv.Itoa(os.Getpid())
 }
 
 func platformAgentHostEndpoint(randomID string) string {
-	return `\\.\pipe\beeftv-agent-` + sanitizeToken(randomID, 24) + "-" + strconv.Itoa(os.Getpid())
+	return `\\.\pipe\catstv-agent-` + sanitizeToken(randomID, 24) + "-" + strconv.Itoa(os.Getpid())
 }
 
 func validPlatformEndpoint(endpoint string) bool {
@@ -271,7 +271,7 @@ func (l *windowsPipeListener) Addr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0}
 }
 
-// DialContext connects to a local BeefTV Windows Named Pipe with anonymous SQOS
+// DialContext connects to a local CatsTV Windows Named Pipe with anonymous SQOS
 // so the pipe server cannot impersonate the caller's token.
 func DialContext(ctx context.Context, endpoint string) (net.Conn, error) {
 	endpoint = strings.TrimSpace(endpoint)

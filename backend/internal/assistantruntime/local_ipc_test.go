@@ -32,9 +32,9 @@ func testOpsPipeEndpoint(t *testing.T) string {
 }
 
 func TestRealNodeAgentHostOverLocalPipeWithBlockedLoopbackOps(t *testing.T) {
-	nodeBin := os.Getenv("BEEFTV_TEST_NODE")
+	nodeBin := os.Getenv("CATSTV_TEST_NODE")
 	if nodeBin == "" {
-		if bundled := "/Applications/BeefTV.app/Contents/MacOS/agent-host/runtime/bin/node"; runtime.GOOS == "darwin" {
+		if bundled := "/Applications/CatsTV.app/Contents/MacOS/agent-host/runtime/bin/node"; runtime.GOOS == "darwin" {
 			if _, statErr := os.Stat(bundled); statErr == nil {
 				nodeBin = bundled
 			}
@@ -83,7 +83,7 @@ func TestRealNodeAgentHostOverLocalPipeWithBlockedLoopbackOps(t *testing.T) {
 		if evalErr != nil {
 			sockDir = "/tmp"
 		}
-		t.Setenv("BEEFTV_AGENT_IPC_DIR", sockDir)
+		t.Setenv("CATSTV_AGENT_IPC_DIR", sockDir)
 	}
 	cfgBytes, _ := json.Marshal(HostConfig{HostCommand: nodeBin, HostArgs: []string{serverMJS}})
 	if err := os.WriteFile(filepath.Join(dataDir, hostConfigFile), cfgBytes, 0o600); err != nil {
@@ -153,7 +153,7 @@ func TestPipeModeStripsPortAndNeverFallsBackToLoopbackTCP(t *testing.T) {
 		if err != nil {
 			sockDir = "/tmp"
 		}
-		t.Setenv("BEEFTV_AGENT_IPC_DIR", sockDir)
+		t.Setenv("CATSTV_AGENT_IPC_DIR", sockDir)
 	}
 	host := fixtureHost(t, "http")
 	host.opts.HostToken = func() string { return "pipe-only-token" }
@@ -165,12 +165,12 @@ func TestPipeModeStripsPortAndNeverFallsBackToLoopbackTCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	childEnv := strings.Split(string(raw), "\n")
-	pipeVal := envValue(childEnv, "BEEFTV_AGENT_PIPE")
+	pipeVal := envValue(childEnv, "CATSTV_AGENT_PIPE")
 	if pipeVal == "" {
-		t.Fatal("expected non-empty BEEFTV_AGENT_PIPE in pipe mode")
+		t.Fatal("expected non-empty CATSTV_AGENT_PIPE in pipe mode")
 	}
-	if port := envValue(childEnv, "BEEFTV_AGENT_PORT"); port != "" {
-		t.Fatalf("pipe mode must not allocate or pass BEEFTV_AGENT_PORT, got %q", port)
+	if port := envValue(childEnv, "CATSTV_AGENT_PORT"); port != "" {
+		t.Fatalf("pipe mode must not allocate or pass CATSTV_AGENT_PORT, got %q", port)
 	}
 	if strings.Contains(host.Endpoint(), filepath.Base(pipeVal)) {
 		t.Fatalf("public Endpoint %q must not expose raw pipe name %q", host.Endpoint(), pipeVal)

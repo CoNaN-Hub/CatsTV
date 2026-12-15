@@ -23,7 +23,7 @@ func openMigrationFile(path string) (*os.File, error) {
 	for attempt := 0; ; attempt++ {
 		file, err := os.Open(path)
 		if fileInUse(err) && attempt == 2 {
-			return nil, fmt.Errorf("文件仍在使用中，请关闭其他 Cat‘s TV 窗口后重试: %w", err)
+			return nil, fmt.Errorf("文件仍在使用中，请关闭其他 Cat’s TV 窗口后重试: %w", err)
 		}
 		if err == nil || !fileInUse(err) || attempt == 2 {
 			return file, err

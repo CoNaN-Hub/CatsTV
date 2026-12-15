@@ -84,14 +84,14 @@ export function applyModelCatalogConnectionEdit(config: AiConfig, editing: Model
         const preset = presets.find(item => item.id === edit.presetId);
         if (edit.presetId && !preset) throw new Error("此 Key 预设与当前渠道地址不匹配");
         const value = enteredKey || preset?.apiKey?.trim();
-        if (!value || value === "__BEEFTV_REDACTED__") {
+        if (!value || value === "__CATSTV_REDACTED__") {
             throw new Error(preset ? "此连接隐藏了已保存的 Key，请重新输入 Key 后保存" : "请输入 API Key");
         }
         return apply({ apiKey: value, hasApiKey: true });
     }
 
     const label = edit.label.trim();
-    if (!label || !enteredKey || enteredKey === "__BEEFTV_REDACTED__") throw new Error("请填写自定义标签和新 Key");
+    if (!label || !enteredKey || enteredKey === "__CATSTV_REDACTED__") throw new Error("请填写自定义标签和新 Key");
     if (presets.some(preset => preset.name === label)) throw new Error("此渠道已有同名 Key 预设");
     // The local model configuration already encrypts channel credentials. The
     // disabled record has no models, and can only supply a Key to its owner at

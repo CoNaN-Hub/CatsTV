@@ -429,7 +429,7 @@ func TestRetentionSurvivesUnrelatedPluginChanges(t *testing.T) {
 		}
 	}
 	assertRetired("startup")
-	if _, err := runtime.Install(testPluginPackage(t, testManifest("unrelated-app", "1.0.0")), "unrelated-app.beeftv-plugin"); err != nil {
+	if _, err := runtime.Install(testPluginPackage(t, testManifest("unrelated-app", "1.0.0")), "unrelated-app.catstv-plugin"); err != nil {
 		t.Fatal(err)
 	}
 	assertRetired("after install")

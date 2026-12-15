@@ -1,6 +1,6 @@
 @import "./recent-canvases.css";
 
-.beeftv-home {
+.catstv-home {
     --home-scene: var(--user-page-bg);
     --home-frame: var(--user-surface);
     --home-ink: #1b1b1b;
@@ -17,7 +17,7 @@
     container-type: size;
 }
 
-.dark .beeftv-home {
+.dark .catstv-home {
     --home-scene: #111112;
     --home-frame: #151616;
     --home-ink: #f2f2f2;
@@ -28,7 +28,7 @@
     background: #171717;
 }
 
-.beeftv-home-scene {
+.catstv-home-scene {
     --connector: clamp(24px, 5.58cqh, 51px);
     --copy-width: min(900px, 90%);
     position: relative;
@@ -43,8 +43,8 @@
     isolation: isolate;
 }
 
-.beeftv-home-horizon,
-.beeftv-home-scene::before {
+.catstv-home-horizon,
+.catstv-home-scene::before {
     position: absolute;
     z-index: -1;
     inset: 0;
@@ -53,30 +53,30 @@
     pointer-events: none;
 }
 
-.beeftv-home-horizon {
+.catstv-home-horizon {
     z-index: -2;
     image-rendering: pixelated;
     filter: invert(1) saturate(.5);
 }
-.dark .beeftv-home-horizon { filter: none; }
+.dark .catstv-home-horizon { filter: none; }
 
-.beeftv-home-scene::before {
+.catstv-home-scene::before {
     content: "";
     opacity: .068;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.74' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.beeftv-home :is(a, button) {
+.catstv-home :is(a, button) {
     text-decoration: none;
     cursor: pointer;
 }
-.beeftv-home :is(a, button):focus-visible {
+.catstv-home :is(a, button):focus-visible {
     outline: 2px solid var(--home-ink);
     outline-offset: 4px;
 }
-.beeftv-home button:disabled { cursor: wait; }
+.catstv-home button:disabled { cursor: wait; }
 
-.beeftv-home-hero {
+.catstv-home-hero {
     position: relative;
     width: min(588px, 85cqw, max(280px, 65cqh));
     aspect-ratio: 16 / 9;
@@ -89,8 +89,8 @@
     transition: box-shadow .3s;
     container-type: inline-size;
 }
-.beeftv-home-hero:hover { box-shadow: 0 14px 34px -13px #000a, 0 0 0 1px #ffffff2b; }
-.beeftv-home-hero::after {
+.catstv-home-hero:hover { box-shadow: 0 14px 34px -13px #000a, 0 0 0 1px #ffffff2b; }
+.catstv-home-hero::after {
     position: absolute;
     inset: 0 2% auto;
     height: 1px;
@@ -100,7 +100,7 @@
     animation: home-gloss 7s ease-in-out infinite alternate;
 }
 @keyframes home-gloss { from { background-position: 20% 0; } to { background-position: -42% 0; } }
-.beeftv-home-display {
+.catstv-home-display {
     position: absolute;
     inset: 1px;
     display: grid;
@@ -111,7 +111,7 @@
     background-size: 18px 18px;
     background-position: 9px -1px;
 }
-.beeftv-home-shots {
+.catstv-home-shots {
     display: flex;
     width: 94.5%;
     align-items: center;
@@ -119,12 +119,12 @@
     gap: 3.55%;
     animation: home-reveal .42s var(--home-ease);
 }
-.beeftv-home-nodes {
+.catstv-home-nodes {
     width: 26%;
     stroke: currentColor;
     opacity: .32;
 }
-.beeftv-home-shot {
+.catstv-home-shot {
     position: relative;
     width: 100%;
     flex: 1 1 auto;
@@ -133,13 +133,13 @@
     border-radius: min(9px, 1.6cqw);
     background: #000;
 }
-.beeftv-home-shot + .beeftv-home-shot { flex: 0 0 30.4%; }
-.beeftv-home-shot > div { position: absolute; inset: 0; }
-.beeftv-home-shot .canvas-project-media :is(video, img) { object-fit: contain; background: #000; }
-.beeftv-home-folder-art .canvas-project-media :is(video, img),
-.beeftv-home-prompt .canvas-project-media img { width: 100%; height: 100%; object-fit: cover; }
+.catstv-home-shot + .catstv-home-shot { flex: 0 0 30.4%; }
+.catstv-home-shot > div { position: absolute; inset: 0; }
+.catstv-home-shot .canvas-project-media :is(video, img) { object-fit: contain; background: #000; }
+.catstv-home-folder-art .canvas-project-media :is(video, img),
+.catstv-home-prompt .canvas-project-media img { width: 100%; height: 100%; object-fit: cover; }
 
-.beeftv-home-resume-copy {
+.catstv-home-resume-copy {
     width: var(--copy-width);
     margin-top: clamp(30px, 7.6cqh, 69px);
     text-align: center;
@@ -149,13 +149,13 @@
     from { opacity: 0; transform: translateY(6px) scale(.988); }
     to { opacity: 1; transform: none; }
 }
-.beeftv-home-status {
+.catstv-home-status {
     color: var(--home-muted);
     font-size: 15px;
     line-height: 22px;
     font-variant-numeric: tabular-nums;
 }
-.beeftv-home-prompt {
+.catstv-home-prompt {
     display: grid;
     margin-top: clamp(9px, 1.65cqh, 16px);
     font-size: clamp(21px, 3.25cqw, 34px);
@@ -163,7 +163,7 @@
     line-height: 1.47;
     letter-spacing: -.025em;
 }
-.beeftv-home-prompt > :is(h1, textarea) {
+.catstv-home-prompt > :is(h1, textarea) {
     grid-area: 1 / 1;
     width: 100%;
     min-width: 0;
@@ -177,7 +177,7 @@
     letter-spacing: inherit;
     text-align: center;
 }
-.beeftv-home-prompt h1 {
+.catstv-home-prompt h1 {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -185,8 +185,8 @@
     white-space: nowrap;
     pointer-events: none;
 }
-.beeftv-home-prompt h1 > span,
-.beeftv-home-prompt .beeftv-home-kinds > span {
+.catstv-home-prompt h1 > span,
+.catstv-home-prompt .catstv-home-kinds > span {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -197,10 +197,10 @@
     border-radius: .35em;
     background: var(--home-glass);
 }
-.beeftv-home-prompt h1 .beeftv-home-kinds { padding: 0; background: none; gap: .14em; }
-.beeftv-home-prompt h1 > span:first-child { flex: 0 1 auto; }
-.beeftv-home-prompt h1 b { min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
-.beeftv-home-prompt h1 i {
+.catstv-home-prompt h1 .catstv-home-kinds { padding: 0; background: none; gap: .14em; }
+.catstv-home-prompt h1 > span:first-child { flex: 0 1 auto; }
+.catstv-home-prompt h1 b { min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
+.catstv-home-prompt h1 i {
     display: block;
     width: 1.18em;
     height: 1.18em;
@@ -209,7 +209,7 @@
     border-radius: .29em;
     box-shadow: 0 0 0 1px #ffffff44;
 }
-.beeftv-home-prompt textarea {
+.catstv-home-prompt textarea {
     position: relative;
     field-sizing: content;
     min-height: 1.47em;
@@ -218,11 +218,11 @@
     resize: none;
     caret-color: var(--home-ink);
 }
-.beeftv-home-prompt textarea::placeholder { color: transparent; }
-.beeftv-home-prompt:focus-within h1 { visibility: hidden; }
-.beeftv-home-prompt textarea:focus::placeholder { color: var(--home-muted); }
+.catstv-home-prompt textarea::placeholder { color: transparent; }
+.catstv-home-prompt:focus-within h1 { visibility: hidden; }
+.catstv-home-prompt textarea:focus::placeholder { color: var(--home-muted); }
 
-.beeftv-home-actions {
+.catstv-home-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -232,18 +232,18 @@
     gap: 12px 6px;
     font-size: 14px;
 }
-.beeftv-home-action-group, .beeftv-home-start, .beeftv-home-continue {
+.catstv-home-action-group, .catstv-home-start, .catstv-home-continue {
     display: inline-flex;
     align-items: center;
     gap: 8px;
 }
-.beeftv-home-action-group { flex-wrap: wrap; margin-left: auto; gap: 12px; }
-.beeftv-home-start, .beeftv-home .beeftv-home-mic {
+.catstv-home-action-group { flex-wrap: wrap; margin-left: auto; gap: 12px; }
+.catstv-home-start, .catstv-home .catstv-home-mic {
     color: var(--home-muted);
     transition: color .2s;
 }
-.beeftv-home .beeftv-home-start:hover, .beeftv-home .beeftv-home-mic:hover { color: var(--home-ink); }
-.beeftv-home-continue {
+.catstv-home .catstv-home-start:hover, .catstv-home .catstv-home-mic:hover { color: var(--home-ink); }
+.catstv-home-continue {
     justify-content: center;
     min-width: 100px;
     height: 40px;
@@ -256,33 +256,33 @@
     font-weight: 550;
     transition: transform .25s var(--home-ease), box-shadow .25s;
 }
-.beeftv-home .beeftv-home-continue:hover {
+.catstv-home .catstv-home-continue:hover {
     transform: translateY(-1px);
     box-shadow: 0 0 0 5px var(--home-glass);
     color: var(--home-scene);
 }
-.beeftv-home-continue:active { transform: scale(.97); }
-.beeftv-home-actions svg { transition: transform .24s var(--home-ease); }
-.beeftv-home-actions :is(a, .beeftv-home-continue):hover svg { transform: translateX(3px); }
+.catstv-home-continue:active { transform: scale(.97); }
+.catstv-home-actions svg { transition: transform .24s var(--home-ease); }
+.catstv-home-actions :is(a, .catstv-home-continue):hover svg { transform: translateX(3px); }
 
 @media (max-width: 1023px) {
-    .beeftv-home { padding-left: 8px; }
-    .beeftv-home-scene { padding-top: max(56px, 50cqh - 24cqw - 156px); }
+    .catstv-home { padding-left: 8px; }
+    .catstv-home-scene { padding-top: max(56px, 50cqh - 24cqw - 156px); }
 }
 @container (max-width: 720px) {
-    .beeftv-home-prompt h1 { flex-wrap: wrap; text-wrap: wrap; row-gap: 5px; }
-    .beeftv-home-prompt h1 > span:first-child { flex: none; }
-    .beeftv-home-prompt h1 b { max-width: 40cqw; }
-    .beeftv-home-resume-copy { margin-top: 44px; }
+    .catstv-home-prompt h1 { flex-wrap: wrap; text-wrap: wrap; row-gap: 5px; }
+    .catstv-home-prompt h1 > span:first-child { flex: none; }
+    .catstv-home-prompt h1 b { max-width: 40cqw; }
+    .catstv-home-resume-copy { margin-top: 44px; }
 }
 @container (max-width: 400px) {
-    .beeftv-home-actions { font-size: 13px; }
-    .beeftv-home-prompt h1 .beeftv-home-kinds { display: none; }
-    .beeftv-home-action-group { gap: 5px; }
-    .beeftv-home-continue { min-width: 84px; padding: 0 10px; }
+    .catstv-home-actions { font-size: 13px; }
+    .catstv-home-prompt h1 .catstv-home-kinds { display: none; }
+    .catstv-home-action-group { gap: 5px; }
+    .catstv-home-continue { min-width: 84px; padding: 0 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .beeftv-home .beeftv-home-scene *,
-    .beeftv-home .beeftv-home-scene *::after,
-    .beeftv-home .beeftv-home-scene *::before { animation: none; transition: none; }
+    .catstv-home .catstv-home-scene *,
+    .catstv-home .catstv-home-scene *::after,
+    .catstv-home .catstv-home-scene *::before { animation: none; transition: none; }
 }

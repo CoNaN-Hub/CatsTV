@@ -2,7 +2,7 @@ import { LL2_CHANNEL_ID, YSDUI_CHANNEL_ID } from "@/lib/builtin-service-presets"
 import { channelAllowsEmptyAPIKey, servicePresetFor } from "@/lib/model-service-presets";
 import { localCreationChannelId } from "@/lib/creation-channels";
 import type { LocalCreationProvider } from "@/services/api/local-creation";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, isChannelModelEnabled, type ModelChannel } from "@/stores/use-config-store";
+import { channelHasGenerationCredential, isBuiltinCatsTVChannel, isChannelModelEnabled, type ModelChannel } from "@/stores/use-config-store";
 import type { ModelChannelDisplayPreferences } from "@/stores/use-creation-preferences-store";
 
 export function modelChannelConfigured(channel: ModelChannel, model?: string) {
@@ -44,7 +44,7 @@ export function modelPlatformIcon(channel: ModelChannel) {
 
 export function modelChannelGroup(channel: ModelChannel, preset = servicePresetFor(channel)): ModelChannelGroup {
     if (preset === LL2_CHANNEL_ID || preset === YSDUI_CHANNEL_ID || channel.interfaceType?.startsWith("newapi-")) return "gateway";
-    if (isBuiltinBeefTVChannel(channel) || preset === "openai" || preset === "gemini" || preset === "ark") return "official";
+    if (isBuiltinCatsTVChannel(channel) || preset === "openai" || preset === "gemini" || preset === "ark") return "official";
 
     if (channel.ownerPluginId || modelPlatformIcon(channel)) return "platform";
     return channel.scope === "system" ? "official" : "custom";

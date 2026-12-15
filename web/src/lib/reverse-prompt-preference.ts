@@ -3,8 +3,8 @@ import { onStorageNamespaceChange, scopedLocalStorage } from "@/lib/user-scope";
 
 export type ReversePromptKind = "image" | "video";
 
-export const CUSTOM_IMAGE_REVERSE_PROMPT_KEY = "beeftv.reversePrompt.image";
-export const CUSTOM_VIDEO_REVERSE_PROMPT_KEY = "beeftv.reversePrompt.video";
+export const CUSTOM_IMAGE_REVERSE_PROMPT_KEY = "catstv.reversePrompt.image";
+export const CUSTOM_VIDEO_REVERSE_PROMPT_KEY = "catstv.reversePrompt.video";
 
 const changeListeners = new Set<() => void>();
 

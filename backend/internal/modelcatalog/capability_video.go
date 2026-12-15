@@ -135,7 +135,7 @@ func defaultVideoCapabilityConfig(protocol string, modelName string) *VideoCapab
 	}
 	if protocol == string(model.ChannelInterfaceNewAPIChannel2) {
 		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
-		if contract, ok := providerpreset.BeefTVVideoContract(modelName); ok && contract.Protocol == protocol && contract.RequiresHTTPReferences && len(contract.Operations) > 0 {
+		if contract, ok := providerpreset.CatsTVVideoContract(modelName); ok && contract.Protocol == protocol && contract.RequiresHTTPReferences && len(contract.Operations) > 0 {
 			video.Operations = append([]string(nil), contract.Operations...)
 			for kind, limit := range contract.MaxReferences {
 				switch kind {

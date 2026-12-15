@@ -19,7 +19,7 @@ func officialCatalogVideo(t *testing.T) json.RawMessage {
 	}`)
 }
 
-func TestOverlayCatalogVideoCapabilitiesMatchesOfficialBeefTVContract(t *testing.T) {
+func TestOverlayCatalogVideoCapabilitiesMatchesOfficialCatsTVContract(t *testing.T) {
 	raw := officialCatalogVideo(t)
 	version := " 1 "
 	items := OverlayCatalogVideoCapabilities([]ChannelModelCatalogItem{{
@@ -69,9 +69,9 @@ func TestMergeCatalogExtrasEnrichesAndAppends(t *testing.T) {
 	}
 }
 
-func TestLoadChannelModelCatalogCustomGeminiAndBeefTV(t *testing.T) {
+func TestLoadChannelModelCatalogCustomGeminiAndCatsTV(t *testing.T) {
 	raw := officialCatalogVideo(t)
-	beefTVBody, err := json.Marshal(map[string]any{
+	catsTVBody, err := json.Marshal(map[string]any{
 		"data": []map[string]any{{
 			"id": "doubao-seedance-2-0", "display_name": "Seedance 2.0", "model_type": "video",
 			"video_capabilities": json.RawMessage(raw), "video_capabilities_version": "gateway-1",
@@ -110,21 +110,21 @@ func TestLoadChannelModelCatalogCustomGeminiAndBeefTV(t *testing.T) {
 	}
 
 	beef, err := LoadChannelModelCatalog(context.Background(), func(context.Context, string, string, string, []ChannelHeader) ([]byte, error) {
-		return beefTVBody, nil
+		return catsTVBody, nil
 	}, "https://beeftv.app/v1", "openai", "k", nil, nil)
 	if err != nil || len(beef) != 1 || beef[0].ID != "doubao-seedance-2-0" || beef[0].VideoCapabilitiesVersion == nil || *beef[0].VideoCapabilitiesVersion != "gateway-1" {
-		t.Fatalf("beeftv catalog = %#v %v", beef, err)
+		t.Fatalf("catstv catalog = %#v %v", beef, err)
 	}
 	want, ok := NormalizeCatalogVideoCapability(raw)
 	if !ok {
-		t.Fatal("official contract rejected BeefTV fixture")
+		t.Fatal("official contract rejected CatsTV fixture")
 	}
 	wantRaw, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(beef[0].VideoCapabilities, wantRaw) {
-		t.Fatalf("BeefTV overlay drifted: got %s", beef[0].VideoCapabilities)
+		t.Fatalf("CatsTV overlay drifted: got %s", beef[0].VideoCapabilities)
 	}
 }
 

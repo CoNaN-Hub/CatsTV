@@ -19,7 +19,7 @@ const (
 )
 
 const (
-	DefaultBrandName = "Cat‘s TV"
+	DefaultBrandName = "Cat’s TV"
 	DefaultBrandSlug = "cats-tv"
 	DefaultSkinID    = "classic"
 	DefaultLogoURL   = "/logo.svg"

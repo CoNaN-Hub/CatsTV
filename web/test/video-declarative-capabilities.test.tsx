@@ -377,7 +377,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
 
         const channel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             baseUrl: "https://beeftv.app/v1",
             models: ["opaque-legacy-cache", "opaque-explicit-off"],
         });

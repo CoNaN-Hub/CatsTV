@@ -33,7 +33,7 @@ beforeAll(async () => {
         return new Response(`<!doctype html><meta charset="UTF-8">${extraHead}<div id="root"></div><script type="module" src="/harness.js"></script>`, { headers: { "Content-Type": "text/html" } });
     } });
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
-    browser = process.env.BEEFTV_TEST_BROWSER === "webkit"
+    browser = process.env.CATSTV_TEST_BROWSER === "webkit"
         ? await webkit.launch({ headless: true })
         : await chromium.launch({ executablePath, headless: true });
 }, 60_000);

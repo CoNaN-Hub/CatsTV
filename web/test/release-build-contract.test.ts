@@ -72,7 +72,7 @@ describe("desktop release build contract", () => {
     test("keeps published deployment aligned with binaries present in public source", () => {
         const workflow = readFileSync(resolve(root, ".github/workflows/publish-images.yml"), "utf8");
         expect(workflow).not.toContain("cmd/host-updater");
-        expect(workflow).not.toContain("beeftv-host-updater");
+        expect(workflow).not.toContain("catstv-host-updater");
         expect(workflow).not.toContain("docker-compose.deploy.yml");
 
         for (const name of ["docker-compose.server.yml", "docker-compose.deploy.yml"]) {
@@ -87,7 +87,7 @@ describe("desktop release build contract", () => {
     });
 
     test("locks the release version and injects Go build metadata", () => {
-        const script = readFileSync(resolve(root, "scripts/build-beeftv-release.sh"), "utf8");
+        const script = readFileSync(resolve(root, "scripts/build-catstv-release.sh"), "utf8");
         const version = readFileSync(resolve(root, "VERSION"), "utf8").trim();
 
         expect(version).toMatch(/^v\d+\.\d+\.\d+/);
@@ -105,15 +105,15 @@ describe("desktop release build contract", () => {
         expect(script).toContain('sh "$ROOT_DIR/plugin-packages/build-packages.sh" "$PLUGIN_RESOURCE_DIR"');
         expect(script).toContain('sh "$ROOT_DIR/plugin-packages/build-packages.sh" "$LINUX_BUNDLE/plugin-packages"');
         const packageBuilder = readFileSync(resolve(root, "plugin-packages/build-packages.sh"), "utf8");
-        expect(packageBuilder).toContain('output_file="$output_dir/$package_id.beeftv-plugin"');
+        expect(packageBuilder).toContain('output_file="$output_dir/$package_id.catstv-plugin"');
     });
 
     test("keeps every source file required by the local release gate", () => {
-        const gate = readFileSync(resolve(root, "scripts/verify-beeftv-local-release.sh"), "utf8");
+        const gate = readFileSync(resolve(root, "scripts/verify-catstv-local-release.sh"), "utf8");
         const exporter = readFileSync(resolve(root, "scripts/public-release-export.sh"), "utf8");
 
-        expect(gate).toContain("web/scripts/beeftv-local-network-audit.mjs");
-        expect(existsSync(resolve(root, "web/scripts/beeftv-local-network-audit.mjs"))).toBe(true);
-        expect(exporter).toContain("--include='web/scripts/beeftv-local-network-audit.mjs'");
+        expect(gate).toContain("web/scripts/catstv-local-network-audit.mjs");
+        expect(existsSync(resolve(root, "web/scripts/catstv-local-network-audit.mjs"))).toBe(true);
+        expect(exporter).toContain("--include='web/scripts/catstv-local-network-audit.mjs'");
     });
 });

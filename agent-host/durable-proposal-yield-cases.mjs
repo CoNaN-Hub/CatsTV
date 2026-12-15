@@ -20,7 +20,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 // Only the model and Go HTTP business boundary are local, synthetic stand-ins.
 async function fixture(t, { calls = [propose], reject = false, isError = false, beforeProposal, completeTurn, onRequest, mixedGoal = false,
   linkedStoryboard = false } = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-proposal-yield-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-proposal-yield-'));
   const draftNode = { id: 'draft', type: 'text', metadata: { content: '' } };
   const state = { posts: [], issued: 0, revision: 1, completions: [], models: [], draftNode };
   let storyboard;

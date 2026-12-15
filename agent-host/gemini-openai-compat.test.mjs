@@ -13,14 +13,14 @@ import { providerRegistration } from './canvas-turn.mjs';
 import { createDurableSessionStore } from './durable-session-owner.mjs';
 
 test('official Gemini compatibility sends neither optional OpenAI field', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-gemini-compat-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-gemini-compat-'));
   const api = 'openai-completions';
   const modelId = 'gemini-3.5-flash-lite';
   const baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai';
   const payloads = [];
   const originalFetch = globalThis.fetch;
-  const originalKey = process.env.BEEFTV_AGENT_API_KEY;
-  process.env.BEEFTV_AGENT_API_KEY = 'test-token';
+  const originalKey = process.env.CATSTV_AGENT_API_KEY;
+  process.env.CATSTV_AGENT_API_KEY = 'test-token';
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;
     assert.equal(url, baseUrl + '/chat/completions');
@@ -56,21 +56,21 @@ test('official Gemini compatibility sends neither optional OpenAI field', async 
   } finally {
     await store?.disposeAll();
     globalThis.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-    else process.env.BEEFTV_AGENT_API_KEY=originalKey;
+    if (originalKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+    else process.env.CATSTV_AGENT_API_KEY=originalKey;
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
 
 test('official Gemini executes complete tool calls and replays their thought signatures', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-gemini-tool-stop-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-gemini-tool-stop-'));
   const baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai';
   const modelId = 'gemini-3.5-flash-lite';
   const originalFetch = globalThis.fetch;
-  const previousBase = process.env.BEEFTV_AGENT_BASE_URL;
-  const previousKey = process.env.BEEFTV_AGENT_API_KEY;
-  process.env.BEEFTV_AGENT_BASE_URL = baseUrl;
-  process.env.BEEFTV_AGENT_API_KEY = 'test-token';
+  const previousBase = process.env.CATSTV_AGENT_BASE_URL;
+  const previousKey = process.env.CATSTV_AGENT_API_KEY;
+  process.env.CATSTV_AGENT_BASE_URL = baseUrl;
+  process.env.CATSTV_AGENT_API_KEY = 'test-token';
   let executions = 0;
   const requests = [];
   const signature = 'provider-issued-signature';
@@ -118,10 +118,10 @@ test('official Gemini executes complete tool calls and replays their thought sig
   } finally {
     await store?.disposeAll();
     globalThis.fetch = originalFetch;
-    if (previousBase === undefined) delete process.env.BEEFTV_AGENT_BASE_URL;
-    else process.env.BEEFTV_AGENT_BASE_URL=previousBase;
-    if (previousKey === undefined) delete process.env.BEEFTV_AGENT_API_KEY;
-    else process.env.BEEFTV_AGENT_API_KEY=previousKey;
+    if (previousBase === undefined) delete process.env.CATSTV_AGENT_BASE_URL;
+    else process.env.CATSTV_AGENT_BASE_URL=previousBase;
+    if (previousKey === undefined) delete process.env.CATSTV_AGENT_API_KEY;
+    else process.env.CATSTV_AGENT_API_KEY=previousKey;
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });

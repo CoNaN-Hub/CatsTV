@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	localasset "infinite-canvas/backend/internal/asset"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/outbound"
@@ -177,7 +177,7 @@ func ReconcileProviderCancellation(ctx context.Context, repo *repository.Reposit
 			kind = "upscale"
 		}
 		qCtx := WithRequestKind(queryCtx, "poll")
-		var projection beeftv.MediaTask
+		var projection catstv.MediaTask
 		projection, err = managedMediaClient(qCtx, input.Config).Query(qCtx, taskRef, kind)
 		if err == nil {
 			providerStatus = projection.Status
@@ -401,7 +401,7 @@ func stringAnyValue(value any) string {
 	}
 }
 
-func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (map[string]any, error) {
+func ResolveManagedCatsTVSecrets(input map[string]any, beef *catstv.Service, readLocalConfig func() ([]byte, error)) (map[string]any, error) {
 	if input == nil {
 		return input, nil
 	}
@@ -412,12 +412,12 @@ func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, rea
 	channelID := strings.TrimSpace(stringAnyValue(config["channelId"]))
 	credentialRef := strings.TrimSpace(stringAnyValue(config["credentialRef"]))
 	baseURL := strings.TrimSpace(stringAnyValue(config["baseUrl"]))
-	explicitManaged := credentialRef == beeftv.CredentialRef || channelID == beeftv.ChannelID
-	if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) && !HasLegacyBeefTVKey(channelID, baseURL, beef, readLocalConfig) {
+	explicitManaged := credentialRef == catstv.CredentialRef || channelID == catstv.ChannelID
+	if !explicitManaged && !catstv.IsManagedChannel(channelID, credentialRef, baseURL) && !HasLegacyCatsTVKey(channelID, baseURL, beef, readLocalConfig) {
 		return input, nil
 	}
 	incomingKey := strings.TrimSpace(stringAnyValue(config["apiKey"]))
-	apiKey, resolvedBase, accountID, tokenID, err := LookupBeefTVCredential(beef, readLocalConfig)
+	apiKey, resolvedBase, accountID, tokenID, err := LookupCatsTVCredential(beef, readLocalConfig)
 	if err != nil {
 		if !explicitManaged && incomingKey != "" {
 			return input, nil
@@ -442,14 +442,14 @@ func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, rea
 			next[key] = value
 		}
 	}
-	if channelID == beeftv.ChannelID {
+	if channelID == catstv.ChannelID {
 		delete(next, "channelId")
 	}
 	next["apiKey"] = apiKey
-	if strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == beeftv.ChannelID || credentialRef == beeftv.CredentialRef {
+	if strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == catstv.ChannelID || credentialRef == catstv.CredentialRef {
 		next["baseUrl"] = resolvedBase
 	}
-	next["credentialRef"] = beeftv.CredentialRef
+	next["credentialRef"] = catstv.CredentialRef
 	if accountID != "" {
 		next["managedAccountId"] = accountID
 	}
@@ -460,7 +460,7 @@ func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, rea
 	return input, nil
 }
 
-func LookupBeefTVCredential(beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (apiKey, baseURL, accountID, tokenID string, err error) {
+func LookupCatsTVCredential(beef *catstv.Service, readLocalConfig func() ([]byte, error)) (apiKey, baseURL, accountID, tokenID string, err error) {
 	if beef != nil {
 		if beef.HasManagedCredential() {
 			cred, resolveErr := beef.Resolve()
@@ -492,10 +492,10 @@ func LookupBeefTVCredential(beef *beeftv.Service, readLocalConfig func() ([]byte
 		return "", "", "", "", nil
 	}
 	for _, channel := range config.Channels {
-		if channel.ID == beeftv.ChannelID && strings.TrimSpace(channel.APIKey) != "" {
+		if channel.ID == catstv.ChannelID && strings.TrimSpace(channel.APIKey) != "" {
 			base := strings.TrimSpace(channel.BaseURL)
 			if base == "" {
-				base = beeftv.ProductionOrigin
+				base = catstv.ProductionOrigin
 			}
 			return channel.APIKey, base, "", "", nil
 		}
@@ -503,24 +503,24 @@ func LookupBeefTVCredential(beef *beeftv.Service, readLocalConfig func() ([]byte
 	return "", "", "", "", nil
 }
 
-func HasLegacyBeefTVKey(channelID, baseURL string, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) bool {
-	if !beeftv.IsManagedChannel(channelID, "", baseURL) {
+func HasLegacyCatsTVKey(channelID, baseURL string, beef *catstv.Service, readLocalConfig func() ([]byte, error)) bool {
+	if !catstv.IsManagedChannel(channelID, "", baseURL) {
 		return false
 	}
-	apiKey, _, _, _, err := LookupBeefTVCredential(beef, readLocalConfig)
+	apiKey, _, _, _, err := LookupCatsTVCredential(beef, readLocalConfig)
 	return err == nil && apiKey != ""
 }
 
-func ResolveChannelModelsRequest(input *ChannelModelsRequest, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) error {
+func ResolveChannelModelsRequest(input *ChannelModelsRequest, beef *catstv.Service, readLocalConfig func() ([]byte, error)) error {
 	if input == nil {
 		return nil
 	}
-	explicitManaged := strings.TrimSpace(input.CredentialRef) == beeftv.CredentialRef || strings.TrimSpace(input.ChannelID) == beeftv.ChannelID
-	if !explicitManaged && !beeftv.IsManagedChannel(input.ChannelID, input.CredentialRef, input.BaseURL) {
+	explicitManaged := strings.TrimSpace(input.CredentialRef) == catstv.CredentialRef || strings.TrimSpace(input.ChannelID) == catstv.ChannelID
+	if !explicitManaged && !catstv.IsManagedChannel(input.ChannelID, input.CredentialRef, input.BaseURL) {
 		return nil
 	}
 	incomingKey := strings.TrimSpace(input.APIKey)
-	apiKey, baseURL, _, _, err := LookupBeefTVCredential(beef, readLocalConfig)
+	apiKey, baseURL, _, _, err := LookupCatsTVCredential(beef, readLocalConfig)
 	if err != nil {
 		if !explicitManaged && incomingKey != "" {
 			return nil
@@ -532,18 +532,18 @@ func ResolveChannelModelsRequest(input *ChannelModelsRequest, beef *beeftv.Servi
 	}
 	input.APIKey = apiKey
 	input.BaseURL = baseURL
-	input.CredentialRef = beeftv.CredentialRef
+	input.CredentialRef = catstv.CredentialRef
 	return nil
 }
 
-func ResolveCustomRelayKey(targetURL, incoming string, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (string, error) {
+func ResolveCustomRelayKey(targetURL, incoming string, beef *catstv.Service, readLocalConfig func() ([]byte, error)) (string, error) {
 	if strings.TrimSpace(incoming) != "" {
 		return incoming, nil
 	}
 	if beef != nil && beef.HasManagedCredential() && !SameCredentialOrigin(targetURL, beef.Origin()) {
 		return incoming, nil
 	}
-	apiKey, baseURL, _, _, err := LookupBeefTVCredential(beef, readLocalConfig)
+	apiKey, baseURL, _, _, err := LookupCatsTVCredential(beef, readLocalConfig)
 	if err != nil {
 		return "", err
 	}
@@ -573,7 +573,7 @@ func UpscaleConfig(name string, lookupCred func() (string, string, string, strin
 	if key == "" {
 		return Config{}, BadAuthRequest("请先连接官方算力账号")
 	}
-	return Config{BaseURL: base, APIKey: key, CredentialRef: beeftv.CredentialRef, Model: name, InterfaceType: "newapi"}, nil
+	return Config{BaseURL: base, APIKey: key, CredentialRef: catstv.CredentialRef, Model: name, InterfaceType: "newapi"}, nil
 }
 
 func fetchUpstreamUpscaleModes(ctx context.Context, lookupCred func() (string, string, string, string, error), bindRuntime func(context.Context, CallMeta) context.Context) ([]topaz.Mode, int) {
@@ -685,7 +685,7 @@ func BuildMediaUpscaleTaskPayload(ctx context.Context, user string, request topa
 		return Input{}, nil, err
 	}
 	config := payload["config"].(map[string]any)
-	config["credentialRef"] = beeftv.CredentialRef
+	config["credentialRef"] = catstv.CredentialRef
 	payload["metadata"] = map[string]any{"clientOperationId": request.ClientOperationID, "nodeId": request.NodeID, "source": "canvas", "operation": "media.upscale.topaz"}
 	return input, payload, nil
 }

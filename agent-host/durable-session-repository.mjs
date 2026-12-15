@@ -392,7 +392,7 @@ export function createDurableSessionRepository({
       type: 'write',
       requestId: `event:${requestId}`,
       entry: {
-        kind: `beeftv.${cleanKind}`,
+        kind: `catstv.${cleanKind}`,
         data,
         model: [{
           role: 'user',

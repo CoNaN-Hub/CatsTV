@@ -40,7 +40,7 @@ func TestLocalWorkflowChecksSwitchesBeforeReusingCredentials(t *testing.T) {
 // Workflows saved before v2.2.0 recorded the official channel as "@beefapi".
 // They must keep running on the official channel and show its models.
 func TestWorkflowsSavedUnderTheFormerOfficialIDStayOfficial(t *testing.T) {
-	for _, id := range []string{"@beeftv", "@beefapi"} {
+	for _, id := range []string{"@catstv", "@beefapi"} {
 		if !IsOfficialWorkflowChannel(id) {
 			t.Fatalf("%s is not treated as the official channel", id)
 		}

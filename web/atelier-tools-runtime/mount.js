@@ -13,11 +13,11 @@ function setTheme(value) {
   document.documentElement.dataset.theme = theme;
   document.body.classList.toggle("dark", theme === "dark");
   host.dataset.studioContent = theme;
-  window.dispatchEvent(new Event("beeftv-theme"));
+  window.dispatchEvent(new Event("catstv-theme"));
 }
 function listenTheme(notify) {
-  window.addEventListener("beeftv-theme", notify);
-  return () => window.removeEventListener("beeftv-theme", notify);
+  window.addEventListener("catstv-theme", notify);
+  return () => window.removeEventListener("catstv-theme", notify);
 }
 if (manifest) document.documentElement.dataset.tool = id;
 host.classList.add("studio-main");
@@ -69,7 +69,7 @@ const generation = attachAtelierGeneration({
     return { url, _assetId: entry.id };
   },
 });
-globalThis.__beeftvAtelierGeneration = generation;
+globalThis.__catstvAtelierGeneration = generation;
 
 function notify(type, details = {}) {
   connection?.postMessage({ type, ...details });
@@ -92,13 +92,13 @@ async function reportLocalModelStatus(models) {
 
 function request(action, payload = {}) {
   if (!connection) {
-    return Promise.reject(new Error("请从 Cat‘s TV 打开工具。"));
+    return Promise.reject(new Error("请从 Cat’s TV 打开工具。"));
   }
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       waiting.delete(requestId);
-      reject(new Error("Cat‘s TV 操作超时。"));
+      reject(new Error("Cat’s TV 操作超时。"));
     }, 180_000);
     waiting.set(requestId, { resolve, reject, timer });
     try {
@@ -123,7 +123,7 @@ window.addEventListener("message", (event) => {
   initialSource = event.data.initialSource instanceof File ? event.data.initialSource : undefined;
   connection.addEventListener("message", ({ data }) => {
     if (data?.type === "theme") { setTheme(data.theme); return; }
-    if (data?.type === "models-changed") { window.dispatchEvent(new Event("beeftv-models-changed")); return; }
+    if (data?.type === "models-changed") { window.dispatchEvent(new Event("catstv-models-changed")); return; }
     if (data?.type === "source") {
       if (!(data.file instanceof File)) {
         notify("source-unavailable");
@@ -141,7 +141,7 @@ window.addEventListener("message", (event) => {
     if (data.ok === true) {
       pending.resolve(data.value);
     } else {
-      pending.reject(new Error(String(data.error || "Cat‘s TV 操作失败。")));
+      pending.reject(new Error(String(data.error || "Cat’s TV 操作失败。")));
     }
   });
   connection.start();
@@ -228,7 +228,7 @@ async function filesFromOutputs(outputs) {
 
 async function send(outputs) {
   const files = await filesFromOutputs(Array.isArray(outputs) ? outputs : [outputs]);
-  // An optimized GLB is a Director model asset in Cat‘s TV.
+  // An optimized GLB is a Director model asset in Cat’s TV.
   return request(id === "hd2d-optimize" ? "save" : "send", { files });
 }
 
@@ -245,7 +245,7 @@ function originalMaterialNode(asset) {
   const thumbnail = typeof asset.thumbnail === "string" && asset.thumbnail.length < 480_000 &&
     /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(asset.thumbnail) ? asset.thumbnail : "";
   return {
-    id: "beeftv-material-" + asset.id,
+    id: "catstv-material-" + asset.id,
     type: asset.kind === "image" ? "input-image" : "gen-" + asset.kind,
     title: asset.name,
     name: asset.name,
@@ -253,11 +253,11 @@ function originalMaterialNode(asset) {
     thumbnailUrl: thumbnail,
     previewType: asset.kind,
     settings: { mediaType: asset.kind },
-    _beeftvSource: { id: asset.id, kind: asset.kind, name: asset.name },
+    _catstvSource: { id: asset.id, kind: asset.kind, name: asset.name },
   };
 }
 
-globalThis.__beeftvAtelierReadAsset = async (assetId) => {
+globalThis.__catstvAtelierReadAsset = async (assetId) => {
   const file = await request("asset", { id: assetId });
   if (!(file instanceof File) || !file.size) throw new Error("素材库没有返回可读取的原文件。");
   return file;
@@ -272,7 +272,7 @@ async function start() {
     host.textContent = "未找到工具。";
     return;
   }
-  document.title = manifest.label + " · Cat‘s TV";
+  document.title = manifest.label + " · Cat’s TV";
   for (const file of manifest.styles) {
     const url = "./runtime/assets/" + file;
     if (document.querySelector(`link[href="${url}"]`)) continue;
@@ -319,7 +319,7 @@ async function start() {
           const assets = await request("assets");
           if (mounted && Array.isArray(assets)) setMaterialNodes(assets.map(originalMaterialNode).filter(Boolean));
         } catch (error) {
-          if (mounted) console.warn("无法读取 Cat‘s TV 素材目录。", error);
+          if (mounted) console.warn("无法读取 Cat’s TV 素材目录。", error);
         }
       };
       if (connection) void syncMaterials();
@@ -349,7 +349,7 @@ async function start() {
             try {
               models = id === "script" ? await loadScriptModels(request) : await generation.listModels();
             } catch (error) {
-              if (active) console.warn("无法读取 Cat‘s TV 模型。", error);
+              if (active) console.warn("无法读取 Cat’s TV 模型。", error);
             }
             if (!active || pending) continue;
             generation.installModelCatalog(apiManager, models);
@@ -361,11 +361,11 @@ async function start() {
       };
       if (connection) void syncModels();
       window.addEventListener("beeftv-atelier-connected", syncModels);
-      window.addEventListener("beeftv-models-changed", syncModels);
+      window.addEventListener("catstv-models-changed", syncModels);
       return () => {
         active = false;
         window.removeEventListener("beeftv-atelier-connected", syncModels);
-        window.removeEventListener("beeftv-models-changed", syncModels);
+        window.removeEventListener("catstv-models-changed", syncModels);
       };
     }, []);
     const [nodes, setNodes] = React.useState([]);
@@ -400,7 +400,7 @@ async function start() {
       scriptApiConfigs: apiConfigs,
       globalApiKey: "",
       isDark,
-      projectId: "beeftv-tool-" + id,
+      projectId: "catstv-tool-" + id,
       host,
       history,
       setHistory,

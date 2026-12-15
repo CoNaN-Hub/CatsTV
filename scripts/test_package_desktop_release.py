@@ -78,8 +78,8 @@ class PackageDesktopReleaseScriptTests(unittest.TestCase):
                 "TEST_CALL_LOG": str(log_file),
                 "RUNNER_TEMP": str(runner_temp),
                 "VERSION": "v2.4.0",
-                "UPDATER_DOWNLOAD_BASE": "https://updates.beefapi.com/beeftv",
-                "BEEFTV_UPDATER_PUBLIC_KEY": "fixture-pub-key",
+                "UPDATER_DOWNLOAD_BASE": "https://updates.beefapi.com/catstv",
+                "CATSTV_UPDATER_PUBLIC_KEY": "fixture-pub-key",
                 **extra_env,
             }
             result = subprocess.run(["bash", str(script)], cwd=root / "backend", env=env, capture_output=True, text=True)
@@ -90,9 +90,9 @@ class PackageDesktopReleaseScriptTests(unittest.TestCase):
 
     def test_platform_inputs_delta_build_and_cli_smoke_across_all_targets(self):
         expected_inputs = {
-            "darwin-arm64": "cmd/desktop/build/bin/BeefTV.app",
-            "darwin-amd64": "cmd/desktop/build/bin/BeefTV.app",
-            "linux-amd64": "cmd/desktop/build/bin/BeefTV-linux",
+            "darwin-arm64": "cmd/desktop/build/bin/CatsTV.app",
+            "darwin-amd64": "cmd/desktop/build/bin/CatsTV.app",
+            "linux-amd64": "cmd/desktop/build/bin/CatsTV-linux",
             "windows-amd64": "cmd/desktop/build/bin",
         }
         for platform, expected_input in expected_inputs.items():
@@ -103,14 +103,14 @@ class PackageDesktopReleaseScriptTests(unittest.TestCase):
                 self.assertEqual(
                     dist_files,
                     sorted([
-                        f"BeefTV-v2.4.0-{platform}.zip",
-                        f"BeefTV-v2.4.0-{platform}-from-v2.3.1.delta.zip",
+                        f"CatsTV-v2.4.0-{platform}.zip",
+                        f"CatsTV-v2.4.0-{platform}-from-v2.3.1.delta.zip",
                     ]),
                 )
                 go_calls = [c["argv"] for c in calls if c["tool"] == "go"]
                 self.assertEqual(
                     go_calls[0],
-                    ["run", "./cmd/update-release", "package", "--platform", platform, "--input", expected_input, "--output", f"../dist/BeefTV-v2.4.0-{platform}.zip"],
+                    ["run", "./cmd/update-release", "package", "--platform", platform, "--input", expected_input, "--output", f"../dist/CatsTV-v2.4.0-{platform}.zip"],
                 )
                 self.assertEqual(go_calls[1][:3], ["run", "./cmd/update-release", "verify"])
                 self.assertEqual(go_calls[2][:3], ["run", "./cmd/update-release", "build-delta"])
@@ -123,7 +123,7 @@ class PackageDesktopReleaseScriptTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("::warning::Previous release v2.3.1 windows-amd64 zip unavailable", result.stdout)
-        self.assertEqual(dist_files, ["BeefTV-v2.4.0-windows-amd64.zip"])
+        self.assertEqual(dist_files, ["CatsTV-v2.4.0-windows-amd64.zip"])
         self.assertEqual(leftover_temp, [])
 
     def test_installer_failure_aborts_before_cli_smoke_and_cleans_temp(self):

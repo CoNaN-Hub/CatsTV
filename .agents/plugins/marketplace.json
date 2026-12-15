@@ -1,10 +1,10 @@
 {
-  "name": "beeftv",
-  "interface": { "displayName": "Cat‘s TV" },
+  "name": "catstv",
+  "interface": { "displayName": "Cat’s TV" },
   "plugins": [
     {
-      "name": "beeftv-skills",
-      "source": { "source": "local", "path": "./plugins/beeftv-skills" },
+      "name": "catstv-skills",
+      "source": { "source": "local", "path": "./plugins/catstv-skills" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Productivity"
     }

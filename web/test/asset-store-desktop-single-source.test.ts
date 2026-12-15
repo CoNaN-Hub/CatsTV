@@ -119,12 +119,12 @@ describe("asset store single-source persistence", () => {
         });
         expect(usesSingleSourceLocalPersistence()).toBe(true);
 
-        // Embedded Harness (non-wails origin + __BEEFTV_HARNESS__) -> true
+        // Embedded Harness (non-wails origin + __CATSTV_HARNESS__) -> true
         nativeSpy.mockReturnValue(false);
         Object.assign(globalThis, {
             window: {
                 location: { protocol: "http:", hostname: "127.0.0.1", host: "127.0.0.1:4173" },
-                __BEEFTV_HARNESS__: { embedded: true, apiBase: "/beeftv/app/api" },
+                __CATSTV_HARNESS__: { embedded: true, apiBase: "/catstv/app/api" },
             },
         });
         expect(usesSingleSourceLocalPersistence()).toBe(true);

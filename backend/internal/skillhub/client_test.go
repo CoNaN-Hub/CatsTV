@@ -28,7 +28,7 @@ func TestDedicatedReleaseSignatureCannotBeChangedOrSelfTrusted(t *testing.T) {
 	payload, _ := json.Marshal(r)
 	r.Attestation = &Attestation{Algorithm: "Ed25519", KeyID: "market-key", Payload: base64.StdEncoding.EncodeToString(payload), Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, payload))}
 	keys, _ := json.Marshal(map[string]string{"market-key": base64.StdEncoding.EncodeToString(public)})
-	t.Setenv("BEEFTV_SKILLHUB_TRUSTED_KEYS", string(keys))
+	t.Setenv("CATSTV_SKILLHUB_TRUSTED_KEYS", string(keys))
 	if e = VerifyRelease(&r); e != nil {
 		t.Fatal(e)
 	}
@@ -46,7 +46,7 @@ func TestDedicatedReleaseSignatureCannotBeChangedOrSelfTrusted(t *testing.T) {
 	if e = VerifyRelease(&r); e == nil {
 		t.Fatal("signed metadata changed without rejection")
 	}
-	t.Setenv("BEEFTV_SKILLHUB_TRUSTED_KEYS", `{"different-key":"ignored"}`)
+	t.Setenv("CATSTV_SKILLHUB_TRUSTED_KEYS", `{"different-key":"ignored"}`)
 	r.Name = "Original"
 	if e = VerifyRelease(&r); e == nil {
 		t.Fatal("catalog-supplied key became trusted")

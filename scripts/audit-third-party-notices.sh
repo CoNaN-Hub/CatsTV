@@ -100,7 +100,7 @@ const requiredContentChecks = [
     ],
   ],
   [
-    "plugins/beeftv-skills/LICENSE",
+    "plugins/catstv-skills/LICENSE",
     [
       "Copyright (c) 2026 basketikun",
       "Copyright (c) 2026 ddcat and Open AI Canvas contributors",
@@ -156,7 +156,7 @@ function walkLicenses(dir) {
 walkLicenses(root);
 
 // Audit declarative protocol packages under plugin-packages/*/manifest.json.
-const beeftvOnlyProtocols = new Set([
+const catstvOnlyProtocols = new Set([
   "autodl-comfyui",
   "full-video",
   "gemini-openai-compat",
@@ -168,7 +168,7 @@ if (fs.existsSync(pluginPkgsDir)) {
     if (!entry.isDirectory()) continue;
     const manifestPath = path.join(pluginPkgsDir, entry.name, "manifest.json");
     if (!fs.existsSync(manifestPath)) continue;
-    if (beeftvOnlyProtocols.has(entry.name)) continue;
+    if (catstvOnlyProtocols.has(entry.name)) continue;
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     if (manifest.author !== "影策 / Open AI Canvas contributors") {
       console.error(`upstream protocol package ${entry.name} lost upstream author attribution: ${manifest.author}`);

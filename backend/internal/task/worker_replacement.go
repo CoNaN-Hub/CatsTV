@@ -87,7 +87,7 @@ func (w replacementMedia) prepareReplacement(task *model.Task, ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "beeftv-replacement-")
+	dir, err := os.MkdirTemp("", "catstv-replacement-")
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (w replacementMedia) finishReplacement(task *model.Task, ctx context.Contex
 		if e != nil {
 			return localasset.RecoveredArtifact{}, e
 		}
-		dir, e = os.MkdirTemp("", "beeftv-replacement-final-")
+		dir, e = os.MkdirTemp("", "catstv-replacement-final-")
 		if e != nil {
 			return localasset.RecoveredArtifact{}, e
 		}

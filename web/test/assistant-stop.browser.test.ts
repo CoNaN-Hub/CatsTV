@@ -66,7 +66,7 @@ beforeAll(async () => {
             }
             if (pathname.endsWith("/assistant/sessions") || pathname.endsWith("/assistant/history")) {
                 if (restartEpoch === 0) return new Response(null, { status: 503 });
-                if (req.headers.get("X-Beeftv-Ui-Session") !== `epoch-${restartEpoch}`) {
+                if (req.headers.get("X-Catstv-Ui-Session") !== `epoch-${restartEpoch}`) {
                     rejectedRestartReads++;
                     return Response.json({ code: 403, reason: "unauthenticated", msg: "会话已失效" }, { status: 403 });
                 }
@@ -124,7 +124,7 @@ beforeAll(async () => {
             if (earlyStop) return new Response(new ReadableStream({ start(controller) {
                 req.signal.addEventListener("abort", () => { try { controller.close(); } catch { /* stream already closed */ } }, { once: true });
             } }), { headers: { "content-type": "application/x-ndjson" } });
-            if (rejectChat) return Response.json({ code: 413, reason: "body_too_large" }, { status: 413, headers: { "X-Beeftv-Turn-Admission": "rejected" } });
+            if (rejectChat) return Response.json({ code: 413, reason: "body_too_large" }, { status: 413, headers: { "X-Catstv-Turn-Admission": "rejected" } });
             return new Response(new ReadableStream({ start(controller) {
                 req.signal.addEventListener("abort", () => { try { controller.close(); } catch { /* stream already closed */ } }, { once: true });
                 controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: "text_delta", delta: "两个草案已创建。" }) + "\n"));

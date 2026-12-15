@@ -10,7 +10,7 @@ import (
 
 func writeFakeBundledMarketPlugin(t *testing.T, officialDir, version, clientCode string) {
 	t.Helper()
-	marketDir := filepath.Join(officialDir, "beeftv-plugin-market")
+	marketDir := filepath.Join(officialDir, "catstv-plugin-market")
 	if err := os.MkdirAll(filepath.Join(marketDir, "client"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -18,10 +18,10 @@ func writeFakeBundledMarketPlugin(t *testing.T, officialDir, version, clientCode
 		t.Fatal(err)
 	}
 	pkgJSON := `{
-		"name": "beeftv-plugin-market",
+		"name": "catstv-plugin-market",
 		"version": "` + version + `",
-		"description": "BeefTV 官方插件市场",
-		"beeftv": {
+		"description": "CatsTV 官方插件市场",
+		"catstv": {
 			"name": "插件市场",
 			"client": "./client/index.js"
 		}
@@ -37,7 +37,7 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 	t.Setenv("CANVAS_OFFICIAL_PLUGIN_DIR", officialDir)
 
 	prevExec, prevGOOS := runtimeExecutable, runtimeGOOS
-	runtimeExecutable = func() (string, error) { return filepath.Join(t.TempDir(), "BeefTV"), nil }
+	runtimeExecutable = func() (string, error) { return filepath.Join(t.TempDir(), "CatsTV"), nil }
 	runtimeGOOS = "linux"
 	t.Cleanup(func() {
 		runtimeExecutable = prevExec
@@ -48,7 +48,7 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 	defer capability.BuiltinRegistry().ResetPluginDescriptors()
 
 	for _, transientErr := range []string{
-		"TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:58426/api/plugins/beeftv-plugin-market/files/client/index.js?v=2cd17c",
+		"TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:58426/api/plugins/catstv-plugin-market/files/client/index.js?v=2cd17c",
 		"TypeError: error loading dynamically imported module",
 		"TypeError: Importing a module script failed.",
 		"TypeError: Load failed",
@@ -59,7 +59,7 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 			t.Fatalf("NewRuntime: %v", err)
 		}
 		svc := New(rt, nil)
-		invalid, err := svc.SetLoadError("beeftv-plugin-market", transientErr, "import")
+		invalid, err := svc.SetLoadError("catstv-plugin-market", transientErr, "import")
 		if err != nil || invalid.Status != StatusInvalid {
 			t.Fatalf("SetLoadError(%q) = %+v, err=%v", transientErr, invalid, err)
 		}
@@ -69,7 +69,7 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 		if err != nil {
 			t.Fatalf("restart NewRuntime: %v", err)
 		}
-		view, found := ByID(New(restarted, nil).List(), "beeftv-plugin-market")
+		view, found := ByID(New(restarted, nil).List(), "catstv-plugin-market")
 		if !found || view.Status != StatusEnabled || view.Error != "" {
 			t.Fatalf("transient error %q was not cleared on startup: %+v", transientErr, view)
 		}
@@ -80,14 +80,14 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(rtLegacy, nil).SetLoadError("beeftv-plugin-market", "TypeError: Load failed"); err != nil {
+	if _, err := New(rtLegacy, nil).SetLoadError("catstv-plugin-market", "TypeError: Load failed"); err != nil {
 		t.Fatal(err)
 	}
 	afterLegacyRestart, err := NewRuntime(dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacyView, found := ByID(New(afterLegacyRestart, nil).List(), "beeftv-plugin-market")
+	legacyView, found := ByID(New(afterLegacyRestart, nil).List(), "catstv-plugin-market")
 	if !found || legacyView.Status != StatusEnabled || legacyView.Error != "" {
 		t.Fatalf("legacy stage-less transient error should clear on startup, got %+v", legacyView)
 	}
@@ -97,14 +97,14 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(rtActivate, nil).SetLoadError("beeftv-plugin-market", "TypeError: Failed to fetch", "activate"); err != nil {
+	if _, err := New(rtActivate, nil).SetLoadError("catstv-plugin-market", "TypeError: Failed to fetch", "activate"); err != nil {
 		t.Fatal(err)
 	}
 	afterActivateErr, err := NewRuntime(dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	activateView, found := ByID(New(afterActivateErr, nil).List(), "beeftv-plugin-market")
+	activateView, found := ByID(New(afterActivateErr, nil).List(), "catstv-plugin-market")
 	if !found || activateView.Status != StatusInvalid || activateView.Error == "" {
 		t.Fatalf("activate-stage error should remain invalid on unchanged SHA, got %+v", activateView)
 	}
@@ -115,25 +115,25 @@ func TestBundledPluginRecoversFromTransientShutdownFetchAndVersionUpgrade(t *tes
 		t.Fatal(err)
 	}
 	svc := New(rt, nil)
-	if _, err := svc.SetLoadError("beeftv-plugin-market", "SyntaxError: Unexpected token '}'"); err != nil {
+	if _, err := svc.SetLoadError("catstv-plugin-market", "SyntaxError: Unexpected token '}'"); err != nil {
 		t.Fatal(err)
 	}
 	sameVersionRestart, err := NewRuntime(dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stillInvalid, found := ByID(New(sameVersionRestart, nil).List(), "beeftv-plugin-market")
+	stillInvalid, found := ByID(New(sameVersionRestart, nil).List(), "catstv-plugin-market")
 	if !found || stillInvalid.Status != StatusInvalid || stillInvalid.Error == "" {
 		t.Fatalf("genuine syntax error on unchanged SHA should stay invalid, got %+v", stillInvalid)
 	}
 
-	// ...until BeefTV upgrades to a new bundled package SHA (e.g. v2.3.0).
+	// ...until CatsTV upgrades to a new bundled package SHA (e.g. v2.3.0).
 	writeFakeBundledMarketPlugin(t, officialDir, "2.3.0", "export function activate() { return 2; }\n")
 	upgradedRestart, err := NewRuntime(dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recovered, found := ByID(New(upgradedRestart, nil).List(), "beeftv-plugin-market")
+	recovered, found := ByID(New(upgradedRestart, nil).List(), "catstv-plugin-market")
 	if !found || recovered.Status != StatusEnabled || recovered.Error != "" || recovered.Manifest.Version != "2.3.0" {
 		t.Fatalf("bundled upgrade did not clear stale LoadError: %+v", recovered)
 	}
@@ -145,7 +145,7 @@ func TestInstalledPackagePluginRecoversFromTransientFetchAndOnDiskUpdate(t *test
 	t.Setenv("CANVAS_OFFICIAL_PLUGIN_DIR", officialDir)
 
 	prevExec, prevGOOS := runtimeExecutable, runtimeGOOS
-	runtimeExecutable = func() (string, error) { return filepath.Join(t.TempDir(), "BeefTV"), nil }
+	runtimeExecutable = func() (string, error) { return filepath.Join(t.TempDir(), "CatsTV"), nil }
 	runtimeGOOS = "linux"
 	t.Cleanup(func() {
 		runtimeExecutable = prevExec

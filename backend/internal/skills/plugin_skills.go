@@ -50,7 +50,7 @@ func (s *Service) SyncPluginSkills(pluginID string, pluginName string, version s
 
 const skillSourceTypePlugin = "plugin"
 
-// skillDirSource describes skills contributed by a BeefTV plugin package.
+// skillDirSource describes skills contributed by a CatsTV plugin package.
 type skillDirSource struct {
 	sourceType          string
 	sourceURL           string

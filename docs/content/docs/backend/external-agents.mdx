@@ -3,46 +3,46 @@ title: 外部 Agent 接入
 description: 在本地工作区连接 WorkBuddy、Codex、Antigravity、Claude Code 和其他 MCP 客户端，设置只读或读写权限
 ---
 
-通过 MCP（Model Context Protocol），外部 Agent 可以读取正在运行的 Cat‘s TV 工作区里的画布、素材和任务。授予读写权限后，它还可以编辑节点、整理素材或提交生成。纯脚本调用见 [Cat‘s TV 命令行基础使用](./cats-tv-cli.mdx)。
+通过 MCP（Model Context Protocol），外部 Agent 可以读取正在运行的 Cat’s TV 工作区里的画布、素材和任务。授予读写权限后，它还可以编辑节点、整理素材或提交生成。纯脚本调用见 [Cat’s TV 命令行基础使用](./cats-tv-cli.mdx)。
 
 ## 1. 连接客户端
 
-在 Cat‘s TV 侧栏点击 **「MCP」**，在「连接 Agent」弹窗中选择客户端。默认勾选 **「允许生成与编辑」**，需要只读连接时取消勾选。连接期间请保持 Cat‘s TV 运行。普通服务端仅提供手动配置，不会改写服务器上的客户端配置文件。
+在 Cat’s TV 侧栏点击 **「MCP」**，在「连接 Agent」弹窗中选择客户端。默认勾选 **「允许生成与编辑」**，需要只读连接时取消勾选。连接期间请保持 Cat’s TV 运行。普通服务端仅提供手动配置，不会改写服务器上的客户端配置文件。
 
 ### 桌面一键接入
 
-先在本机安装并打开一次客户端。点 **「一键配置」** 写入用户级配置。「本机连接已配置」表示 Cat‘s TV 已核对配置。重新打开客户端，按下表确认连接。
+先在本机安装并打开一次客户端。点 **「一键配置」** 写入用户级配置。「本机连接已配置」表示 Cat’s TV 已核对配置。重新打开客户端，按下表确认连接。
 
-| 客户端 | Cat‘s TV 如何配置 | 在客户端中确认 |
+| 客户端 | Cat’s TV 如何配置 | 在客户端中确认 |
 | --- | --- | --- |
-| WorkBuddy | 将 `beeftv` 合并到 `~/.workbuddy/mcp.json` 的 `mcpServers` | 在自定义连接器里确认信任并启用 Cat‘s TV |
-| Codex | 调用本机 `codex mcp add` | 在 MCP 服务器列表中确认 Cat‘s TV 已启用 |
-| Antigravity | 将 `beeftv` 合并到 `~/.gemini/config/mcp_config.json` 的 `mcpServers` | 在 MCP 服务器列表中启用 Cat‘s TV |
-| Claude Code | 调用本机 `claude mcp add`，作用域为当前用户 | 输入 `/mcp` 查看 Cat‘s TV 连接状态 |
+| WorkBuddy | 将 `catstv` 合并到 `~/.workbuddy/mcp.json` 的 `mcpServers` | 在自定义连接器里确认信任并启用 Cat’s TV |
+| Codex | 调用本机 `codex mcp add` | 在 MCP 服务器列表中确认 Cat’s TV 已启用 |
+| Antigravity | 将 `catstv` 合并到 `~/.gemini/config/mcp_config.json` 的 `mcpServers` | 在 MCP 服务器列表中启用 Cat’s TV |
+| Claude Code | 调用本机 `claude mcp add`，作用域为当前用户 | 输入 `/mcp` 查看 Cat’s TV 连接状态 |
 
-如未检测到客户端，请检查 WorkBuddy 或 Antigravity 是否已创建配置目录，或确认终端能运行 `codex` 或 `claude`，再点「重新检测」。如果 JSON 文件里的同名条目属于其他连接，Cat‘s TV 会保留它并提示冲突。
+如未检测到客户端，请检查 WorkBuddy 或 Antigravity 是否已创建配置目录，或确认终端能运行 `codex` 或 `claude`，再点「重新检测」。如果 JSON 文件里的同名条目属于其他连接，Cat’s TV 会保留它并提示冲突。
 
-Codex 和 Claude Code 还会尝试安装画布使用说明 `beeftv-canvas`。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills` 和 `~/.agents/skills`。安装和断开时都保留用户已有的同名技能。所有客户端都可以通过 `agent.guide` 读取这份说明。
+Codex 和 Claude Code 还会尝试安装画布使用说明 `catstv-canvas`。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills` 和 `~/.agents/skills`。安装和断开时都保留用户已有的同名技能。所有客户端都可以通过 `agent.guide` 读取这份说明。
 
-一键接入的专属凭据保存在 Cat‘s TV 数据目录的 `agent-clients/<kind>.token` 中，客户端通过文件路径读取凭据。点「断开连接」后，Cat‘s TV 先撤销该客户端的一键凭据，再尝试移除配置。如果自动移除失败，按提示在客户端的 MCP 设置里删除对应条目。该客户端的手动凭据仍需单独撤销。
+一键接入的专属凭据保存在 Cat’s TV 数据目录的 `agent-clients/<kind>.token` 中，客户端通过文件路径读取凭据。点「断开连接」后，Cat’s TV 先撤销该客户端的一键凭据，再尝试移除配置。如果自动移除失败，按提示在客户端的 MCP 设置里删除对应条目。该客户端的手动凭据仍需单独撤销。
 
 ### 手动配置
 
 Claude Desktop、Cursor 和其他 MCP 客户端从 **「更多 Agent」** 手动接入。也可以在具体客户端下打开 **「查看配置 → 手动配置」**。确认权限后点 **「生成连接配置」**，复制生成的内容。命令或 JSON 包含专属凭据，只显示一次。
 
-- 在 Claude Desktop 的「设置 → 开发者 → 编辑配置」中，将 `beeftv` 项合并到 `mcpServers`，保留已有服务，然后完全退出并重新打开 Claude。
-- Cursor 使用 `~/.cursor/mcp.json`。其他支持 JSON 的客户端请将 `beeftv` 项合并到相应配置文件，再启用该服务。
+- 在 Claude Desktop 的「设置 → 开发者 → 编辑配置」中，将 `catstv` 项合并到 `mcpServers`，保留已有服务，然后完全退出并重新打开 Claude。
+- Cursor 使用 `~/.cursor/mcp.json`。其他支持 JSON 的客户端请将 `catstv` 项合并到相应配置文件，再启用该服务。
 - 如果生成的是 Codex 或 Claude Code 命令，在终端执行即可。Windows 使用 PowerShell。
 
-配置完成后，让客户端读取一次画布。Cat‘s TV 检测到访问后会显示验证成功。如需撤销，打开「查看配置」，在对应手动连接旁点「撤销」。
+配置完成后，让客户端读取一次画布。Cat’s TV 检测到访问后会显示验证成功。如需撤销，打开「查看配置」，在对应手动连接旁点「撤销」。
 
 ## 2. 默认提供的工具与 `--all-business-tools`
 
-`beeftv mcp serve` 默认采用精简工具集（共 52 个工具），避免把上百个底层路由一次性塞满外部 Agent 的上下文窗口：
+`catstv mcp serve` 默认采用精简工具集（共 52 个工具），避免把上百个底层路由一次性塞满外部 Agent 的上下文窗口：
 
 - **创作业务操作（48 个）**：与内置创作助手共用高频操作面（默认省去面向桌面面板的 `conversation.*`、`skill.publish.*` 与 `skill.script.run`）；其中 `task.cancel`、`canvas.generation.orders`、`canvas.external.write.list`、`canvas.external.write.undo` 只给外部客户端，内置助手看不到。这些操作直接覆盖画布创建与读写（`canvas.create`、`canvas.get`、`canvas.nodes.create` 等 `canvas.*`）、素材查询与整理（`asset.*`）、媒体检查（`media.*`）、任务与生成单（`task.get`、`task.cancel`、`canvas.generation.orders`）与技能查询（`skill.*`）。
 - **等待生成任务（1 个）**：`task.wait` 在服务端等待任务结果，供外部客户端使用；内置助手迁移前不开放给内置模型。
-- **使用说明（1 个）**：`agent.guide` 返回当前版本的外部 Agent 使用说明，与一键接入装进技能目录的 `beeftv-canvas` 是同一份，外部客户端可以直接读取，不必重复抄写规则。
+- **使用说明（1 个）**：`agent.guide` 返回当前版本的外部 Agent 使用说明，与一键接入装进技能目录的 `catstv-canvas` 是同一份，外部客户端可以直接读取，不必重复抄写规则。
 - **底层业务接口的两个统一入口（2 个）**：
   - `business.list`：按关键字（`query`，匹配接口 ID、说明或路径，例如 `assets`、`folders`、`timeline`）和读写属性（`readOnly`）检索本地工作区的底层业务接口，返回接口 ID、说明、HTTP 方法、路径和参数结构。
   - `business.call`：按 `business.list` 查到的接口 `tool` ID 调用对应底层接口，参数支持 `path`、`query`、`body`、`filePath`（由本机 CLI 读取本地文件上传，单文件上限 64 MiB）或 `file`（base64 文件内容，与 `filePath` 二选一）以及 `operationId`。
@@ -57,10 +57,10 @@ Claude Desktop、Cursor 和其他 MCP 客户端从 **「更多 Agent」** 手动
 
 ### `--all-business-tools` 的作用
 
-如果你使用的客户端需要把每个底层业务 REST 接口都单独列成独立的 MCP 工具（共 210+ 个工具，此时不再注册 `business.list` 与 `business.call`），可以在 MCP 启动命令中加上 `--all-business-tools`，或设置环境变量 `BEEFTV_MCP_ALL_BUSINESS_TOOLS=1`：
+如果你使用的客户端需要把每个底层业务 REST 接口都单独列成独立的 MCP 工具（共 210+ 个工具，此时不再注册 `business.list` 与 `business.call`），可以在 MCP 启动命令中加上 `--all-business-tools`，或设置环境变量 `CATSTV_MCP_ALL_BUSINESS_TOOLS=1`：
 
 ```bash
-beeftv mcp serve --all-business-tools
+catstv mcp serve --all-business-tools
 ```
 
 ## 3. 看图结果以图片形式返回
@@ -80,10 +80,10 @@ MCP 写调用与命令行生成提交都要求提供幂等键，按调用路径�
 - **底层业务写接口（`business.call`）**：通过 `business.call`（或 `--all-business-tools` 下的底层写工具）调用任何非只读底层接口（`readOnly: false`）时，参数中也必须提供非空 `operationId`（缺少会返回 `missing_operation_id`），CLI 会将其作为 `X-Idempotency-Key` 请求头转发。普通底层 REST 写接口若未单独实现幂等回放，重试前应先用读取接口确认是否已创建成功。
 - **提交生成防重复扣费**：
   - 在 MCP 中通过 `business.call` 调用提交生成任务的接口（`POST /tasks`）时，`operationId` 会自动写入请求体的 `input.metadata.clientOperationId`（须为 8–128 位字母、数字或 `:_-`；若请求体已显式填写且与 `operationId` 不一致，会以 `operation_id_conflict` 拒绝）。重试同一次生成提交时，服务端按 `clientOperationId` 去重并返回原任务，**不会创建第二个任务，也不会重复扣费**。
-  - 在命令行直接使用 `beeftv business call` 或 `beeftv business upload` 时，可通过 `--operation-id <id>` 传入幂等键；当调用会触发计费生成的接口（`submitsGeneration: true`）时，**`--operation-id` 必填**，未提供时 CLI 会在发送前直接拒绝：
+  - 在命令行直接使用 `catstv business call` 或 `catstv business upload` 时，可通过 `--operation-id <id>` 传入幂等键；当调用会触发计费生成的接口（`submitsGeneration: true`）时，**`--operation-id` 必填**，未提供时 CLI 会在发送前直接拒绝：
 
 ```text
-beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id 提供幂等键，重试时复用同一个值
+catstv: missing_operation_id: 提交生成会扣费，必须用 --operation-id 提供幂等键，重试时复用同一个值
 ```
 
 - **原地重做（`canvas.generation.regenerate`）**：参数与 `canvas.generation.submit` 相同。目标节点上的任务已经结束（结果已就绪，或失败且仍可重做）时，可以明确选择原地重做：旧任务回执先释放，节点进入新的生成状态，再受理新任务；旧结果仍留在素材库。任务还在排队、运行、下载或保存，或者失败仍在核对扣费、结果仍可能取回时，仍返回 `generation_task_exists`，`details.taskOutcome` 给出原因。同一个 `operationId` 重放只会读回原结果，不重复建任务或扣费。「每次问我」的凭据仍需生成单和 owner 批准，并且本次 `nodeIds` 必须与生成单完全一致（owner 批准的是整张生成单）：调用后返回 `status: pending_approval`，批准后请换新的 `operationId` 再调用一次读取任务。
@@ -97,8 +97,8 @@ beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id �
 
 要更改一键连接的权限，请调整「允许生成与编辑」，再点「应用权限」。生效后，旧的一键凭据会被撤销。手动连接需要按新权限生成配置，并撤销不再使用的旧凭据。各连接的权限独立。
 
-也可以用 `beeftv client register --label "只读客户端" --kind other --mode read-only` 登记只读凭据。使用 `beeftv mcp serve --read-only` 启动的 MCP 会话只提供只读操作和接口。删除该参数无法提升已登记的只读权限。
+也可以用 `catstv client register --label "只读客户端" --kind other --mode read-only` 登记只读凭据。使用 `catstv mcp serve --read-only` 启动的 MCP 会话只提供只读操作和接口。删除该参数无法提升已登记的只读权限。
 
 ### 近期调用记录
 
-点「调用记录」查看当前工作区最近十次 MCP 工具调用，按调用时间倒序排列。客户端名称来自已验证的连接类型。握手、启动发现和普通 CLI 操作不计入。模型和任务费用属于 Cat‘s TV 侧，客户端自身的对话模型与订阅费用不在记录范围内。关联生成收到完整结算回执后显示人民币金额，外部渠道或尚无回执时显示“暂无账单”。
+点「调用记录」查看当前工作区最近十次 MCP 工具调用，按调用时间倒序排列。客户端名称来自已验证的连接类型。握手、启动发现和普通 CLI 操作不计入。模型和任务费用属于 Cat’s TV 侧，客户端自身的对话模型与订阅费用不在记录范围内。关联生成收到完整结算回执后显示人民币金额，外部渠道或尚无回执时显示“暂无账单”。

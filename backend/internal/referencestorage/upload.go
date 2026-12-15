@@ -61,7 +61,7 @@ func upload(ctx context.Context, config Config, path string, client *http.Client
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	key := "beeftv/references/" + digest
+	key := "catstv/references/" + digest
 	endpoint, err := objectEndpointURL(config, key)
 	if err != nil {
 		return "", err

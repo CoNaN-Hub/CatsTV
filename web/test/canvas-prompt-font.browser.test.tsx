@@ -283,7 +283,7 @@ for (const dark of [false, true]) {
                 await page.keyboard.press("Escape");
                 await dialog.waitFor({ state: "hidden" });
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-                if (process.env.BEEFTV_FONT_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.BEEFTV_FONT_SCREENSHOT_DIR}/prompt-font-${dark ? "dark" : "light"}-${width}.png` });
+                if (process.env.CATSTV_FONT_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.CATSTV_FONT_SCREENSHOT_DIR}/prompt-font-${dark ? "dark" : "light"}-${width}.png` });
                 await page.reload();
                 await panel.getByRole("button", { name: "更多工具" }).click();
                 expect(await editor.evaluate(element => getComputedStyle(element).fontSize)).toBe("24px");
@@ -328,8 +328,8 @@ for (const mode of ["image", "video", "audio", "text"] as const) {
                 const summary = panel.getByRole("button", { name: "高级设置：1:1 · 1K · 低 · 1 张" }).locator(".truncate");
                 expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
             }
-            if (process.env.BEEFTV_COMPOSER_PREVIEW_DIR && (mode === "image" || mode === "video")) {
-                await panel.screenshot({ path: `${process.env.BEEFTV_COMPOSER_PREVIEW_DIR}/BeefTV-${mode}-composer-12px.png` });
+            if (process.env.CATSTV_COMPOSER_PREVIEW_DIR && (mode === "image" || mode === "video")) {
+                await panel.screenshot({ path: `${process.env.CATSTV_COMPOSER_PREVIEW_DIR}/CatsTV-${mode}-composer-12px.png` });
             }
             await more.click();
             const prompt = await editor.innerText();
@@ -371,9 +371,9 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
         const shortWidth = await measureWidth(shortName);
         expect(shortWidth).toBeLessThan(135);
         expect(await isClipped(shortName)).toBe(false);
-        if (process.env.BEEFTV_MODEL_WIDTH_PREVIEW_DIR) {
+        if (process.env.CATSTV_MODEL_WIDTH_PREVIEW_DIR) {
             await panel.getByTestId("generation-cost-badge").waitFor();
-            await panel.screenshot({ path: `${process.env.BEEFTV_MODEL_WIDTH_PREVIEW_DIR}/BeefTV-短模型名.png` });
+            await panel.screenshot({ path: `${process.env.CATSTV_MODEL_WIDTH_PREVIEW_DIR}/CatsTV-短模型名.png` });
         }
 
         await selectModel(shortName, mediumName);
@@ -386,10 +386,10 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
         expect(await measureWidth(longName)).toBe(200);
         expect(await isClipped(longName)).toBe(true);
         expect(await modelButton.getAttribute("title")).toContain(longName);
-        if (process.env.BEEFTV_MODEL_WIDTH_PREVIEW_DIR) {
+        if (process.env.CATSTV_MODEL_WIDTH_PREVIEW_DIR) {
             await panel.getByTestId("generation-cost-badge").waitFor();
             await page.mouse.move(5, 5);
-            await panel.screenshot({ path: `${process.env.BEEFTV_MODEL_WIDTH_PREVIEW_DIR}/BeefTV-长模型名.png` });
+            await panel.screenshot({ path: `${process.env.CATSTV_MODEL_WIDTH_PREVIEW_DIR}/CatsTV-长模型名.png` });
         }
 
         await panel.getByRole("button", { name: "放大编辑提示词" }).click();
@@ -446,8 +446,8 @@ for (const theme of ["dark", "light"]) {
                 return backgroundColor !== "rgba(0, 0, 0, 0)" && parseFloat(borderTopLeftRadius) >= group.clientHeight / 2;
             })).toBe(true);
             expect(await submit.locator(".canvas-node-composer-submit-action").evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(transparent);
-            if (process.env.BEEFTV_FLAT_COMPOSER_PREVIEW_DIR && theme === "dark") {
-                await panel.screenshot({ path: `${process.env.BEEFTV_FLAT_COMPOSER_PREVIEW_DIR}/BeefTV-透明生成框底栏.png` });
+            if (process.env.CATSTV_FLAT_COMPOSER_PREVIEW_DIR && theme === "dark") {
+                await panel.screenshot({ path: `${process.env.CATSTV_FLAT_COMPOSER_PREVIEW_DIR}/CatsTV-透明生成框底栏.png` });
             }
 
             await model.click();

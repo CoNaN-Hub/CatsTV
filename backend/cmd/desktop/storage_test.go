@@ -193,14 +193,14 @@ func TestMultiHopMigrationPersistsAcrossDefaultDataDirRestarts(t *testing.T) {
 	t.Setenv("AppData", appData)
 	t.Setenv("APPDATA", appData)
 	t.Setenv("CANVAS_DESKTOP_DATA_DIR", "")
-	os.Args = []string{"BeefTV"}
+	os.Args = []string{"CatsTV"}
 
 	expectedRoot, err := desktopstorage.DefaultRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	hop1 := filepath.Join(tempBase, "disk-d", "BeefTV1")
-	hop2 := filepath.Join(tempBase, "disk-e", "BeefTV2")
+	hop1 := filepath.Join(tempBase, "disk-d", "CatsTV1")
+	hop2 := filepath.Join(tempBase, "disk-e", "CatsTV2")
 	for _, parent := range []string{filepath.Dir(hop1), filepath.Dir(hop2)} {
 		if err := os.MkdirAll(parent, 0700); err != nil {
 			t.Fatal(err)
@@ -245,12 +245,12 @@ func TestMultiHopMigrationPersistsAcrossDefaultDataDirRestarts(t *testing.T) {
 	}
 
 	// Post-update relaunch passing --data-dir=<resolved hop1> must still preserve storageRoot
-	os.Args = []string{"BeefTV", "--data-dir=" + hop1}
+	os.Args = []string{"CatsTV", "--data-dir=" + hop1}
 	relaunchDir, relaunchRoot, err := resolveDesktopStorage()
 	if err != nil || relaunchDir != hop1 || relaunchRoot != expectedRoot {
 		t.Fatalf("updater relaunch resolveDesktopStorage = (%q, %q, %v); want (%q, %q, nil)", relaunchDir, relaunchRoot, err, hop1, expectedRoot)
 	}
-	os.Args = []string{"BeefTV"}
+	os.Args = []string{"CatsTV"}
 
 	// Migrate second hop: hop1 -> hop2
 	app2 := newDesktopApp(bootDir2)
@@ -281,7 +281,7 @@ func TestMultiHopMigrationPersistsAcrossDefaultDataDirRestarts(t *testing.T) {
 
 	// Isolated --data-dir launch must leave storageRoot empty and refuse MigrateStorage
 	isolated := filepath.Join(tempBase, "isolated-workspace")
-	os.Args = []string{"BeefTV", "--data-dir=" + isolated}
+	os.Args = []string{"CatsTV", "--data-dir=" + isolated}
 	isoDir, isoRoot, err := resolveDesktopStorage()
 	if err != nil || isoDir != isolated || isoRoot != "" {
 		t.Fatalf("isolated resolveDesktopStorage = (%q, %q, %v)", isoDir, isoRoot, err)

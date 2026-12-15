@@ -298,7 +298,7 @@ export type RegisteredPlugin = {
     /** v1 或 v2 插件清单；v2 清单结构为 v1 超集（含 editorSlots 声明）。 */
     manifest: PluginManifest | PluginManifestV2;
     source?: "bundled" | "uploaded" | string;
-    setup?: (host: BeefTVPluginHost) => Promise<(() => void) | void> | (() => void) | void;
+    setup?: (host: CatsTVPluginHost) => Promise<(() => void) | void> | (() => void) | void;
     /** v2 插件由注册器从 manifest 提取的编辑器插槽声明（v1 插件无此字段）。 */
     editorSlots?: EditorSlotContribution[];
     /** v2 插件 UI 插槽的实际渲染函数由插件 activate() 阶段经 registerEditorSlot 提供。 */
@@ -689,7 +689,7 @@ export type PluginEventName = keyof PluginEventMap;
 
 /** What the host install confirmation needs; Go reads the real package before committing. */
 export type PluginInstallConfirmRequest = {
-    /** npm spec, local package directory, or the name of a sample shipped with BeefTV. */
+    /** npm spec, local package directory, or the name of a sample shipped with CatsTV. */
     source: string;
     name?: string;
     version?: string;
@@ -700,7 +700,7 @@ export type PluginInstallConfirmRequest = {
     isUpdate?: boolean;
 };
 
-export type BeefTVPluginHost = {
+export type CatsTVPluginHost = {
     pluginId: string;
     manifest: PluginManifest | PluginManifestV2;
     React: typeof import("react");

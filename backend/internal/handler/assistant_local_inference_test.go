@@ -58,7 +58,7 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/assistant/runtime/local-inference", bytes.NewReader(data))
 		req.RemoteAddr = "127.0.0.1:12345"
 		req.Header.Set(assistantTurnHeader, turn)
-		req.Header.Set("X-Beeftv-Goal-Lease", lease)
+		req.Header.Set("X-Catstv-Goal-Lease", lease)
 		req.Header.Set(assistantHostTokenHeader, assistantTestHostToken)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()

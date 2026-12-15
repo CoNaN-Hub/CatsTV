@@ -43,7 +43,7 @@ func TestEaglePluginCanonicalAndLegacyRoutes(t *testing.T) {
 	}))
 
 	eagleRoutes := []string{
-		"/api/plugins/beeftv-plugin-eagle-asset-connector/library",
+		"/api/plugins/catstv-plugin-eagle-asset-connector/library",
 		"/api/plugins/eagle-asset-connector/library",
 		"/api/plugins/eagle/library",
 	}

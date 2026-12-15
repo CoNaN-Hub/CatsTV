@@ -428,8 +428,8 @@ describe("local workspace stale backend protection", () => {
             location: { protocol: "wails:", host: "wails", pathname: "/index.html", hash: "#/canvas/open-1?tab=nodes" },
         })).toBe(true);
         expect(isCanvasOpenInEditor("open 2", {
-            location: { protocol: "https:", host: "host.test", pathname: "/beeftv/app/canvas/open%202/" },
-            basePath: "/beeftv/app",
+            location: { protocol: "https:", host: "host.test", pathname: "/catstv/app/canvas/open%202/" },
+            basePath: "/catstv/app",
         })).toBe(true);
 
         const originalWindow = globalThis.window;
@@ -462,7 +462,7 @@ describe("local workspace stale backend protection", () => {
             expect(await repository.hydrateLocalCanvasProjectsFromBackend()).toBe(true);
             expect(projects.map((item) => item.id).sort()).toEqual(["canvas-kept", "open-wails"]);
 
-            // 2. Embedded basePath browser routing (/beeftv/app/canvas/open-base)
+            // 2. Embedded basePath browser routing (/catstv/app/canvas/open-base)
             const openBase = project({ id: "open-base", revision: 3 });
             const closedDeleted2 = project({ id: "closed-deleted-2", revision: 3 });
             resetProjects([kept, openBase, closedDeleted2]);
@@ -477,15 +477,15 @@ describe("local workspace stale backend protection", () => {
                         protocol: "https:",
                         host: "host.test",
                         hostname: "host.test",
-                        pathname: "/beeftv/app/canvas/open-base",
+                        pathname: "/catstv/app/canvas/open-base",
                         hash: "",
-                        href: "https://host.test/beeftv/app/canvas/open-base",
+                        href: "https://host.test/catstv/app/canvas/open-base",
                         origin: "https://host.test",
                     },
-                    __BEEFTV_HARNESS__: {
+                    __CATSTV_HARNESS__: {
                         embedded: true,
-                        basePath: "/beeftv/app",
-                        apiBase: "/beeftv/app/api",
+                        basePath: "/catstv/app",
+                        apiBase: "/catstv/app/api",
                     },
                 },
             });

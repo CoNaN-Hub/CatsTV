@@ -7,8 +7,8 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const binary = process.env.BEEFTV_ATELIER_YTDLP || "yt-dlp";
-const python = process.env.BEEFTV_ATELIER_YTDLP_PYTHON;
+const binary = process.env.CATSTV_ATELIER_YTDLP || "yt-dlp";
+const python = process.env.CATSTV_ATELIER_YTDLP_PYTHON;
 const sourceHosts = ["youtube.com", "youtu.be", "bilibili.com", "b23.tv", "douyin.com", "tiktok.com", "vimeo.com", "xiaohongshu.com", "xhslink.com", "kuaishou.com", "weibo.com", "reddit.com", "instagram.com", "x.com", "twitter.com"];
 const flags = ["--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-warnings", "--no-cookies", "--no-cookies-from-browser", "--socket-timeout", "15"];
 const types = { mp4: "video/mp4", webm: "video/webm", mkv: "video/x-matroska", mov: "video/quicktime", m4a: "audio/mp4", mp3: "audio/mpeg", opus: "audio/opus", ogg: "audio/ogg", wav: "audio/wav" };

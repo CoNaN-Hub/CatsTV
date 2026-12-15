@@ -8,7 +8,7 @@ import { mediaReviewModelOptions, normalizeMediaReviewModel } from "@/lib/media-
 import { groupModelsByDisplayName } from "@/lib/model-selection";
 import {
     filterModelsByCapability,
-    isBuiltinBeefTVChannel,
+    isBuiltinCatsTVChannel,
     modelDisplayName,
     resolveModelChannel,
     type AiConfig,
@@ -69,7 +69,7 @@ export function ModelDefaultGrid({ config, modelKeys, onChange, onOpenChannels }
                     const model = group.models.includes(selected) ? selected : group.models[0];
                     const label = modelDisplayName(config, model);
                     const modelChannel = resolveModelChannel(config, model);
-                    const channel = isBuiltinBeefTVChannel(modelChannel) ? PRODUCT_NAME : modelChannel.name || "未命名渠道";
+                    const channel = isBuiltinCatsTVChannel(modelChannel) ? PRODUCT_NAME : modelChannel.name || "未命名渠道";
                     return { value: model, label, searchLabel: `${label} ${channel}`, channel };
                 });
                 if (isAssistant) {

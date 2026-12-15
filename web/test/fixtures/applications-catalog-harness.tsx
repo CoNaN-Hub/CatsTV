@@ -2,7 +2,7 @@ import { App, ConfigProvider, theme } from "antd";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import "@/styles/globals.css";
-import "@/styles/beeftv-local-overrides.css";
+import "@/styles/catstv-local-overrides.css";
 import "@/styles/workspace-product.css";
 import ToolsPage from "@/pages/tools";
 import { defaultFeatureAvailability, useUserStore } from "@/stores/use-user-store";

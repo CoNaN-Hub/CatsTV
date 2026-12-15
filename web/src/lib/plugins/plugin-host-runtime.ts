@@ -11,7 +11,7 @@ import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { pluginStorageFor } from "@/lib/plugins/plugin-storage";
 import {
     PLUGIN_API_VERSION,
-    type BeefTVPluginHost,
+    type CatsTVPluginHost,
     type PluginInstallConfirmRequest,
     type PluginManifest,
     type PluginManifestV2,
@@ -27,7 +27,7 @@ import { createModelChannel, normalizeConfigSnapshot, useConfigStore, type Model
 import { usePluginStore } from "@/stores/use-plugin-store";
 
 /** The host install confirmation listens for this event; plugins never install directly. */
-export const PLUGIN_INSTALL_REQUEST_EVENT = "beeftv:plugin-install-request";
+export const PLUGIN_INSTALL_REQUEST_EVENT = "catstv:plugin-install-request";
 
 export function requestPluginInstall(request: PluginInstallConfirmRequest): void {
     const source = typeof request?.source === "string" ? request.source.trim() : "";
@@ -102,7 +102,7 @@ function reservedHostChannelIds(channels: readonly ModelChannel[], extraPresetId
 
 function isPluginNamespaceChannelId(pluginId: string, targetId: string): boolean {
     if (!targetId || targetId === "beeftv") return false;
-    const allowedPrefix = pluginId.replace(/^beeftv-plugin-/, "");
+    const allowedPrefix = pluginId.replace(/^catstv-plugin-/, "");
     return (
         targetId === pluginId ||
         targetId === allowedPrefix ||
@@ -147,7 +147,7 @@ function defaultManifestFor(pluginId: string): PluginManifest | PluginManifestV2
     return { apiVersion: PLUGIN_API_VERSION, id: pluginId, name: pluginId, version: "", description: "", permissions: [], contributes: {} };
 }
 
-export function createBeefTVPluginHost(pluginId: string, manifest?: PluginManifest | PluginManifestV2): BeefTVPluginHost {
+export function createCatsTVPluginHost(pluginId: string, manifest?: PluginManifest | PluginManifestV2): CatsTVPluginHost {
     const notify = (msg: string, level: "info" | "success" | "warning" | "error" = "info") => {
         void import("antd").then(({ message }) => message[level](msg));
     };
@@ -266,7 +266,7 @@ export function createBeefTVPluginHost(pluginId: string, manifest?: PluginManife
                 }
                 const incoming = rawChannel as unknown as Partial<ModelChannel>;
                 const targetId = String(incoming.id || "").trim();
-                const allowedPrefix = pluginId.replace(/^beeftv-plugin-/, "");
+                const allowedPrefix = pluginId.replace(/^catstv-plugin-/, "");
                 if (!isPluginNamespaceChannelId(pluginId, targetId)) {
                     throw new Error(`插件 ${pluginId} 仅允许写入自身命名空间下的模型渠道`);
                 }

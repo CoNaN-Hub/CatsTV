@@ -28,11 +28,11 @@ import (
 )
 
 func TestAssetFakeMediaToolHelperProcess(t *testing.T) {
-	mode := os.Getenv("BEEFTV_ASSET_FAKE_TOOL")
+	mode := os.Getenv("CATSTV_ASSET_FAKE_TOOL")
 	if mode == "" {
 		return
 	}
-	scenario := os.Getenv("BEEFTV_ASSET_FAKE_SCENARIO")
+	scenario := os.Getenv("CATSTV_ASSET_FAKE_SCENARIO")
 	args := os.Args
 	sep := slices.Index(args, "--")
 	toolArgs := args[1:]
@@ -106,7 +106,7 @@ func installAssetFakeMediaTools(t *testing.T, scenario string) {
 	dir := t.TempDir()
 	write := func(name, mode string) string {
 		p := filepath.Join(dir, name)
-		body := fmt.Sprintf("#!/bin/sh\nexport BEEFTV_ASSET_FAKE_TOOL=%s\nexport BEEFTV_ASSET_FAKE_SCENARIO=%s\nexec %q -test.run=^TestAssetFakeMediaToolHelperProcess$ -- \"$@\"\n",
+		body := fmt.Sprintf("#!/bin/sh\nexport CATSTV_ASSET_FAKE_TOOL=%s\nexport CATSTV_ASSET_FAKE_SCENARIO=%s\nexec %q -test.run=^TestAssetFakeMediaToolHelperProcess$ -- \"$@\"\n",
 			mode, scenario, testBin)
 		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
 			t.Fatal(err)

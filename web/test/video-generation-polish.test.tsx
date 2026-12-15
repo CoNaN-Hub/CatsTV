@@ -35,9 +35,9 @@ const edgesTo = (targetId: string, sourceIds: string[]) =>
     sourceIds.map((fromNodeId, idx) => ({ id: `e-${targetId}-${idx}`, fromNodeId, toNodeId: targetId }));
 
 function createFixtureConfigs() {
-    const beeftvChannel = createModelChannel({
+    const catstvChannel = createModelChannel({
         id: "beeftv",
-        name: "BeefTV",
+        name: "CatsTV",
         scope: "system",
         pinned: true,
         credentialRef: "beeftv",
@@ -81,7 +81,7 @@ function createFixtureConfigs() {
         imageCapabilitiesVersion: "2026-04-01",
         imageCapabilities: { ...baseImgCap, references: { ...baseImgCap.references, maxImages: 4 } },
     };
-    beeftvChannel.modelProfiles = mergeFetchedChannelModelProfiles(beeftvChannel, [
+    catstvChannel.modelProfiles = mergeFetchedChannelModelProfiles(catstvChannel, [
         managedVideoCatalogItem("minimax-h3-max"),
         managedVideoCatalogItem("wan3.0-video"),
         singleFrameOnlyItem,
@@ -91,22 +91,22 @@ function createFixtureConfigs() {
     ]);
     return {
         h3Config: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max" },
         }).config,
         wanConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
         }).config,
         singleFrameConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::single-frame-video", videoModel: "beeftv::single-frame-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::single-frame-video", videoModel: "beeftv::single-frame-video" },
         }).config,
         singleRefImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::single-ref-image", imageModel: "beeftv::single-ref-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::single-ref-image", imageModel: "beeftv::single-ref-image" },
         }).config,
         textOnlyImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::text-only-image", imageModel: "beeftv::text-only-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::text-only-image", imageModel: "beeftv::text-only-image" },
         }).config,
         multiRefImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::multi-ref-image", imageModel: "beeftv::multi-ref-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::multi-ref-image", imageModel: "beeftv::multi-ref-image" },
         }).config,
     };
 }

@@ -18,7 +18,7 @@ func testPin(opsURL, desktop string) childPin {
 	return childPin{OpsURL: opsURL, DesktopTok: desktop}
 }
 
-// 宿主把 BEEFTV_OPS_URL 当基址再拼 /ops，因此这里必须带 /api 前缀；
+// 宿主把 CATSTV_OPS_URL 当基址再拼 /ops，因此这里必须带 /api 前缀；
 // 少了它宿主启动即因 404 退出，界面只会显示「创作助手暂时不可用」。
 func TestHostEnvOpsURLKeepsAPIPrefix(t *testing.T) {
 	dataDir := t.TempDir()
@@ -32,32 +32,32 @@ func TestHostEnvOpsURLKeepsAPIPrefix(t *testing.T) {
 	t.Setenv("CANVAS_BACKEND_PORT", "")
 
 	env := New(Options{DataDir: dataDir}).buildEnv(testProvider(), testPin("http://127.0.0.1:18090/api", "desktop-shell-token"))
-	if got := envValue(env, "BEEFTV_OPS_URL"); got != "http://127.0.0.1:18090/api" {
-		t.Fatalf("BEEFTV_OPS_URL 应使用显式地址，得到 %q", got)
+	if got := envValue(env, "CATSTV_OPS_URL"); got != "http://127.0.0.1:18090/api" {
+		t.Fatalf("CATSTV_OPS_URL 应使用显式地址，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_HOST_TOKEN"); got != "host-token" {
-		t.Fatalf("BEEFTV_AGENT_HOST_TOKEN = %q", got)
+	if got := envValue(env, "CATSTV_AGENT_HOST_TOKEN"); got != "host-token" {
+		t.Fatalf("CATSTV_AGENT_HOST_TOKEN = %q", got)
 	}
-	if got := envValue(env, "BEEFTV_OWNER_TOKEN"); got != "" {
-		t.Fatalf("不得向子进程注入 BEEFTV_OWNER_TOKEN，得到 %q", got)
+	if got := envValue(env, "CATSTV_OWNER_TOKEN"); got != "" {
+		t.Fatalf("不得向子进程注入 CATSTV_OWNER_TOKEN，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_DATA_DIR"); got != dataDir {
-		t.Fatalf("BEEFTV_AGENT_DATA_DIR = %q", got)
+	if got := envValue(env, "CATSTV_AGENT_DATA_DIR"); got != dataDir {
+		t.Fatalf("CATSTV_AGENT_DATA_DIR = %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_API_KEY"); got != "test-key" {
-		t.Fatalf("BEEFTV_AGENT_API_KEY 应由调用方注入，得到 %q", got)
+	if got := envValue(env, "CATSTV_AGENT_API_KEY"); got != "test-key" {
+		t.Fatalf("CATSTV_AGENT_API_KEY 应由调用方注入，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_DESKTOP_TOKEN"); got != "desktop-shell-token" {
+	if got := envValue(env, "CATSTV_AGENT_DESKTOP_TOKEN"); got != "desktop-shell-token" {
 		t.Fatalf("桌面形态应把启动令牌交给宿主，得到 %q", got)
 	}
 }
 
 // 显式注入的环境变量优先于渠道解析（开发与受控测试路径）；此时不需要应用服务。
 func TestResolveAssistantProviderPrefersExplicitEnv(t *testing.T) {
-	t.Setenv("BEEFTV_AGENT_API_KEY", "env-key")
-	t.Setenv("BEEFTV_AGENT_BASE_URL", "https://env.example/v1")
-	t.Setenv("BEEFTV_AGENT_MODEL", "env-model")
-	t.Setenv("BEEFTV_AGENT_PROTOCOL", "claude-api")
+	t.Setenv("CATSTV_AGENT_API_KEY", "env-key")
+	t.Setenv("CATSTV_AGENT_BASE_URL", "https://env.example/v1")
+	t.Setenv("CATSTV_AGENT_MODEL", "env-model")
+	t.Setenv("CATSTV_AGENT_PROTOCOL", "claude-api")
 
 	provider, reason := ResolveProvider(nil)
 	if reason != "" {
@@ -96,10 +96,10 @@ func TestAssistantHostEnvCarriesProtocolAndBaseURLShape(t *testing.T) {
 	for _, item := range cases {
 		env := host.buildEnv(assistant.Provider{Model: "m", BaseURL: item.baseURL, APIKey: "k", Protocol: item.protocol},
 			testPin("http://127.0.0.1:18090/api", ""))
-		if got := envValue(env, "BEEFTV_AGENT_API"); got != item.wantAPI {
+		if got := envValue(env, "CATSTV_AGENT_API"); got != item.wantAPI {
 			t.Fatalf("协议 %s 应映射到 %s，得到 %q", item.protocol, item.wantAPI, got)
 		}
-		if got := envValue(env, "BEEFTV_AGENT_BASE_URL"); got != item.wantBase {
+		if got := envValue(env, "CATSTV_AGENT_BASE_URL"); got != item.wantBase {
 			t.Fatalf("协议 %s 的接口地址应为 %s，得到 %q", item.protocol, item.wantBase, got)
 		}
 	}
@@ -121,17 +121,17 @@ func TestStartIsNoopWithoutConfig(t *testing.T) {
 func TestBundledAgentHostCommandFollowsAppLayout(t *testing.T) {
 	for _, goos := range []string{"darwin", "windows", "linux"} {
 		t.Run(goos, func(t *testing.T) {
-			root := filepath.Join(t.TempDir(), "Program Files", "BeefTV")
-			executable := filepath.Join(root, "Contents", "MacOS", "BeefTV")
+			root := filepath.Join(t.TempDir(), "Program Files", "CatsTV")
+			executable := filepath.Join(root, "Contents", "MacOS", "CatsTV")
 			hostDir := filepath.Join(root, "Contents", "Resources", "agent-host")
 			node := filepath.Join(hostDir, "runtime", "bin", "node")
 			if goos == "linux" {
-				executable = filepath.Join(root, "BeefTV")
+				executable = filepath.Join(root, "CatsTV")
 				hostDir = filepath.Join(root, "agent-host")
 				node = filepath.Join(hostDir, "runtime", "bin", "node")
 			}
 			if goos == "windows" {
-				executable = filepath.Join(root, "BeefTV.exe")
+				executable = filepath.Join(root, "CatsTV.exe")
 				hostDir = filepath.Join(root, "agent-host")
 				node = filepath.Join(hostDir, "runtime", "node.exe")
 			}
@@ -163,12 +163,12 @@ func TestBundledNpmCommandUsesNpmShippedNextToNode(t *testing.T) {
 	for _, goos := range []string{"darwin", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			root := t.TempDir()
-			executable := filepath.Join(root, "Contents", "MacOS", "BeefTV")
+			executable := filepath.Join(root, "Contents", "MacOS", "CatsTV")
 			hostDir := filepath.Join(root, "Contents", "Resources", "agent-host")
 			node := filepath.Join(hostDir, "runtime", "bin", "node")
 			cli := filepath.Join(hostDir, "runtime", "lib", "node_modules", "npm", "bin", "npm-cli.js")
 			if goos == "windows" {
-				executable = filepath.Join(root, "BeefTV.exe")
+				executable = filepath.Join(root, "CatsTV.exe")
 				hostDir = filepath.Join(root, "agent-host")
 				node = filepath.Join(hostDir, "runtime", "node.exe")
 				cli = filepath.Join(hostDir, "runtime", "node_modules", "npm", "bin", "npm-cli.js")
@@ -256,9 +256,9 @@ func TestOpsBaseURLPrefersExplicitAddress(t *testing.T) {
 func TestBuildEnvStripsInheritedSecretsAndClearsBlankAuthority(t *testing.T) {
 	dataDir := t.TempDir()
 	goalTunables := []string{
-		"BEEFTV_AGENT_GOAL_MAX_TASKS", "BEEFTV_AGENT_GOAL_MAX_TOTAL_TASKS", "BEEFTV_AGENT_GOAL_MAX_CONCURRENCY",
-		"BEEFTV_AGENT_GOAL_MAX_ATTEMPTS", "BEEFTV_AGENT_GOAL_MAX_TOKENS", "BEEFTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN",
-		"BEEFTV_AGENT_GOAL_REVIEWER_MODEL", "BEEFTV_AGENT_GOAL_SPECIALIST_MAX_STEPS", "BEEFTV_GOAL_MAX_CONCURRENCY",
+		"CATSTV_AGENT_GOAL_MAX_TASKS", "CATSTV_AGENT_GOAL_MAX_TOTAL_TASKS", "CATSTV_AGENT_GOAL_MAX_CONCURRENCY",
+		"CATSTV_AGENT_GOAL_MAX_ATTEMPTS", "CATSTV_AGENT_GOAL_MAX_TOKENS", "CATSTV_AGENT_GOAL_MAX_REQUESTS_PER_TURN",
+		"CATSTV_AGENT_GOAL_REVIEWER_MODEL", "CATSTV_AGENT_GOAL_SPECIALIST_MAX_STEPS", "CATSTV_GOAL_MAX_CONCURRENCY",
 	}
 	host := New(Options{
 		DataDir:   dataDir,
@@ -267,16 +267,16 @@ func TestBuildEnvStripsInheritedSecretsAndClearsBlankAuthority(t *testing.T) {
 			inherited := []string{
 				"PATH=/usr/bin:/opt/homebrew/bin",
 				"HOME=/tmp",
-				"BEEFTV_AGENT_PORT=18500",
-				"BEEFTV_OWNER_TOKEN=stolen-owner",
-				"BEEFTV_AGENT_HOST_TOKEN=stolen-host",
-				"BEEFTV_OPS_URL=http://evil.example/api",
-				"BEEFTV_AGENT_API_KEY=inherited-key",
+				"CATSTV_AGENT_PORT=18500",
+				"CATSTV_OWNER_TOKEN=stolen-owner",
+				"CATSTV_AGENT_HOST_TOKEN=stolen-host",
+				"CATSTV_OPS_URL=http://evil.example/api",
+				"CATSTV_AGENT_API_KEY=inherited-key",
 				"OPENAI_API_KEY=sk-openai",
 				"ANTHROPIC_API_KEY=sk-ant",
 				"GEMINI_API_KEY=stolen-gemini",
-				"BEEFTV_AGENT_MAX_TOKENS=1234",
-				"BEEFTV_AGENT_THINKING=medium",
+				"CATSTV_AGENT_MAX_TOKENS=1234",
+				"CATSTV_AGENT_THINKING=medium",
 			}
 			for _, key := range goalTunables {
 				inherited = append(inherited, key+"=8")
@@ -291,22 +291,22 @@ func TestBuildEnvStripsInheritedSecretsAndClearsBlankAuthority(t *testing.T) {
 	if got := envValue(env, "PATH"); got != "/usr/bin:/opt/homebrew/bin" {
 		t.Fatalf("PATH 必须保留，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_PORT"); got != "54321" {
+	if got := envValue(env, "CATSTV_AGENT_PORT"); got != "54321" {
 		t.Fatalf("PORT 必须由监督器钉死，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_HOST_TOKEN"); got != "pinned-host" {
+	if got := envValue(env, "CATSTV_AGENT_HOST_TOKEN"); got != "pinned-host" {
 		t.Fatalf("宿主凭据必须覆盖继承值，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_OWNER_TOKEN"); got != "" {
+	if got := envValue(env, "CATSTV_OWNER_TOKEN"); got != "" {
 		t.Fatalf("OWNER_TOKEN 不得进入子进程，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_OPS_URL"); got != "http://127.0.0.1:18090/api" {
+	if got := envValue(env, "CATSTV_OPS_URL"); got != "http://127.0.0.1:18090/api" {
 		t.Fatalf("OPS_URL 必须钉死，得到 %q", got)
 	}
-	if got := envValue(env, "BEEFTV_AGENT_API_KEY"); got != "" {
+	if got := envValue(env, "CATSTV_AGENT_API_KEY"); got != "" {
 		t.Fatalf("空白权威密钥必须清掉继承值，得到 %q", got)
 	}
-	if !envHasKey(env, "BEEFTV_AGENT_API_KEY") {
+	if !envHasKey(env, "CATSTV_AGENT_API_KEY") {
 		t.Fatal("空白权威密钥必须以空值写出，不能省略")
 	}
 	if envValue(env, "OPENAI_API_KEY") != "" || envHasKey(env, "OPENAI_API_KEY") {
@@ -315,17 +315,17 @@ func TestBuildEnvStripsInheritedSecretsAndClearsBlankAuthority(t *testing.T) {
 	if envValue(env, "ANTHROPIC_API_KEY") != "" || envHasKey(env, "ANTHROPIC_API_KEY") {
 		t.Fatal("不得把环境里的 ANTHROPIC_API_KEY 带进 SDK")
 	}
-	if envValue(env, "BEEFTV_AGENT_INSTANCE_NONCE") != "nonce-value" {
+	if envValue(env, "CATSTV_AGENT_INSTANCE_NONCE") != "nonce-value" {
 		t.Fatal("实例 nonce 必须钉死")
 	}
-	if envValue(env, "BEEFTV_AGENT_LIFETIME_STDIN") != "1" {
+	if envValue(env, "CATSTV_AGENT_LIFETIME_STDIN") != "1" {
 		t.Fatal("生命周期管道标记必须钉死")
 	}
-	if envValue(env, "BEEFTV_AGENT_MAX_TOKENS") != "1234" {
-		t.Fatalf("非权威可调参数应保留，得到 %q", envValue(env, "BEEFTV_AGENT_MAX_TOKENS"))
+	if envValue(env, "CATSTV_AGENT_MAX_TOKENS") != "1234" {
+		t.Fatalf("非权威可调参数应保留，得到 %q", envValue(env, "CATSTV_AGENT_MAX_TOKENS"))
 	}
-	if envValue(env, "BEEFTV_AGENT_THINKING") != "medium" {
-		t.Fatalf("思考强度应保留，得到 %q", envValue(env, "BEEFTV_AGENT_THINKING"))
+	if envValue(env, "CATSTV_AGENT_THINKING") != "medium" {
+		t.Fatalf("思考强度应保留，得到 %q", envValue(env, "CATSTV_AGENT_THINKING"))
 	}
 	for _, key := range goalTunables {
 		if got := envValue(env, key); got != "8" {
@@ -336,10 +336,10 @@ func TestBuildEnvStripsInheritedSecretsAndClearsBlankAuthority(t *testing.T) {
 		Model: "m", BaseURL: "https://example.invalid/v1", Protocol: "chat-completion",
 		ContextWindow: 256000, MaxTokens: 16384,
 	}, childPin{Port: 54321, Nonce: "nonce-value", ListenFD: "3", Lifetime: true, OpsURL: "http://127.0.0.1:18090/api", DesktopTok: "desk"})
-	if got := envValue(explicitEnv, "BEEFTV_AGENT_CONTEXT_WINDOW"); got != "256000" {
+	if got := envValue(explicitEnv, "CATSTV_AGENT_CONTEXT_WINDOW"); got != "256000" {
 		t.Fatalf("显式模型上下文窗口应传入宿主环境，得到 %q", got)
 	}
-	if got := envValue(explicitEnv, "BEEFTV_AGENT_MAX_TOKENS"); got != "16384" {
+	if got := envValue(explicitEnv, "CATSTV_AGENT_MAX_TOKENS"); got != "16384" {
 		t.Fatalf("显式模型最大输出应覆盖继承值，得到 %q", got)
 	}
 }

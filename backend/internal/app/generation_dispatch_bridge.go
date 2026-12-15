@@ -27,10 +27,10 @@ type (
 	videoPollEvent               = generation.VideoPollEvent
 	videoPollOutcome             = generation.VideoPollOutcome
 	videoDownloadError           = generation.VideoDownloadError
-	beefTVSeedanceMediaReader    = generation.BeefTVSeedanceMediaReader
-	beefTVSeedanceUploadSession  = generation.BeefTVSeedanceUploadSession
-	beefTVSeedanceUploadComplete = generation.BeefTVSeedanceUploadComplete
-	beefTVSeedanceUploadRequest  = generation.BeefTVSeedanceUploadRequest
+	catsTVSeedanceMediaReader    = generation.CatsTVSeedanceMediaReader
+	catsTVSeedanceUploadSession  = generation.CatsTVSeedanceUploadSession
+	catsTVSeedanceUploadComplete = generation.CatsTVSeedanceUploadComplete
+	catsTVSeedanceUploadRequest  = generation.CatsTVSeedanceUploadRequest
 	ArkPrivateAssetSyncResult    = generation.ArkPrivateAssetSyncResult
 	seedanceVideosRequest        = generation.SeedanceVideosRequest
 	geminiImageRequest           = generation.GeminiImageRequest
@@ -42,8 +42,8 @@ type (
 	seedanceAgentPlanRequest     = generation.SeedanceAgentPlanRequest
 )
 
-func restoreBeefTVSeedanceAudioControl(ctx context.Context, config providerConfig, video *VideoCapabilityConfig) {
-	generation.RestoreBeefTVSeedanceAudioControl(ctx, config, video)
+func restoreCatsTVSeedanceAudioControl(ctx context.Context, config providerConfig, video *VideoCapabilityConfig) {
+	generation.RestoreCatsTVSeedanceAudioControl(ctx, config, video)
 }
 func queryProtocolAdapterVideoTask(ctx context.Context, input canvasGenerationInput, adapter protocol.Adapter, taskID string) (map[string]interface{}, string, error) {
 	return generation.QueryProtocolAdapterVideoTask(ctx, input, adapter, taskID)
@@ -64,19 +64,19 @@ func runVideoDownload(ctx context.Context, taskID string, policy videoPollPolicy
 func retryableVideoPollError(ctx context.Context, err error) (bool, bool) {
 	return generation.RetryableVideoPollError(ctx, err)
 }
-func isBeefTVVideoConfig(ctx context.Context, config providerConfig) bool {
-	return generation.IsBeefTVVideoConfig(ctx, config)
+func isCatsTVVideoConfig(ctx context.Context, config providerConfig) bool {
+	return generation.IsCatsTVVideoConfig(ctx, config)
 }
-func isBeefTVSeedancePreuploadConfig(ctx context.Context, config providerConfig) bool {
-	return generation.IsBeefTVSeedancePreuploadConfig(ctx, config)
+func isCatsTVSeedancePreuploadConfig(ctx context.Context, config providerConfig) bool {
+	return generation.IsCatsTVSeedancePreuploadConfig(ctx, config)
 }
 func isArkPlanVideoConfig(config providerConfig) bool { return generation.IsArkPlanVideoConfig(config) }
 func parseBool(value string, fallback bool) bool      { return generation.ParseBool(value, fallback) }
 func sleepContext(ctx context.Context, duration time.Duration) error {
 	return generation.SleepContext(ctx, duration)
 }
-func prepareBeefTVSeedanceReferences(ctx context.Context, config providerConfig, input *canvasGenerationInput, read beefTVSeedanceMediaReader) error {
-	return generation.PrepareBeefTVVideoReferences(ctx, config, input, read)
+func prepareCatsTVSeedanceReferences(ctx context.Context, config providerConfig, input *canvasGenerationInput, read catsTVSeedanceMediaReader) error {
+	return generation.PrepareCatsTVVideoReferences(ctx, config, input, read)
 }
 func withTaskExecutionID(ctx context.Context, taskID string) context.Context {
 	return generation.WithTaskExecutionID(ctx, taskID)

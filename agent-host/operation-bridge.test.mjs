@@ -93,8 +93,8 @@ describe('操作桥', () => {
       for await (const chunk of req) body += chunk;
       seen.push({
         url: req.url,
-        token: req.headers['x-beeftv-agent-token'],
-        turn: req.headers['x-beeftv-agent-turn'],
+        token: req.headers['x-catstv-agent-token'],
+        turn: req.headers['x-catstv-agent-turn'],
         body: body ? JSON.parse(body) : {},
       });
       if (req.url === '/ops') {
@@ -364,7 +364,7 @@ test('leased media tools use the active specialist model and retain the source t
       return;
     }
     req.resume();
-    requests.push(JSON.parse(req.headers['x-beeftv-goal-lease']));
+    requests.push(JSON.parse(req.headers['x-catstv-goal-lease']));
     res.end(JSON.stringify({ code: 0, data: { result: { content: [{
       type: 'media', mimeType: 'audio/wav', data: bytes.toString('base64'),
       sha256: createHash('sha256').update(bytes).digest('hex'), source,
@@ -381,8 +381,8 @@ test('leased media tools use the active specialist model and retain the source t
     const params = { nodeId: 'voice', resourceId: 'recording', mode: 'audio', startMs: 0, endMs: 500, expectedVersion: 'version' };
     await expect(tool('deepseek-v4-pro').execute('author-read', params)).rejects.toThrow('media_input_unsupported');
     const result = await tool('gemini-2.5-pro').execute('reviewer-read', params);
-    const marker = result.content.find(part => part.text?.startsWith('BEEFTV_MEDIA_PART_V1:'));
-    expect(JSON.parse(marker.text.slice('BEEFTV_MEDIA_PART_V1:'.length)).source).toEqual({ ...source, originTurnId: 'goal:check:1' });
+    const marker = result.content.find(part => part.text?.startsWith('CATSTV_MEDIA_PART_V1:'));
+    expect(JSON.parse(marker.text.slice('CATSTV_MEDIA_PART_V1:'.length)).source).toEqual({ ...source, originTurnId: 'goal:check:1' });
     expect(requests).toEqual([lease, lease]);
   } finally {
     server.closeAllConnections();

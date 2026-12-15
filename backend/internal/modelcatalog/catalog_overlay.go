@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// OverlayCatalogVideoCapabilities applies the official BeefTV
+// OverlayCatalogVideoCapabilities applies the official CatsTV
 // video capability contract to a fetched /models catalog. Invalid payloads
 // are dropped so callers never persist implicit zeros.
 func OverlayCatalogVideoCapabilities(items []ChannelModelCatalogItem) []ChannelModelCatalogItem {

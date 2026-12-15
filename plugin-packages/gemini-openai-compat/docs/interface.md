@@ -41,7 +41,7 @@
 
 该包只代表 Google Gemini 的 OpenAI 兼容接口。Gemini 原生接口、Vertex AI 和其他云区域的包装必须使用独立插件，不能根据模型名猜测。
 
-<!-- BEEFTV_PLUGIN_MANIFEST_START -->
+<!-- CATSTV_PLUGIN_MANIFEST_START -->
 ## Manifest 完整接口定义
 
 以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。
@@ -336,4 +336,4 @@
   }
 }
 ```
-<!-- BEEFTV_PLUGIN_MANIFEST_END -->
+<!-- CATSTV_PLUGIN_MANIFEST_END -->

@@ -36,8 +36,8 @@ const provider = createServer(async (req, res) => {
     // messages while the system header holds only instructions + skill catalog.
     const block = new RegExp(`<skill name="[^"]+" version="[^"]*" skillId="${config.pin.skillId}" versionId="${config.pin.versionId}" contentHash="${config.pin.contentHash}">[\\s\\S]*${config.instruction.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\n</skill>`);
     assert(block.test(user), 'selected fixed Skill block absent from the real user message');
-    assert(!system.includes('<beeftv_active_skills>'), 'active_skills must not be in system prompt');
-    assert(system.indexOf('<instructions>') >= 0 && system.indexOf('<instructions>') < system.indexOf('<beeftv_skill_catalog>'), 'instructions must precede skill catalog');
+    assert(!system.includes('<catstv_active_skills>'), 'active_skills must not be in system prompt');
+    assert(system.indexOf('<instructions>') >= 0 && system.indexOf('<instructions>') < system.indexOf('<catstv_skill_catalog>'), 'instructions must precede skill catalog');
     assert(system.includes('<available_skills>') && system.includes(`<id>${config.pin.skillId}</id>`), 'installed catalog absent from system prompt');
     assert(!JSON.stringify(request.messages).includes('Removed system prompt section'));
     if(user.includes('CONTINUE_ACTIVE') || user.includes('RESELECT_SAME')) return send(res,request.model);
@@ -64,7 +64,7 @@ const provider = createServer(async (req, res) => {
   } catch (error) { log += String(error.stack); res.writeHead(500); res.end(String(error)); }
 });
 let base;
-const headers = { 'content-type': 'application/json', 'X-Beeftv-Agent-Token': config.hostToken };
+const headers = { 'content-type': 'application/json', 'X-Catstv-Agent-Token': config.hostToken };
 const api = async (route, body) => fetch(base + route, { method: body === undefined ? 'GET' : 'POST', headers,
   body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
 async function backend(route, body) {
@@ -86,10 +86,10 @@ try {
   const modelPort = await listen(provider);
   const reservation = createServer(); const port = await listen(reservation); await new Promise((resolve) => reservation.close(resolve));
   base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, BEEFTV_AGENT_DATA_DIR: config.directory,
-    BEEFTV_AGENT_PORT: String(port), BEEFTV_AGENT_HOST_TOKEN: config.hostToken, BEEFTV_OPS_URL: config.backend,
-    BEEFTV_AGENT_API_KEY: 'fixture-only', BEEFTV_AGENT_API: 'openai-completions', BEEFTV_AGENT_MODEL: 'synthetic',
-    BEEFTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, BEEFTV_AGENT_TOTAL_REQUEST_BUDGET: '0' };
+  const env = { ...process.env, CATSTV_AGENT_DATA_DIR: config.directory,
+    CATSTV_AGENT_PORT: String(port), CATSTV_AGENT_HOST_TOKEN: config.hostToken, CATSTV_OPS_URL: config.backend,
+    CATSTV_AGENT_API_KEY: 'fixture-only', CATSTV_AGENT_API: 'openai-completions', CATSTV_AGENT_MODEL: 'synthetic',
+    CATSTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, CATSTV_AGENT_TOTAL_REQUEST_BUDGET: '0' };
   async function start() {
     child = spawn(process.execPath, [path.join(config.root, 'agent-host/server.mjs')], { cwd: config.root, env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (chunk) => { log += chunk; }); child.stderr.on('data', (chunk) => { log += chunk; });

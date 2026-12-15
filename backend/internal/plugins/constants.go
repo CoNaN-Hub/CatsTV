@@ -1,12 +1,12 @@
 package plugins
 
 const (
-	EagleAssetConnector       = "beeftv-plugin-eagle-asset-connector"
+	EagleAssetConnector       = "catstv-plugin-eagle-asset-connector"
 	EagleAssetConnectorLegacy = "eagle-asset-connector"
-	PromptOptimizer           = "beeftv-plugin-prompt-optimizer"
+	PromptOptimizer           = "catstv-plugin-prompt-optimizer"
 	PortraitClearance         = "portrait-clearance"
-	AIArtCritique             = "beeftv-plugin-ai-art-critique"
-	MediaConversion           = "beeftv-plugin-media-conversion"
+	AIArtCritique             = "catstv-plugin-ai-art-critique"
+	MediaConversion           = "catstv-plugin-media-conversion"
 	EditorShell               = "editor-shell"
 
 	OriginOfficial = "official"

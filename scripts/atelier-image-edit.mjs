@@ -38,7 +38,7 @@ export async function serveAtelierImageEdit(req, res, hostOrigin, runtime, stage
             typeof options !== "string" || options.length > 120000) return error(400, "请检查图片和标记。");
         const python = resolve(runtime, "mflux-venv/bin/python");
         try { await access(python); } catch { return error(503, "本地图片推理环境尚未安装。"); }
-        dir = await mkdtemp(join(tmpdir(), "beeftv-edit-"));
+        dir = await mkdtemp(join(tmpdir(), "catstv-edit-"));
         await writeFile(join(dir, "source"), new Uint8Array(await source.arrayBuffer()));
         await writeFile(join(dir, "options.json"), options);
         await run(python, [script, resolve(runtime), resolve(staged, "models/imgly-1.7.0")], {

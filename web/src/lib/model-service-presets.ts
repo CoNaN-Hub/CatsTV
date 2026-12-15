@@ -127,7 +127,7 @@ export function presetPluginId(id: ModelServicePresetId): string | undefined {
 }
 
 // 旧渠道保留已保存的连接和协议，不再作为新增服务推荐。
-const legacyServicePlugins = new Set(["beeftv-plugin-ll2", "beeftv-plugin-ysdui", "beeftv-plugin-infistar"]);
+const legacyServicePlugins = new Set(["catstv-plugin-ll2", "catstv-plugin-ysdui", "catstv-plugin-infistar"]);
 export function isOfferedService(id: ModelServicePresetId) {
     return !legacyServicePlugins.has(presetPluginId(id) ?? id);
 }

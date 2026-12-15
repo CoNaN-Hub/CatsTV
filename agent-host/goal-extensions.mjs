@@ -12,7 +12,7 @@ import { textTaskReviewPaused } from './goal-text-review.mjs';
 import { GOAL_WORKER_ROLES } from './goal-workers.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 
-const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat‘s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
+const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat’s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
 
 function nativeMediaInstruction(kinds) {
   return `本轮本机媒体类型为 ${kinds.join('、')}。以下规则优先于常规媒体和立项流程。
@@ -168,7 +168,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
       if (active?.goalTeam?.status === 'completed' && pendingCanvasDeliveries(active).length &&
           !entry.turn.supplements?.length && versionedDraft(active)) {
         const saved = await saveApproved({ entry, state, readCanvas, authorization, tools: baseHostTools,
-          signal: context.abortSignal, progress: { reportProgress: progress => api.details({ beeftvProgress: progress }, context) } });
+          signal: context.abortSignal, progress: { reportProgress: progress => api.details({ catstvProgress: progress }, context) } });
         content.push({ type: 'text', text: JSON.stringify({ saved }) });
       }
     }
@@ -185,7 +185,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
             if (outcome.isError) throw new Error('原卡写入没有完成');
           },
           bind: delivery => binder.execute(`${api.taskId}:text`, { deliveries: [delivery] }, context.abortSignal,
-            { reportProgress: progress => api.details({ beeftvProgress: progress }, context) }),
+            { reportProgress: progress => api.details({ catstvProgress: progress }, context) }),
         });
       }
     }
@@ -213,7 +213,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   function versionInstructions() {
-    return `你是 Cat‘s TV Super Agent。需要独立审核并绑定稿次时，先调用 goal_team_run，保留用户指定的任务 ID，交付类型用 deliveryKind 标明 text、markdown 或 script。任务之间仅按真实依赖填写 dependsOn。简报足够时每项都设 readCanvas:false。只验收本任务的正文，不把保存和绑定列为稿件验收条件。保留原文指定的字段，时间用数字紧接单位，声音说明用 audioEffects。分镜时长只填在 tasks[].acceptance.storyboard.shotDurations，禁止 tasks[].storyboard。用户指定返工时只传 context，不要重新创建任务，下游自动跟进，最新要求优先。整组审核通过后宿主自动保存并绑定验收稿，绝不为保存另派任务。根据保存回执简短答复。遇到修改冲突时保留现稿并说明。未审核或保存失败不得声称成功。`;
+    return `你是 Cat’s TV Super Agent。需要独立审核并绑定稿次时，先调用 goal_team_run，保留用户指定的任务 ID，交付类型用 deliveryKind 标明 text、markdown 或 script。任务之间仅按真实依赖填写 dependsOn。简报足够时每项都设 readCanvas:false。只验收本任务的正文，不把保存和绑定列为稿件验收条件。保留原文指定的字段，时间用数字紧接单位，声音说明用 audioEffects。分镜时长只填在 tasks[].acceptance.storyboard.shotDurations，禁止 tasks[].storyboard。用户指定返工时只传 context，不要重新创建任务，下游自动跟进，最新要求优先。整组审核通过后宿主自动保存并绑定验收稿，绝不为保存另派任务。根据保存回执简短答复。遇到修改冲突时保留现稿并说明。未审核或保存失败不得声称成功。`;
   }
 
   function projectTurnTools(messages, active) {
@@ -314,7 +314,7 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     if (adjustment) {
       const tools = entry.generation.permissionMode === 'read-only' ? [] : selectedHostTools.filter(tool => tool.name === GOAL_PROJECT_MUTATE);
       entry.toolNames = tools.map(tool => tool.name);
-      return { tools, instructions: '你是 Cat‘s TV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
+      return { tools, instructions: '你是 Cat’s TV Super Agent。用 goal_project_mutate 一次提交用户明确要求的调整，只操作所选工程中需要变更的未验收任务。保留已验收作品、无关任务和已有验收条件；用户修改了时长、固定对白或其他明确验收项时，同时更新对应的指令和验收字段。需要澄清时直接问用户。工具保存成功会直接显示持久化回执。失败时如实说明工具原因。' };
     }
     if (memoryRequest(input)) {
       entry.toolNames = [];

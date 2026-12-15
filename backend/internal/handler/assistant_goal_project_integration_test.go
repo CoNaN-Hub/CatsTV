@@ -40,7 +40,7 @@ func TestGoalTaskReadsUseLeaseAndSourceScope(t *testing.T) {
 		t.Fatalf("claim = %+v, %v", claims, err)
 	}
 	lease := claims[0].Lease
-	header := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken, "X-Beeftv-Goal-Lease": string(harborJSON(t, lease))}
+	header := map[string]string{"X-Catstv-Agent-Token": assistantTestHostToken, "X-Catstv-Goal-Lease": string(harborJSON(t, lease))}
 	for _, tc := range []struct {
 		op     string
 		params map[string]any
@@ -65,7 +65,7 @@ func TestGoalTaskReadsUseLeaseAndSourceScope(t *testing.T) {
 	if res := env.callWithHeaders(t, http.MethodPost, "/ops/canvas.get", read, header); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "goal_lease_lost") {
 		t.Fatalf("settled lease returned %d: %s", res.Code, res.Body.String())
 	}
-	delete(header, "X-Beeftv-Agent-Token")
+	delete(header, "X-Catstv-Agent-Token")
 	if res := env.callWithHeaders(t, http.MethodPost, "/ops/canvas.get", read, header); res.Code != http.StatusForbidden {
 		t.Fatalf("untrusted caller returned %d: %s", res.Code, res.Body.String())
 	}
@@ -119,7 +119,7 @@ func TestGoalProjectOfficialHostAndCanvasEndToEnd(t *testing.T) {
 						}
 					}
 				}
-				if text = strings.TrimSpace(text); text != "" && !strings.HasPrefix(text, "<beeftv_") {
+				if text = strings.TrimSpace(text); text != "" && !strings.HasPrefix(text, "<catstv_") {
 					input = text
 				}
 			}

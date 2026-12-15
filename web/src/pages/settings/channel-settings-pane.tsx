@@ -9,7 +9,7 @@ import { refreshServiceDirectory } from "./service-model-directory";
 import { cleanChannelBaseUrl, isRawChannelBaseUrl } from "@/lib/channel-url";
 import { ensureModelProfilesWithUiDefaults, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import { fetchChannelModels } from "@/services/api/image";
-import { channelHasGenerationCredential, channelHasManagedBeefTVCredential, isChannelModelEnabled, isBuiltinBeefTVChannel, normalizeConfigSnapshot, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
+import { channelHasGenerationCredential, channelHasManagedCatsTVCredential, isChannelModelEnabled, isBuiltinCatsTVChannel, normalizeConfigSnapshot, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
 import { ChannelModelSettings } from "./channel-model-settings";
 import { ModelServiceEditor } from "./model-service-editor";
 import { ChannelRequestAddressLines } from "./channel-request-addresses";
@@ -26,12 +26,12 @@ import { commitModelConfig, mutateModelConfig, flushModelConfig, getModelConfigP
 import { createChannelCatalogRequests } from "@/services/channel-catalog-requests";
 import { getTransportFailureKind } from "@/services/api/request";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
-import { beefTVConnectionLabel, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
-import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
-export { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
-import { mergeManagedBeefTVCatalog, withChannels } from "@/lib/managed-beeftv-catalog";
-export { mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog, withChannels } from "@/lib/managed-beeftv-catalog";
+import { catsTVConnectionLabel, type CatsTVConnectionSummary } from "@/services/api/catstv-connection";
+import { useCatsTVConnection } from "@/components/layout/catstv-connection-provider";
+import { CatsTVConnectionActions } from "@/components/catstv-connection-actions";
+export { CatsTVConnectionActions } from "@/components/catstv-connection-actions";
+import { mergeManagedCatsTVCatalog, withChannels } from "@/lib/managed-catstv-catalog";
+export { mergeManagedCatsTVCatalog, shouldRefreshCatsTVCatalog, withChannels } from "@/lib/managed-catstv-catalog";
 import { catalogDisplayAddress, isModelCatalogKeyPreset, removeModelCatalogKeyPresets } from "./settings-model-catalog-config";
 import { recordChannelDelete } from "./model-settings-diagnostics";
 
@@ -54,7 +54,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
     const [loadingChannelIds, setLoadingChannelIds] = useState<string[]>([]);
     const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
     const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(() =>
-        initialModel ? config.channels.find(channel => channel.id === initialChannelId && !isBuiltinBeefTVChannel(channel) && channel.scope !== "system" && !channel.credentialRef) : undefined);
+        initialModel ? config.channels.find(channel => channel.id === initialChannelId && !isBuiltinCatsTVChannel(channel) && channel.scope !== "system" && !channel.credentialRef) : undefined);
     const [focusedModel, setFocusedModel] = useState(initialModel);
     const [selectedChannelId, setSelectedChannelId] = useState(initialModel ? undefined : initialChannelId);
     const [savingId, setSavingId] = useState("");
@@ -63,7 +63,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
     const english = useInterfaceLanguage(state => state.language === "en-US");
     const [channelSearch, setChannelSearch] = useState("");
     const pluginServiceIds = new Set(pluginServices(protocols).map(item => item.value));
-    const { connection: beefConnection, busy: beefBusy, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount } = useBeefTVConnection();
+    const { connection: beefConnection, busy: beefBusy, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount } = useCatsTVConnection();
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
     const [deleteFailures, setDeleteFailures] = useState<Record<string, string>>({});
@@ -180,7 +180,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
         if (deleting.current.has(id)) return;
         const latest = useConfigStore.getState().config;
         const channel = latest.channels.find((item) => item.id === id);
-        if (channel && (channel.scope === "system" || isBuiltinBeefTVChannel(channel))) {
+        if (channel && (channel.scope === "system" || isBuiltinCatsTVChannel(channel))) {
             message.warning("系统渠道由管理员维护");
             return;
         }
@@ -211,7 +211,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
 
     const refreshChannelModels = async (channel: ModelChannel) => {
         if (isTopazUpscaleChannel(channel)) return;
-        const connectionError = channelConnectionError(channel, isBuiltinBeefTVChannel(channel) ? beefConnection : null);
+        const connectionError = channelConnectionError(channel, isBuiltinCatsTVChannel(channel) ? beefConnection : null);
         if (connectionError) {
             message.error(`${channel.name || "当前渠道"}：${connectionError}`);
             return;
@@ -232,12 +232,12 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
                 message.warning(`${latestChannel.name || "当前渠道"}的连接配置已改变，已忽略旧的拉取结果`);
                 return;
             }
-            if (localMode && isBuiltinBeefTVChannel(latestChannel)) {
+            if (localMode && isBuiltinCatsTVChannel(latestChannel)) {
                 const server = await getLocalModelConfig();
                 if (!requests.current.current(channel.id, request)) return;
                 const current = useConfigStore.getState().config;
                 replaceConfig(localWorkspaceConfig(normalizeConfigSnapshot({
-                    config: mergeManagedBeefTVCatalog(current, server.config),
+                    config: mergeManagedCatsTVCatalog(current, server.config),
                 }).config));
             } else {
                 updateChannels(
@@ -258,10 +258,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
 
     const refreshAllModels = async () => {
         const catalogChannels = userChannels.filter(channel => channel.enabled !== false && !isTopazUpscaleChannel(channel));
-        const runnable = catalogChannels.filter((channel) => !channelConnectionError(channel, isBuiltinBeefTVChannel(channel) ? beefConnection : null));
-        const skipped = catalogChannels.filter((channel) => channelConnectionError(channel, isBuiltinBeefTVChannel(channel) ? beefConnection : null));
+        const runnable = catalogChannels.filter((channel) => !channelConnectionError(channel, isBuiltinCatsTVChannel(channel) ? beefConnection : null));
+        const skipped = catalogChannels.filter((channel) => channelConnectionError(channel, isBuiltinCatsTVChannel(channel) ? beefConnection : null));
         if (!runnable.length) {
-            const detail = skipped.map((channel) => `${channel.name || "未命名渠道"}：${channelConnectionError(channel, isBuiltinBeefTVChannel(channel) ? beefConnection : null)}`).join("；");
+            const detail = skipped.map((channel) => `${channel.name || "未命名渠道"}：${channelConnectionError(channel, isBuiltinCatsTVChannel(channel) ? beefConnection : null)}`).join("；");
             message.error(detail || "没有可拉取的个人模型渠道，请先填写有效 Base URL 和 API Key");
             return;
         }
@@ -294,17 +294,17 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
             const failed = results.filter((item) => !item.cancelled && !item.result.models.length);
             if (successful.length) {
                 const resultMap = new Map(successful.map((item) => [item.channel.id, item.result] as const));
-                const refreshedManagedBeefTV = localMode && successful.some((item) => isBuiltinBeefTVChannel(item.channel));
-                const server = refreshedManagedBeefTV ? await getLocalModelConfig() : null;
+                const refreshedManagedCatsTV = localMode && successful.some((item) => isBuiltinCatsTVChannel(item.channel));
+                const server = refreshedManagedCatsTV ? await getLocalModelConfig() : null;
                 const current = useConfigStore.getState().config;
                 const nextChannels = current.channels.map((channel) => {
-                    if (refreshedManagedBeefTV && isBuiltinBeefTVChannel(channel)) return channel;
+                    if (refreshedManagedCatsTV && isBuiltinCatsTVChannel(channel)) return channel;
                     const fetched = resultMap.get(channel.id);
                     return fetched ? refreshServiceDirectory(channel, fetched, protocols) : channel;
                 });
                 const updated = withChannels(current, nextChannels);
                 replaceConfig(server ? localWorkspaceConfig(normalizeConfigSnapshot({
-                    config: mergeManagedBeefTVCatalog(updated, server.config),
+                    config: mergeManagedCatsTVCatalog(updated, server.config),
                 }).config) : updated);
                 await flushModelConfig();
                 if (getModelConfigPersistenceState().status === "error") throw new Error("模型列表保存失败");
@@ -313,7 +313,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
             const warnings = [
                 ...failed.map((item) => `${item.channel.name || "未命名渠道"}：${item.error || "未返回模型"}`),
                 ...stale.map((item) => `${item.channel.name || "未命名渠道"}：连接配置已改变，已忽略旧结果`),
-                ...skipped.map((channel) => `${channel.name || "未命名渠道"}：${channelConnectionError(channel, isBuiltinBeefTVChannel(channel) ? beefConnection : null)}`),
+                ...skipped.map((channel) => `${channel.name || "未命名渠道"}：${channelConnectionError(channel, isBuiltinCatsTVChannel(channel) ? beefConnection : null)}`),
             ];
             if (warnings.length) message.warning(`${warnings.join("；")}。未更新的渠道已保留原有模型列表`);
         } catch (error) {
@@ -336,11 +336,11 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
         </>;
     }
 
-    const nameOf = (channel: ModelChannel) => isBuiltinBeefTVChannel(channel) ? PRODUCT_NAME : channel.name || "未命名渠道";
+    const nameOf = (channel: ModelChannel) => isBuiltinCatsTVChannel(channel) ? PRODUCT_NAME : channel.name || "未命名渠道";
     const canRefresh = (channel: ModelChannel) => channel.enabled !== false && !isTopazUpscaleChannel(channel)
-        && (!isBuiltinBeefTVChannel(channel) || beefConnection?.state === "connected");
+        && (!isBuiltinCatsTVChannel(channel) || beefConnection?.state === "connected");
     const channel = selectedChannel;
-    const builtin = channel && isBuiltinBeefTVChannel(channel);
+    const builtin = channel && isBuiltinCatsTVChannel(channel);
     return <div className="channel-directory">
         {alerts}
         <div className="channel-directory-heading">
@@ -359,7 +359,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
                 const total = item.models.length;
                 const countText = active && count !== total ? count + " / " + total : total;
                 const address = catalogDisplayAddress(item.baseUrl);
-                const official = isBuiltinBeefTVChannel(item);
+                const official = isBuiltinCatsTVChannel(item);
                 return <section key={item.id} aria-label={name} data-onboarding={official ? "official-channel" : undefined}>
                     <div className="channel-directory-row" data-enabled={active}>
                         <button className="channel-directory-open" disabled={!!savingId} type="button" aria-haspopup="dialog"
@@ -381,7 +381,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
                     </div>
                     {official && <div className="channel-directory-actions">
                         {catalogSyncFailed && <Button loading={beefBusy} onClick={() => void retryCatalog()}>重试更新模型列表</Button>}
-                        <BeefTVConnectionActions connection={beefConnection} busy={beefBusy} onConnect={() => void connect()}
+                        <CatsTVConnectionActions connection={beefConnection} busy={beefBusy} onConnect={() => void connect()}
                             onCancel={() => void cancel()} onRetry={() => void connect()} onDisconnect={() => void disconnect()} onWallet={() => void openAccount()} />
                     </div>}
                 </section>;
@@ -415,7 +415,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
                 {!builtin && !isTopazUpscaleChannel(channel) && !pluginServiceIds.has(channel.interfaceType || "") && <ChannelRequestAddressLines channel={channel} />}
             </>} />}
         {serviceEditor && <ModelServiceEditor initial={serviceEditor} initialModel={focusedModel} onClose={() => { setServiceEditor(undefined); setFocusedModel(undefined); }} onSave={saveService} />}
-        {editingChannelId && userChannels.filter(channel => channel.id === editingChannelId && isBuiltinBeefTVChannel(channel)).map(channel => (
+        {editingChannelId && userChannels.filter(channel => channel.id === editingChannelId && isBuiltinCatsTVChannel(channel)).map(channel => (
             <ModelEditorModal key={channel.id}
                 open
                 rootClassName="channel-settings-editor"
@@ -452,7 +452,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
                                 <Input value={channel.baseUrl} disabled />
                             </Form.Item>
                             <Form.Item label="账号连接" className="mb-0 sm:col-span-2">
-                                <p className="m-0 text-sm leading-6 text-foreground/80">{beefTVConnectionLabel(beefConnection)}</p>
+                                <p className="m-0 text-sm leading-6 text-foreground/80">{catsTVConnectionLabel(beefConnection)}</p>
                                 {beefConnection?.balance === "zero" ? <p className="mt-1 text-xs leading-5 text-foreground/55">余额为 0 时仍可查看模型。</p> : null}
                             </Form.Item>
                             <div className="sm:col-span-2">
@@ -487,7 +487,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
     </div>;
 }
 
-export function channelValidationError(channel: ModelChannel, connection?: BeefTVConnectionSummary | null) {
+export function channelValidationError(channel: ModelChannel, connection?: CatsTVConnectionSummary | null) {
     return channelConnectionError(channel, connection) || validateChannelHeaders(channel.headers) || (!channel.models.length ? "请添加至少一个模型" : "");
 }
 
@@ -495,7 +495,7 @@ export function isChannelReady(channel: ModelChannel) {
     return channel.models.some(id => isChannelModelEnabled(channel, id)) && !channelValidationError(channel);
 }
 
-function ChannelStatus({ channel, persistence, connection }: { channel: ModelChannel; persistence: ModelConfigPersistenceState; connection?: BeefTVConnectionSummary | null }) {
+function ChannelStatus({ channel, persistence, connection }: { channel: ModelChannel; persistence: ModelConfigPersistenceState; connection?: CatsTVConnectionSummary | null }) {
     const receipts = useModelConnectionTests((state) => state.receipts);
     const tested = channel.models.map((model) => currentModelConnectionReceipt(receipts, channel, model));
     const passed = tested.filter((result) => result?.success).length;
@@ -506,17 +506,17 @@ function ChannelStatus({ channel, persistence, connection }: { channel: ModelCha
     return (
         <span className={`settings-channel-status ${error || failed ? "is-warning" : "is-ready"}`}>
             <i aria-hidden="true" />
-            {isBuiltinBeefTVChannel(channel) ? label : error || (persistence.status === "saving" || persistence.status === "error" ? label : testLabel)}
+            {isBuiltinCatsTVChannel(channel) ? label : error || (persistence.status === "saving" || persistence.status === "error" ? label : testLabel)}
         </span>
     );
 }
 
 
-export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence: ModelConfigPersistenceState, connection?: BeefTVConnectionSummary | null) {
-    if (isBuiltinBeefTVChannel(channel)) {
-        if (connection?.state === "connected") return beefTVConnectionLabel(connection);
-        if (connection?.state && connection.state !== "disconnected") return beefTVConnectionLabel(connection);
-        if (channelHasManagedBeefTVCredential(channel)) return "待确认连接";
+export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence: ModelConfigPersistenceState, connection?: CatsTVConnectionSummary | null) {
+    if (isBuiltinCatsTVChannel(channel)) {
+        if (connection?.state === "connected") return catsTVConnectionLabel(connection);
+        if (connection?.state && connection.state !== "disconnected") return catsTVConnectionLabel(connection);
+        if (channelHasManagedCatsTVCredential(channel)) return "待确认连接";
         return "未连接";
     }
     if (!channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel)) return "待配置";
@@ -528,7 +528,7 @@ export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence
 
 
 export function modelConfigChannelPresentation(channel: ModelChannel) {
-    const builtin = isBuiltinBeefTVChannel(channel);
+    const builtin = isBuiltinCatsTVChannel(channel);
     return {
         builtin,
         deletable: !builtin,
@@ -548,7 +548,7 @@ function channelModelFetchErrorMessage(error: unknown) {
     return `${detail}；也可以直接在模型列表中手动输入模型名`;
 }
 
-function channelConnectionError(channel: ModelChannel, connection?: BeefTVConnectionSummary | null) {
+function channelConnectionError(channel: ModelChannel, connection?: CatsTVConnectionSummary | null) {
     const baseUrl = channel.baseUrl.trim();
     if (!baseUrl) return "请填写 Base URL";
     try {
@@ -558,8 +558,8 @@ function channelConnectionError(channel: ModelChannel, connection?: BeefTVConnec
     } catch {
         return "Base URL 格式不正确";
     }
-    if (isBuiltinBeefTVChannel(channel)) {
-        if (connection?.state === "connected" || channelHasManagedBeefTVCredential(channel)) return "";
+    if (isBuiltinCatsTVChannel(channel)) {
+        if (connection?.state === "connected" || channelHasManagedCatsTVCredential(channel)) return "";
         return `请先连接 ${PRODUCT_NAME}`;
     }
     if (!channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel)) return "请填写 API Key / Access Key";

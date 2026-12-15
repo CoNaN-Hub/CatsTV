@@ -268,7 +268,7 @@ func TestDesktopLocalResourceAndProjectSurviveRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := part.Write([]byte("beeftv-local-resource")); err != nil {
+	if _, err := part.Write([]byte("catstv-local-resource")); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.WriteField("kind", "document"); err != nil {
@@ -339,7 +339,7 @@ func TestDesktopLocalResourceAndProjectSurviveRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fileResponse.StatusCode != http.StatusOK || string(fileBody) != "beeftv-local-resource" {
+	if fileResponse.StatusCode != http.StatusOK || string(fileBody) != "catstv-local-resource" {
 		t.Fatalf("local resource body after restart: status=%d body=%q", fileResponse.StatusCode, fileBody)
 	}
 	projectsResponse := request(http.MethodGet, "/projects", nil, "")

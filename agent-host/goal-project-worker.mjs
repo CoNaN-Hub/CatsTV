@@ -21,7 +21,7 @@ import { precheckGoalDraft } from './goal-workers.mjs';
 import { canInspect } from './goal-planning.mjs';
 import { goalMediaReceipts } from './goal-media-evidence.mjs';
 
-export function goalProjectConcurrency(value = process.env.BEEFTV_GOAL_MAX_CONCURRENCY) {
+export function goalProjectConcurrency(value = process.env.CATSTV_GOAL_MAX_CONCURRENCY) {
   const configured = String(value ?? '').trim();
   const jobs = /^[+-]?\d+$/.test(configured) ? Number(configured) : NaN;
   return Number.isSafeInteger(jobs) ? Math.min(8, Math.max(1, jobs)) : 4;

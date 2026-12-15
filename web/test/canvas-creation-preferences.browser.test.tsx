@@ -103,7 +103,7 @@ test("video channels appear alongside the model list and persist independently o
         const modelsBounds = (await picker.getByRole("listbox", { name: "生成模型", exact: true }).boundingBox())!;
         expect(modelsBounds.x).toBeGreaterThanOrEqual(channelBounds.x + channelBounds.width);
         expect(await picker.getByRole("option").allTextContents()).toEqual(["video-a", "video-b"]);
-        await official.getByRole("button", { name: "BeefTV", exact: true }).click();
+        await official.getByRole("button", { name: "CatsTV", exact: true }).click();
         expect(await picker.getByRole("option").allTextContents()).toEqual([
             "Seedance 2.0 Fast", "Seedance 2.0 Mini", "Seedance 2.0", "Seedance 2.5", "Wan 3.0",
             "MiniMax H3", "MiniMax H3 Max", "MiniMax H3 Max Turbo", "TokenHub 可灵 V3",

@@ -37,5 +37,5 @@ export async function compileAppGlobalsStyles() {
 export async function compileAppStyles(extraCss: string[] = []) {
     const webRoot = import.meta.dir + "/../..";
     const compiled = await compileAppGlobalsStyles();
-    return [compiled, readFileSync(webRoot + "/src/styles/beeftv-local-overrides.css", "utf8"), readAppWorkspaceProductSource(), ...extraCss].join("\n");
+    return [compiled, readFileSync(webRoot + "/src/styles/catstv-local-overrides.css", "utf8"), readAppWorkspaceProductSource(), ...extraCss].join("\n");
 }

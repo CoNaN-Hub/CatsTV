@@ -20,14 +20,14 @@ const buildCommit = (() => {
 })();
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET?.trim() || "http://127.0.0.1:8080";
 const desktopLaunchToken = process.env.VITE_DESKTOP_LAUNCH_TOKEN?.trim();
-const localPreview = previewProxy(apiProxyTarget, process.env.BEEFTV_PREVIEW_OWNER_FILE);
+const localPreview = previewProxy(apiProxyTarget, process.env.CATSTV_PREVIEW_OWNER_FILE);
 const apiProxyHeaders = desktopLaunchToken ? { "X-Desktop-Token": desktopLaunchToken } : {};
-const heavyMediaEnabled = resolveHeavyMediaEnabled(process.env.BEEFTV_FULL_MEDIA_RESOURCES);
+const heavyMediaEnabled = resolveHeavyMediaEnabled(process.env.CATSTV_FULL_MEDIA_RESOURCES);
 
 function pruneOptionalMediaPlugin(): Plugin {
     let outputDirectory: string;
     return {
-        name: "beeftv-prune-optional-media",
+        name: "catstv-prune-optional-media",
         apply: "build",
         configResolved(config) {
             outputDirectory = resolve(config.root, config.build.outDir);
@@ -49,9 +49,9 @@ function pruneOptionalMediaPlugin(): Plugin {
 }
 
 function licenseNoticesPlugin(): Plugin {
-    const notices = () => distributionNotices({ version: appVersion, heavyMedia: heavyMediaEnabled, platform: process.env.BEEFTV_DIST_PLATFORM || "web", mediaRuntimeDir: process.env.BEEFTV_MEDIA_RUNTIME_DIR || "" });
+    const notices = () => distributionNotices({ version: appVersion, heavyMedia: heavyMediaEnabled, platform: process.env.CATSTV_DIST_PLATFORM || "web", mediaRuntimeDir: process.env.CATSTV_MEDIA_RUNTIME_DIR || "" });
     return {
-        name: "beeftv-license-notices",
+        name: "catstv-license-notices",
         configureServer(server) {
             server.middlewares.use((request, response, next) => {
                 const name = request.url?.split("?")[0]?.replace(/^\/licenses\//, "");
@@ -79,7 +79,7 @@ export default defineConfig(({ mode }) => ({
     plugins: [atelierImagePreview(webDir), react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
-        __BEEFTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),
+        __CATSTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),
         "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
         "import.meta.env.VITE_BUILD_COMMIT": JSON.stringify(buildCommit),
     },

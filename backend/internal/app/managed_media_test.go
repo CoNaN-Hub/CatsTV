@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	localtask "infinite-canvas/backend/internal/task"
@@ -30,7 +30,7 @@ func TestManagedImageOldLocalConclusionMustBeCheckedWithAPI(t *testing.T) {
 				t.Fatal(err)
 			}
 			attempt, _ := svc.repo.LatestRouteAttempt(task.ID)
-			attempt.ChannelID = beeftv.ChannelID
+			attempt.ChannelID = catstv.ChannelID
 			if err := svc.repo.SaveRouteAttempt(attempt); err != nil {
 				t.Fatal(err)
 			}
@@ -51,7 +51,7 @@ func TestManagedImageOldLocalConclusionMustBeCheckedWithAPI(t *testing.T) {
 			}))
 			defer server.Close()
 			wire, _ := svc.imageSubmissionWire(row)
-			wire.URL, wire.ChannelID = server.URL+"/v1/images/generations", beeftv.ChannelID
+			wire.URL, wire.ChannelID = server.URL+"/v1/images/generations", catstv.ChannelID
 			row.QueryCipher, _ = svc.managedImageQueryCipher(task, wire)
 			row.RequestCipher, row.SendCount = "", 1
 			if state == "identity-missing" {
@@ -64,7 +64,7 @@ func TestManagedImageOldLocalConclusionMustBeCheckedWithAPI(t *testing.T) {
 			if err != nil || len(candidates) != 1 {
 				t.Fatalf("old managed task omitted: %v %d", err, len(candidates))
 			}
-			ctx := generation.WithEndpoints(t.Context(), generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+			ctx := generation.WithEndpoints(t.Context(), generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 			err = svc.recoverFailedImage(ctx, task)
 			latest, _ := svc.repo.Task(task.ID)
 			if posts != 0 {
@@ -76,7 +76,7 @@ func TestManagedImageOldLocalConclusionMustBeCheckedWithAPI(t *testing.T) {
 				}
 			} else if state == "404" {
 				// 原请求已过保存期，用原 Key 仍查不到原编号：既不能补交也无法确认，
-				// 结论为「无法取回」（重新生成前确认），并留出间隔继续向 BeefTV 复查。
+				// 结论为「无法取回」（重新生成前确认），并留出间隔继续向 CatsTV 复查。
 				if gets == 0 || latest.RecoveryOutcome == nil || *latest.RecoveryOutcome != localtask.RecoveryUnrecoverable || latest.NextPollAt == nil || time.Until(*latest.NextPollAt) < 30*time.Minute {
 					t.Fatalf("missing expired submission not concluded: err=%v gets=%d task=%+v", err, gets, latest)
 				}
@@ -128,7 +128,7 @@ func TestManagedImageManualAndCredentialOnlyOldConclusionQueriesOriginalTask(t *
 			if err := db.Save(row).Error; err != nil {
 				t.Fatal(err)
 			}
-			ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+			ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 			if mode == "credential-only-scan" {
 				if err := svc.recoverFailedImages(ctx, 8); err != nil {
 					t.Fatal(err)
@@ -169,13 +169,13 @@ func TestManagedImageExpiredRequestKeepsOnlySmallQueryIdentity(t *testing.T) {
 				}
 				gets++
 				ref := strings.TrimPrefix(r.URL.Path, "/v1/media/tasks/")
-				_ = json.NewEncoder(w).Encode(beeftv.MediaTask{TaskRef: ref, MediaType: "image", Status: "completed", Outputs: []beeftv.MediaOutput{{Kind: "image", URL: "https://127.0.0.1/image.png"}}})
+				_ = json.NewEncoder(w).Encode(catstv.MediaTask{TaskRef: ref, MediaType: "image", Status: "completed", Outputs: []catstv.MediaOutput{{Kind: "image", URL: "https://127.0.0.1/image.png"}}})
 			}))
 			defer server.Close()
-			wire.URL, wire.ChannelID = server.URL+"/v1/images/generations", beeftv.ChannelID
+			wire.URL, wire.ChannelID = server.URL+"/v1/images/generations", catstv.ChannelID
 			wire.Body = []byte(strings.Repeat("large-original-media", 1<<18))
 			if mode == "new-protocol" {
-				wire.URL, wire.ReplayProtocol = server.URL+"/v1/media/tasks", beeftv.MediaProtocolVersion
+				wire.URL, wire.ReplayProtocol = server.URL+"/v1/media/tasks", catstv.MediaProtocolVersion
 			}
 			raw, _ := json.Marshal(wire)
 			row.RequestCipher, _ = svc.encryptSettingSecret(string(raw))
@@ -202,7 +202,7 @@ func TestManagedImageExpiredRequestKeepsOnlySmallQueryIdentity(t *testing.T) {
 					t.Fatalf("query retained body: len=%d err=%v", len(plain), err)
 				}
 			}
-			ctx, cancel := context.WithTimeout(generation.WithEndpoints(context.Background(), generation.Endpoints{BeefTVVideoBaseURL: server.URL}), time.Second)
+			ctx, cancel := context.WithTimeout(generation.WithEndpoints(context.Background(), generation.Endpoints{CatsTVVideoBaseURL: server.URL}), time.Second)
 			defer cancel()
 			result, handled, err := svc.collectManagedImage(ctx, task, row)
 			if !handled || posts != 0 {
@@ -248,7 +248,7 @@ func TestManagedImageDeliveryKeepsPublicPolicyAfterInputRedaction(t *testing.T) 
 		id := "byok-delivery"
 		ref := ""
 		if managed {
-			id, ref = "managed-delivery", beeftv.CredentialRef
+			id, ref = "managed-delivery", catstv.CredentialRef
 		}
 		input, _ := json.Marshal(map[string]any{"mode": "image", "config": map[string]any{"credentialRef": ref, "apiKey": "original-secret", "baseUrl": "https://127.0.0.1", "interfaceType": "openai-image", "headers": []any{map[string]any{"name": "X-Private", "value": "provider-secret"}}}})
 		task := model.Task{ID: id, UserID: "user", Type: "canvas_image", Status: model.TaskStatusSucceeded, InputJSON: string(input)}
@@ -289,8 +289,8 @@ func TestManagedMediaSQLiteRestartQueriesOriginalAttemptOnly(t *testing.T) {
 				switch {
 				case r.URL.Path == "/v1/models":
 					models.Add(1)
-					w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
-					_ = json.NewEncoder(w).Encode(map[string]any{"media_protocol": beeftv.MediaDiscovery{Version: beeftv.MediaProtocolVersion, SupportedMediaTypes: []string{"image"}, TaskSubmitURL: "/v1/media/tasks", TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}", UploadsURL: "/v1/media/uploads"}})
+					w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
+					_ = json.NewEncoder(w).Encode(map[string]any{"media_protocol": catstv.MediaDiscovery{Version: catstv.MediaProtocolVersion, SupportedMediaTypes: []string{"image"}, TaskSubmitURL: "/v1/media/tasks", TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}", UploadsURL: "/v1/media/uploads"}})
 				case r.Method == http.MethodPost && r.URL.Path == "/v1/media/tasks":
 					posts.Add(1)
 					if mode == "lost-response" {
@@ -315,19 +315,19 @@ func TestManagedMediaSQLiteRestartQueriesOriginalAttemptOnly(t *testing.T) {
 			defer server.Close()
 			path, dataDir := filepath.Join(t.TempDir(), "workspace.db"), t.TempDir()
 			svc, db := newManagedImageDirectService(t, path, dataDir)
-			input := generation.Input{Mode: "image", Prompt: "fixture", Config: generation.Config{CredentialRef: beeftv.CredentialRef, APIKey: "fixture", BaseURL: server.URL, Model: "unlisted-future-model", InterfaceType: "unlisted-future-protocol"}}
+			input := generation.Input{Mode: "image", Prompt: "fixture", Config: generation.Config{CredentialRef: catstv.CredentialRef, APIKey: "fixture", BaseURL: server.URL, Model: "unlisted-future-model", InterfaceType: "unlisted-future-protocol"}}
 			body, _ := json.Marshal(input)
 			task := model.Task{ID: "restart-task", UserID: "user-1", Type: "canvas_image", Status: model.TaskStatusRunning, LeaseOwner: "owner", InputJSON: string(body)}
 			expires := time.Now().Add(time.Hour)
 			task.LeaseExpiresAt = &expires
-			attempt := &model.RouteAttempt{ID: "restart-attempt", TaskID: task.ID, ChannelID: beeftv.ChannelID, Status: "dispatching", DispatchState: "submission_unknown", StartedAt: time.Now()}
+			attempt := &model.RouteAttempt{ID: "restart-attempt", TaskID: task.ID, ChannelID: catstv.ChannelID, Status: "dispatching", DispatchState: "submission_unknown", StartedAt: time.Now()}
 			for _, row := range []any{&task, attempt} {
 				if err := db.Create(row).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
 			bind := func(ctx context.Context) context.Context {
-				ctx = generation.WithEndpoints(ctx, generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+				ctx = generation.WithEndpoints(ctx, generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 				ctx = svc.bindGenerationRuntime(ctx, generation.CallMeta{UserID: task.UserID, TaskID: task.ID, TaskType: task.Type})
 				return context.WithValue(withProviderSubmissionKey(ctx, attempt), imageTaskContext{}, task)
 			}
@@ -390,7 +390,7 @@ func TestManagedLegacyFrozenImageRecoveryOnlyGET(t *testing.T) {
 	defer server.Close()
 	wire.URL = server.URL + "/v1/images/generations"
 	wire.ChannelID = ""
-	protected := map[string]any{"mode": "image", "config": map[string]any{"credentialRef": beeftv.CredentialRef, "apiKey": "sensitive-fixture", "headers": []any{map[string]any{"name": "X-Private", "value": "sensitive-header"}}}}
+	protected := map[string]any{"mode": "image", "config": map[string]any{"credentialRef": catstv.CredentialRef, "apiKey": "sensitive-fixture", "headers": []any{map[string]any{"name": "X-Private", "value": "sensitive-header"}}}}
 	if err := svc.protectTaskSecrets(protected); err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestManagedLegacyFrozenImageRecoveryOnlyGET(t *testing.T) {
 	if err := svc.repo.DB().Save(row).Error; err != nil {
 		t.Fatal(err)
 	}
-	ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+	ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 	ctx = context.WithValue(withProviderAnalytics(ctx, svc, task), imageTaskContext{}, task)
 	result, handled, err := svc.collectManagedImage(ctx, task, row)
 	if err != nil || !handled || posts != 0 || gets != 1 || result["imageLayers"].([]map[string]any)[0]["name"] != "original" {
@@ -415,7 +415,7 @@ func TestManagedLegacyFrozenImageRecoveryOnlyGET(t *testing.T) {
 func TestManagedImageEndedTaskDoesNotEnterRecovery(t *testing.T) {
 	svc, _, task, _, _ := imageSubmissionFixture(t, false)
 	attempt, _ := svc.repo.LatestRouteAttempt(task.ID)
-	attempt.ChannelID = beeftv.ChannelID
+	attempt.ChannelID = catstv.ChannelID
 	if err := svc.repo.SaveRouteAttempt(attempt); err != nil {
 		t.Fatal(err)
 	}
@@ -424,12 +424,12 @@ func TestManagedImageEndedTaskDoesNotEnterRecovery(t *testing.T) {
 		err      error
 		deferred bool
 	}{
-		{"api reported failure", &beeftv.MediaTaskError{Code: "media_generation_failed", Category: "upstream", Message: "failed"}, false},
-		{"result unknown keeps recovery active", &beeftv.MediaTaskError{Code: "media_result_unknown", Category: "unknown", Message: "unknown"}, true},
-		{"delivery pending keeps recovery active", &beeftv.MediaTaskError{Code: "media_delivery_pending", Category: "pending", Message: "pending"}, true},
+		{"api reported failure", &catstv.MediaTaskError{Code: "media_generation_failed", Category: "upstream", Message: "failed"}, false},
+		{"result unknown keeps recovery active", &catstv.MediaTaskError{Code: "media_result_unknown", Category: "unknown", Message: "unknown"}, true},
+		{"delivery pending keeps recovery active", &catstv.MediaTaskError{Code: "media_delivery_pending", Category: "pending", Message: "pending"}, true},
 		{"failed before sending", generation.RequestPreparationError{Cause: context.DeadlineExceeded}, false},
-		{"submission rejected", &beeftv.MediaHTTPError{StatusCode: http.StatusBadRequest}, false},
-		{"throttled", &beeftv.MediaHTTPError{StatusCode: http.StatusTooManyRequests}, true},
+		{"submission rejected", &catstv.MediaHTTPError{StatusCode: http.StatusBadRequest}, false},
+		{"throttled", &catstv.MediaHTTPError{StatusCode: http.StatusTooManyRequests}, true},
 		{"timed out", context.DeadlineExceeded, true},
 	}
 	for _, tc := range cases {
@@ -475,7 +475,7 @@ func TestCustomBYOKOnEnterpriseOriginSendsImageGenerationAndReplaysSameKey(t *te
 	s.workerID = newID()
 	localCfg, _ := json.Marshal(map[string]any{
 		"channels": []any{
-			map[string]any{"id": beeftv.ChannelID, "enabled": true, "baseUrl": "https://beeftv.app/v1", "apiKey": "disk-managed-secret"},
+			map[string]any{"id": catstv.ChannelID, "enabled": true, "baseUrl": "https://beeftv.app/v1", "apiKey": "disk-managed-secret"},
 			map[string]any{"id": "custom-byok", "enabled": true, "baseUrl": "https://beeftv.app/v1", "apiKey": "sk-custom-byok"},
 		},
 	})
@@ -491,7 +491,7 @@ func TestCustomBYOKOnEnterpriseOriginSendsImageGenerationAndReplaysSameKey(t *te
 			"interfaceType": "openai-image",
 		},
 	}
-	resolved, err := s.resolveManagedBeefTVSecrets(rawInput)
+	resolved, err := s.resolveManagedCatsTVSecrets(rawInput)
 	if err != nil {
 		t.Fatal(err)
 	}

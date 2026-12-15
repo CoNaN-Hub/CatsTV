@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
 
 test('official persisted idle sessions follow trusted new model; history retained; client ref ignored', { timeout: 30000 }, async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-model-switch-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-model-switch-'));
   let fixture;
   try {
     fixture = await modelFixture(directory, 'astra', ['astra']);
@@ -37,7 +37,7 @@ test('official persisted idle sessions follow trusted new model; history retaine
 });
 
 test('SIGKILL recovery never switches active turn; unavailable frozen model rejects before dispatch', { timeout: 30000 }, async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-model-resume-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catstv-model-resume-'));
   let fixture;
   try {
     const child = spawn(process.execPath, [fileURLToPath(new URL('./test-support/durable-model-switch-probe.mjs', import.meta.url)), 'crash', directory], { stdio: ['ignore', 'pipe', 'pipe'] });

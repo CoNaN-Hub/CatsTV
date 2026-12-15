@@ -23,7 +23,7 @@ import {
     LL2_PRESET_MODELS,
     buildLL2ModelChannel,
     upgradeLL2ModelProfile,
-} from "../../../plugin-packages/beeftv-plugin-ll2/client/index.js";
+} from "../../../plugin-packages/catstv-plugin-ll2/client/index.js";
 import {
     DEFAULT_BASE_URL as YSDUI_DEFAULT_BASE_URL,
     YSDUI_CHANNEL_ICON,
@@ -33,7 +33,7 @@ import {
     YSDUI_PROVIDER_INTRO,
     buildYsduiModelChannel,
     upgradeYsduiModelProfile,
-} from "../../../plugin-packages/beeftv-plugin-ysdui/client/index.js";
+} from "../../../plugin-packages/catstv-plugin-ysdui/client/index.js";
 
 export { LL2_CHANNEL_ID, YSDUI_CHANNEL_ID, isBuiltinPartnerLiveAt, livePartnerSyncIssues, type PartnerSyncIssue };
 
@@ -98,17 +98,17 @@ export const COMPATIBLE_CANDIDATES: Partial<Record<ModelCapability, string>> = {
 
 const RESERVED_CORE_PRESET_IDS = new Set(["compatible", "openai", "gemini", "ark", "beeftv"]);
 const STATIC_SHIPPED_PLUGIN_PRESET: Readonly<Record<string, string>> = {
-    "beeftv-plugin-ll2": LL2_CHANNEL_ID,
-    "beeftv-plugin-ysdui": YSDUI_CHANNEL_ID,
+    "catstv-plugin-ll2": LL2_CHANNEL_ID,
+    "catstv-plugin-ysdui": YSDUI_CHANNEL_ID,
 };
 const STATIC_PRESET_IDS = new Set([LL2_CHANNEL_ID, YSDUI_CHANNEL_ID]);
-const VALID_PARTNER_PLUGIN_ID = /^beeftv-plugin-[a-z0-9][a-z0-9-]{0,49}$/;
+const VALID_PARTNER_PLUGIN_ID = /^catstv-plugin-[a-z0-9][a-z0-9-]{0,49}$/;
 const VALID_PRESET_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 
 /** 宿主已知的官方内置与动态合作伙伴预设表；新增合作方经权威注册表同步后在此生效。 */
 export const BUILTIN_PRESETS: Record<string, BuiltinPresetPlugin> = {
     [LL2_CHANNEL_ID]: {
-        pluginId: "beeftv-plugin-ll2",
+        pluginId: "catstv-plugin-ll2",
         name: LL2_CHANNEL_NAME,
         subtitle: "文本 · 多款主流视频 · 视频超分",
         icon: "OpenAI",
@@ -131,7 +131,7 @@ export const BUILTIN_PRESETS: Record<string, BuiltinPresetPlugin> = {
         upgradeProfile: (profile, channel) => upgradeLL2ModelProfile(profile, channel),
     },
     [YSDUI_CHANNEL_ID]: {
-        pluginId: "beeftv-plugin-ysdui",
+        pluginId: "catstv-plugin-ysdui",
         name: YSDUI_CHANNEL_NAME,
         subtitle: "文本 · 多款主流图片 · 多款主流视频",
         icon: YSDUI_CHANNEL_ICON,

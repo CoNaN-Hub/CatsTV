@@ -134,14 +134,14 @@ func TestSpecialistProductionProgressProbeReleasesSQLiteAndDiscardsStaleFacts(t 
 	pool.SetMaxOpenConns(1)
 	dir := t.TempDir()
 	started, release := filepath.Join(dir, "started"), filepath.Join(dir, "release")
-	t.Setenv("BEEFTV_TEST_START", started)
-	t.Setenv("BEEFTV_TEST_RELEASE", release)
-	t.Setenv("BEEFTV_TEST_FFPROBE", ffprobe)
+	t.Setenv("CATSTV_TEST_START", started)
+	t.Setenv("CATSTV_TEST_RELEASE", release)
+	t.Setenv("CATSTV_TEST_FFPROBE", ffprobe)
 	wrapper := filepath.Join(dir, "ffprobe")
 	if err := os.WriteFile(wrapper, []byte(`#!/bin/sh
-: > "$BEEFTV_TEST_START"
-while [ ! -f "$BEEFTV_TEST_RELEASE" ]; do sleep 0.02; done
-exec "$BEEFTV_TEST_FFPROBE" "$@"
+: > "$CATSTV_TEST_START"
+while [ ! -f "$CATSTV_TEST_RELEASE" ]; do sleep 0.02; done
+exec "$CATSTV_TEST_FFPROBE" "$@"
 `), 0o700); err != nil {
 		t.Fatal(err)
 	}

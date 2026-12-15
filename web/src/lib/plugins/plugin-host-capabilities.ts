@@ -4,7 +4,7 @@ import copyToClipboard from "copy-to-clipboard";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
 import { resolveAuthenticatedBackendApiPath, responseDataToBlob } from "@/lib/plugins/plugin-backend-url";
 import { resolvePluginPermissions } from "@/lib/plugins/plugin-permissions";
-import type { BeefTVPluginHost } from "@/lib/plugins/plugin-types";
+import type { CatsTVPluginHost } from "@/lib/plugins/plugin-types";
 import { getActiveUserScope } from "@/lib/user-scope";
 import type { ResponseFunctionTool, ResponseInputMessage, ToolChoice } from "@/services/api/image";
 import { ApiError, apiBaseURL, http } from "@/services/api/request";
@@ -110,7 +110,7 @@ export function createHostCapabilities(
     pluginId: string,
     perms: ReadonlySet<string>,
     notify: (message: string, level?: "info" | "success" | "warning" | "error") => void,
-): Pick<BeefTVPluginHost, "ReactDOM" | "ai" | "api" | "assets" | "media" | "utils"> {
+): Pick<CatsTVPluginHost, "ReactDOM" | "ai" | "api" | "assets" | "media" | "utils"> {
     const {
         canReadAssets,
         canUploadAssets,
@@ -123,7 +123,7 @@ export function createHostCapabilities(
     const isPluginOwnedRoute = (pathname: string) =>
         pathname.startsWith(pluginRoutePrefix) && pathname.length > pluginRoutePrefix.length;
 
-    const ai: BeefTVPluginHost["ai"] = canRunText || canRunGeneration
+    const ai: CatsTVPluginHost["ai"] = canRunText || canRunGeneration
         ? {
               ...(canRunText
                   ? {
@@ -237,7 +237,7 @@ export function createHostCapabilities(
           }
         : undefined;
 
-    const api: BeefTVPluginHost["api"] = {
+    const api: CatsTVPluginHost["api"] = {
         baseURL: () => apiBaseURL,
         resolveBackendApiPath: (rawUrl) => resolveAuthenticatedBackendApiPath(rawUrl, apiBaseURL),
         get: async <T = unknown>(path: string, params?: Record<string, unknown>) => {
@@ -293,7 +293,7 @@ export function createHostCapabilities(
         },
     };
 
-    const assets: BeefTVPluginHost["assets"] = canReadAssets || canUploadAssets
+    const assets: CatsTVPluginHost["assets"] = canReadAssets || canUploadAssets
         ? {
               ...(canReadAssets
                   ? {
@@ -319,7 +319,7 @@ export function createHostCapabilities(
           }
         : undefined;
 
-    const media: BeefTVPluginHost["media"] = canReadMedia || canWriteCanvas
+    const media: CatsTVPluginHost["media"] = canReadMedia || canWriteCanvas
         ? {
               ...(canReadMedia
                   ? {
@@ -383,7 +383,7 @@ export function createHostCapabilities(
           }
         : undefined;
 
-    const utils: BeefTVPluginHost["utils"] = {
+    const utils: CatsTVPluginHost["utils"] = {
         copyText: async (value, successText = "已复制") => {
             try {
                 const copied = await Promise.resolve(copyToClipboard(value));

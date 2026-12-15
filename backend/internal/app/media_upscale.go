@@ -12,29 +12,29 @@ import (
 type MediaUpscaleRequest = topaz.Request
 
 func (s *Service) upscaleConfig(name string) (generation.Config, error) {
-	return generation.UpscaleConfig(name, s.lookupBeefTVCredential)
+	return generation.UpscaleConfig(name, s.lookupCatsTVCredential)
 }
 func (s *Service) MediaUpscaleCapabilities(ctx context.Context) map[string]any {
-	return generation.LiveUpscaleCapabilities(ctx, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	return generation.LiveUpscaleCapabilities(ctx, s.lookupCatsTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) EstimateMediaUpscale(ctx context.Context, user string, request topaz.Request) (map[string]any, error) {
-	return generation.EstimateMediaUpscale(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	return generation.EstimateMediaUpscale(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupCatsTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) CreateMediaUpscale(ctx context.Context, user string, request topaz.Request) (*model.Task, error) {
-	input, payload, err := generation.BuildMediaUpscaleTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	input, payload, err := generation.BuildMediaUpscaleTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupCatsTVCredential, s.bindGenerationRuntime)
 	if err != nil {
 		return nil, err
 	}
 	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_" + input.Mode, Operation: "media.upscale.topaz", Prompt: "AI 超分", Model: input.Config.Model, Provider: "beeftv", Input: payload})
 }
 func (s *Service) VideoSubtitleEraseCapabilities(ctx context.Context) map[string]any {
-	return generation.SubtitleEraseCapabilities(ctx, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	return generation.SubtitleEraseCapabilities(ctx, s.lookupCatsTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) EstimateVideoSubtitleErase(ctx context.Context, user string, request generation.SubtitleEraseRequest) (map[string]any, error) {
-	return generation.EstimateVideoSubtitleErase(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	return generation.EstimateVideoSubtitleErase(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupCatsTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) CreateVideoSubtitleErase(ctx context.Context, user string, request generation.SubtitleEraseRequest) (*model.Task, error) {
-	input, payload, err := generation.BuildVideoSubtitleEraseTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential)
+	input, payload, err := generation.BuildVideoSubtitleEraseTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupCatsTVCredential)
 	if err != nil {
 		return nil, err
 	}

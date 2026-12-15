@@ -40,6 +40,6 @@ func (b staticBrand) NameAndSlug() (string, string) {
 }
 
 const (
-	defaultBrandName = "Cat‘s TV"
+	defaultBrandName = "Cat’s TV"
 	defaultBrandSlug = "cats-tv"
 )

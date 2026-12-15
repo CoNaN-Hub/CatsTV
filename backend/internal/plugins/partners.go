@@ -20,7 +20,7 @@ type partnerRecordedError struct {
 }
 
 var (
-	curatedBuiltinIDPattern = regexp.MustCompile(`^beeftv-plugin-[a-z0-9][a-z0-9-]{0,49}$`)
+	curatedBuiltinIDPattern = regexp.MustCompile(`^catstv-plugin-[a-z0-9][a-z0-9-]{0,49}$`)
 	partnerPresetIDPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
 	chinaPartnerTZ          = time.FixedZone("CST", 8*3600)
 	reservedCorePresetIDs   = map[string]bool{
@@ -28,7 +28,7 @@ var (
 		"openai":     true,
 		"gemini":     true,
 		"ark":        true,
-		"beeftv":     true,
+		"catstv":     true,
 	}
 	partnerInstallFlight = struct {
 		sync.Mutex
@@ -82,12 +82,12 @@ func derivePartnerPresetID(entry curatedRegistryEntry) string {
 		return explicit
 	}
 	switch strings.TrimSpace(entry.ID) {
-	case "beeftv-plugin-ll2":
+	case "catstv-plugin-ll2", "beeftv-plugin-ll2":
 		return "ll2"
-	case "beeftv-plugin-ysdui":
+	case "catstv-plugin-ysdui", "beeftv-plugin-ysdui":
 		return "ysdui"
 	default:
-		return strings.TrimPrefix(strings.TrimSpace(entry.ID), "beeftv-plugin-")
+		return strings.TrimPrefix(strings.TrimSpace(entry.ID), "catstv-plugin-")
 	}
 }
 

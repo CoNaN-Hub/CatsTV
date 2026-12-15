@@ -237,7 +237,7 @@ describe("resolveVideoReferenceModeState", () => {
         expect(h3MaxExplicitOffCaps.referenceOrderSupport).toBe("unsupported");
         expect(h3MaxExplicitOffCaps.controlsSupport).toBe("unsupported");
 
-        // 自定义/BYOK 渠道同名模型不套用 BeefTV 渠道契约；省略标志保持 opaque 且不展示不支持的控件
+        // 自定义/BYOK 渠道同名模型不套用 CatsTV 渠道契约；省略标志保持 opaque 且不展示不支持的控件
         const customH3MaxCaps = resolveVideoReferenceCapabilities(
             "custom::minimax-h3-max",
             { ...managedVideoCatalogItem("minimax-h3").videoCapabilities!, middleFrame: undefined, operationReferences: undefined },
@@ -418,22 +418,22 @@ describe("buildVideoGenerationMetadata default frame roles", () => {
                 controls: { seed: true, promptExpansionModes: ["balanced", "quality", "disabled"] as const },
             },
         };
-        const beeftvChannel = createModelChannel({
+        const catstvChannel = createModelChannel({
             id: "beeftv",
-            name: "BeefTV",
+            name: "CatsTV",
             scope: "system",
             pinned: true,
             credentialRef: "beeftv",
             baseUrl: "https://beeftv.app/v1",
             models: ["wan3.0-video", "opaque-controls-no-order", "opaque-full-controls"],
         });
-        beeftvChannel.modelProfiles = mergeFetchedChannelModelProfiles(beeftvChannel, [
+        catstvChannel.modelProfiles = mergeFetchedChannelModelProfiles(catstvChannel, [
             managedVideoCatalogItem("wan3.0-video"),
             declaredBaseCapItem,
             declaredFullCapItem,
         ]);
         const declaredWanConfig = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [beeftvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
         }).config;
 
         const switchedFromH3Meta = buildVideoGenerationMetadata(

@@ -474,7 +474,7 @@ func TestDeclarativeManifestRequiresDocumentation(t *testing.T) {
 }
 
 func TestImageResponseKeepsBase64AsDataURL(t *testing.T) {
-	adapter := officialPackageAdapter(t, "openai-images.beeftv-plugin", "openai-image")
+	adapter := officialPackageAdapter(t, "openai-images.catstv-plugin", "openai-image")
 	result, err := adapter.ParseCreate(context.Background(), []byte(`{"data":[{"b64_json":"aW1hZ2U="}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -485,7 +485,7 @@ func TestImageResponseKeepsBase64AsDataURL(t *testing.T) {
 }
 
 func TestOpenAIImagesEditUsesMultipartInlineImageReferences(t *testing.T) {
-	adapter := officialPackageAdapter(t, "openai-images.beeftv-plugin", "openai-image")
+	adapter := officialPackageAdapter(t, "openai-images.catstv-plugin", "openai-image")
 	if adapter.Metadata().RequiresPublicMediaURLs {
 		t.Fatal("OpenAI Images edits must keep local resources inline for multipart upload")
 	}
@@ -522,8 +522,8 @@ func TestAsyncMediaPollKeepsResultKind(t *testing.T) {
 	cases := []struct {
 		packageName, id, payload, want string
 	}{
-		{"volcengine-jimeng-image.beeftv-plugin", "volcengine-jimeng-image", `{"data":{"status":"completed","image_urls":["https://cdn.example/image.png"]}}`, "image"},
-		{"async-audio.beeftv-plugin", "async-audio", `{"id":"audio-1","status":"completed","audio_url":"https://cdn.example/audio.mp3"}`, "audio"},
+		{"volcengine-jimeng-image.catstv-plugin", "volcengine-jimeng-image", `{"data":{"status":"completed","image_urls":["https://cdn.example/image.png"]}}`, "image"},
+		{"async-audio.catstv-plugin", "async-audio", `{"id":"audio-1","status":"completed","audio_url":"https://cdn.example/audio.mp3"}`, "audio"},
 		{"", "minimax-video", `{"task":{"id":"video-1","status":"succeeded","content":{"url":"https://cdn.example/video.mp4"}}}`, "video"},
 	}
 	for _, tc := range cases {

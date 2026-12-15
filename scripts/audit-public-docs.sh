@@ -134,7 +134,7 @@ for (const file of files) {
   const legacyUpstreamBrandRegex = new RegExp(`\\b${"Beef" + "API"}\\b`, "i");
   prose.split(/\r?\n/).forEach((line, idx) => {
     if (legacyUpstreamBrandRegex.test(line)) {
-      patternFailures.push(`${file}:${idx + 1}: [upstream brand name (use BeefTV 官方算力)] ${line.trim()}`);
+      patternFailures.push(`${file}:${idx + 1}: [upstream brand name (use CatsTV 官方算力)] ${line.trim()}`);
     }
   });
   const targets = [

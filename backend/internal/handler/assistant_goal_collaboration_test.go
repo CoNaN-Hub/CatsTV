@@ -75,7 +75,7 @@ func TestGoalCollaborationStreamsChangedSanitizedSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("X-Beeftv-Ui-Session", env.uiToken)
+	req.Header.Set("X-Catstv-Ui-Session", env.uiToken)
 	res, err := server.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -250,7 +250,7 @@ func TestGoalCollaborationReconnectSeesRecentDelivery(t *testing.T) {
 		json.RawMessage(`{"text":"已验收稿件","review":{"approved":true}}`), ""); err != nil {
 		t.Fatal(err)
 	}
-	body := openCollaborationTestStream(t, env, map[string]string{"X-Beeftv-Ui-Session": env.uiToken})
+	body := openCollaborationTestStream(t, env, map[string]string{"X-Catstv-Ui-Session": env.uiToken})
 	if got := firstCollaborationTestSnapshot(t, body); len(got) != 1 ||
 		got[0].ProjectID != goal.ID || got[0].Phase != "done" || got[0].TargetNodeID == "" {
 		t.Fatalf("reconnect lost a recent delivery: %+v", got)
@@ -264,7 +264,7 @@ func TestGoalCollaborationDisconnectsRevokedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := openCollaborationTestStream(t, env, map[string]string{
-		"X-Beeftv-Client": registration.ID, "Authorization": "Bearer " + token,
+		"X-Catstv-Client": registration.ID, "Authorization": "Bearer " + token,
 	})
 	if got := firstCollaborationTestSnapshot(t, body); len(got) != 0 {
 		t.Fatalf("expected an idle stream before revoking the client: %+v", got)

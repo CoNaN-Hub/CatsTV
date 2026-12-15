@@ -4,7 +4,7 @@ from pathlib import Path
 from shutil import copyfile
 
 
-GLOBAL = "globalThis.__beeftvAtelierGeneration"
+GLOBAL = "globalThis.__catstvAtelierGeneration"
 PATCHES = {
     "GenerationRunner-CPwq17lj.js": [
         (
@@ -21,11 +21,11 @@ PATCHES = {
     "api.manager-DmRLoYT9.js": [
         (
             "function Wq(e,t){return e?",
-            f"function Wq(e,t){{if(e?.beeftv&&{GLOBAL})return true;return e?",
+            f"function Wq(e,t){{if(e?.catstv&&{GLOBAL})return true;return e?",
         ),
         (
             "function st(e,t){if(lt(e.id)",
-            f"function st(e,t){{if(e?.beeftv&&{GLOBAL})return true;if(lt(e.id)",
+            f"function st(e,t){{if(e?.catstv&&{GLOBAL})return true;if(lt(e.id)",
         ),
     ],
     "studioLayerSplitRun-Dph43jmE.js": [
@@ -83,7 +83,7 @@ PATCHES = {
         ),
         (
             'value:Q,options:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>v(r=>Ge(r,s))',
-            'value:motionModels?"beeftv":Q,options:motionModels?[{value:"beeftv",label:"Cat‘s TV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
+            'value:motionModels?"beeftv":Q,options:motionModels?[{value:"beeftv",label:"Cat’s TV"}]:[{value:"platform",label:"API"},{value:"fal",label:"Fal"}],onSelect:s=>motionModels?void 0:v(r=>Ge(r,s))',
         ),
         (
             'options:[{value:"std",label:"STD"},{value:"pro",label:"PRO"},...Q==="platform"?[{value:"4k",label:"4K"}]:[]]',
@@ -103,7 +103,7 @@ PATCHES = {
     "StudioRoot-CM1rLxTZ.js": [
         (
             'n.type!=="Image"||n.enabled===!1?!1:n.localComfy?',
-            'n.type!=="Image"||n.enabled===!1?!1:n.beeftv?n.supportsImageReference:n.localComfy?',
+            'n.type!=="Image"||n.enabled===!1?!1:n.catstv?n.supportsImageReference:n.localComfy?',
         ),
         (
             'function WJ(e,t=""){const n=',
@@ -114,7 +114,7 @@ PATCHES = {
 
 
 # Disable the old platform pricing fetch and its key/group selector. Only
-# Cat‘s TV's task centre can determine the cost of a workspace model.
+# Cat’s TV's task centre can determine the cost of a workspace model.
 PATCHES["api.manager-DmRLoYT9.js"].append((
     'function Iw(e,t){const i=String(e||"").trim();',
     f'function Iw(e,t){{if({GLOBAL})return Promise.resolve(null);const i=String(e||"").trim();',
@@ -197,19 +197,19 @@ PATCHES["ImageExtractWorkspace-TYQj064K.js"] = split_picker(
     'l.useMemo(()=>ve.map(e=>({value:e.id,label:`${e.label}（${e.badge}）`})),[])',
     'S', 'p', 'className:"ie-start-submit",disabled:!f||x.active',
 ) + [
-    ('（支持 Flow 渠道与全部画布模型）', '（使用 Cat‘s TV 绘图模型）'),
+    ('（支持 Flow 渠道与全部画布模型）', '（使用 Cat’s TV 绘图模型）'),
     ('"先上传或选择图片预览，自由切换 ",a.jsx("strong",{children:"Fal（Nano Banana 3 / Seedream 5.5）"})," 或 ",a.jsx("strong",{children:"Soon（Seedream 5.5）"})," 等拆层渠道与参数，确认后再点击开始拆解。"',
-     '"上传图片后，选择支持拆层的 Cat‘s TV 模型，确认参数后开始拆解。"'),
+     '"上传图片后，选择支持拆层的 Cat’s TV 模型，确认参数后开始拆解。"'),
     ('a.jsx("strong",{children:_e?.label}),"：",_e?.hint,"。拆解完成后，单层指令改图与 AI 放大支持使用 ",a.jsx("strong",{children:"Flow 渠道"})," 及全部画布模型。"',
-     'p?"拆解完成后可用绘图模型修改或放大单个图层。":"请先在 Cat‘s TV 中配置支持图层拆分的模型。"'),
+     'p?"拆解完成后可用绘图模型修改或放大单个图层。":"请先在 Cat’s TV 中配置支持图层拆分的模型。"'),
 ]
 PATCHES["SvgEditorWorkspace-CFnQzO6a.js"] = split_picker(
     '[x,k]=c.useState(()=>gt(Ce(bt,"nb3")))',
     'c.useMemo(()=>ua.map(e=>({value:e.id,label:`${e.label}（${e.badge}）`})),[])',
     'o', 'x', 'disabled:!_||I.active,onClick:()=>void Ms()',
 ) + [
-    ('（支持 Flow 渠道）', '（使用 Cat‘s TV 绘图模型）'),
-    ('结合 Flow / Fal / Soon 模型', '使用已配置的 Cat‘s TV 模型'),
+    ('（支持 Flow 渠道）', '（使用 Cat’s TV 绘图模型）'),
+    ('结合 Flow / Fal / Soon 模型', '使用已配置的 Cat’s TV 模型'),
     # Text-to-SVG has a private HTTP client. Keep its structured prompt and parser.
     ('async function Qa(a){const o=ye.getResolvedModelBaseUrl(a.chatConfig.id),g=ga(a.chatConfig.key,ye.getGlobalApiKey(),a.chatConfig.savedApiKeyId,{platformGroup:a.platformGroup,modelId:a.chatConfig.id,modelName:a.chatConfig.modelName,baseUrl:o,modelSavedApiKeyId:a.chatConfig.savedApiKeyId});if(!g)throw new Error("请先在 API 设置中为所选对话模型填写 Key");if(!o)throw new Error("未配置对话模型接口地址");const m=_s(o),i=',
      'async function Qa(a){const i='),
@@ -221,7 +221,7 @@ PATCHES["ParallaxPosterWorkspace-RsbA_fbo.js"] = split_picker(
     'l.useMemo(()=>Fa.map(t=>({value:t.id,label:`${t.label}（${t.badge}）`})),[])',
     'n', 'd', 'disabled:!G||X.active,onClick:()=>void Ht()',
 ) + [
-    ('（支持 Flow 渠道）', '（使用 Cat‘s TV 绘图模型）'),
+    ('（支持 Flow 渠道）', '（使用 Cat’s TV 绘图模型）'),
     ('请上传风格参考图或切换到 Flow 渠道模型', '请上传风格参考图或切换绘图模型'),
     ('请切换到 Flow 渠道模型或上传一张风格参考图', '请上传一张风格参考图'),
 ]
@@ -262,7 +262,7 @@ for workspace, suffix in [
     ("CollageStudioWorkspace-2rXHNvpc.js", "与全生图模型"),
     ("FormFillWorkspace-1tcbJbKB.js", "与全生图模型"),
 ]:
-    PATCHES[workspace] = [(f"（支持 Flow 渠道{suffix}）", "（使用 Cat‘s TV 绘图模型）")]
+    PATCHES[workspace] = [(f"（支持 Flow 渠道{suffix}）", "（使用 Cat’s TV 绘图模型）")]
 
 
 # Empty states and validation errors should point to the actual settings page.
@@ -270,24 +270,24 @@ for workspace, edits in {
     "StudioRoot-CM1rLxTZ.js": [
         ('u("请先启用生成模型"):u("请添加 Chat 模型")', 'u("暂无可用的绘图模型"):u("暂无可用的文本模型")'),
     ],
-    "CutoutRepairWorkspace-DJ69WElK.js": [("请在 API 设置中启用绘图模型。", "请在 Cat‘s TV 的模型设置中启用绘图模型。")],
+    "CutoutRepairWorkspace-DJ69WElK.js": [("请在 API 设置中启用绘图模型。", "请在 Cat’s TV 的模型设置中启用绘图模型。")],
     "EightDirectionsWorkspace-HGIKFKWP.js": [
-        ('m(e||"请先在 API 接入中配置图像模型。"', 'm(e||"请先在 Cat‘s TV 中配置绘图模型。"'),
-        ('children:r("请先在 API 接入中配置图像模型。"', 'children:r("请先在 Cat‘s TV 中配置绘图模型。"'),
+        ('m(e||"请先在 API 接入中配置图像模型。"', 'm(e||"请先在 Cat’s TV 中配置绘图模型。"'),
+        ('children:r("请先在 API 接入中配置图像模型。"', 'children:r("请先在 Cat’s TV 中配置绘图模型。"'),
     ],
     "SceneGenerationWorkspace-Drsrl2pV.js": [
-        ("请先在 API 接入中启用图像模型，再选择模型。", "请先在 Cat‘s TV 中启用绘图模型。"),
-        ("请先在 API 接入中配置并启用图像模型。", "请先在 Cat‘s TV 中配置绘图模型。"),
+        ("请先在 API 接入中启用图像模型，再选择模型。", "请先在 Cat’s TV 中启用绘图模型。"),
+        ("请先在 API 接入中配置并启用图像模型。", "请先在 Cat’s TV 中配置绘图模型。"),
     ],
-    "TerrainEditorWorkspace-BxJSeVOh.js": [("在 API 接入中配置图像模型后，可按地形布局生成概念图。", "在 Cat‘s TV 中配置绘图模型后，可按地形布局生成概念图。")],
+    "TerrainEditorWorkspace-BxJSeVOh.js": [("在 API 接入中配置图像模型后，可按地形布局生成概念图。", "在 Cat’s TV 中配置绘图模型后，可按地形布局生成概念图。")],
     "AssetFlowWorkspace-DJ5ifTbi.js": [
-        ('!C.length?"请先在 API 接入中配置图像模型。"', '!C.length?"请先在 Cat‘s TV 中配置绘图模型。"'),
-        ('children:i("请先在 API 接入中配置图像模型。"', 'children:i("请先在 Cat‘s TV 中配置绘图模型。"'),
+        ('!C.length?"请先在 API 接入中配置图像模型。"', '!C.length?"请先在 Cat’s TV 中配置绘图模型。"'),
+        ('children:i("请先在 API 接入中配置图像模型。"', 'children:i("请先在 Cat’s TV 中配置绘图模型。"'),
     ],
-    "assetFlowRuntime-D24Jfs65.js": [("请先在 API 接入中配置图像模型。", "请先在 Cat‘s TV 中配置绘图模型。")],
+    "assetFlowRuntime-D24Jfs65.js": [("请先在 API 接入中配置图像模型。", "请先在 Cat’s TV 中配置绘图模型。")],
     "PixelCharacterWorkspace-CECTCjsr.js": [("使用当前模型与 Key；一键处理在本地完成，不消耗生图额度。", "生成角色使用所选绘图模型。一键处理在本地完成，不消耗生图额度。")],
     "StickerMakerWorkspace-ByU9UMzD.js": [
-        ("当前非 Flow 模型未配置文生图通道，请切换到 Flow 渠道模型", "请在 Cat‘s TV 中配置支持文生图的模型"),
+        ("当前非 Flow 模型未配置文生图通道，请切换到 Flow 渠道模型", "请在 Cat’s TV 中配置支持文生图的模型"),
         ("当前环境未提供纯文生图执行器，请切换到 Flow 渠道模型", "当前环境暂不支持纯文生图，请上传参考图"),
     ],
     "ImageBrushWorkspace-90qLQrht.js": [("当前环境未提供文生图执行器，请切换到 Flow 渠道模型", "当前环境暂不支持文生图，请上传参考图")],

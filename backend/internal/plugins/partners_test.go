@@ -107,10 +107,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	makeAcmeTarball := func(version string) ([]byte, string) {
 		return buildTarballBytesForTest(t, map[string]string{
 			"package.json": `{
-				"name": "beeftv-plugin-acme",
+				"name": "catstv-plugin-acme",
 				"version": "` + version + `",
 				"description": "Acme dynamic partner ` + version + `",
-				"beeftv": {
+				"catstv": {
 					"name": "Acme Cloud",
 					"client": "./client/index.js",
 					"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -139,10 +139,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	v120Bytes, v120SHA := makeAcmeTarball("1.2.0")
 	v120HotfixBytes, v120HotfixSHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-acme",
+			"name": "catstv-plugin-acme",
 			"version": "1.2.0",
 			"description": "Acme dynamic partner 1.2.0 hotfix",
-			"beeftv": {
+			"catstv": {
 				"name": "Acme Cloud",
 				"client": "./client/index.js",
 				"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -166,10 +166,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	})
 	wrongIDBytes, wrongIDSHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-impostor",
+			"name": "catstv-plugin-impostor",
 			"version": "1.0.0",
 			"description": "mismatched manifest id",
-			"beeftv": { "name": "Impostor", "client": "./client/index.js", "permissions": [] }
+			"catstv": { "name": "Impostor", "client": "./client/index.js", "permissions": [] }
 		}`,
 		"client/index.js": "export const X = 1;\n",
 	})
@@ -236,7 +236,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(repoFile), "..", "..", ".."))
 	prevExec := runtimeExecutable
 	runtimeExecutable = func() (string, error) {
-		return filepath.Join(repoRoot, "backend", "beeftv"), nil
+		return filepath.Join(repoRoot, "backend", "catstv"), nil
 	}
 	t.Cleanup(func() { runtimeExecutable = prevExec })
 
@@ -250,7 +250,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		if unpackErr != nil {
 			return "", unpackErr
 		}
-		target := filepath.Join(prefixDir, "node_modules", "beeftv-plugin-acme")
+		target := filepath.Join(prefixDir, "node_modules", "catstv-plugin-acme")
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return "", err
 		}
@@ -266,8 +266,8 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 			"updatedAt": updatedAt,
 			"plugins":   []any{},
 			"builtins": []map[string]any{{
-				"id":          "beeftv-plugin-acme",
-				"packageName": "beeftv-plugin-acme",
+				"id":          "catstv-plugin-acme",
+				"packageName": "catstv-plugin-acme",
 				"name":        "Acme Cloud",
 				"version":     version,
 				"category":    "channel",
@@ -275,7 +275,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 				"presetId":    "acme",
 				"from":        "2026-01-01T00:00:00+08:00",
 				"until":       until,
-				"keysUrl":     server.URL + "/register?ref=beeftv",
+				"keysUrl":     server.URL + "/register?ref=catstv",
 				"websiteUrl":  server.URL + "/",
 				"iconUrl":     server.URL + iconPath,
 				"promoText":   "新用户注册赠送体验金",
@@ -308,10 +308,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		t.Fatalf("expected PartnerCatalog to stay pure read-only before sync, iconHits=%d catalog=%#v", iconHits, readOnlyCatalog)
 	}
 	syncErrs := svc.InstallMissingLiveBuiltins(context.Background(), "")
-	if syncErrs["beeftv-plugin-acme"] == "" {
+	if syncErrs["catstv-plugin-acme"] == "" {
 		t.Fatalf("expected mismatched manifest ID inside tarball to fail and surface error, got %#v", syncErrs)
 	}
-	if _, leaked := ByID(svc.List(), "beeftv-plugin-impostor"); leaked {
+	if _, leaked := ByID(svc.List(), "catstv-plugin-impostor"); leaked {
 		t.Fatal("mismatched manifest ID tarball must never be committed as OriginOfficial")
 	}
 	evilCatalog := svc.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
@@ -325,11 +325,11 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		t.Fatalf("unexpected install errors: %#v", okErrs)
 	}
 	catalog := svc.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
-	if len(catalog) != 1 || !catalog[0].Live || !catalog[0].Installed || !catalog[0].Enabled || catalog[0].InstallError != "" || !strings.HasPrefix(catalog[0].IconURL, "/api/plugins/partners/beeftv-plugin-acme/icon?v=") {
+	if len(catalog) != 1 || !catalog[0].Live || !catalog[0].Installed || !catalog[0].Enabled || catalog[0].InstallError != "" || !strings.HasPrefix(catalog[0].IconURL, "/api/plugins/partners/catstv-plugin-acme/icon?v=") {
 		t.Fatalf("unexpected partner catalog after onboarding: %#v", catalog)
 	}
-	vHashA := strings.TrimPrefix(catalog[0].IconURL, "/api/plugins/partners/beeftv-plugin-acme/icon?v=")
-	iconFile, iconMime, err := svc.ResolvePartnerIconFile("beeftv-plugin-acme", vHashA)
+	vHashA := strings.TrimPrefix(catalog[0].IconURL, "/api/plugins/partners/catstv-plugin-acme/icon?v=")
+	iconFile, iconMime, err := svc.ResolvePartnerIconFile("catstv-plugin-acme", vHashA)
 	if err != nil || iconMime != "image/svg+xml" {
 		t.Fatalf("ResolvePartnerIconFile(vHashA) = (%q, %q, %v)", iconFile, iconMime, err)
 	}
@@ -341,31 +341,31 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	setRegistry("1.0.0", "acme-1.0.0.tgz", v100SHA, "2030-01-01T00:00:00+08:00", "/acme-v2.svg")
 	_ = svc.InstallMissingLiveBuiltins(context.Background(), "")
 	catalogV2 := svc.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
-	vHashB := strings.TrimPrefix(catalogV2[0].IconURL, "/api/plugins/partners/beeftv-plugin-acme/icon?v=")
+	vHashB := strings.TrimPrefix(catalogV2[0].IconURL, "/api/plugins/partners/catstv-plugin-acme/icon?v=")
 	if vHashB == "" || vHashB == vHashA {
 		t.Fatalf("expected distinct icon hash for v2 icon, vHashA=%q vHashB=%q", vHashA, vHashB)
 	}
 	setRegistry("1.0.0", "acme-1.0.0.tgz", v100SHA, "2030-01-01T00:00:00+08:00", "/acme.svg")
 	_ = svc.InstallMissingLiveBuiltins(context.Background(), "")
 	revertedCatalog := svc.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
-	if revertedCatalog[0].IconURL != "/api/plugins/partners/beeftv-plugin-acme/icon?v="+vHashA {
+	if revertedCatalog[0].IconURL != "/api/plugins/partners/catstv-plugin-acme/icon?v="+vHashA {
 		t.Fatalf("expected reverted catalog icon URL to reference hash A, got %q", revertedCatalog[0].IconURL)
 	}
-	revertedFile, _, err := svc.ResolvePartnerIconFile("beeftv-plugin-acme", vHashA)
+	revertedFile, _, err := svc.ResolvePartnerIconFile("catstv-plugin-acme", vHashA)
 	if err != nil {
 		t.Fatalf("ResolvePartnerIconFile(reverted vHashA) err=%v", err)
 	}
 	if revertedRaw, readErr := os.ReadFile(revertedFile); readErr != nil || !strings.Contains(string(revertedRaw), "<circle") {
 		t.Fatalf("expected reverted ?v=hashA to serve icon A (<circle), got %q err=%v", string(revertedRaw), readErr)
 	}
-	if _, _, staleErr := svc.ResolvePartnerIconFile("beeftv-plugin-acme", "00000000000000000000000000000000"); staleErr == nil {
+	if _, _, staleErr := svc.ResolvePartnerIconFile("catstv-plugin-acme", "00000000000000000000000000000000"); staleErr == nil {
 		t.Fatal("expected unknown ?v= icon hash to return 404")
 	}
 	keysURL, err := ResolvePartnerKeysURL(context.Background(), dataDir, "acme")
-	if err != nil || keysURL != server.URL+"/register?ref=beeftv" {
+	if err != nil || keysURL != server.URL+"/register?ref=catstv" {
 		t.Fatalf("ResolvePartnerKeysURL(acme) = %q, err=%v", keysURL, err)
 	}
-	acmeView, ok := ByID(svc.List(), "beeftv-plugin-acme")
+	acmeView, ok := ByID(svc.List(), "catstv-plugin-acme")
 	if !ok || acmeView.Source != OriginOfficial || !acmeView.Manifest.Trusted || acmeView.Status != StatusEnabled {
 		t.Fatalf("unexpected installed dynamic partner view: %#v (ok=%v)", acmeView, ok)
 	}
@@ -377,7 +377,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	}
 	svc2 := New(rt2, nil)
 	svc2.SetPackageFetcher(tarballFetcher)
-	afterBoot, ok := ByID(svc2.List(), "beeftv-plugin-acme")
+	afterBoot, ok := ByID(svc2.List(), "catstv-plugin-acme")
 	if !ok || afterBoot.Source != OriginOfficial || afterBoot.Status != StatusEnabled || afterBoot.Manifest.Version != "1.0.0" {
 		t.Fatalf("dynamic partner did not survive restart cleanly: %#v (ok=%v)", afterBoot, ok)
 	}
@@ -391,18 +391,18 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	updates := svc2.CheckUpdates(context.Background(), "")
 	foundUpdate := false
 	for _, u := range updates.Updates {
-		if u.ID == "beeftv-plugin-acme" && u.Latest == "1.1.0" && u.Official {
+		if u.ID == "catstv-plugin-acme" && u.Latest == "1.1.0" && u.Official {
 			foundUpdate = true
 		}
 	}
 	if !foundUpdate {
-		t.Fatalf("expected CheckUpdates to report official update for beeftv-plugin-acme, got %#v", updates)
+		t.Fatalf("expected CheckUpdates to report official update for catstv-plugin-acme, got %#v", updates)
 	}
-	upgraded, err := svc2.UpdatePackage("beeftv-plugin-acme", "")
+	upgraded, err := svc2.UpdatePackage("catstv-plugin-acme", "")
 	if err != nil || upgraded.Manifest.Version != "1.1.0" {
-		t.Fatalf("UpdatePackage(beeftv-plugin-acme) = %#v, err=%v", upgraded, err)
+		t.Fatalf("UpdatePackage(catstv-plugin-acme) = %#v, err=%v", upgraded, err)
 	}
-	if _, _, revErr := svc2.ResolvePackageFile("beeftv-plugin-acme", "/@rev-"+v100Rev+"/client/index.js"); revErr != nil {
+	if _, _, revErr := svc2.ResolvePackageFile("catstv-plugin-acme", "/@rev-"+v100Rev+"/client/index.js"); revErr != nil {
 		t.Fatalf("expected previous revision %s to remain resolvable right after update: %v", v100Rev, revErr)
 	}
 
@@ -423,10 +423,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	for _, badReg := range []string{
 		`{"plugins":[]}`,
 		`{"plugins":[],"builtins":[]}`,
-		`{"plugins":[],"builtins":[{"id":"beeftv-plugin-acme","packageName":"beeftv-plugin-acme","version":"9.9.9"}]}`,
+		`{"plugins":[],"builtins":[{"id":"catstv-plugin-acme","packageName":"catstv-plugin-acme","version":"9.9.9"}]}`,
 	} {
 		setCuratedRegistryForTest(badReg)
-		if _, fallbackErr := svc2.UpdatePackage("beeftv-plugin-acme", ""); fallbackErr == nil {
+		if _, fallbackErr := svc2.UpdatePackage("catstv-plugin-acme", ""); fallbackErr == nil {
 			t.Fatalf("expected UpdatePackage to fail closed without curated SHA-256 tarball for registry=%s", badReg)
 		}
 		if npmFallbackCalled {
@@ -437,7 +437,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	setRegistry("1.1.0", "acme-1.1.0.tgz", v110SHA, "2030-01-01T00:00:00+08:00", "/acme.svg")
 
 	// 7. activate 阶段客户端 UI 异常不会删除包或停用声明式后端 HTTP 协议（老用户生成不断流）。
-	activateErrView, err := svc2.SetLoadErrorAtRevision("beeftv-plugin-acme", "TypeError: slot render error", "activate", upgraded.Manifest.Revision)
+	activateErrView, err := svc2.SetLoadErrorAtRevision("catstv-plugin-acme", "TypeError: slot render error", "activate", upgraded.Manifest.Revision)
 	if err != nil || activateErrView.Status != StatusInvalid {
 		t.Fatalf("expected activate error to mark client view invalid, got %#v err=%v", activateErrView, err)
 	}
@@ -446,7 +446,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	}
 
 	// 8. import 阶段确定性模块语法错误仅标记客户端视图 StatusInvalid，保持声明式后端协议 acme-video 可用，重启后不循环重拉，发布 1.2.0 后自动恢复。
-	quarantined, err := svc2.SetLoadErrorAtRevision("beeftv-plugin-acme", "SyntaxError: broken bundle", "import", upgraded.Manifest.Revision)
+	quarantined, err := svc2.SetLoadErrorAtRevision("catstv-plugin-acme", "SyntaxError: broken bundle", "import", upgraded.Manifest.Revision)
 	if err != nil || quarantined.Status != StatusInvalid {
 		t.Fatalf("expected permanent import load error to mark view invalid, view=%#v err=%v", quarantined, err)
 	}
@@ -459,7 +459,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	}
 	svc3 := New(rt3, nil)
 	svc3.SetPackageFetcher(tarballFetcher)
-	quarantinedAfterBoot, ok := ByID(svc3.List(), "beeftv-plugin-acme")
+	quarantinedAfterBoot, ok := ByID(svc3.List(), "catstv-plugin-acme")
 	if !ok || quarantinedAfterBoot.Status != StatusInvalid || quarantinedAfterBoot.Manifest.Version != "1.1.0" {
 		t.Fatalf("expected client-invalid dynamic partner to persist across restart, got %#v (ok=%v)", quarantinedAfterBoot, ok)
 	}
@@ -467,7 +467,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		t.Fatal("expected declarative acme-video provider to remain registered after restart despite client import SyntaxError")
 	}
 	setRegistry("1.2.0", "acme-1.2.0.tgz", v120SHA, "2030-01-01T00:00:00+08:00", "/acme.svg")
-	recovered, err := svc3.UpdatePackage("beeftv-plugin-acme", "")
+	recovered, err := svc3.UpdatePackage("catstv-plugin-acme", "")
 	if err != nil || recovered.Status != StatusEnabled || recovered.Manifest.Version != "1.2.0" {
 		t.Fatalf("expected 1.2.0 update to recover dynamic partner, got %#v err=%v", recovered, err)
 	}
@@ -475,15 +475,15 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	// 9. 同一图标 URL 替换内容且注册表 updatedAt 更新时，内容哈希 ?v= 自动刷新；404 图标写入失败退避，避免每次检查无限重试。
 	setRegistryWithUpdatedAt("2026-11-20", "1.2.0", "acme-1.2.0.tgz", v120SHA, "2030-01-01T00:00:00+08:00", "/mutable.svg")
 	_ = svc3.InstallMissingLiveBuiltins(context.Background(), "")
-	mutHash1 := strings.TrimPrefix(svc3.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 20, 1, 0, 0, 0, time.UTC))[0].IconURL, "/api/plugins/partners/beeftv-plugin-acme/icon?v=")
+	mutHash1 := strings.TrimPrefix(svc3.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 20, 1, 0, 0, 0, time.UTC))[0].IconURL, "/api/plugins/partners/catstv-plugin-acme/icon?v=")
 	mutableSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><polygon points="0,0 20,0 10,20"/></svg>`
 	setRegistryWithUpdatedAt("2026-11-21", "1.2.0", "acme-1.2.0.tgz", v120SHA, "2030-01-01T00:00:00+08:00", "/mutable.svg")
 	_ = svc3.InstallMissingLiveBuiltins(context.Background(), "")
-	mutHash2 := strings.TrimPrefix(svc3.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 21, 1, 0, 0, 0, time.UTC))[0].IconURL, "/api/plugins/partners/beeftv-plugin-acme/icon?v=")
+	mutHash2 := strings.TrimPrefix(svc3.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 21, 1, 0, 0, 0, time.UTC))[0].IconURL, "/api/plugins/partners/catstv-plugin-acme/icon?v=")
 	if mutHash1 == "" || mutHash2 == "" || mutHash1 == mutHash2 {
 		t.Fatalf("expected same-URL changed SVG bytes to produce new content hash on registry update, mutHash1=%q mutHash2=%q", mutHash1, mutHash2)
 	}
-	mutFile, _, err := svc3.ResolvePartnerIconFile("beeftv-plugin-acme", mutHash2)
+	mutFile, _, err := svc3.ResolvePartnerIconFile("catstv-plugin-acme", mutHash2)
 	if err != nil {
 		t.Fatalf("ResolvePartnerIconFile(mutHash2) err=%v", err)
 	}
@@ -504,10 +504,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 
 	// 10. 本地 .builtin-blobs 被删除或损坏时：ResolvePackageFile 返回 plugin_package_quarantined，重启后声明式协议不断流且 PartnerCatalog 标记 Installed=false，同步后同版本自动重装修复。
 	setRegistryWithUpdatedAt("2026-11-23", "1.2.0", "acme-1.2.0.tgz", v120SHA, "2030-01-01T00:00:00+08:00", "/acme.svg")
-	if blobParent, ok := builtinBlobParentDir(dataDir, "beeftv-plugin-acme"); ok {
+	if blobParent, ok := builtinBlobParentDir(dataDir, "catstv-plugin-acme"); ok {
 		removeReadOnlyTree(blobParent)
 	}
-	if _, _, tamperErr := svc3.ResolvePackageFile("beeftv-plugin-acme", "/client/index.js"); tamperErr == nil {
+	if _, _, tamperErr := svc3.ResolvePackageFile("catstv-plugin-acme", "/client/index.js"); tamperErr == nil {
 		t.Fatal("expected ResolvePackageFile on missing dynamic blob to fail")
 	} else {
 		var appErr *kernel.AppError
@@ -531,7 +531,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	if repairErrs := svc4.InstallMissingLiveBuiltins(context.Background(), ""); len(repairErrs) != 0 {
 		t.Fatalf("expected missing blob repair to succeed at same version 1.2.0, got %#v", repairErrs)
 	}
-	repairedView, ok := ByID(svc4.List(), "beeftv-plugin-acme")
+	repairedView, ok := ByID(svc4.List(), "catstv-plugin-acme")
 	if !ok || repairedView.Status != StatusEnabled || repairedView.Manifest.Version != "1.2.0" {
 		t.Fatalf("expected repaired dynamic partner to return to StatusEnabled at 1.2.0, got %#v (ok=%v)", repairedView, ok)
 	}
@@ -543,7 +543,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	if hotfixErrs := svc4.InstallMissingLiveBuiltins(context.Background(), ""); len(hotfixErrs) != 0 {
 		t.Fatalf("expected same-version SHA replacement sync to succeed, got %#v", hotfixErrs)
 	}
-	hotfixedView, ok := ByID(svc4.List(), "beeftv-plugin-acme")
+	hotfixedView, ok := ByID(svc4.List(), "catstv-plugin-acme")
 	if !ok || !strings.EqualFold(hotfixedView.ArchiveSHA256, v120HotfixSHA) {
 		t.Fatalf("expected dynamic partner ArchiveSHA256 to update to %s, got %#v", v120HotfixSHA, hotfixedView)
 	}
@@ -553,8 +553,8 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		"plugins":   []any{},
 		"builtins": []map[string]any{
 			{
-				"id":          "beeftv-plugin-acme",
-				"packageName": "beeftv-plugin-acme",
+				"id":          "catstv-plugin-acme",
+				"packageName": "catstv-plugin-acme",
 				"name":        "Acme Cloud",
 				"version":     "1.2.0",
 				"category":    "channel",
@@ -566,8 +566,8 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 				"sha256":      v120HotfixSHA,
 			},
 			{
-				"id":          "beeftv-plugin-never",
-				"packageName": "beeftv-plugin-never",
+				"id":          "catstv-plugin-never",
+				"packageName": "catstv-plugin-never",
 				"name":        "Expired Never Installed",
 				"version":     "1.0.0",
 				"category":    "channel",
@@ -580,7 +580,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 			},
 		},
 	})))
-	if blobParent, ok := builtinBlobParentDir(dataDir, "beeftv-plugin-acme"); ok {
+	if blobParent, ok := builtinBlobParentDir(dataDir, "catstv-plugin-acme"); ok {
 		removeReadOnlyTree(blobParent)
 	}
 	expiredMissingCat := svc4.partnerCatalogAt(context.Background(), "", time.Date(2026, 11, 25, 1, 0, 0, 0, time.UTC))
@@ -590,10 +590,10 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	if expRepairErrs := svc4.InstallMissingLiveBuiltins(context.Background(), ""); len(expRepairErrs) != 0 {
 		t.Fatalf("expected expired installed partner missing-blob repair to succeed, got %#v", expRepairErrs)
 	}
-	if _, neverInstalled := ByID(svc4.List(), "beeftv-plugin-never"); neverInstalled {
+	if _, neverInstalled := ByID(svc4.List(), "catstv-plugin-never"); neverInstalled {
 		t.Fatal("expired partner that was never installed must not be newly installed")
 	}
-	expRepairedView, ok := ByID(svc4.List(), "beeftv-plugin-acme")
+	expRepairedView, ok := ByID(svc4.List(), "catstv-plugin-acme")
 	if !ok || expRepairedView.PartnerPresetID != "acme-explicit" || expRepairedView.Status != StatusEnabled {
 		t.Fatalf("expected repaired expired partner to persist explicit PartnerPresetID=acme-explicit, got %#v", expRepairedView)
 	}
@@ -616,8 +616,8 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		t.Fatalf("expected cancelled/offline catalog snapshot to have Complete=false, got %#v", offlineSnap)
 	}
 	for _, p := range offlineSnap.Partners {
-		if p.ID == "beeftv-plugin-acme" {
-			t.Fatalf("expected Complete=false fallback not to emit synthetic Retired=true descriptor for beeftv-plugin-acme, got %#v", p)
+		if p.ID == "catstv-plugin-acme" {
+			t.Fatalf("expected Complete=false fallback not to emit synthetic Retired=true descriptor for catstv-plugin-acme, got %#v", p)
 		}
 	}
 
@@ -630,7 +630,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 	}
 	conflictSvc := New(conflictRT, nil)
 	conflictSvc.SetPackageFetcher(tarballFetcher)
-	setPartnerInstallError(conflictSvc, "beeftv-plugin-acme", "stale transient network timeout", "transient")
+	setPartnerInstallError(conflictSvc, "catstv-plugin-acme", "stale transient network timeout", "transient")
 	localView, err := conflictSvc.InstallPackageArchive(v100Bytes, "")
 	if err != nil || localView.Source != OriginPackage {
 		t.Fatalf("expected pre-registry local archive install to succeed as OriginPackage, got %#v err=%v", localView, err)
@@ -641,7 +641,7 @@ func TestDynamicPartnerHotOnboardingPersistenceExpirationAndSecurity(t *testing.
 		t.Fatalf("expected PartnerCatalog to prioritize conflict InstallErrorKind over stale transient error, got %#v", beforeSyncConflict)
 	}
 	conflictErrs := conflictSvc.InstallMissingLiveBuiltins(context.Background(), "")
-	if !strings.Contains(conflictErrs["beeftv-plugin-acme"], "同名非官方插件") {
+	if !strings.Contains(conflictErrs["catstv-plugin-acme"], "同名非官方插件") {
 		t.Fatalf("expected InstallMissingLiveBuiltins to return conflict error, got %#v", conflictErrs)
 	}
 }
@@ -651,12 +651,12 @@ func TestCuratedRegistryFreshnessNeverLetsUndatedCacheOutrankBundled(t *testing.
 	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(repoFile), "..", "..", ".."))
 	prevExec := runtimeExecutable
 	runtimeExecutable = func() (string, error) {
-		return filepath.Join(repoRoot, "backend", "beeftv"), nil
+		return filepath.Join(repoRoot, "backend", "catstv"), nil
 	}
 	t.Cleanup(func() { runtimeExecutable = prevExec })
 
 	cacheFile := filepath.Join(t.TempDir(), "market-registry-cache.json")
-	if err := os.WriteFile(cacheFile, []byte(`{"plugins":[],"builtins":[{"id":"beeftv-plugin-ll2","packageName":"beeftv-plugin-ll2","name":"Old LL2","version":"0.0.1"}]}`), 0o644); err != nil {
+	if err := os.WriteFile(cacheFile, []byte(`{"plugins":[],"builtins":[{"id":"catstv-plugin-ll2","packageName":"catstv-plugin-ll2","name":"Old LL2","version":"0.0.1"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	baseline := readLocalCuratedRegistryBaseline(cacheFile)
@@ -669,10 +669,10 @@ func TestCuratedRegistryFreshnessNeverLetsUndatedCacheOutrankBundled(t *testing.
 	}
 	hasYsdui, upgradedLL2 := false, false
 	for _, b := range parsed.Builtins {
-		if b.ID == "beeftv-plugin-ysdui" {
+		if b.ID == "catstv-plugin-ysdui" {
 			hasYsdui = true
 		}
-		if b.ID == "beeftv-plugin-ll2" && b.Version != "0.0.1" {
+		if b.ID == "catstv-plugin-ll2" && b.Version != "0.0.1" {
 			upgradedLL2 = true
 		}
 	}

@@ -144,7 +144,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 <button type="button" onClick={() => { closeMenu(); setSettings("general"); }}>
                     <Settings size={16} aria-hidden /><span>{english ? "Settings" : "设置"}</span>
                 </button>
-                <button type="button" onClick={() => { closeMenu(); window.dispatchEvent(new Event("beeftv:open-guide")); }}>
+                <button type="button" onClick={() => { closeMenu(); window.dispatchEvent(new Event("catstv:open-guide")); }}>
                     <CircleHelp size={16} aria-hidden /><span>{english ? "Getting started" : "新手引导"}</span>
                 </button>
                 <AccountSubmenu {...menuState} name="contact" label={english ? "Contact us" : "联系我们"} icon={MessagesSquare} group={english ? "Contact options" : "联系方式"}>

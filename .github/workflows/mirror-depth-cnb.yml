@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   workflow_call:
     secrets:
-      BEEFTV_CNB_TRIGGER_TOKEN:
+      CATSTV_CNB_TRIGGER_TOKEN:
         required: false
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      HAS_CNB_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN != '' }}
+      HAS_CNB_TOKEN: ${{ secrets.CATSTV_CNB_TRIGGER_TOKEN != '' }}
     steps:
       - name: Check out repository
         if: env.HAS_CNB_TOKEN == 'true'
@@ -30,5 +30,5 @@ jobs:
       - name: Trigger CNB depth runtime sync and verify Range + SHA-256
         if: env.HAS_CNB_TOKEN == 'true'
         env:
-          BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
+          CATSTV_CNB_TRIGGER_TOKEN: ${{ secrets.CATSTV_CNB_TRIGGER_TOKEN }}
         run: python3 scripts/mirror-desktop-cnb.py --version depth-runtime-v2

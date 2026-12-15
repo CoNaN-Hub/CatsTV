@@ -238,7 +238,7 @@ func TestVideoSubtitleEraseRoutesCapabilitiesContractAndModeGuard(t *testing.T) 
 
 	untrustedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"beeftv","eraseType":"subtitle","clientOperationId":"op-untrusted"}`)))
 	untrustedReq.Header.Set("Content-Type", "application/json")
-	untrustedReq.Header.Set("X-Beeftv-Client", "external-cli")
+	untrustedReq.Header.Set("X-Catstv-Client", "external-cli")
 	untrustedRec := httptest.NewRecorder()
 	router.ServeHTTP(untrustedRec, untrustedReq)
 	if untrustedRec.Code != http.StatusForbidden {

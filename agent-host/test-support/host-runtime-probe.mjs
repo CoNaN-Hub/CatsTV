@@ -13,7 +13,7 @@ import { serveEmptyHostState } from './skill-context-fixture.mjs';
 
 const root = path.resolve(process.argv[2] || '.');
 const destination = process.argv[3];
-const scratch = mkdtempSync(path.join(tmpdir(), 'beeftv synthetic host '));
+const scratch = mkdtempSync(path.join(tmpdir(), 'catstv synthetic host '));
 const hostAuth = 'synthetic-host-credential-not-real';
 const seen = [];
 let mode = 'plain';
@@ -64,7 +64,7 @@ const provider=createServer(async(req,res)=>{
 });
 const ops=createServer(async(req,res)=>{
   res.setHeader('content-type','application/json');
-  if(req.headers['x-beeftv-agent-token']!==hostAuth){res.writeHead(403).end(JSON.stringify({code:403,reason:'synthetic_unauthorized'}));return;}
+  if(req.headers['x-catstv-agent-token']!==hostAuth){res.writeHead(403).end(JSON.stringify({code:403,reason:'synthetic_unauthorized'}));return;}
   if(serveEmptyHostState(req,res))return;
   if(req.method==='GET'&&req.url==='/api/ops'){res.end(JSON.stringify({code:0,data:{ops:descriptors}}));return;}
   if(req.url.startsWith('/api/assistant/runtime/turns/')){
@@ -93,7 +93,7 @@ const ops=createServer(async(req,res)=>{
     }
     res.end(JSON.stringify({code:0,data:{turnId,canvasId:turnCanvas.get(turnId)||'canvas',permissionMode:'canvas',open:!closedTurns.has(turnId)}}));return;
   }
-  const body=await readJSON(req);seen.push({path:req.url,body,turn:req.headers['x-beeftv-agent-turn']});
+  const body=await readJSON(req);seen.push({path:req.url,body,turn:req.headers['x-catstv-agent-turn']});
   if(mode==='hold-ops'&&req.url==='/api/ops/asset.get'){
     await new Promise(resolve=>{releaseHeldOps=resolve;req.on('close',resolve);});
     if(!res.writableEnded)res.end(JSON.stringify({code:0,data:{op:'asset.get',replayed:false,result:{assetId:body.params.assetId,asset:{id:body.params.assetId,name:'Synthetic asset'}}}}));
@@ -109,7 +109,7 @@ const results=[];
 const turnCanvas=new Map();
 async function request(route,body) {
   if(body&&body.turnId&&body.canvasId)turnCanvas.set(body.turnId,body.canvasId);
-  const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
+  const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
   const text=await response.text();let events=[];try{events=text.trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));}catch{}
   return {status:response.status,events,text};
 }
@@ -119,8 +119,8 @@ try{
   const modelPort=await listen(provider),opsPort=await listen(ops);
   const reservation=createServer();const hostPort=await listen(reservation);await new Promise(resolve=>reservation.close(resolve));
   base=`http://127.0.0.1:${hostPort}`;
-  const env={...process.env,BEEFTV_AGENT_DATA_DIR:scratch,BEEFTV_AGENT_PORT:String(hostPort),BEEFTV_OPS_URL:`http://127.0.0.1:${opsPort}/api`,BEEFTV_AGENT_HOST_TOKEN:hostAuth,BEEFTV_AGENT_API_KEY:'synthetic-model-key',BEEFTV_AGENT_MODEL:'synthetic-model',BEEFTV_AGENT_API:'openai-completions',BEEFTV_AGENT_BASE_URL:`http://127.0.0.1:${modelPort}/v1`,BEEFTV_AGENT_MAX_REQUESTS_PER_TURN:'1',BEEFTV_AGENT_MAX_TOOL_STEPS_PER_TURN:'4'};
-  delete env.BEEFTV_AGENT_NEW_SESSION_RUNTIME; // 只有 Durable 一套执行运行时。
+  const env={...process.env,CATSTV_AGENT_DATA_DIR:scratch,CATSTV_AGENT_PORT:String(hostPort),CATSTV_OPS_URL:`http://127.0.0.1:${opsPort}/api`,CATSTV_AGENT_HOST_TOKEN:hostAuth,CATSTV_AGENT_API_KEY:'synthetic-model-key',CATSTV_AGENT_MODEL:'synthetic-model',CATSTV_AGENT_API:'openai-completions',CATSTV_AGENT_BASE_URL:`http://127.0.0.1:${modelPort}/v1`,CATSTV_AGENT_MAX_REQUESTS_PER_TURN:'1',CATSTV_AGENT_MAX_TOOL_STEPS_PER_TURN:'4'};
+  delete env.CATSTV_AGENT_NEW_SESSION_RUNTIME; // 只有 Durable 一套执行运行时。
   child=spawn(process.execPath,[path.join(root,'agent-host/server.mjs')],{cwd:root,env,stdio:['ignore','pipe','pipe']});
   child.stdout.on('data',c=>{hostLog+=c});child.stderr.on('data',c=>{hostLog+=c});
   const deadline=Date.now()+15000;let healthy=false;
@@ -164,7 +164,7 @@ try{
     mode='hold';
     turnCanvas.set('aa16',canvasId);
     const heldAbort=new AbortController();
-    const heldPromise=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const heldPromise=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,message:'Interrupted turn.',turnId:'aa16',revisionBefore:1}),signal:heldAbort.signal}).catch(()=>null);
     const waitDeadline=Date.now()+8000;
     while(!releaseHeldReply&&Date.now()<waitDeadline)await delay(40);
@@ -248,7 +248,7 @@ try{
       if(child&&child.exitCode===null){const killed=new Promise(r=>child.once('close',r));child.kill('SIGKILL');await killed;}
       releaseHeldReply?.();releaseHeldReply=null;
       releaseHeldOps?.();releaseHeldOps=null;
-      child=spawn(process.execPath,[path.join(root,'agent-host/server.mjs')],{cwd:root,env:{...env,BEEFTV_AGENT_MODEL:modelName,BEEFTV_AGENT_MAX_REQUESTS_PER_TURN:'3'},stdio:['ignore','pipe','pipe']});
+      child=spawn(process.execPath,[path.join(root,'agent-host/server.mjs')],{cwd:root,env:{...env,CATSTV_AGENT_MODEL:modelName,CATSTV_AGENT_MAX_REQUESTS_PER_TURN:'3'},stdio:['ignore','pipe','pipe']});
       child.stdout.on('data',c=>{hostLog+=c});child.stderr.on('data',c=>{hostLog+=c});
       const dl=Date.now()+15000;let ok=false;
       while(Date.now()<dl){if(child.exitCode!==null)throw new Error('host exited '+child.exitCode+' '+hostLog.slice(-1500));try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(500)});if(r.ok){ok=true;break;}}catch{}await delay(100);}
@@ -259,12 +259,12 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa18',canvasId);
     const abort1=new AbortController();
-    const p1=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p1=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,message:'Frozen turn one.',turnId:'aa18',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort1.signal}).catch(()=>null);
     const w1=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w1)await delay(40);
     assert(releaseHeldOps,'aa18 must reach safe tool execution');
     abort1.abort();await p1;
-    // 2a. Restart with NO configured model (BEEFTV_AGENT_MODEL=''): /history and /sessions return 200 without mutating disk active.
+    // 2a. Restart with NO configured model (CATSTV_AGENT_MODEL=''): /history and /sessions return 200 without mutating disk active.
     mode='plain';
     await restartHost('');
     const unconfiguredHistRes=await request(`/history?canvasId=${encodeURIComponent(canvasId)}`);
@@ -298,7 +298,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa18b',canvasId);
     const abort1b=new AbortController();
-    const p1b=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p1b=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn 1b.',turnId:'aa18b',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort1b.signal}).catch(()=>null);
     const w1b=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w1b)await delay(40);
     assert(releaseHeldOps,'aa18b must reach safe tool execution');
@@ -317,7 +317,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa19',canvasId);
     const abort2=new AbortController();
-    const p2=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p2=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn two.',turnId:'aa19',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort2.signal}).catch(()=>null);
     const w2=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w2)await delay(40);
     assert(releaseHeldOps,'aa19 must reach safe tool execution');
@@ -338,7 +338,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa21',canvasId);
     const abort3=new AbortController();
-    const p3=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p3=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn three.',turnId:'aa21',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort3.signal}).catch(()=>null);
     const w3=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w3)await delay(40);
     assert(releaseHeldOps,'aa21 must reach safe tool execution');
@@ -369,7 +369,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa24',canvasId);
     const abort4=new AbortController();
-    const p4=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p4=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn four.',turnId:'aa24',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort4.signal}).catch(()=>null);
     const w4=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w4)await delay(40);
     assert(releaseHeldOps,'aa24 must reach safe tool execution');
@@ -395,7 +395,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa26',canvasId);
     const abort5=new AbortController();
-    const p5=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p5=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn five.',turnId:'aa26',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort5.signal}).catch(()=>null);
     const w5=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w5)await delay(40);
     assert(releaseHeldOps,'aa26 must reach safe tool execution');
@@ -412,7 +412,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa28',canvasId);
     const abort6=new AbortController();
-    const p6=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const p6=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:histRestored.sessionId,message:'Frozen turn six.',turnId:'aa28',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:abort6.signal}).catch(()=>null);
     const w6=Date.now()+8000;while(!releaseHeldOps&&Date.now()<w6)await delay(40);
     assert(releaseHeldOps,'aa28 must reach safe tool execution');
@@ -442,7 +442,7 @@ try{
       releaseHeldOps?.();releaseHeldOps=null;
       releaseAuthHold?.();releaseAuthHold=null;
       if(beforeStart)await beforeStart();
-      child=spawn(process.execPath,[path.join(root,'agent-host/server.mjs')],{cwd:root,env:{...env,BEEFTV_AGENT_MODEL:'synthetic-model',BEEFTV_AGENT_MAX_REQUESTS_PER_TURN:'3'},stdio:['ignore','pipe','pipe']});
+      child=spawn(process.execPath,[path.join(root,'agent-host/server.mjs')],{cwd:root,env:{...env,CATSTV_AGENT_MODEL:'synthetic-model',CATSTV_AGENT_MAX_REQUESTS_PER_TURN:'3'},stdio:['ignore','pipe','pipe']});
       child.stdout.on('data',c=>{hostLog+=c});child.stderr.on('data',c=>{hostLog+=c});
       const dl=Date.now()+15000;let ok=false;
       while(Date.now()<dl){if(child.exitCode!==null||child.signalCode!==null)throw new Error('host exited '+child.exitCode+' '+hostLog.slice(-1500));try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(500)});if(r.ok){ok=true;break;}}catch{}await delay(100);}
@@ -458,7 +458,7 @@ try{
     mode='hold-ops';
     turnCanvas.set('aa29_orphan',canvasId);
     const orphanAbort=new AbortController();
-    const orphanChat=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},
+    const orphanChat=fetch(base+'/chat',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},
       body:JSON.stringify({canvasId,sessionId:validSessionId,message:'Orphan fallback turn.',turnId:'aa29_orphan',revisionBefore:1,references:[{kind:'asset',id:'explicit-asset'}]}),signal:orphanAbort.signal}).catch(()=>null);
     const orphanWait=Date.now()+8000;while(!releaseHeldOps&&Date.now()<orphanWait)await delay(40);
     assert(releaseHeldOps,'aa29_orphan must reach tool execution');
@@ -501,7 +501,7 @@ try{
     assert(!healedSessionsJson.sessions.some(s=>s.sessionId===doomedSessionId),'corrupt current session must not be unshifted into /sessions');
     assert.equal(readFileSync(path.join(canvasSessionDir,'current.json'),'utf8'),pointerBeforeReads,'read endpoints must not mutate current.json on fallback');
     // Malformed JSON request bodies must return 400 invalid_request, never 409 corrupt_session_manifest.
-    const malformedRes=await fetch(base+'/sessions',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},body:'{malformed-json',signal:AbortSignal.timeout(5000)});
+    const malformedRes=await fetch(base+'/sessions',{method:'POST',headers:{'content-type':'application/json','X-Catstv-Agent-Token':hostAuth},body:'{malformed-json',signal:AbortSignal.timeout(5000)});
     assert.equal(malformedRes.status,400);
     assert.equal((await malformedRes.json()).reason,'invalid_request');
     // Corrupt current.json on a canvas that only has a valid legacy JSONL session -> /chat without sessionId hands off legacy instead of stranding it!

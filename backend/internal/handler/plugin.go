@@ -428,7 +428,7 @@ func RegisterPluginRoutes(r *gin.RouterGroup, center pluginCenter, hosted ...boo
 			ok(c, gin.H{"created": true})
 		})
 	}
-	registerEaglePluginRoutes(pluginRoutes.Group("/beeftv-plugin-eagle-asset-connector"))
+	registerEaglePluginRoutes(pluginRoutes.Group("/catstv-plugin-eagle-asset-connector"))
 	registerEaglePluginRoutes(pluginRoutes.Group("/eagle"))
 	registerEaglePluginRoutes(pluginRoutes.Group("/eagle-asset-connector"))
 }

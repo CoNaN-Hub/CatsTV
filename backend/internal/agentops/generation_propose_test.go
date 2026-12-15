@@ -18,7 +18,7 @@ import (
 // 并且只接受确实属于本画布的节点，否则模型可以借它把别处的对象写进提议。
 func writeGenerationModels(t *testing.T, dataDir string) {
 	t.Helper()
-	body := `{"schemaVersion":1,"revision":1,"config":{"imageModel":"beeftv::gpt-image-2","videoModel":"beeftv::wan3.0-video","channels":[{"id":"beeftv","name":"BeefTV","enabled":true,"models":["gpt-image-2","gpt-image-2.5-flare","wan3.0-video"],"modelProfiles":[{"model":"gpt-image-2","capability":"image","protocol":"openai-image"},{"model":"gpt-image-2.5-flare","capability":"image","protocol":"openai-image"},{"model":"wan3.0-video","capability":"video","protocol":"newapi-channel-1"}]}]}}`
+	body := `{"schemaVersion":1,"revision":1,"config":{"imageModel":"beeftv::gpt-image-2","videoModel":"beeftv::wan3.0-video","channels":[{"id":"beeftv","name":"CatsTV","enabled":true,"models":["gpt-image-2","gpt-image-2.5-flare","wan3.0-video"],"modelProfiles":[{"model":"gpt-image-2","capability":"image","protocol":"openai-image"},{"model":"gpt-image-2.5-flare","capability":"image","protocol":"openai-image"},{"model":"wan3.0-video","capability":"video","protocol":"newapi-channel-1"}]}]}}`
 	if err := os.WriteFile(filepath.Join(dataDir, "local-model-config.json"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

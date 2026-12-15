@@ -20,7 +20,7 @@ import (
 
 const (
 	officialCNBBase       = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v2/"
-	officialCNBRecordName = "beeftv-depth-mirror.json"
+	officialCNBRecordName = "catstv-depth-mirror.json"
 	officialCOSBase       = "https://beeftv-components-1481187348.cos.ap-guangzhou.myqcloud.com/depth-runtime-v2/"
 	officialR2Base        = "https://updates.beefapi.com/beeftv/components/depth-runtime-v2/"
 	officialGHBase        = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v2/"
@@ -250,7 +250,7 @@ func fetchVerifiedCNBDepthAssets(ctx context.Context) map[string]verifiedCNBAsse
 		return nil
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "BeefTV-DepthRuntime")
+	req.Header.Set("User-Agent", "CatsTV-DepthRuntime")
 	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return storeCache(nil)

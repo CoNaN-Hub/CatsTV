@@ -22,7 +22,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
@@ -175,7 +175,7 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 		return "test-key", srv.URL, "beeftv", "", nil
 	}
 	bind := func(ctx context.Context, _ CallMeta) context.Context {
-		return WithEndpoints(ctx, Endpoints{BeefTVVideoBaseURL: srv.URL})
+		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: srv.URL})
 	}
 	caps := LiveUpscaleCapabilities(context.Background(), lookup, bind)
 	if caps["maxVideoDurationMs"] != 300000 {
@@ -218,12 +218,12 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 	ensure := func(_ context.Context, _, id string) (*model.Resource, error) {
 		return &model.Resource{ID: id, Kind: "video", MimeType: "video/mp4", Width: 1280, Height: 720, DurationMs: 6000, Status: model.ResourceStatusReady}, nil
 	}
-	client := &beeftv.MediaClient{BaseURL: srv.URL, APIKey: "test-key", AllowHTTPTest: true}
-	est, err := client.EstimateSubtitleErase(context.Background(), beeftv.SubtitleEraseInput{
+	client := &catstv.MediaClient{BaseURL: srv.URL, APIKey: "test-key", AllowHTTPTest: true}
+	est, err := client.EstimateSubtitleErase(context.Background(), catstv.SubtitleEraseInput{
 		Model:           SubtitleEraseModelName,
 		EraseMethod:     "custom",
 		SubtitleModel:   "area",
-		Region:          &beeftv.SubtitleEraseRegion{X: ptrFloat(0.1), Y: ptrFloat(0.8), Width: ptrFloat(0.8), Height: ptrFloat(0.15)},
+		Region:          &catstv.SubtitleEraseRegion{X: ptrFloat(0.1), Y: ptrFloat(0.8), Width: ptrFloat(0.8), Height: ptrFloat(0.15)},
 		Width:           1280,
 		Height:          720,
 		DurationSeconds: 6,
@@ -231,7 +231,7 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 	if err != nil || est.Reservation != 0.15 || est.ResolutionTier != "720p" || est.RateCNYPerMinute != 1.5 || estimateHits.Load() != 1 {
 		t.Fatalf("estimate=%+v err=%v hits=%d", est, err, estimateHits.Load())
 	}
-	taskID, err := client.CreateSubtitleErase(context.Background(), "idem-1", beeftv.SubtitleEraseInput{
+	taskID, err := client.CreateSubtitleErase(context.Background(), "idem-1", catstv.SubtitleEraseInput{
 		Model:         SubtitleEraseModelName,
 		SourceURL:     srv.URL + "/source.mp4",
 		EraseMethod:   "auto",
@@ -275,7 +275,7 @@ func TestRunRecoverCancelSubtitleEraseAndAudioPreservation(t *testing.T) {
 		case "/v1/media/uploads":
 			uploads.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(BeefTVSeedanceUploadSession{
+			_ = json.NewEncoder(w).Encode(CatsTVSeedanceUploadSession{
 				Ticket:          "erase-ticket",
 				UploadURL:       server.URL + "/put",
 				UploadMethod:    "PUT",
@@ -290,7 +290,7 @@ func TestRunRecoverCancelSubtitleEraseAndAudioPreservation(t *testing.T) {
 		case "/v1/media/uploads/complete":
 			sum := sha256.Sum256(sourceWithAudio)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(BeefTVSeedanceUploadComplete{
+			_ = json.NewEncoder(w).Encode(CatsTVSeedanceUploadComplete{
 				URL:    server.URL + "/source.mp4",
 				Kind:   "video",
 				Mime:   "video/mp4",
@@ -341,7 +341,7 @@ func TestRunRecoverCancelSubtitleEraseAndAudioPreservation(t *testing.T) {
 
 	progress := &upscaleProgressPort{}
 	runtime := taskRuntime(func(r *Runtime) {
-		r.Endpoints.BeefTVVideoBaseURL = server.URL
+		r.Endpoints.CatsTVVideoBaseURL = server.URL
 		r.Resources = upscaleResources{data: sourceWithAudio, kind: "video"}
 		r.ReferenceProgress = progress
 		r.Stages = progress
@@ -401,7 +401,7 @@ func TestRunRecoverCancelSubtitleEraseAndAudioPreservation(t *testing.T) {
 	// Loud failure when source video is unreadable during audio restoration.
 	serveCorrupt.Store(false)
 	missingRuntime := taskRuntime(func(r *Runtime) {
-		r.Endpoints.BeefTVVideoBaseURL = server.URL
+		r.Endpoints.CatsTVVideoBaseURL = server.URL
 		r.Call.UserID = "other-user"
 		r.Resources = upscaleResources{data: sourceWithAudio, kind: "video"}
 	})
@@ -466,7 +466,7 @@ func TestManagedEnvelopeSubtitleEraseCancelAndReconcile(t *testing.T) {
 			BaseURL:       srv.URL,
 			APIKey:        "test-key",
 			Model:         SubtitleEraseModelName,
-			ChannelID:     beeftv.ChannelID,
+			ChannelID:     catstv.ChannelID,
 			InterfaceType: "newapi",
 		},
 		SubtitleErase:   &SubtitleEraseOptions{EraseMethod: "auto", SubtitleModel: "standard"},
@@ -490,7 +490,7 @@ func TestManagedEnvelopeSubtitleEraseCancelAndReconcile(t *testing.T) {
 		TaskID:        "t-env-1",
 		RouteRun:      1,
 		AttemptNumber: 1,
-		ChannelID:     beeftv.ChannelID,
+		ChannelID:     catstv.ChannelID,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +505,7 @@ func TestManagedEnvelopeSubtitleEraseCancelAndReconcile(t *testing.T) {
 
 	bindTaskCtx := func(ctx context.Context, _ model.Task) context.Context {
 		return WithRuntime(ctx, Runtime{
-			Endpoints: Endpoints{BeefTVVideoBaseURL: srv.URL},
+			Endpoints: Endpoints{CatsTVVideoBaseURL: srv.URL},
 		})
 	}
 	identity := func(s string) (string, error) { return s, nil }
@@ -553,8 +553,8 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	if clampedPrepared.Region == nil || *clampedPrepared.Region.X != 0 || *clampedPrepared.Region.Width != 0.9999 || *clampedPrepared.Region.Y != 0.75 || *clampedPrepared.Region.Height != 0.2499 {
 		t.Fatalf("expected full-width region clamped to <=0.9999 on wire, got %+v", clampedPrepared.Region)
 	}
-	wireBody := beeftv.SubtitleEraseBody(clampedPrepared)
-	wireRegion, _ := wireBody["region"].(*beeftv.SubtitleEraseRegion)
+	wireBody := catstv.SubtitleEraseBody(clampedPrepared)
+	wireRegion, _ := wireBody["region"].(*catstv.SubtitleEraseRegion)
 	if wireRegion == nil || *wireRegion.X+*wireRegion.Width > 0.9999 || *wireRegion.Y+*wireRegion.Height > 0.9999 {
 		t.Fatalf("expected outbound body region right/bottom <= 0.9999, got %+v", wireRegion)
 	}
@@ -696,12 +696,12 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	defer srv.Close()
 
 	runtime := taskRuntime(func(r *Runtime) {
-		r.Endpoints.BeefTVVideoBaseURL = srv.URL
+		r.Endpoints.CatsTVVideoBaseURL = srv.URL
 		r.Resources = upscaleResources{data: validMOV, kind: "video"}
 	})
 	ctx := WithRuntime(context.Background(), runtime)
 	queryInput := translateEmbed
-	queryInput.Config = Config{BaseURL: srv.URL, APIKey: "k", Model: SubtitleEraseModelName, ChannelID: beeftv.ChannelID}
+	queryInput.Config = Config{BaseURL: srv.URL, APIKey: "k", Model: SubtitleEraseModelName, ChannelID: catstv.ChannelID}
 	queryInput.ReferenceVideos = []Media{{StorageKey: "resource:source"}}
 
 	res, status, err := QuerySubtitleEraseResult(ctx, queryInput, "erase_mov_sub_1")
@@ -756,7 +756,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 		return "k", capSrv.URL, "beeftv", "", nil
 	}
 	restrictedCaps := SubtitleEraseCapabilities(context.Background(), capLookup, func(ctx context.Context, _ CallMeta) context.Context {
-		return WithEndpoints(ctx, Endpoints{BeefTVVideoBaseURL: capSrv.URL})
+		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: capSrv.URL})
 	})
 	if smartCapHits.Load() != 1 {
 		t.Fatalf("expected 1 hit on /v1/video-smart-erase/capabilities, got %d", smartCapHits.Load())
@@ -811,7 +811,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	disabledCaps := SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
 		return "k", disabledURL, "beeftv", "", nil
 	}, func(ctx context.Context, _ CallMeta) context.Context {
-		return WithEndpoints(ctx, Endpoints{BeefTVVideoBaseURL: disabledURL})
+		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: disabledURL})
 	})
 	if disabledCapHits.Load() != 1 || disabledCaps["available"] != false {
 		t.Fatalf("expected explicit available=false preserved (hits=%d), got %#v", disabledCapHits.Load(), disabledCaps)
@@ -847,7 +847,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	legacyCaps := SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
 		return "k", legacyCapSrv.URL, "beeftv", "", nil
 	}, func(ctx context.Context, _ CallMeta) context.Context {
-		return WithEndpoints(ctx, Endpoints{BeefTVVideoBaseURL: legacyCapSrv.URL})
+		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: legacyCapSrv.URL})
 	})
 	if legacySmartHits.Load() != 1 || legacySubHits.Load() != 1 {
 		t.Fatalf("expected fallback from smart-erase (%d) to subtitle-erase (%d)", legacySmartHits.Load(), legacySubHits.Load())
@@ -894,7 +894,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 		return SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
 			return "k", baseURL, "beeftv", "", nil
 		}, func(ctx context.Context, _ CallMeta) context.Context {
-			return WithEndpoints(ctx, Endpoints{BeefTVVideoBaseURL: baseURL})
+			return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: baseURL})
 		})
 	}
 
@@ -1009,11 +1009,11 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	}
 
 	// Test end-to-end singleMediaResult setting LastTaskID + attachSmartEraseSubtitles for both embedded metadata and /subtitles fallback.
-	managedClient := &beeftv.MediaClient{BaseURL: srv.URL, APIKey: "k", AllowHTTPTest: true}
-	managedEmbedded, err := managedClient.Result(ctx, beeftv.MediaTask{
+	managedClient := &catstv.MediaClient{BaseURL: srv.URL, APIKey: "k", AllowHTTPTest: true}
+	managedEmbedded, err := managedClient.Result(ctx, catstv.MediaTask{
 		TaskID:    "erase_mov_sub_1",
 		MediaType: "video",
-		Outputs:   []beeftv.MediaOutput{{Kind: "video", URL: srv.URL + "/out.mov"}},
+		Outputs:   []catstv.MediaOutput{{Kind: "video", URL: srv.URL + "/out.mov"}},
 		Metadata: map[string]any{
 			"subtitles": map[string]any{
 				"format":          "vtt",
@@ -1032,11 +1032,11 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 		t.Fatalf("expected embedded managed subtitles normalized, got %#v", managedEmbedded["metadata"])
 	}
 
-	fallbackClient := &beeftv.MediaClient{BaseURL: srv.URL, APIKey: "k", AllowHTTPTest: true}
-	managedFallback, err := fallbackClient.Result(ctx, beeftv.MediaTask{
+	fallbackClient := &catstv.MediaClient{BaseURL: srv.URL, APIKey: "k", AllowHTTPTest: true}
+	managedFallback, err := fallbackClient.Result(ctx, catstv.MediaTask{
 		TaskID:    "erase_mov_sub_1",
 		MediaType: "video",
-		Outputs:   []beeftv.MediaOutput{{Kind: "video", URL: srv.URL + "/out.mov"}},
+		Outputs:   []catstv.MediaOutput{{Kind: "video", URL: srv.URL + "/out.mov"}},
 	}, false)
 	if err != nil || fallbackClient.LastTaskID != "erase_mov_sub_1" {
 		t.Fatalf("expected fallbackClient.LastTaskID=erase_mov_sub_1, got %q err=%v", fallbackClient.LastTaskID, err)

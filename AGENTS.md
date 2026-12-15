@@ -1,10 +1,10 @@
 # AGENTS.md
 
-本文件是 BeefTV 仓库中 AI、自动化工具与协作者的公开工程约定。当前用户指令优先于本文件；所有结论须回溯到代码、配置、测试或运行结果，不用历史印象替代现状。
+本文件是 CatsTV 仓库中 AI、自动化工具与协作者的公开工程约定。当前用户指令优先于本文件；所有结论须回溯到代码、配置、测试或运行结果，不用历史印象替代现状。
 
 ## 1. 项目概览
 
-BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优先工作台，处于快速迭代期；除非任务明确要求，不为旧字段、旧接口或旧数据保留兼容层。主线不依赖 PostgreSQL、Redis、账号登录或多租户部署。
+CatsTV（`xiongrubing335100-beep/CatsTV`）是面向 AI 影视与短剧创作的本地优先工作台，处于快速迭代期；除非任务明确要求，不为旧字段、旧接口或旧数据保留兼容层。主线不依赖 PostgreSQL、Redis、账号登录或多租户部署。
 
 ### 核心原则
 
@@ -61,7 +61,7 @@ BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优�
 ### 本地存储与任务单源真相
 
 - 画布、项目、任务、素材与大 JSON 使用按工作区命名空间隔离的 `localforage`；`localStorage` 只存小型配置、当前活跃工作区命名空间（`getActiveUserScope` / `scopedStorageKey`，禁止随意改动以免读不到存量本地数据）和 UI 偏好。后端不可用时的本地缓存属于降级，UI 须明确区分“本地缓存成功”与“服务端持久化成功”。
-- 每个本地后端进程只服务单一本地工作区，运行中不切换账号；账号、登录、钱包、余额与扣费归 BeefTV 官方算力或外部服务端 API，BeefTV 只记当前服务端连接并在切换连接时刷新模型能力目录，不为“异步操作期间切换账号”加保护或测试（异步回写只需核对画布、项目与节点 ID）。
+- 每个本地后端进程只服务单一本地工作区，运行中不切换账号；账号、登录、钱包、余额与扣费归 CatsTV 官方算力或外部服务端 API，CatsTV 只记当前服务端连接并在切换连接时刷新模型能力目录，不为“异步操作期间切换账号”加保护或测试（异步回写只需核对画布、项目与节点 ID）。
 - **任务状态与动作单一来源**：能否重试、能否继续取回与失败原因只读后端 `task.outcome`（`phase`、`regenerate`、`reason`），前端不自行拼凑覆盖。重新生成节点即使保留上一版成功媒体，只要最新任务可继续取回仍按最新 `task.outcome` 展示继续取回；继续取回只恢复原 `taskId` 轮询与结果入库，不重复发起上游扣费提交。
 - **生成结果单源解析**：`task.outputs[].resourceId`、`storageKey`、`mimeType` 等本地权威输出字段统一在 `parseBackendGenerationResult` 合并进媒体条目，确保历史预览、节点回填与插入画布同源，不在局部按钮分支打补丁。
 - 生成、激活、审批、权限、删除、上传、配额、账务与密钥操作属强校验写路径，不使用空 ID、默认用户、默认权限或默认额度兜底。素材删除须先检查项目、画布、任务及其他业务引用；有引用则保留并返回来源，无引用且物理删除成功后才删除素材记录。
@@ -76,7 +76,7 @@ BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优�
 
 ## 5. 画布、UI 与排版硬约束
 
-- **产品 UI 基线**：本地 `codex/beeftv-ui-baseline` 是后续 BeefTV 改动的起点，初始验收快照钉在 `beeftv-ui-baseline-18744`。从当前基线开新分支，交付前检查该标签仍在提交历史中，并在实际构建的版本里检查首页 `Canvas` /「创作工作区」、「接着做」和进入画布后的布局；后端改动同样保留这条验证。用户明确确认新的 UI 基线后再更新基线记录。
+- **产品 UI 基线**：以 `develop` 的 CatsTV 工程为后续改动起点，初始验收快照钉在 `beeftv-ui-baseline-18744`。从当前基线开新分支，交付前检查该标签仍在提交历史中，并在实际构建的版本里检查首页 `Canvas` /「创作工作区」、「接着做」和进入画布后的布局；后端改动同样保留这条验证。用户明确确认新的 UI 基线后再更新基线记录。
 - 画布组件、状态、算法分别放在 `web/src/components/canvas/`、`stores/canvas/`、`lib/canvas/`；事件忽略选择器须覆盖 modal/popover/dropdown 等浮层，拖拽/连线/缩放/快捷键须处理 pointer capture、滚轮冒泡、焦点与 `data-canvas-no-zoom` / `data-canvas-wheel-scroll`。节点和对象名称保留可发现的铅笔入口并支持单击编辑（双击/右键不能是唯一入口）；图片节点保持原始比例，面板不长期遮挡主要画布空间。
 - 画布上的编辑弹窗统一使用 `AppModal` / `AppDrawer`。自绘模态窗口声明 `role="dialog"` 和 `aria-modal="true"`，自绘临时编辑面板在打开时挂载的根元素标记 `data-canvas-keyboard-scope`。画布删除统一经过 `useCanvasKeyboard`，由 `canvas-keyboard-scope.ts` 判断可见浮层。验收新编辑器时，先选中画布节点，再在输入框、按钮和空白处测试 Backspace / Delete，同时验证关闭后画布快捷键恢复。
 - Ant Design 共性主题集中在 `web/src/lib/app-theme.ts` / `AppProviders`，遵循 `web/src/components/ui/README.md` 三层 token（Primitive → Semantic → Component，inline style 优先引用 `var(--token-name)`，禁散写字面颜色/圆角/阴影/`z-index`）。产品弹窗用 `AppModal flush`（内容壳仍为 `.ant-modal-container`，不复制 `padding: 0` Modal styles），侧栏用 `AppDrawer`。第三方覆盖限定在具体组件（新增 CSS 前先搜同名选择器改单一真源），禁止新增全局 `.ant-modal-*`、`.dark .ant-switch-*`、`.ant-checkbox-*` 或 Segmented 补丁；主操作、普通选中、Checkbox/Radio、Switch 区分颜色角色，持久切换用 `aria-pressed`，`type="primary"` 只表当前主命令，保留 `:focus-visible` 与 `prefers-reduced-motion`。
@@ -88,7 +88,7 @@ BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优�
 ## 6. 本地开发、内置助手与验证纪律
 
 - 先读 `.env.example`、`docs/content/docs/backend/local-development.mdx` 及对应 Compose 配置（热更新 `docker-compose.dev.yml`、本地构建 `docker-compose.local.yml`、单机 `docker-compose.yml` 叠加 `docker-compose.build.yml`，公网仅暴露前端 `3000`，`8080` 留内网）。宿主机运行 `backend/` 必须用 `CANVAS_BACKEND_DATA_DIR=../.local/project-workbench-debug go run ./cmd/server`（缓存放 `.local/cache`，不拿 `backend/data` 当开发库，不提交数据库、上传文件、`.env`、真实密钥、构建产物或编辑器配置）；`web/` 统一用 Bun 与 Vite（不提交 `pnpm-lock.yaml` 或 `package-lock.json`）。默认不自启 dev server（仅在明确要求预览/联调并核对端口、数据目录与现有进程后启动）；健康检查仅证明入口可达，不替代登录、SSE、任务生成与资源访问验证。
-- macOS 本机唯一正式应用路径是 `/Applications/BeefTV.app`，仅通过 `./scripts/update-local-beeftv-app.sh` 更新，不保留 `build/bin/BeefTV.app` 或额外 `.app` 副本。
+- macOS 本机唯一正式应用路径是 `/Applications/CatsTV.app`，仅通过 `./scripts/update-local-catstv-app.sh` 更新，不保留 `build/bin/CatsTV.app` 或额外 `.app` 副本。
 - **内置助手运行时**：旧 `/agent/*` 路由已退场，通用任务创建/重试/Worker 拒绝 `cloud_agent`、`cloud_agent_step`、`agent_memory_compact`，旧调度停用并保留历史数据。当前统一采用 `agent-host/` 钉选的官方 pi SDK Durable 单一执行运行时，Go 管理运行时、业务轮次与操作授权，React 调 `/api/assistant/*`；旧 JSONL 会话仅只读历史，发新消息时以交接说明创建新 Durable 会话，不恢复旧 create/prompt/replace/abort 路径或另建会话循环。核对官方 API 与实际接入路径，零模型宿主验证、真实业务操作、付费模型验收与正式发布分别记录证据。
 - **必跑门禁与按范围验证**：
   - 提交或交付前**必须主动运行 `node scripts/structure-budget.mjs`**；涉及 `backend/` 同步运行 `node scripts/deadcode-budget.mjs`（死代码只减不增）；涉及 `AGENTS.md`、`README*` 或 `docs/` 运行 `./scripts/audit-public-docs.sh`。
@@ -97,7 +97,7 @@ BeefTV（`glanderness/BeefTV`）是面向 AI 影视与短剧创作的本地优�
 ## 7. 文档、脱敏与防止屎山
 
 - 根 `README.md`（中文准稿）只保留定位、概览、快速开始、部署、安全与文档入口，每次修改同步更新 `README.en.md` 并保留顶部语言切换；详细专题写进 `docs/content/docs/`（功能与代码地图见 `overview/features.mdx`、`backend/code-map.mdx`），API、数据表、SSE、资源存储、部署或安全变化时同步对应专题文档，未确认状态留在任务或 PR 中。
-- 公开文档默认中文、不写过期日期，命令/端口/环境变量以当前脚本和 Compose 为准；文档、代码、提交说明与 PR 描述严禁出现密码、Token、Cookie、真实账号、机器路径、会话编号、飞书表号、内部授权记录、预算金额、线上日志号或客户/内部人名，也不绑定旧上游网关品牌名（统一用 `BeefTV 官方算力`）。提交格式：`<type>(<scope>): <业务模块> - <变更摘要>`（`type` 为 `feat|fix|refactor|perf|docs|test|build|ci|chore|revert`）。团队内部评审与发版审批另存私有工作区，AI 代理默认不自行合并 PR 或直接发版。
+- 公开文档默认中文、不写过期日期，命令/端口/环境变量以当前脚本和 Compose 为准；文档、代码、提交说明与 PR 描述严禁出现密码、Token、Cookie、真实账号、机器路径、会话编号、飞书表号、内部授权记录、预算金额、线上日志号或客户/内部人名，也不绑定旧上游网关品牌名（统一用 `CatsTV 官方算力`）。提交格式：`<type>(<scope>): <业务模块> - <变更摘要>`（`type` 为 `feat|fix|refactor|perf|docs|test|build|ci|chore|revert`）。团队内部评审与发版审批另存私有工作区，AI 代理默认不自行合并 PR 或直接发版。
 - **防止屎山守则**：
   - 同一个业务结论只在一处计算；修 bug 前先查同类规则散落几处，有多处先合并再修。
   - **测试测真实行为，严禁新增读取 `src/` 源码文本做字符串断言的测试**；按职责拆分大文件时遇到阻碍拆分的旧源码文本测试直接改为行为测试或删除，禁止把深色底深色图标、零尺寸元素等渲染缺陷写进测试基线或快照锁死。

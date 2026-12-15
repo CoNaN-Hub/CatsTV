@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 export type CanvasMemoryMode = "normal" | "low-memory" | "thumbnail-only";
 export type CanvasPreviewTier = 256 | 512 | 1024 | 2048;
 
-const MEMORY_MODE_STORAGE_KEY = "beeftv-canvas-memory-mode";
+const MEMORY_MODE_STORAGE_KEY = "catstv-canvas-memory-mode";
 const listeners = new Set<(mode: CanvasMemoryMode) => void>();
 
 function normalizeMode(raw: string | null | undefined): CanvasMemoryMode | null {

@@ -63,7 +63,7 @@ func (p *MediaProviders) lovartCall(ctx context.Context, credentials LovartCrede
 	req.Header.Set("X-Signed-Method", method)
 	req.Header.Set("X-Signed-Path", path)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "BeefTV/1")
+	req.Header.Set("User-Agent", "CatsTV/1")
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
@@ -105,7 +105,7 @@ func (p *MediaProviders) runLovartAPI(ctx context.Context, req Request, dir stri
 	}
 	var credentials LovartCredentials
 	if err := p.readCredential(req.Owner, "lovart", &credentials); err != nil {
-		return result, errors.New("请先在 Cat‘s TV 连接 Lovart 账号")
+		return result, errors.New("请先在 Cat’s TV 连接 Lovart 账号")
 	}
 	key := filepath.Base(filepath.Dir(dir))
 	if !requestIDPattern.MatchString(key) {
@@ -116,7 +116,7 @@ func (p *MediaProviders) runLovartAPI(ctx context.Context, req Request, dir stri
 			ID string `json:"project_id"`
 		}
 		if err := p.lovartCall(ctx, credentials, http.MethodPost, "/project/save", key+"-project", nil, map[string]any{
-			"project_id": "", "canvas": "", "project_cover_list": []string{}, "pic_count": 0, "project_type": 3, "project_name": "Cat‘s TV",
+			"project_id": "", "canvas": "", "project_cover_list": []string{}, "pic_count": 0, "project_type": 3, "project_name": "Cat’s TV",
 		}, &project); err != nil {
 			return result, err
 		}

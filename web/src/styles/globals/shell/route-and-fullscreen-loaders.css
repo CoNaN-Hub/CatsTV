@@ -467,7 +467,7 @@
 
     .full-screen-loader::before { display: none; }
 
-    .beeftv-loading-logo {
+    .catstv-loading-logo {
         display: block;
         width: min(144px, 32vw);
         aspect-ratio: 97 / 84;
@@ -479,13 +479,13 @@
         animation: appearance-bootstrap-shimmer 2.6s ease-in-out infinite;
     }
 
-    .beeftv-loading-logo.is-compact { width: 48px; }
+    .catstv-loading-logo.is-compact { width: 48px; }
 
     .workspace-route-loader { background: #090909; color: #fff; }
     .workspace-route-loader-content { gap: var(--space-2); color: inherit; }
 
     @media (prefers-reduced-motion: reduce) {
-        .beeftv-loading-logo {
+        .catstv-loading-logo {
             animation: none;
             background: #f2f2f2;
         }

@@ -73,7 +73,7 @@ func TestGoalAutoGroupPersistsNativeFrameOnSettlement(t *testing.T) {
 }
 
 func TestGoalAutoGroupSkipsIneligibleCardsAndRequiresTwoMembers(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "8")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "8")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	tasks := []assistantturns.GoalTaskSpec{

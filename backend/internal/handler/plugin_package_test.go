@@ -107,7 +107,7 @@ func createSampleHandlerPluginPackage(t *testing.T, root string, id string, vers
   "name": "` + id + `",
   "version": "` + version + `",
   "description": "Handler test plugin",
-  "keywords": ["beeftv-plugin", "pi-package"],
+  "keywords": ["catstv-plugin", "pi-package"],
   "pi": {
     "extensions": ["./extensions/index.js"],
     "skills": ["./skills"]

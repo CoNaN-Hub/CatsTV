@@ -50,7 +50,7 @@ export async function serveJianyingDraft(req, res, origin, runtime) {
       media.length > 128
     )
       return fail(400, "请检查片段数量及素材。");
-    dir = await mkdtemp(join(tmpdir(), "beeftv-draft-"));
+    dir = await mkdtemp(join(tmpdir(), "catstv-draft-"));
     for (const [i, file] of media.entries()) {
       if (!(file instanceof Blob) || !file.size)
         return fail(400, "序列含有空素材。");

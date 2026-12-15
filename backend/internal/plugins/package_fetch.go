@@ -135,7 +135,7 @@ func (s *Service) InstallPackageContext(ctx context.Context, source, registry st
 // InstallPackageArchive installs an uploaded npm tarball through the same npm
 // path as registry packages, so its dependencies are installed too.
 func (s *Service) InstallPackageArchive(data []byte, registry string) (View, error) {
-	file, err := os.CreateTemp("", "beeftv-plugin-*.tgz")
+	file, err := os.CreateTemp("", "catstv-plugin-*.tgz")
 	if err != nil {
 		return View{}, err
 	}
@@ -813,11 +813,11 @@ func (c *Runtime) cleanupUninstalledPackageDir(previous map[string]Record, next 
 const bundledPluginsSubdir = "bundled-plugins"
 
 // BundledBuiltinPluginNames is the single source of truth for default built-in
-// plugin directories shipped inside the BeefTV desktop app (agent-host/bundled-plugins).
+// plugin directories shipped inside the CatsTV desktop app (agent-host/bundled-plugins).
 var BundledBuiltinPluginNames = []string{
-	"beeftv-plugin-market",
-	"beeftv-plugin-ll2",
-	"beeftv-plugin-ysdui",
+	"catstv-plugin-market",
+	"catstv-plugin-ll2",
+	"catstv-plugin-ysdui",
 }
 
 var (
@@ -835,7 +835,7 @@ func isBundledBuiltinPlugin(name string) bool {
 }
 
 // BundledSampleDir resolves a built-in plugin package directory shipped with
-// BeefTV (only beeftv-plugin-market and beeftv-plugin-ll2). Market plugins are
+// CatsTV (only catstv-plugin-market and catstv-plugin-ll2). Market plugins are
 // never bundled inside the desktop app and are always installed online.
 func BundledSampleDir(name string) (string, bool) {
 	executable, _ := runtimeExecutable()

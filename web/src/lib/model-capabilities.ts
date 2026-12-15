@@ -1,4 +1,4 @@
-import { beefTVImageContract } from "@/lib/beeftv-image-contracts";
+import { catsTVImageContract } from "@/lib/catstv-image-contracts";
 import { channelForId } from "@/lib/channel-identity";
 import { isManagedGatewayEndpoint } from "@/lib/channel-url";
 import { modelProtocolDefinition, modelProtocolDefinitionFor, type ModelProtocol, type ModelProtocolDefinition, type ModelProtocolWorkflow } from "@/lib/model-protocols";
@@ -389,7 +389,7 @@ export function modelCapabilityConfigFor(
     if (sourcedVideo) return { ...defaultModelCapabilityConfig(), video: sourcedVideo };
     const fallback = defaultModelCapabilityConfig(protocol, modelName);
     // Official gateway contracts also upgrade capabilities cached by older installs.
-    if (protocol === "openai-image" && beefTVImageContract(modelName)?.fixedOutputs && isManagedGatewayEndpoint(channel?.baseUrl)) {
+    if (protocol === "openai-image" && catsTVImageContract(modelName)?.fixedOutputs && isManagedGatewayEndpoint(channel?.baseUrl)) {
         return fallback;
     }
     if (!profile?.capabilityConfig) {

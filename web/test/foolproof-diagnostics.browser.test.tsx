@@ -31,7 +31,7 @@ const uncleanPrevious = params.get("unclean") === "1";
 if (uncleanPrevious) {
     updateDesktopBootSnapshot({
         uncleanPreviousShutdown: true,
-        lastCrashDiagnosticPath: "C:\\\\Users\\\\creator\\\\Data\\\\diagnostics\\\\beeftv-last-crash-diagnostics-001.zip",
+        lastCrashDiagnosticPath: "C:\\\\Users\\\\creator\\\\Data\\\\diagnostics\\\\catstv-last-crash-diagnostics-001.zip",
     });
 }
 
@@ -67,14 +67,14 @@ document.body.className = "app-user-overlays app-spatial-overlays app-product-ov
             ExportStartupDiagnostics: async (payload: string) => {
                 if (nativeOfflineFail) throw new Error("wails context unavailable");
                 (window as any).__diagCalls.offlineStartupPayloads.push(JSON.parse(payload));
-                return "C:\\\\Users\\\\creator\\\\Downloads\\\\beeftv-startup-diagnostics.zip";
+                return "C:\\\\Users\\\\creator\\\\Downloads\\\\catstv-startup-diagnostics.zip";
             },
             StartupState: async () => ({
                 state: "failed",
                 phase: "migrate",
                 reason: "database_migrate_failed",
                 error: "数据库升级未完成，请导出诊断包排查。",
-                dataDir: "D:\\\\BeefTV-Data",
+                dataDir: "D:\\\\CatsTV-Data",
                 diagnosticPath: "C:\\\\Users\\\\creator\\\\Downloads\\\\auto-startup.zip",
             }),
         },
@@ -120,7 +120,7 @@ function Root() {
                     phase: "migrate",
                     reason: "database_migrate_failed",
                     message: "数据库升级未完成，原有项目与配置均保留在原目录。",
-                    dataDir: "D:\\\\BeefTV-Data",
+                    dataDir: "D:\\\\CatsTV-Data",
                     diagnosticPath: "C:\\\\Users\\\\creator\\\\Downloads\\\\auto-startup.zip",
                 }}
                 onRetry={() => {}}
@@ -193,7 +193,7 @@ beforeAll(async () => {
                             data: new Blob([bytes], { type: "application/zip" }),
                             headers: {
                                 "x-diagnostic-bundle-id": "DIAG_7DAY_OK",
-                                "content-disposition": 'attachment; filename="beeftv-diagnostics-7d.zip"',
+                                "content-disposition": 'attachment; filename="catstv-diagnostics-7d.zip"',
                             },
                         };
                     }
@@ -325,7 +325,7 @@ for (const width of [1440, 390]) {
 
                 await dialog.getByRole("button", { name: "导出诊断包", exact: true }).click();
                 await dialog.getByText("诊断编号：DIAG_7DAY_OK", { exact: true }).waitFor();
-                await dialog.getByText("beeftv-diagnostics-7d.zip", { exact: false }).waitFor();
+                await dialog.getByText("catstv-diagnostics-7d.zip", { exact: false }).waitFor();
 
                 await dialog.getByRole("button", { name: "在文件夹中显示", exact: true }).click();
                 const calls = await page.evaluate(() => (window as any).__diagCalls);
@@ -443,7 +443,7 @@ test("RouteErrorPage and WorkspaceStartupError expose one-click 7d diagnostic ex
         await page.goto(`${server.url}?mode=panel&dark=1&unclean=1`);
         const crashDialog = page.getByRole("dialog");
         await crashDialog.getByText("检测到上次异常退出", { exact: true }).waitFor();
-        await crashDialog.getByText("beeftv-last-crash-diagnostics-001.zip", { exact: false }).waitFor();
+        await crashDialog.getByText("catstv-last-crash-diagnostics-001.zip", { exact: false }).waitFor();
         await crashDialog.getByRole("button", { name: "打开诊断包所在文件夹", exact: true }).click();
         expect(await page.evaluate(() => (window as any).__diagCalls.revealCount)).toBe(1);
     } finally {

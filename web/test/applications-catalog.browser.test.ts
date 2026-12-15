@@ -16,7 +16,7 @@ const publishedSkill = (skillId: string, skillName: string, description: string)
     skillId, skillName, description, instruction: "# 实例说明", versionId: `${skillId}-v1`, version: "1.0.0", contentHash: "example", fileCount: 1, totalBytes: 17,
     sourceType: "builtin", sourceUrl: "", sourceRef: "", sourceSubdir: "", sourceCommit: "", syncStatus: "synced", autoUpdate: false, status: 1, markdownUrl: "",
     createdAt: "2026-11-19", updatedAt: "2026-11-19", source: 3, tag: "drama", sortWeight: 100, isPrivate: false, likeCount: 0, isLike: false,
-    ownerUid: "beeftv-official", effectiveUser: { name: "Cat‘s TV 官方", avatarUrl: "", uid: "beeftv-official" }, originalSkillId: null, showcaseMedia: [],
+    ownerUid: "catstv-official", effectiveUser: { name: "Cat’s TV 官方", avatarUrl: "", uid: "catstv-official" }, originalSkillId: null, showcaseMedia: [],
     addedCount: 0, isTest: false, extraInfo: "", isAdded: true, isOwner: false,
 });
 const builtins = [
@@ -36,11 +36,11 @@ const plan: PublishPlan = {
     createdAt: "2026-11-19", metadata: { name: "短剧投稿草稿", description: "仅在投稿详情显示的简介。", versionLabel: "1.0.0", license: "MIT", sourceUrl: "", requirements: [], showcase: [] },
 };
 const nativeMarket: BackendPlugin = {
-    manifest: { id: "beeftv-plugin-market", name: "插件市场", version: "0.1.4", description: "Cat‘s TV 插件市场", client: "client/index.js", permissions: ["external.open"], contributes: {} },
-    source: "official", packageSpec: "beeftv-plugin-market", fileName: "", package: "", sha256: "", installedAt: "", updatedAt: "", status: "enabled",
+    manifest: { id: "catstv-plugin-market", name: "插件市场", version: "0.1.4", description: "Cat’s TV 插件市场", client: "client/index.js", permissions: ["external.open"], contributes: {} },
+    source: "official", packageSpec: "catstv-plugin-market", fileName: "", package: "", sha256: "", installedAt: "", updatedAt: "", status: "enabled",
     management: { origin: "official", kind: "application", activationScope: "system", configurationScope: "none" },
 };
-const packageSource = Bun.file(new URL("../../plugin-packages/beeftv-plugin-market/client/index.js", import.meta.url));
+const packageSource = Bun.file(new URL("../../plugin-packages/catstv-plugin-market/client/index.js", import.meta.url));
 
 const envelope = (data: unknown) => Response.json({ code: 0, data, msg: "" });
 function matchesQuery(q: string | null, value: string) {
@@ -68,23 +68,23 @@ function api(url: URL) {
     if (pathname === "/api/assistant/settings") return envelope({ skillScriptAutoRun: false });
     if (pathname === "/api/plugins") return envelope({ plugins: [nativeMarket], states: {} });
     if (pathname === "/api/plugins/updates") return envelope({ updates: [], upToDate: [] });
-    if (pathname.includes("/beeftv-plugin-market/files/client/index.js")) return new Response(packageSource, { headers: { "Content-Type": "text/javascript" } });
+    if (pathname.includes("/catstv-plugin-market/files/client/index.js")) return new Response(packageSource, { headers: { "Content-Type": "text/javascript" } });
     if (pathname === "/api/plugins/market/readme") return envelope({ readme: "# Eagle" });
     if (pathname === "/api/plugins/market/curated") return envelope({ items: [
-        { id: "beeftv-plugin-eagle-asset-connector", name: "Eagle", description: "连接到 Eagle 素材库。", version: "1.0.0", packageName: "beeftv-plugin-eagle-asset-connector" },
+        { id: "catstv-plugin-eagle-asset-connector", name: "Eagle", description: "连接到 Eagle 素材库。", version: "1.0.0", packageName: "catstv-plugin-eagle-asset-connector" },
     ] });
     return new Response("unhandled fixture endpoint", { status: 404 });
 }
 
 beforeAll(async () => {
-    outputDir = mkdtempSync(join(tmpdir(), "beeftv-applications-"));
+    outputDir = mkdtempSync(join(tmpdir(), "catstv-applications-"));
     await build({
         configFile: false,
         root: join(import.meta.dir, ".."),
         publicDir: false,
         logLevel: "error",
         resolve: { alias: { "@/pages/inspiration/rebuild-runtime": join(import.meta.dir, "fixtures/rebuild-runtime.ts"), "@": join(import.meta.dir, "../src") } },
-        define: { __APP_VERSION__: '"0.0.0-test"', __BEEFTV_HEAVY_MEDIA_ENABLED__: "false" },
+        define: { __APP_VERSION__: '"0.0.0-test"', __CATSTV_HEAVY_MEDIA_ENABLED__: "false" },
         build: { outDir: outputDir, rolldownOptions: { input: join(import.meta.dir, "fixtures/applications-catalog-harness.html") } },
     });
     server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
@@ -452,7 +452,7 @@ test("Flova asks before copying then populates the attachment without manual inp
 });
 
 test("TapNow bridge preserves visible article, pairs 13 guides and never installs on receipt", async () => {
-    const { readTapNowArticle, deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readTapNowArticle, deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const { tapNowUrl, tapNowPreview } = await import("../src/pages/inspiration/tapnow-seedance");
     const page = await browser.newPage();
     const source = await browser.newPage();
@@ -515,7 +515,7 @@ test("custom cover survives reload, shares the card image and restores the origi
 });
 
 test("TapNow article bridge imports nested Markdown paths once and flags missing scripts", async () => {
-    const { readTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const { parseTapNow } = await import("../src/pages/inspiration/tapnow-library");
     const page = await browser.newPage();
     try {
@@ -532,8 +532,8 @@ test("TapNow article bridge imports nested Markdown paths once and flags missing
 });
 
 test("single skill browser import reads only the displayed files and requires confirmation", async () => {
-    const { readVisibleSkill } = await import("../../tools/beeftv-browser-bridge/skill-page.mjs");
-    const { deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readVisibleSkill } = await import("../../tools/catstv-browser-bridge/skill-page.mjs");
+    const { deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const page = await browser.newPage();
     const source = await browser.newPage();
     try {
@@ -560,8 +560,8 @@ test("single skill browser import reads only the displayed files and requires co
 });
 
 test("summary and incomplete imports require opt-in and keep originals before separate installation", async () => {
-    const { readVisibleSkill } = await import("../../tools/beeftv-browser-bridge/skill-page.mjs");
-    const { deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readVisibleSkill } = await import("../../tools/catstv-browser-bridge/skill-page.mjs");
+    const { deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const page = await browser.newPage();
     const source = await browser.newPage();
     const calls: string[] = [];
@@ -621,8 +621,8 @@ test("summary and incomplete imports require opt-in and keep originals before se
 }, 30000);
 
 test("Lovart gallery opens selection, accepts a chosen detail and avoids fetching the index", async () => {
-    const { readVisibleSkill, chooseLovartSkill } = await import("../../tools/beeftv-browser-bridge/skill-page.mjs");
-    const { deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readVisibleSkill, chooseLovartSkill } = await import("../../tools/catstv-browser-bridge/skill-page.mjs");
+    const { deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const page = await browser.newPage();
     try {
         const gallery = "https://www.lovart.ai/zh/skills";
@@ -664,8 +664,8 @@ test("Lovart gallery opens selection, accepts a chosen detail and avoids fetchin
 }, 18000);
 
 test("Jimeng opens the selected detail, preserves structured text and flags unlinked files", async () => {
-    const { readVisibleSkill } = await import("../../tools/beeftv-browser-bridge/skill-page.mjs");
-    const { deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readVisibleSkill } = await import("../../tools/catstv-browser-bridge/skill-page.mjs");
+    const { deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const { sitePreview } = await import("../src/pages/inspiration/site-import");
     const page = await browser.newPage();
     const source = await browser.newPage();
@@ -707,8 +707,8 @@ test("Jimeng opens the selected detail, preserves structured text and flags unli
 }, 20000);
 
 test("Jimeng official card without details previews only the public summary and video", async () => {
-    const { readVisibleSkill } = await import("../../tools/beeftv-browser-bridge/skill-page.mjs");
-    const { deliverTapNowArticle } = await import("../../tools/beeftv-browser-bridge/tapnow.mjs");
+    const { readVisibleSkill } = await import("../../tools/catstv-browser-bridge/skill-page.mjs");
+    const { deliverTapNowArticle } = await import("../../tools/catstv-browser-bridge/tapnow.mjs");
     const source = await browser.newPage();
     const page = await browser.newPage();
     try {

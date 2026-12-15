@@ -21,13 +21,13 @@ import {
 } from "@/services/api/media-upscale";
 import { ownedResourceIdFromMediaRef, uploadResourceFile } from "@/services/api/resources";
 import { findGenerationTaskByOperation, queryGenerationTask, waitForGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import { isActiveBeefTVChannel } from "@/stores/use-config-store";
+import { isActiveCatsTVChannel } from "@/stores/use-config-store";
 import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
 import type { AiToolControlsProps, AiToolRunContext, ToolSource } from "./tools-ai-contract";
 import { mediaResultsFromTask } from "./tools-ai-results";
 
 const modeLabels: Record<UpscaleMode, string> = { precision: "保真增强", generative: "细节重建", transparent: "透明背景" };
-const pendingStorageKey = () => scopedStorageKey("beeftv:tools:upscale:pending");
+const pendingStorageKey = () => scopedStorageKey("catstv:tools:upscale:pending");
 
 type PendingUpscale = { operationId: string; taskId?: string };
 type QuotedUpscale = { source: ToolSource; estimate: UpscaleEstimate; params: UpscaleParams };
@@ -71,7 +71,7 @@ async function findOriginalUpscale(pending: PendingUpscale, signal: AbortSignal)
 
 export function ToolUpscaleAi({ source, previewUrl, busy, run, resultTaskId }: AiToolControlsProps & { resultTaskId?: string }) {
     const config = useEffectiveToolConfig();
-    const channel = config.channels.find(isActiveBeefTVChannel);
+    const channel = config.channels.find(isActiveCatsTVChannel);
     const channelId = channel?.id;
     const mediaType = source?.kind === "video" ? "video" : "image";
     const [caps, setCaps] = useState<UpscaleCapabilities>();

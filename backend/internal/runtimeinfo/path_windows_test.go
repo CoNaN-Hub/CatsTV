@@ -11,10 +11,10 @@ import (
 func TestWindowsCanonicalDescriptorIgnoresAppDataShadows(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
-	dataDir := filepath.Join(home, "AppData", "Roaming", "BeefTV")
-	shadowDir := filepath.Join(home, "AppData", "Local", "Packages", "fixture", "LocalCache", "Roaming", "BeefTV")
+	dataDir := filepath.Join(home, "AppData", "Roaming", "CatsTV")
+	shadowDir := filepath.Join(home, "AppData", "Local", "Packages", "fixture", "LocalCache", "Roaming", "CatsTV")
 	t.Setenv("APPDATA", filepath.Dir(shadowDir))
-	t.Setenv("BEEFTV_DATA_DIR", dataDir)
+	t.Setenv("CATSTV_DATA_DIR", dataDir)
 	for _, dir := range []string{dataDir, shadowDir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -30,15 +30,15 @@ func TestWindowsCanonicalDescriptorIgnoresAppDataShadows(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := Write(dataDir, "http://127.0.0.1:53211/api", `\\.\pipe\beeftv-canonical`, "canonical"); err != nil {
+		if err := Write(dataDir, "http://127.0.0.1:53211/api", `\\.\pipe\catstv-canonical`, "canonical"); err != nil {
 			t.Fatal(err)
 		}
 		path := testPath(t, dataDir)
-		if !strings.HasPrefix(path, filepath.Join(home, ".beeftv", "runtime")+string(os.PathSeparator)) {
+		if !strings.HasPrefix(path, filepath.Join(home, ".catstv", "runtime")+string(os.PathSeparator)) {
 			t.Fatalf("descriptor remained inside AppData: %s", path)
 		}
 		info, found := Discover("")
-		if !found || info.Version != "canonical" || info.BaseURL != "http://127.0.0.1:53211/api" || info.PipePath != `\\.\pipe\beeftv-canonical` {
+		if !found || info.Version != "canonical" || info.BaseURL != "http://127.0.0.1:53211/api" || info.PipePath != `\\.\pipe\catstv-canonical` {
 			t.Fatalf("shadow PID %d displaced canonical runtime: %+v, found=%v", pid, info, found)
 		}
 		// Restart replaces the one canonical file, without changing discovery source.

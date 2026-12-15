@@ -58,7 +58,7 @@ const provider = createServer(async (req, res) => {
       else {
         assert.equal(continuationCalls, 2);
         assert(request.messages.some(message => message.role === 'user' &&
-          JSON.stringify(message.content).includes('BEEFTV_INPUT:audio-supplement')));
+          JSON.stringify(message.content).includes('CATSTV_INPUT:audio-supplement')));
       }
       return send(res, request.model, null, { finalText: '同一会话历史音频保留，补充要求已收到。' });
     }
@@ -87,11 +87,11 @@ const provider = createServer(async (req, res) => {
   } catch (error) { log += String(error.stack); process.stderr.write('Provider assertion at request '+modelCalls+': '+String(error.stack)+'\n'); res.writeHead(400); res.end(String(error)); }
 });
 let base;
-const headers = { 'content-type': 'application/json', 'X-Beeftv-Agent-Token': config.hostToken };
+const headers = { 'content-type': 'application/json', 'X-Catstv-Agent-Token': config.hostToken };
 const api = async (route, body) => fetch(base + route, { method: body === undefined ? 'GET' : 'POST', headers,
   body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
 async function backend(route, body) {
-  const response = await fetch(config.backend + route, { method: body === undefined ? 'GET' : 'POST', headers: { ...headers, 'X-Beeftv-Agent-Turn': config.turnId },
+  const response = await fetch(config.backend + route, { method: body === undefined ? 'GET' : 'POST', headers: { ...headers, 'X-Catstv-Agent-Turn': config.turnId },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   return { status: response.status, value: await response.json() };
 }
@@ -123,11 +123,11 @@ try {
   const modelPort = await listen(provider);
   const reservation = createServer(); const port = await listen(reservation); await new Promise((resolve) => reservation.close(resolve));
   base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, BEEFTV_AGENT_DATA_DIR: config.directory,
-    BEEFTV_AGENT_PORT: String(port), BEEFTV_AGENT_HOST_TOKEN: config.hostToken, BEEFTV_OPS_URL: config.backend,
-    BEEFTV_AGENT_API_KEY: 'fixture-only', BEEFTV_AGENT_API: 'openai-completions', BEEFTV_AGENT_MODEL: 'gemini-native-fixture',
-    BEEFTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, BEEFTV_AGENT_TOTAL_REQUEST_BUDGET: config.failAfterMedia ? '4' : '0' };
-  delete env.BEEFTV_AGENT_CONTEXT_WINDOW; // Base64 must not force compaction at the shipped 200k limit.
+  const env = { ...process.env, CATSTV_AGENT_DATA_DIR: config.directory,
+    CATSTV_AGENT_PORT: String(port), CATSTV_AGENT_HOST_TOKEN: config.hostToken, CATSTV_OPS_URL: config.backend,
+    CATSTV_AGENT_API_KEY: 'fixture-only', CATSTV_AGENT_API: 'openai-completions', CATSTV_AGENT_MODEL: 'gemini-native-fixture',
+    CATSTV_AGENT_BASE_URL: `http://127.0.0.1:${modelPort}/v1`, CATSTV_AGENT_TOTAL_REQUEST_BUDGET: config.failAfterMedia ? '4' : '0' };
+  delete env.CATSTV_AGENT_CONTEXT_WINDOW; // Base64 must not force compaction at the shipped 200k limit.
   async function start() {
     child = spawn(process.execPath, [path.join(config.root, 'agent-host/server.mjs')], { cwd: config.root, env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (chunk) => { log += chunk; }); child.stderr.on('data', (chunk) => { log += chunk; });
@@ -156,7 +156,7 @@ try {
   if(config.failAfterMedia) {
     // Actual host process restart, same official SQLite and native-parts files.
     // Increasing the model budget must not discard successful prior tool reads.
-    await kill('SIGTERM'); env.BEEFTV_AGENT_TOTAL_REQUEST_BUDGET='0'; await start();
+    await kill('SIGTERM'); env.CATSTV_AGENT_TOTAL_REQUEST_BUDGET='0'; await start();
     const restored = await (await api('/history?canvasId='+config.canvasId)).json();
     assert.deepEqual(restored.turns[0].toolCalls.filter(call=>call.tool==='media.inspect').map(call=>call.mediaFacts),recordedFacts);
   }

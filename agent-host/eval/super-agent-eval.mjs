@@ -9,7 +9,7 @@ import { reviewOpenCreation } from './fog-review.mjs';
 import { evaluateSuperAgentScenario, revisionDiagnostics, openCases, resolveSuperAgentScenarios } from './super-agent-scenarios.mjs';
 import { publicSuperAgentStop, renderSuperAgentMarkdown, summarizeSuperAgentRuns } from './super-agent-report.mjs';
 
-const providerKeys = ['BEEFTV_SUPER_AGENT_EVAL_URL', 'BEEFTV_SUPER_AGENT_EVAL_MODEL', 'BEEFTV_SUPER_AGENT_EVAL_KEY'];
+const providerKeys = ['CATSTV_SUPER_AGENT_EVAL_URL', 'CATSTV_SUPER_AGENT_EVAL_MODEL', 'CATSTV_SUPER_AGENT_EVAL_KEY'];
 const setOfStableStatuses = new Set(['completed', 'failed', 'blocked', 'cancelled']);
 const codec = value => encodeURIComponent(value);
 const terminalOf = (stream, type) => stream.split('\n').map(line => {
@@ -66,18 +66,18 @@ async function startHost(config, proxy, model, maxPerTurn, used = 0) {
   const env = { ...process.env };
   for (const key of providerKeys) delete env[key];
   // The child only receives the ephemeral local proxy credential.
-  Object.assign(env, { BEEFTV_AGENT_PORT: String(config.port), BEEFTV_AGENT_INSTANCE_NONCE: config.nonce,
-    BEEFTV_AGENT_DATA_DIR: config.dataDir, BEEFTV_OPS_URL: config.backend + '/api',
-    BEEFTV_AGENT_HOST_TOKEN: config.hostToken, BEEFTV_AGENT_BASE_URL: proxy.baseUrl, BEEFTV_AGENT_API_KEY: proxy.token,
-    BEEFTV_AGENT_MODEL: model.model, BEEFTV_AGENT_API: model.api,
-    BEEFTV_AGENT_MAX_REQUESTS_PER_TURN: String(maxPerTurn), BEEFTV_AGENT_TOTAL_REQUEST_BUDGET: '0',
+  Object.assign(env, { CATSTV_AGENT_PORT: String(config.port), CATSTV_AGENT_INSTANCE_NONCE: config.nonce,
+    CATSTV_AGENT_DATA_DIR: config.dataDir, CATSTV_OPS_URL: config.backend + '/api',
+    CATSTV_AGENT_HOST_TOKEN: config.hostToken, CATSTV_AGENT_BASE_URL: proxy.baseUrl, CATSTV_AGENT_API_KEY: proxy.token,
+    CATSTV_AGENT_MODEL: model.model, CATSTV_AGENT_API: model.api,
+    CATSTV_AGENT_MAX_REQUESTS_PER_TURN: String(maxPerTurn), CATSTV_AGENT_TOTAL_REQUEST_BUDGET: '0',
     // The CLI proxy owns the hard stop and its reason, including across host restarts.
-    BEEFTV_AGENT_EVAL_REMAINING: config.codex ? String(Math.max(0, config.codex.limit - used - (config.reviewReserve ?? 0))) : '',
-    ...(model.freeLocal ? { BEEFTV_AGENT_CONTEXT_WINDOW: env.BEEFTV_AGENT_CONTEXT_WINDOW || '16384', BEEFTV_AGENT_MAX_TOKENS: '1536',
-      BEEFTV_AGENT_GOAL_MAX_TOKENS: '1536' } : {}) });
-  delete env.BEEFTV_AGENT_GOAL_REVIEWER_MODEL;
-  delete env.BEEFTV_AGENT_LOCAL_THINKING;
-  env.BEEFTV_AGENT_LOCAL_RUNTIME = config.codex ? 'codex' : '';
+    CATSTV_AGENT_EVAL_REMAINING: config.codex ? String(Math.max(0, config.codex.limit - used - (config.reviewReserve ?? 0))) : '',
+    ...(model.freeLocal ? { CATSTV_AGENT_CONTEXT_WINDOW: env.CATSTV_AGENT_CONTEXT_WINDOW || '16384', CATSTV_AGENT_MAX_TOKENS: '1536',
+      CATSTV_AGENT_GOAL_MAX_TOKENS: '1536' } : {}) });
+  delete env.CATSTV_AGENT_GOAL_REVIEWER_MODEL;
+  delete env.CATSTV_AGENT_LOCAL_THINKING;
+  env.CATSTV_AGENT_LOCAL_RUNTIME = config.codex ? 'codex' : '';
   const endpoint = `http://127.0.0.1:${config.port}`;
   const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { env, stdio: 'ignore' });
   const exited = new Promise(resolve => { child.once('exit', resolve); child.once('error', resolve); });
@@ -89,7 +89,7 @@ async function startHost(config, proxy, model, maxPerTurn, used = 0) {
   };
   for (let attempt = 0; attempt < 100; attempt++) {
     try {
-      const response = await fetch(endpoint + '/health', { headers: { 'X-Beeftv-Instance-Nonce': config.nonce },
+      const response = await fetch(endpoint + '/health', { headers: { 'X-Catstv-Instance-Nonce': config.nonce },
         signal: AbortSignal.timeout(350) });
       if (response.ok) return stop;
     } catch {}
@@ -104,7 +104,7 @@ function client(config) {
   return async function request(route, body) {
     try {
       const response = await fetch(config.backend + route, { method: body === undefined ? 'GET' : 'POST',
-        headers: { 'content-type': 'application/json', 'X-Beeftv-Ui-Session': config.uiToken },
+        headers: { 'content-type': 'application/json', 'X-Catstv-Ui-Session': config.uiToken },
         body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(route === '/__eval/fog-review' ? 250000 : route === '/api/assistant/chat' ? 480000 : 10000) });
       if (!response.ok) throw new Error('eval_route_failed');
       return await (route === '/api/assistant/chat' ? response.text() : response.json());
@@ -339,7 +339,7 @@ async function main(argv) {
     let activeCase;
     const request = client(config);
     const meter = cli ? codexMeter(request, cli.limit) : createSuperAgentMeter({ budget: model.budget, freeLocal: model.freeLocal, freeGemini: model.freeGemini, maxRequests });
-    proxy = cli ? { baseUrl: 'https://beeftv-local-model.invalid/v1', token: 'local-runtime' }
+    proxy = cli ? { baseUrl: 'https://catstv-local-model.invalid/v1', token: 'local-runtime' }
       : await startSuperAgentModelProxy(model, meter, () => activeCase);
     // The independent judge runs through the proxy, outside the worker host.
     // Keep its call out of the planning balance, including after a restart.

@@ -8,9 +8,9 @@ const WECHAT_ICON_PATH = "M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4
 const X_ICON_PATH = "M18.901 2H22l-6.77 7.737L23.196 22h-6.238l-4.886-7.434L5.567 22H2.465l7.241-8.277L1.804 2h6.396l4.417 6.743L18.901 2Zm-1.087 18h1.716L7.266 3.895H5.425L17.814 20Z";
 
 const links = [
-    { en: "Project website", zh: "上游项目官网", href: "https://beeftv.app/", action: "OpenBeefTVWebsite", icon: <Globe size={16} aria-hidden /> },
-    { en: "Project GitHub", zh: "上游项目 GitHub", href: "https://github.com/glanderness/BeefTV", action: "OpenBeefTVGitHub", icon: <Github size={16} aria-hidden /> },
-    { en: "Project on X", zh: "上游项目 X 账号", href: "https://x.com/beefnoode", action: "OpenBeefTVX", icon: <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={X_ICON_PATH} /></svg> },
+    { en: "Project website", zh: "上游项目官网", href: "https://beeftv.app/", action: "OpenCatsTVWebsite", icon: <Globe size={16} aria-hidden /> },
+    { en: "Project GitHub", zh: "上游项目 GitHub", href: "https://github.com/xiongrubing335100-beep/CatsTV", action: "OpenCatsTVGitHub", icon: <Github size={16} aria-hidden /> },
+    { en: "Project on X", zh: "上游项目 X 账号", href: "https://x.com/beefnoode", action: "OpenCatsTVX", icon: <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={X_ICON_PATH} /></svg> },
 ] as const;
 
 function openLink(event: MouseEvent<HTMLAnchorElement>, action: typeof links[number]["action"]) {
@@ -27,7 +27,7 @@ export function WorkspaceSidebarSocialLinks({ english, onDiagnostics }: { englis
         <button type="button" autoFocus onClick={() => setWechatOpen(false)}>
             <ArrowLeft size={16} aria-hidden /><span>{english ? "Back" : "返回"}</span>
         </button>
-        <img className="workspace-wechat-qr" src={resolveEmbeddedAssetUrl("/beeftv-wechat-qr.png")} width={164} height={164} alt={wechatLabel} />
+        <img className="workspace-wechat-qr" src={resolveEmbeddedAssetUrl("/catstv-wechat-qr.png")} width={164} height={164} alt={wechatLabel} />
         <button type="button" onClick={onDiagnostics}>
             <Bug size={16} aria-hidden /><span>{english ? "Diagnostics" : "问题诊断"}</span>
         </button>

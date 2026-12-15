@@ -56,7 +56,7 @@ export type PluginProviderOperation = {
   headers?: Record<string, string>;
 };
 
-/** How Cat‘s TV sends the key. `none` is for services without one; users can leave the key empty. */
+/** How Cat’s TV sends the key. `none` is for services without one; users can leave the key empty. */
 export type PluginProviderAuth = {
   type: "none" | "bearer" | "header" | "api-key" | "query" | "basic";
   /** Which key to send: `apiKey` or `secretKey`. */
@@ -79,7 +79,7 @@ type PluginProviderBase = {
   parameters?: PluginParameter[];
 };
 
-/** A generation service described as HTTP requests; Cat‘s TV sends them. */
+/** A generation service described as HTTP requests; Cat’s TV sends them. */
 export type PluginHttpProviderContribution = PluginProviderBase & {
   variables?: Array<{ name: string; value: unknown }>;
   validations?: Array<{ assert: unknown; message: string }>;
@@ -138,13 +138,13 @@ export type PluginContributions = {
 };
 
 /**
- * The `beeftv` block of package.json. The plugin ID, version, description and author come
+ * The `catstv` block of package.json. The plugin ID, version, description and author come
  * from package.json's own `name`, `version`, `description` and `author`. Assistant skills
- * and extensions go in package.json's `pi` block. Cat‘s TV refuses to install a package whose
- * `beeftv` block has keys other than these and says how to fix each one.
+ * and extensions go in package.json's `pi` block. Cat’s TV refuses to install a package whose
+ * `catstv` block has keys other than these and says how to fix each one.
  */
 export type PluginManifest = {
-  /** Name shown in Cat‘s TV; defaults to package.json's `name`. */
+  /** Name shown in Cat’s TV; defaults to package.json's `name`. */
   name?: string;
   /** Browser entry, a relative path such as `./client/index.js`. */
   client?: string;
@@ -167,7 +167,7 @@ export type MediaReference = {
   metadata?: Record<string, unknown>;
 };
 
-/** What Cat‘s TV passes to `submit` and `query`. Provider-specific values are in `extra`. */
+/** What Cat’s TV passes to `submit` and `query`. Provider-specific values are in `extra`. */
 export type GenerationRequest = {
   capability?: ProtocolCapability;
   model: string;
@@ -188,7 +188,7 @@ export type GenerationRequest = {
   operation?: string;
   output?: Record<string, unknown>;
   providerOptions?: Record<string, Record<string, unknown>>;
-  /** `extra.idempotencyKey` stays the same if Cat‘s TV has to submit the same task again. */
+  /** `extra.idempotencyKey` stays the same if Cat’s TV has to submit the same task again. */
   extra?: Record<string, unknown>;
 };
 
@@ -203,7 +203,7 @@ export type GenerationResult = {
 export type GenerationTaskState = {
   taskId?: string;
   status: "pending" | "processing" | "succeeded" | "failed" | "cancelled";
-  /** Required once `status` is `"succeeded"`. Cat‘s TV downloads the media URLs into the workspace. */
+  /** Required once `status` is `"succeeded"`. Cat’s TV downloads the media URLs into the workspace. */
   result?: GenerationResult;
   /** Shown to the user when the task failed. */
   message?: string;
@@ -212,9 +212,9 @@ export type GenerationTaskState = {
 export type ProviderModuleContext = {
   /** The channel the user picked: its base URL and API key. */
   config: { baseUrl?: string; apiKey?: string };
-  /** Aborted when Cat‘s TV stops this call, for example when the user cancels the task. */
+  /** Aborted when Cat’s TV stops this call, for example when the user cancels the task. */
   signal: AbortSignal;
-  /** Writes a line to the Cat‘s TV backend log. Do not log keys. */
+  /** Writes a line to the Cat’s TV backend log. Do not log keys. */
   log(message: string): void;
 };
 
@@ -226,19 +226,19 @@ export type ProviderModel = {
 };
 
 /**
- * The file a `module` provider points to. It runs in a Node process next to the Cat‘s TV
+ * The file a `module` provider points to. It runs in a Node process next to the Cat’s TV
  * backend, so it can use fetch and Node built-ins.
  *
  * - `submit` starts a task and returns its `taskId`, or the final result when the service
- *   answers at once. If `submit` throws, Cat‘s TV cannot tell whether the task was created
+ *   answers at once. If `submit` throws, Cat’s TV cannot tell whether the task was created
  *   and does not retry.
- * - `query` is called until the task finishes, including after Cat‘s TV restarts. If it throws,
- *   Cat‘s TV tries again later; three throws in a row fail the task with the last error's message.
+ * - `query` is called until the task finishes, including after Cat’s TV restarts. If it throws,
+ *   Cat’s TV tries again later; three throws in a row fail the task with the last error's message.
  * - `models` is optional. When the user adds this service under model services and clicks
- *   "读取模型", Cat‘s TV calls it with the address and key they entered. Without it, users
+ *   "读取模型", Cat’s TV calls it with the address and key they entered. Without it, users
  *   type model IDs by hand.
  *
- * Cat‘s TV does not ask the service to cancel a task; cancelling only stops Cat‘s TV waiting.
+ * Cat’s TV does not ask the service to cancel a task; cancelling only stops Cat’s TV waiting.
  */
 export type ProviderModule = {
   submit(request: GenerationRequest, ctx: ProviderModuleContext): GenerationTaskState | Promise<GenerationTaskState>;
@@ -279,13 +279,13 @@ export type PluginCanvasNodeProps<TPluginData = Record<string, unknown>> = {
     };
     [key: string]: unknown;
   };
-  host?: BeefTVPluginHost;
+  host?: CatsTVPluginHost;
   updateNodeData?: (patch: Partial<TPluginData>) => void | Promise<void>;
   onContentChange?: (nodeId: string, content: string) => void;
 };
 
 export type PluginInstallConfirmRequest = {
-  /** npm spec, local package directory, or the name of a sample shipped with Cat‘s TV. */
+  /** npm spec, local package directory, or the name of a sample shipped with Cat’s TV. */
   source: string;
   name?: string;
   version?: string;
@@ -496,7 +496,7 @@ export type AssistantToolCardSlotContribution = {
   }) => unknown;
 };
 
-export interface BeefTVSlotMap {
+export interface CatsTVSlotMap {
   "canvas.node": CanvasNodeSlotContribution;
   "canvas.addNodeMenu": CanvasAddNodeMenuSlotContribution;
   "canvas.toolbar.main": CanvasToolbarSlotContribution;
@@ -526,9 +526,9 @@ export interface BeefTVSlotMap {
   "assistant.toolCard": AssistantToolCardSlotContribution;
 }
 
-export type BeefTVSlotName = keyof BeefTVSlotMap;
+export type CatsTVSlotName = keyof CatsTVSlotMap;
 
-export interface BeefTVEventMap {
+export interface CatsTVEventMap {
   "generation.submitted": { nodeId: string; nodeType: string; model?: string; prompt: string; taskId?: string };
   "generation.completed": { nodeId: string; nodeType: string };
   "generation.failed": { nodeId: string; nodeType: string; error: string; taskId?: string };
@@ -536,17 +536,17 @@ export interface BeefTVEventMap {
   "assistant.turnCompleted": { canvasId?: string; sessionId?: string; turnId?: string; status: "completed" | "failed" | "cancelled" };
 }
 
-export type BeefTVEventName = keyof BeefTVEventMap;
+export type CatsTVEventName = keyof CatsTVEventMap;
 
-export interface BeefTVPluginHost {
+export interface CatsTVPluginHost {
   readonly pluginId: string;
   readonly manifest: PluginManifest;
   /** The host's React; plugins must not bundle their own copy. */
   readonly React: typeof import("react");
-  contribute<K extends BeefTVSlotName>(slot: K, payload: BeefTVSlotMap[K]): () => void;
+  contribute<K extends CatsTVSlotName>(slot: K, payload: CatsTVSlotMap[K]): () => void;
   events: {
-    on<K extends BeefTVEventName>(event: K, handler: (payload: BeefTVEventMap[K]) => void): () => void;
-    emit<K extends BeefTVEventName>(event: K, payload: BeefTVEventMap[K]): void;
+    on<K extends CatsTVEventName>(event: K, handler: (payload: CatsTVEventMap[K]) => void): () => void;
+    emit<K extends CatsTVEventName>(event: K, payload: CatsTVEventMap[K]): void;
   };
   storage: PluginStorage;
   config: {
@@ -620,12 +620,12 @@ export interface PiExtensionAPI {
   registerTool<TParams = Record<string, unknown>>(definition: PiToolDefinition<TParams>): void;
 }
 
-export declare const BEEFTV_SLOTS: readonly BeefTVSlotName[];
-export declare const BEEFTV_EVENTS: readonly BeefTVEventName[];
+export declare const CATSTV_SLOTS: readonly CatsTVSlotName[];
+export declare const CATSTV_EVENTS: readonly CatsTVEventName[];
 
 export declare function definePlugin(
-  activate: (host: BeefTVPluginHost) => void | (() => void) | Promise<void | (() => void)>
-): (host: BeefTVPluginHost) => void | (() => void) | Promise<void | (() => void)>;
+  activate: (host: CatsTVPluginHost) => void | (() => void) | Promise<void | (() => void)>
+): (host: CatsTVPluginHost) => void | (() => void) | Promise<void | (() => void)>;
 
 export declare function defineProvider<T extends ProviderModule>(module: T): T;
 

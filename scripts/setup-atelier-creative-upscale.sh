@@ -8,7 +8,7 @@ if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ] || [ "$#" -ne 1 ]; 
 fi
 
 runtime_dir=$1
-python_bin=${BEEFTV_ATELIER_PYTHON:-python3}
+python_bin=${CATSTV_ATELIER_PYTHON:-python3}
 mkdir -p "$runtime_dir"
 if [ ! -x "$runtime_dir/mflux-venv/bin/python" ]; then
     "$python_bin" -m venv "$runtime_dir/mflux-venv"

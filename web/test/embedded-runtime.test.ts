@@ -12,7 +12,7 @@ function embeddedWindow(parentOrigin?: string) {
     const messages: Array<{ message: unknown; targetOrigin: string }> = [];
     const runtime = {
         location: { origin: "http://127.0.0.1:3901" },
-        __BEEFTV_HARNESS__: { embedded: true, basePath: "/beeftv/app/session-1", apiBase: "/beeftv/app/session-1/api", parentOrigin },
+        __CATSTV_HARNESS__: { embedded: true, basePath: "/catstv/app/session-1", apiBase: "/catstv/app/session-1/api", parentOrigin },
         parent: {
             location: { origin: "http://127.0.0.1:3901" },
             postMessage: (message: unknown, targetOrigin: string) => messages.push({ message, targetOrigin }),
@@ -38,10 +38,10 @@ test("Harness folders and media use the connected backend while ordinary browser
 test("embedded runtime accepts only matching same-origin API paths", () => {
     const { runtime } = embeddedWindow();
     expect(isEmbeddedRuntime()).toBe(true);
-    expect(getEmbeddedHarnessConfig()?.basePath).toBe("/beeftv/app/session-1");
-    runtime.__BEEFTV_HARNESS__.apiBase = "https://other.example/api";
+    expect(getEmbeddedHarnessConfig()?.basePath).toBe("/catstv/app/session-1");
+    runtime.__CATSTV_HARNESS__.apiBase = "https://other.example/api";
     expect(getEmbeddedHarnessConfig).toThrow("Invalid embedded workspace path");
-    runtime.__BEEFTV_HARNESS__.basePath = "//other.example";
+    runtime.__CATSTV_HARNESS__.basePath = "//other.example";
     expect(getEmbeddedHarnessConfig).toThrow("Invalid embedded workspace path");
 });
 
@@ -49,14 +49,14 @@ test("context publishing targets the same-origin parent by default", () => {
     const { messages } = embeddedWindow();
     const context = { route: "/canvas/c1", canvasId: "c1", canvasTitle: "Canvas", selectedNodeIds: ["n1"] };
     publishEmbeddedContext(context);
-    expect(messages).toEqual([{ message: { type: "beeftv:context", context }, targetOrigin: "http://127.0.0.1:3901" }]);
+    expect(messages).toEqual([{ message: { type: "catstv:context", context }, targetOrigin: "http://127.0.0.1:3901" }]);
 });
 
 test("bundled assets follow the embedded prefix while external and already-prefixed URLs are preserved", () => {
     embeddedWindow();
-    expect(resolveEmbeddedAssetUrl("/canvas/models/person.glb")).toBe("/beeftv/app/session-1/canvas/models/person.glb");
-    expect(resolveEmbeddedAssetUrl("/lighting-presets/day.png")).toBe("/beeftv/app/session-1/lighting-presets/day.png");
-    expect(resolveEmbeddedAssetUrl("/beeftv/app/session-1/cat-mark.svg")).toBe("/beeftv/app/session-1/cat-mark.svg");
+    expect(resolveEmbeddedAssetUrl("/canvas/models/person.glb")).toBe("/catstv/app/session-1/canvas/models/person.glb");
+    expect(resolveEmbeddedAssetUrl("/lighting-presets/day.png")).toBe("/catstv/app/session-1/lighting-presets/day.png");
+    expect(resolveEmbeddedAssetUrl("/catstv/app/session-1/cat-mark.svg")).toBe("/catstv/app/session-1/cat-mark.svg");
     expect(resolveEmbeddedAssetUrl("https://example.com/image.png")).toBe("https://example.com/image.png");
     expect(resolveEmbeddedAssetUrl("//example.com/image.png")).toBe("//example.com/image.png");
     globalThis.window = originalWindow;
@@ -65,12 +65,12 @@ test("bundled assets follow the embedded prefix while external and already-prefi
 
 test("historical local media URLs resolve through the current API and retain variants", () => {
     embeddedWindow();
-    configureApiRuntime("/beeftv/app/session-1/api");
-    const target = "/beeftv/app/session-1/api/resources/r1/file?variant=playback";
+    configureApiRuntime("/catstv/app/session-1/api");
+    const target = "/catstv/app/session-1/api/resources/r1/file?variant=playback";
     expect(resolveResourceUrl(undefined, "/api/resources/r1/file?variant=playback")).toBe(target);
     expect(resolveResourceUrl(undefined, "/resources/r1/file?variant=playback")).toBe(target);
     expect(resolveResourceUrl(undefined, "http://127.0.0.1:4312/api/resources/r1/file?variant=playback")).toBe(target);
-    expect(resolveResourceUrl(undefined, "/beeftv/app/old-session/api/resources/r1/file?variant=playback")).toBe(target);
+    expect(resolveResourceUrl(undefined, "/catstv/app/old-session/api/resources/r1/file?variant=playback")).toBe(target);
     expect(resolveResourceUrl(undefined, "https://example.com/api/resources/r1/file")).toBe("https://example.com/api/resources/r1/file");
 });
 
@@ -79,7 +79,7 @@ test("cross-origin parents receive context only with a Host-injected target", ()
     Object.defineProperty(runtime.parent, "location", { get: () => { throw new Error("cross-origin"); } });
     publishEmbeddedContext({ route: "/assets", selectedNodeIds: [] });
     expect(messages).toHaveLength(0);
-    runtime.__BEEFTV_HARNESS__.parentOrigin = "*";
+    runtime.__CATSTV_HARNESS__.parentOrigin = "*";
     publishEmbeddedContext({ route: "/assets", selectedNodeIds: [] });
     expect(messages[0]?.targetOrigin).toBe("*");
 });

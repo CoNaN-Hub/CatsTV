@@ -1,4 +1,4 @@
-//go:build beeftv_preview
+//go:build catstv_preview
 
 // Command preview runs the desktop runtime without a window. Only the local
 // Vite proxy receives a launch credential. Production cmd/server has no link

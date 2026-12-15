@@ -18,7 +18,7 @@ export function previewPair(project?: CanvasLibrarySummary) {
 }
 
 function EmptyNodes() {
-    return <svg className="beeftv-home-nodes" viewBox="0 0 98 52" fill="none" aria-hidden="true">
+    return <svg className="catstv-home-nodes" viewBox="0 0 98 52" fill="none" aria-hidden="true">
         <rect x="1" y="1" width="32" height="20" rx="5" />
         <path d="M33 11C52 11 46 41 65 41" />
         <rect x="65" y="31" width="32" height="20" rx="5" />
@@ -46,12 +46,12 @@ export function HomePreview({ id, nodes }: { id: string; nodes: CanvasNodeData[]
             document.removeEventListener("visibilitychange", update);
         };
     }, [nodes]);
-    return <div className="beeftv-home-display" aria-hidden="true">
-        <div key={id} className="beeftv-home-shots">
+    return <div className="catstv-home-display" aria-hidden="true">
+        <div key={id} className="catstv-home-shots">
             {nodes.length ? nodes.map((sources, i) => {
                 const node = sources[0];
                 const ratio = node.width && node.height ? node.width / node.height : 16 / 9;
-                return <div key={node.id} className="beeftv-home-shot" style={{ aspectRatio: ratio, maxWidth: `${ratio * 50}cqw` }}>
+                return <div key={node.id} className="catstv-home-shot" style={{ aspectRatio: ratio, maxWidth: `${ratio * 50}cqw` }}>
                     <HomeCover id={id} sources={sources} playing={play && !i && node.type === CanvasNodeType.Video} />
                 </div>;
             }) : <EmptyNodes />}

@@ -34,7 +34,7 @@ func (r *Repository) ProjectExportResourceReferences(userID string, resourceIDs 
 		if !wanted[id] || receipt.StorageKey != "resource:"+id {
 			continue
 		}
-		references = append(references, ResourceDirectReference{Kind: "工程导出", ID: record.OpID, Title: "Cat‘s TV 工程", ResourceID: id})
+		references = append(references, ResourceDirectReference{Kind: "工程导出", ID: record.OpID, Title: "Cat’s TV 工程", ResourceID: id})
 	}
 	return references, nil
 }

@@ -66,5 +66,5 @@ export function HomeHorizon({ gallery }: { gallery: RefObject<HTMLDivElement | n
             document.removeEventListener("visibilitychange", start);
         };
     }, [gallery]);
-    return <canvas ref={canvas} className="beeftv-home-horizon" aria-hidden="true" />;
+    return <canvas ref={canvas} className="catstv-home-horizon" aria-hidden="true" />;
 }

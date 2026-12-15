@@ -1,6 +1,6 @@
-# Cat‘s TV 文档
+# Cat’s TV 文档
 
-Cat‘s TV 是一个本地优先、轻量、AI Native 的视频工作台。本页只收录公开使用、开发和维护所需的文档。
+Cat’s TV 是一个本地优先、轻量、AI Native 的视频工作台。本页只收录公开使用、开发和维护所需的文档。
 
 ## 开始使用
 
@@ -27,7 +27,7 @@ Cat‘s TV 是一个本地优先、轻量、AI Native 的视频工作台。本�
 
 - [后端本地开发](content/docs/backend/local-development.mdx)
 - [外部 Agent 接入](content/docs/backend/external-agents.mdx)
-- [Cat‘s TV 命令行基础使用](content/docs/backend/cats-tv-cli.mdx)
+- [Cat’s TV 命令行基础使用](content/docs/backend/cats-tv-cli.mdx)
 - [HTTP API](content/docs/backend/http-api.mdx)
 - [代码地图](content/docs/backend/code-map.mdx)
 - [后端数据库](content/docs/backend/backend-database.mdx)

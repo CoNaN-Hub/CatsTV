@@ -99,7 +99,7 @@ describe("旧内置 Agent 页面入口退场", () => {
                 <HomeDashboard projects={[]} loading={false} />
             </MemoryRouter>,
         );
-        expect(markup).not.toContain("Cat‘s TV Agent");
+        expect(markup).not.toContain("Cat’s TV Agent");
         expect(markup).not.toContain('data-mode="agent"');
         expect(markup).toMatch(/<a\b[^>]*href="\/canvas\?mode=new"[^>]*>从空白画布开始/);
     });
@@ -121,7 +121,7 @@ describe("旧内置 Agent 页面入口退场", () => {
         // 侧栏导航依赖 Vite define（__APP_VERSION__）渲染，因此这里只做文案回归守卫；
         // 真实浏览器验收在实施报告中记录（.local/browser-check/check.mjs）。
         const sidebar = readFileSync(resolve(root, "src/components/layout/workspace-sidebar-nav.tsx"), "utf8");
-        expect(sidebar).not.toContain("Cat‘s TV Agent");
+        expect(sidebar).not.toContain("Cat’s TV Agent");
         const projectsPage = readFileSync(resolve(root, "src/pages/projects/index.tsx"), "utf8");
         expect(projectsPage).not.toContain("短剧 Agent");
     });

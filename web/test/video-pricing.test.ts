@@ -14,7 +14,7 @@ function videoFixture(videoPricing?: VideoPriceQuote | null): AiConfig {
         channels: [
             {
                 id: "beeftv",
-                name: "BeefTV",
+                name: "CatsTV",
                 apiFormat: "openai",
                 baseUrl: "https://beeftv.app",
                 apiKey: "",

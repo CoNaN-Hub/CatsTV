@@ -1,10 +1,10 @@
-import { beefTVVideoContract } from "@/lib/beeftv-video-contracts";
+import { catsTVVideoContract } from "@/lib/catstv-video-contracts";
 import { CANVAS_IMAGE_SLOT_KIND_SOURCE } from "@/lib/canvas/canvas-resource-references";
 import { videoPrefersReferenceMode, videoReferencesForOperation, videoSupportsAdvancedControls, type VideoCapabilityConfig } from "@/lib/model-capabilities";
-import { isBeefTVModelRoute } from "@/lib/model-selection";
+import { isCatsTVModelRoute } from "@/lib/model-selection";
 import type { CanvasNodeMetadata, CanvasVideoReferenceMode } from "@/types/canvas";
 
-export { isBeefTVModelRoute };
+export { isCatsTVModelRoute };
 
 export type VideoReferenceCandidate = {
     nodeId: string;
@@ -80,7 +80,7 @@ export function resolveVideoMiddleFrameSupport(
     _model: string,
     videoProfile?: VideoCapabilityConfig | null,
     _hasDeclaredCapability = false,
-    _isBeefTVRoute?: boolean,
+    _isCatsTVRoute?: boolean,
 ): VideoMiddleFrameSupport {
     if (videoProfile?.middleFrame === true) return "supported";
     if (videoProfile?.middleFrame === false) return "unsupported";
@@ -109,7 +109,7 @@ export function resolveVideoReferenceCapabilities(
     model: string,
     videoProfile?: VideoCapabilityConfig | null,
     hasDeclaredCapability = false,
-    isBeefTVRoute = isBeefTVModelRoute(model),
+    isCatsTVRoute = isCatsTVModelRoute(model),
 ): {
     maxFrameImages: number;
     endFrameSupported: boolean;
@@ -124,8 +124,8 @@ export function resolveVideoReferenceCapabilities(
     preferReferenceMode: boolean;
 } {
     const modelName = model.split("::").at(-1) || "";
-    const contract = isBeefTVRoute ? beefTVVideoContract(modelName) : undefined;
-    const middleFrameSupport = resolveVideoMiddleFrameSupport(model, videoProfile, hasDeclaredCapability, isBeefTVRoute);
+    const contract = isCatsTVRoute ? catsTVVideoContract(modelName) : undefined;
+    const middleFrameSupport = resolveVideoMiddleFrameSupport(model, videoProfile, hasDeclaredCapability, isCatsTVRoute);
     const middleFrameSupported = middleFrameSupport === "supported";
     const referenceOrderSupport = resolveVideoReferenceOrderSupport(videoProfile, hasDeclaredCapability);
     const referenceOrderSupported = referenceOrderSupport === "supported";

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -437,7 +437,7 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 		}
 		ctx = deps.EnsureOfficialAdapter(ctx, config.InterfaceType)
 		adapter, declarative = deps.DeclarativeAdapter(ctx, config.InterfaceType)
-		beefVideo = generation.IsBeefTVVideoConfig(ctx, config)
+		beefVideo = generation.IsCatsTVVideoConfig(ctx, config)
 		_, officialVideo := generation.OfficialDeclarativeVideoInterface(config.InterfaceType)
 		legacyVideo = !officialVideo && (strings.TrimSpace(config.InterfaceType) == "" || generation.IsArkPlanVideoConfig(config))
 		if !declarative && !beefVideo && !legacyVideo && !upscale && !subtitleErase {
@@ -471,7 +471,7 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 	queryCtx := deps.BindAnalytics(recoveryCtx, *task)
 	var result map[string]interface{}
 	var providerStatus string
-	var settlement generation.BeefTVVideoSettlement
+	var settlement generation.CatsTVVideoSettlement
 	if unified {
 		var early *ProviderTaskQueryResult
 		result, providerStatus, early, err = execManaged(queryCtx)
@@ -596,7 +596,7 @@ func SelectCatalogTask(
 		if err != nil {
 			return SelectResult{}, err
 		}
-		if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
+		if kernel.StringValue(config["credentialRef"]) != catstv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
 			return SelectResult{}, kernel.BadAuthRequest("AI 超分需要使用已连接的官方算力账号")
 		}
 	}
@@ -608,7 +608,7 @@ func SelectCatalogTask(
 		if err != nil {
 			return SelectResult{}, err
 		}
-		if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
+		if kernel.StringValue(config["credentialRef"]) != catstv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
 			return SelectResult{}, kernel.BadAuthRequest("视频去字幕需要使用已连接的官方算力账号")
 		}
 	}
@@ -647,8 +647,8 @@ func ValidateCatalogCapability(
 ) error {
 	config, _ := input["config"].(map[string]any)
 	if input["upscale"] != nil || generation.UpscaleMediaType(kernel.StringValue(config["model"])) != "" {
-		if kernel.StringValue(config["credentialRef"]) == beeftv.CredentialRef {
-			config["mediaProtocolVersion"] = beeftv.MediaProtocolVersion
+		if kernel.StringValue(config["credentialRef"]) == catstv.CredentialRef {
+			config["mediaProtocolVersion"] = catstv.MediaProtocolVersion
 		}
 		raw, err := json.Marshal(input)
 		if err != nil {
@@ -661,8 +661,8 @@ func ValidateCatalogCapability(
 		return generation.ValidateUpscaleInput(prepared)
 	}
 	if input["subtitleErase"] != nil {
-		if kernel.StringValue(config["credentialRef"]) == beeftv.CredentialRef {
-			config["mediaProtocolVersion"] = beeftv.MediaProtocolVersion
+		if kernel.StringValue(config["credentialRef"]) == catstv.CredentialRef {
+			config["mediaProtocolVersion"] = catstv.MediaProtocolVersion
 		}
 		raw, err := json.Marshal(input)
 		if err != nil {

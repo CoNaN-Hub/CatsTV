@@ -37,7 +37,7 @@ func TestExternalBusinessRealUploadRenderAndIsolation(t *testing.T) {
 		_, _ = w.Write([]byte(`{"success":true,"data":{"items":[],"total":0,"page":1,"pageSize":20,"target":"beeftv"}}`))
 	}))
 	defer market.Close()
-	t.Setenv("BEEFTV_SKILLHUB_URL", market.URL)
+	t.Setenv("CATSTV_SKILLHUB_URL", market.URL)
 	if response := call("GET", "/skills/market/search?q=storyboard", ""); response.Code != 200 {
 		t.Fatal("public market read rejected", response.Code, response.Body.String())
 	}
@@ -70,7 +70,7 @@ func TestExternalBusinessRealUploadRenderAndIsolation(t *testing.T) {
 	r := httptest.NewRequest("POST", "http://127.0.0.1:54321/api/resources", &body)
 	r.RemoteAddr = "127.0.0.1:9999"
 	r.Header.Set("Content-Type", writer.FormDataContentType())
-	r.Header.Set("X-Beeftv-Client", reg.ID)
+	r.Header.Set("X-Catstv-Client", reg.ID)
 	r.Header.Set("Authorization", "Bearer "+token)
 	upload := httptest.NewRecorder()
 	h.rt.Handler().ServeHTTP(upload, r)

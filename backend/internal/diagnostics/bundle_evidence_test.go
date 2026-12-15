@@ -247,7 +247,7 @@ func TestBundleSizeReductionUpdatesCoverageAndReferences(t *testing.T) {
 		c.ClientEvents = append(c.ClientEvents, clientEventRecord{ID: fmt.Sprintf("e-%03d", index), Message: hex.EncodeToString(raw)})
 	}
 	c.setCoverage("clientEvents", len(c.ClientEvents), 500, nil)
-	data, err := buildBoundedZIP("BeefTV", "DIAG_SIZE", manifest{SchemaVersion: SchemaVersion}, c, 60000)
+	data, err := buildBoundedZIP("CatsTV", "DIAG_SIZE", manifest{SchemaVersion: SchemaVersion}, c, 60000)
 	if err != nil {
 		t.Fatal(err)
 	}

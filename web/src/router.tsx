@@ -129,11 +129,11 @@ export const router = createWorkspaceRouter([
             },
             {
                 path: "/plugins/eagle",
-                element: <Navigate to="/p/beeftv-plugin-eagle-asset-connector" replace />,
+                element: <Navigate to="/p/catstv-plugin-eagle-asset-connector" replace />,
             },
             {
                 path: "/p/eagle-asset-connector",
-                element: <Navigate to="/p/beeftv-plugin-eagle-asset-connector" replace />,
+                element: <Navigate to="/p/catstv-plugin-eagle-asset-connector" replace />,
             },
             {
                 path: "/p/:pluginId",

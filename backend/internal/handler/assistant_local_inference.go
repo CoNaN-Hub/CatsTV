@@ -76,7 +76,7 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			failService(c, err)
 			return
 		}
-		if header := c.GetHeader("X-Beeftv-Goal-Lease"); header != "" {
+		if header := c.GetHeader("X-Catstv-Goal-Lease"); header != "" {
 			var lease assistantturns.GoalTaskLease
 			if c.GetHeader(assistantTurnHeader) != "" || len(header) > 1024 || json.Unmarshal([]byte(header), &lease) != nil {
 				fail(c, http.StatusForbidden, app.Forbidden("后台模型需要有效的任务租约"))
@@ -124,14 +124,14 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			fail(c, http.StatusNotFound, app.BadAuthRequest("本机对话渠道不可用"))
 			return
 		}
-		workDir, err := os.MkdirTemp("", "beeftv-model-turn-")
+		workDir, err := os.MkdirTemp("", "catstv-model-turn-")
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "reason": "local_runtime_unavailable", "msg": "无法创建本机模型任务目录"})
 			return
 		}
 		defer os.RemoveAll(workDir)
 		limit := 150 * time.Second
-		if input.Provider == "codex" && c.GetHeader("X-Beeftv-Goal-Lease") != "" {
+		if input.Provider == "codex" && c.GetHeader("X-Catstv-Goal-Lease") != "" {
 			limit = 240 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), limit)

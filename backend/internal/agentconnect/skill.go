@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	skillMarkerName = ".beeftv-managed"
-	skillSource     = "beeftv-desktop"
+	skillMarkerName = ".catstv-managed"
+	skillSource     = "catstv-desktop"
 )
 
-var errSkillNotOwned = errors.New("skill directory is not managed by Cat‘s TV")
+var errSkillNotOwned = errors.New("skill directory is not managed by Cat’s TV")
 
 func markerContent() []byte {
 	version := strings.TrimSpace(buildinfo.Version)

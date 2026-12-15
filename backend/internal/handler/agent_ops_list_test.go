@@ -20,7 +20,7 @@ func TestOpsListingKeepsOwnerAndExternalCatalogFull(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ownerListing := getOps(t, env, map[string]string{"X-Beeftv-Owner": owner})
+	ownerListing := getOps(t, env, map[string]string{"X-Catstv-Owner": owner})
 	registry := operations.NewRegistry(nil, nil)
 	operations.RegisterDefaultOps(registry)
 	want := make([]string, 0)
@@ -44,7 +44,7 @@ func TestOpsListingKeepsOwnerAndExternalCatalogFull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	externalListing := getOps(t, env, map[string]string{"X-Beeftv-Client": reg.ID, "Authorization": "Bearer " + token})
+	externalListing := getOps(t, env, map[string]string{"X-Catstv-Client": reg.ID, "Authorization": "Bearer " + token})
 	if !reflect.DeepEqual(externalListing, want) {
 		t.Fatalf("外部客户端能力发现应为 %v，得到 %v", want, externalListing)
 	}
@@ -55,7 +55,7 @@ func TestOpsListingKeepsOwnerAndExternalCatalogFull(t *testing.T) {
 		t.Fatal("专员排版能力不应出现在通用工具目录")
 	}
 
-	hostListing := getOps(t, env, map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken})
+	hostListing := getOps(t, env, map[string]string{"X-Catstv-Agent-Token": assistantTestHostToken})
 	wantHost := []string{"canvas.nodes.align"}
 	for _, descriptor := range registry.List(operations.ManualCaller(false)) {
 		if len(descriptor.AssistantModes) > 0 {
@@ -132,7 +132,7 @@ func TestExternalWritesListAndUndoRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	extHeaders := map[string]string{
-		"X-Beeftv-Client": reg.ID,
+		"X-Catstv-Client": reg.ID,
 		"Authorization":   "Bearer " + token,
 		"Content-Type":    "application/json",
 	}
@@ -212,7 +212,7 @@ func TestTaskWaitHTTPRejectsMissingTasks(t *testing.T) {
 	}
 	response := env.callWithHeaders(t, http.MethodPost, "/ops/task.wait",
 		`{"params":{"taskIds":["missing-task"],"timeoutMs":0}}`,
-		map[string]string{"X-Beeftv-Owner": owner})
+		map[string]string{"X-Catstv-Owner": owner})
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("task.wait = %d %s", response.Code, response.Body.String())
 	}

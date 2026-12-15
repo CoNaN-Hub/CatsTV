@@ -164,9 +164,9 @@ export function createOperationBridge({
     const headers = {
       'Content-Type': 'application/json',
       ...(onActivity ? { Accept: 'application/x-ndjson' } : {}),
-      'X-Beeftv-Agent-Token': hostToken,
-      ...(turnId ? { 'X-Beeftv-Agent-Turn': turnId } : {}),
-      ...(goalLease ? { 'X-Beeftv-Goal-Lease': JSON.stringify(goalLease) } : {}),
+      'X-Catstv-Agent-Token': hostToken,
+      ...(turnId ? { 'X-Catstv-Agent-Turn': turnId } : {}),
+      ...(goalLease ? { 'X-Catstv-Goal-Lease': JSON.stringify(goalLease) } : {}),
       ...(desktopToken ? { 'X-Desktop-Token': desktopToken } : {}),
     };
     const payload = body === undefined ? undefined : JSON.stringify(body);

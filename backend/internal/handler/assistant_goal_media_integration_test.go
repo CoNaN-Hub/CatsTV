@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/assistantturns"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/localcrypto"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
@@ -48,19 +48,19 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/v1/models":
-			w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+			w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
 			var models []any
 			for _, asset := range assets {
-				models = append(models, map[string]any{"id": asset.model, "media_capabilities_version": "fixture-v1", "media_capabilities": map[string]beeftv.MediaCapability{
+				models = append(models, map[string]any{"id": asset.model, "media_capabilities_version": "fixture-v1", "media_capabilities": map[string]catstv.MediaCapability{
 					asset.kind: {Operations: []string{asset.operation}, Options: []string{"voice", "speed", "size", "quality", "seconds", "resolution", "aspect_ratio"}, MaxOutputs: 1},
 				}})
 			}
-			reply(map[string]any{"data": models, "media_protocol": beeftv.MediaDiscovery{Version: beeftv.MediaProtocolVersion,
+			reply(map[string]any{"data": models, "media_protocol": catstv.MediaDiscovery{Version: catstv.MediaProtocolVersion,
 				SupportedMediaTypes: []string{"image", "video", "audio"}, TaskSubmitURL: "/v1/media/tasks", TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}", UploadsURL: "/v1/media/uploads"}})
 		case "/v1/pricing/estimate":
 			http.NotFound(w, r) // Use the fixture's saved pricing catalog.
 		case "/v1/media/tasks":
-			var input beeftv.MediaRequest
+			var input catstv.MediaRequest
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 				t.Error(err)
 				http.Error(w, "invalid request", http.StatusBadRequest)
@@ -80,8 +80,8 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 			}
 			provider.record(asset.prompt)
 			settled, usage := "settled", "completed"
-			result := beeftv.MediaTask{TaskRef: input.TaskRef, MediaType: input.MediaType, Status: "completed", BillingState: &settled, UsageState: &usage,
-				Outputs: []beeftv.MediaOutput{{Kind: input.MediaType, URL: "http://" + r.Host + "/fixture/" + input.MediaType}}}
+			result := catstv.MediaTask{TaskRef: input.TaskRef, MediaType: input.MediaType, Status: "completed", BillingState: &settled, UsageState: &usage,
+				Outputs: []catstv.MediaOutput{{Kind: input.MediaType, URL: "http://" + r.Host + "/fixture/" + input.MediaType}}}
 			requests.Store(input.TaskRef, result)
 			if input.MediaType == "video" {
 				result.Status, result.Outputs = "running", nil
@@ -105,7 +105,7 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 		}
 	}))
 	defer media.Close()
-	t.Setenv(beeftv.TestOriginEnv, media.URL)
+	t.Setenv(catstv.TestOriginEnv, media.URL)
 	env := newAssistantTestEnv(t, nil)
 	dataDir := env.service.DataDir()
 	encrypted, err := localcrypto.Encrypt(dataDir, "fixture-only")
@@ -117,7 +117,7 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "beeftv-connection.json"), state, 0600); err != nil {
 		t.Fatal(err)
 	}
-	localConnection, err := beeftv.New(beeftv.Options{DataDir: dataDir, Origin: media.URL, HTTPClient: media.Client()})
+	localConnection, err := catstv.New(catstv.Options{DataDir: dataDir, Origin: media.URL, HTTPClient: media.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 	if err != nil || credential.BaseURL != media.URL {
 		t.Fatal("the fixture must resolve to the loopback provider", err)
 	}
-	env.service.SetBeefTV(localConnection)
+	env.service.SetCatsTV(localConnection)
 	pool, err := env.service.Database().DB()
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
-	host := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
+	host := map[string]string{"X-Catstv-Agent-Token": assistantTestHostToken}
 	prompts := map[string]string{"still": harborImages[0], "clip": harborVideos[0], "voice": harborAudio}
 	pending := make(map[string]string)
 	admitted := make(map[string]string)
@@ -293,8 +293,8 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 		t.Fatalf("original audio receipt = %+v, %v", voice, err)
 	}
 	reviewHeaders := map[string]string{
-		"X-Beeftv-Agent-Token": assistantTestHostToken,
-		"X-Beeftv-Goal-Lease":  string(harborJSON(t, review.Lease)),
+		"X-Catstv-Agent-Token": assistantTestHostToken,
+		"X-Catstv-Goal-Lease":  string(harborJSON(t, review.Lease)),
 	}
 	read := func(op string, params map[string]any) *httptest.ResponseRecorder {
 		return env.callWithHeaders(t, http.MethodPost, "/ops/"+op, string(harborJSON(t, map[string]any{"params": params})), reviewHeaders)

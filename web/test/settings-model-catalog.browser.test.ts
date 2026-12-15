@@ -48,7 +48,7 @@ beforeAll(async () => {
             if (provider === "libtv") return Response.json({ code: 0, data: { audioConnected: true, audioModels: ["Seed Audio 1.5"], audioTools: { "Seed Audio 1.5": ["music","speech","soundEffect"] } } });
             if (provider === "google-flow") return Response.json({ code: 0, data: { audioConnected: true, audioModels: ["Lyria"] } });
             if (provider === "gemini-web" && rejectGeminiToken) {
-                const token = request.headers.get("X-Beeftv-Ui-Session");
+                const token = request.headers.get("X-Catstv-Ui-Session");
                 rejectedGeminiToken ??= token;
                 if (token === rejectedGeminiToken) {
                     return Response.json({ code: 403, reason: "unauthenticated", msg: "会话已失效" }, { status: 403 });

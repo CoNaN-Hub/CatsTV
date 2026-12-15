@@ -297,7 +297,7 @@ func (s *Service) ExecuteSkillScript(ctx context.Context, userID string, req Scr
 	if err != nil {
 		return nil, err
 	}
-	tempDir, err := os.MkdirTemp("", "beeftv-skill-run-*")
+	tempDir, err := os.MkdirTemp("", "catstv-skill-run-*")
 	if err != nil {
 		return nil, kernel.WrapAppError(500, "无法创建脚本隔离运行目录", err)
 	}
@@ -511,7 +511,7 @@ func BuildCleanScriptEnv(homeDir, tmpDir, outputDir, bundledNodePath, goos strin
 		env = append(env, "USERPROFILE="+homeDir, "APPDATA="+appData, "LOCALAPPDATA="+localAppData)
 	}
 	if strings.TrimSpace(outputDir) != "" {
-		env = append(env, "BEEFTV_OUTPUT_DIR="+outputDir)
+		env = append(env, "CATSTV_OUTPUT_DIR="+outputDir)
 	}
 	return env
 }

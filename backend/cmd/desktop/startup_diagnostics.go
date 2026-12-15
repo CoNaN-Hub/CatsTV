@@ -164,7 +164,7 @@ func writeUniqueDiagnosticZip(dir, cleanName string, data []byte) (string, error
 		return "", errors.New("下载目录不存在")
 	}
 
-	tmpFile, tmpErr := os.CreateTemp(cleanDir, ".beeftv-diag-*.tmp")
+	tmpFile, tmpErr := os.CreateTemp(cleanDir, ".catstv-diag-*.tmp")
 	if tmpErr != nil {
 		return "", tmpErr
 	}
@@ -353,7 +353,7 @@ func writeStartupDiagnosticSnapshot(dataDir, fallbackTemp string, preferTemp boo
 	if strings.TrimSpace(fallbackTemp) == "" {
 		fallbackTemp = systemTempDir()
 	}
-	tempDiagDir := filepath.Join(fallbackTemp, "beeftv-diagnostics")
+	tempDiagDir := filepath.Join(fallbackTemp, "catstv-diagnostics")
 	candidates := []string{}
 	if !preferTemp && strings.TrimSpace(dataDir) != "" {
 		candidates = append(candidates, filepath.Join(dataDir, "diagnostics"))

@@ -32,18 +32,18 @@ type codexEval struct {
 }
 
 func runCodexEvaluation(t *testing.T) {
-	model := os.Getenv("BEEFTV_SUPER_AGENT_EVAL_MODEL")
-	limit, err := strconv.Atoi(os.Getenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS"))
+	model := os.Getenv("CATSTV_SUPER_AGENT_EVAL_MODEL")
+	limit, err := strconv.Atoi(os.Getenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS"))
 	if err != nil || limit < 1 || limit > 24 || !localcreation.ValidNativeModelID(model) || model == "" ||
-		os.Getenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO") == "" || os.Getenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO") == "all" {
+		os.Getenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO") == "" || os.Getenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO") == "all" {
 		t.Fatal("select one scenario, a Codex model and a limit of 1–24 calls")
 	}
 	for _, k := range []string{"KEY", "URL", "BUDGET_CNY", "FREE_LOCAL", "GEMINI_FREE"} {
-		if os.Getenv("BEEFTV_SUPER_AGENT_EVAL_"+k) != "" {
+		if os.Getenv("CATSTV_SUPER_AGENT_EVAL_"+k) != "" {
 			t.Fatal("Codex evaluation cannot be mixed with API configuration")
 		}
 	}
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
 	runAgentEvaluation(t, "", &codexEval{Model: model, Limit: limit, run: localcreation.RunCodex})
 }
 
@@ -103,14 +103,14 @@ func (c *codexEval) execute(ctx context.Context, req localcreation.Request, dir 
 }
 
 func (c *codexEval) register(mux *http.ServeMux, env *assistantTestEnv) {
-	if os.Getenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO") == "fog-background" {
+	if os.Getenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO") == "fog-background" {
 		c.interruptRecap(mux, env)
 	}
 	router := gin.New()
 	registerAssistantLocalInference(router.Group("/api"), env.service, map[string]localcreation.Executor{"codex": c.execute})
 	mux.Handle("/api/assistant/runtime/local-inference", router)
 	mux.HandleFunc("GET /__eval/codex", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Beeftv-Ui-Session") != env.uiToken {
+		if r.Header.Get("X-Catstv-Ui-Session") != env.uiToken {
 			w.WriteHeader(403)
 			return
 		}
@@ -134,12 +134,12 @@ func TestCodexEvalStoryboardReuse(t *testing.T) {
 		"已保存",
 	}
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "short-drama-storyboard")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "5")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_FREE_LOCAL", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "short-drama-storyboard")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "5")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_FREE_LOCAL", "")
 	cli := &codexEval{Model: "model-a", Limit: 5, fixture: true, run: func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {
 		answer := responses[0]
 		responses = responses[1:]
@@ -164,12 +164,12 @@ func TestFogMemoryAcrossSessions(t *testing.T) {
 		t.Skip("starts agent host")
 	}
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "fog-memory")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "3")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_FREE_LOCAL", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "fog-memory")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "3")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_FREE_LOCAL", "")
 	cli := &codexEval{Model: "model-a", Limit: 3, fixture: true, run: func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {
 		answer := "正在核对项目记忆"
 		if cliText := req.Prompt; strings.Contains(cliText, "林岚") && strings.Contains(cliText, "红色") {

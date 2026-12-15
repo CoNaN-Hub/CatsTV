@@ -110,7 +110,7 @@ func (r *Repository) Skill(id string) (*model.Skill, error) {
 }
 
 // RetireExternalSkills deactivates imports from the retired shared-directory
-// source atomically, preserving BeefTV installations and historical packages.
+// source atomically, preserving CatsTV installations and historical packages.
 func (r *Repository) RetireExternalSkills() error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		externalIDs := tx.Model(&model.Skill{}).Select("id").Where("source_type = ?", "local")

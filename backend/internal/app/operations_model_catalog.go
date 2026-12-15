@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/modelcatalog"
 )
 
@@ -21,9 +21,9 @@ func (s *operationSession) AgentModelCatalog() (*modelcatalog.CatalogResponse, e
 	return modelcatalog.PublicCatalogFromLocalSnapshot(body, s.service.PluginDomain().LookupWorkflow)
 }
 
-func (s *operationSession) EstimateServerPricing(ctx context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error) {
-	if s.service == nil || s.service.beefTV == nil || !s.service.beefTV.HasManagedCredential() {
-		return beeftv.PricingEstimateResponse{}, errors.New("beeftv connection unavailable")
+func (s *operationSession) EstimateServerPricing(ctx context.Context, req catstv.PricingEstimateRequest) (catstv.PricingEstimateResponse, error) {
+	if s.service == nil || s.service.catsTV == nil || !s.service.catsTV.HasManagedCredential() {
+		return catstv.PricingEstimateResponse{}, errors.New("catstv connection unavailable")
 	}
-	return s.service.beefTV.EstimatePricing(ctx, req)
+	return s.service.catsTV.EstimatePricing(ctx, req)
 }

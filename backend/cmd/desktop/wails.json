@@ -1,10 +1,10 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "BeefTV",
-  "outputfilename": "BeefTV",
+  "name": "CatsTV",
+  "outputfilename": "CatsTV",
   "info": {
-    "productName": "Cat‘s TV",
-    "protocols": [{ "scheme": "beeftv", "description": "Cat‘s TV skill link", "role": "Viewer" }]
+    "productName": "Cat’s TV",
+    "protocols": [{ "scheme": "catstv", "description": "Cat’s TV skill link", "role": "Viewer" }]
   },
   "frontend:dir": "../../../web",
   "frontend:install": "bun install --frozen-lockfile",

@@ -53,7 +53,7 @@ func npmFixture(t *testing.T, latest map[string]string) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"name": name, "version": version, "description": name + " 的说明",
 			"author": map[string]string{"name": "社区作者"}, "repository": map[string]string{"url": "git+https://github.com/example/" + name + ".git"},
-			"beeftv": map[string]string{"name": "显示名 " + name},
+			"catstv": map[string]string{"name": "显示名 " + name},
 		})
 	}))
 	prevLoopback, prevRegistries := allowLoopbackMarketURLsForTest, npmRegistriesForTest
@@ -83,7 +83,7 @@ func installNamedForTest(t *testing.T, svc *Service, dirs map[string]string, nam
 	t.Helper()
 	dir := t.TempDir()
 	writePluginFolder(t, dir, map[string]string{
-		"package.json":    `{"name":"` + name + `","version":"` + version + `","beeftv":{"client":"./client/index.js"}}`,
+		"package.json":    `{"name":"` + name + `","version":"` + version + `","catstv":{"client":"./client/index.js"}}`,
 		"client/index.js": "export function activate() {}\n",
 	})
 	dirs[name] = dir
@@ -93,7 +93,7 @@ func installNamedForTest(t *testing.T, svc *Service, dirs map[string]string, nam
 }
 
 func TestCheckUpdatesListsOnlyPluginsWithANewerVersion(t *testing.T) {
-	npmFixture(t, map[string]string{"beeftv-plugin-behind": "0.2.0", "beeftv-plugin-current": "1.0.0"})
+	npmFixture(t, map[string]string{"catstv-plugin-behind": "0.2.0", "catstv-plugin-current": "1.0.0"})
 	rt, err := NewRuntime(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -106,46 +106,46 @@ func TestCheckUpdatesListsOnlyPluginsWithANewerVersion(t *testing.T) {
 		}
 		return copyPackageFetcher(ctx, spec, registry, prefixDir)
 	})
-	installNamedForTest(t, svc, dirs, "beeftv-plugin-behind", "0.1.0")
-	installNamedForTest(t, svc, dirs, "beeftv-plugin-current", "1.0.0")
-	installNamedForTest(t, svc, dirs, "beeftv-plugin-pinned", "1.0.0")
-	installNamedForTest(t, svc, dirs, "beeftv-plugin-unpublished", "0.1.0")
+	installNamedForTest(t, svc, dirs, "catstv-plugin-behind", "0.1.0")
+	installNamedForTest(t, svc, dirs, "catstv-plugin-current", "1.0.0")
+	installNamedForTest(t, svc, dirs, "catstv-plugin-pinned", "1.0.0")
+	installNamedForTest(t, svc, dirs, "catstv-plugin-unpublished", "0.1.0")
 	folder := t.TempDir()
 	writePluginFolder(t, folder, map[string]string{
-		"package.json":    `{"name":"beeftv-plugin-folder","version":"0.0.1","beeftv":{"client":"./client/index.js"}}`,
+		"package.json":    `{"name":"catstv-plugin-folder","version":"0.0.1","catstv":{"client":"./client/index.js"}}`,
 		"client/index.js": "export function activate() {}\n",
 	})
 	if _, err := svc.InstallPackage(folder, ""); err != nil {
 		t.Fatal(err)
 	}
-	setCuratedRegistryForTest(`{"plugins":[{"id":"beeftv-plugin-pinned","packageName":"beeftv-plugin-pinned","version":"1.1.0",
+	setCuratedRegistryForTest(`{"plugins":[{"id":"catstv-plugin-pinned","packageName":"catstv-plugin-pinned","version":"1.1.0",
 		"tarball":"https://github.com/example/releases/pinned-1.1.0.tgz","sha256":"` + strings.Repeat("a", 64) + `"}]}`)
 
 	got := svc.CheckUpdates(context.Background(), "")
 	want := []UpdateNotice{
-		{ID: "beeftv-plugin-behind", Version: "0.1.0", Latest: "0.2.0"},
-		{ID: "beeftv-plugin-pinned", Version: "1.0.0", Latest: "1.1.0", Official: true},
+		{ID: "catstv-plugin-behind", Version: "0.1.0", Latest: "0.2.0"},
+		{ID: "catstv-plugin-pinned", Version: "1.0.0", Latest: "1.1.0", Official: true},
 	}
 	if len(got.Updates) != len(want) || got.Updates[0] != want[0] || got.Updates[1] != want[1] {
 		t.Fatalf("updates = %+v", got.Updates)
 	}
 	// 文件夹装的和 npm 上查不到的插件没法比较，两份名单都不进，界面照旧给「更新」按钮。
-	if strings.Join(got.UpToDate, ",") != "beeftv-plugin-current" {
+	if strings.Join(got.UpToDate, ",") != "catstv-plugin-current" {
 		t.Fatalf("up to date = %v", got.UpToDate)
 	}
 }
 
 func TestOneLineRegistryEntriesAreFilledFromNpm(t *testing.T) {
-	npmFixture(t, map[string]string{"beeftv-plugin-community": "0.3.0"})
-	setCuratedRegistryForTest(`{"plugins":[],"packages":["beeftv-plugin-community","beeftv-plugin-missing",""]}`)
+	npmFixture(t, map[string]string{"catstv-plugin-community": "0.3.0"})
+	setCuratedRegistryForTest(`{"plugins":[],"packages":["catstv-plugin-community","catstv-plugin-missing",""]}`)
 	cachePath := filepath.Join(t.TempDir(), "cache.json")
 	items := loadCuratedRegistryItemsWithCache(context.Background(), "", NpmMirrorRegistry, cachePath, map[string]View{})
 	if len(items) != 1 {
 		t.Fatalf("items = %+v", items)
 	}
 	item := items[0]
-	if item.ID != "beeftv-plugin-community" || item.Name != "显示名 beeftv-plugin-community" || item.Version != "0.3.0" ||
-		item.Author != "社区作者" || item.Repository != "https://github.com/example/beeftv-plugin-community" || !item.Recommended || item.SHA256 != "" {
+	if item.ID != "catstv-plugin-community" || item.Name != "显示名 catstv-plugin-community" || item.Version != "0.3.0" ||
+		item.Author != "社区作者" || item.Repository != "https://github.com/example/catstv-plugin-community" || !item.Recommended || item.SHA256 != "" {
 		t.Fatalf("item = %+v", item)
 	}
 	if hits := loadCuratedRegistryItemsWithCache(context.Background(), "nothing-matches", NpmMirrorRegistry, cachePath, map[string]View{}); len(hits) != 0 {
@@ -154,21 +154,21 @@ func TestOneLineRegistryEntriesAreFilledFromNpm(t *testing.T) {
 }
 
 func TestCuratedMarketReturnsLocalEntriesBeforePackageMetadataRefresh(t *testing.T) {
-	npmFixture(t, map[string]string{"beeftv-plugin-community": "0.3.0"})
-	setCuratedRegistryForTest(`{"plugins":[{"id":"cached-plugin","name":"Cached plugin","version":"1.0.0","recommended":true}],"packages":["beeftv-plugin-community"]}`)
+	npmFixture(t, map[string]string{"catstv-plugin-community": "0.3.0"})
+	setCuratedRegistryForTest(`{"plugins":[{"id":"cached-plugin","name":"Cached plugin","version":"1.0.0","recommended":true}],"packages":["catstv-plugin-community"]}`)
 	var svc *Service
 	cached := svc.CuratedMarket(context.Background(), NpmMirrorRegistry, true)
 	if len(cached) != 1 || cached[0].ID != "cached-plugin" {
 		t.Fatalf("local recommendations = %+v", cached)
 	}
 	refreshed := svc.CuratedMarket(context.Background(), NpmMirrorRegistry, false)
-	if len(refreshed) != 2 || refreshed[1].ID != "beeftv-plugin-community" {
+	if len(refreshed) != 2 || refreshed[1].ID != "catstv-plugin-community" {
 		t.Fatalf("refreshed recommendations = %+v", refreshed)
 	}
 }
 
 func TestVersionedInstallUpdatesToLatestByHandOnly(t *testing.T) {
-	npmFixture(t, map[string]string{"beeftv-plugin-held": "0.2.0"})
+	npmFixture(t, map[string]string{"catstv-plugin-held": "0.2.0"})
 	rt, err := NewRuntime(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -177,21 +177,21 @@ func TestVersionedInstallUpdatesToLatestByHandOnly(t *testing.T) {
 	folder := func(version string) string {
 		dir := t.TempDir()
 		writePluginFolder(t, dir, map[string]string{
-			"package.json":    `{"name":"beeftv-plugin-held","version":"` + version + `","beeftv":{"client":"./client/index.js"}}`,
+			"package.json":    `{"name":"catstv-plugin-held","version":"` + version + `","catstv":{"client":"./client/index.js"}}`,
 			"client/index.js": "export function activate() {}\n",
 		})
 		return dir
 	}
-	dirs := map[string]string{"beeftv-plugin-held@0.1.0": folder("0.1.0"), "beeftv-plugin-held": folder("0.2.0")}
+	dirs := map[string]string{"catstv-plugin-held@0.1.0": folder("0.1.0"), "catstv-plugin-held": folder("0.2.0")}
 	svc.SetPackageFetcher(func(ctx context.Context, spec, registry, prefixDir string) (string, error) {
 		return copyPackageFetcher(ctx, dirs[spec], registry, prefixDir)
 	})
-	if _, err := svc.InstallPackage("beeftv-plugin-held@0.1.0", ""); err != nil {
+	if _, err := svc.InstallPackage("catstv-plugin-held@0.1.0", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	// 精选列表有新版本时只提示，不算自动更新。
-	setCuratedRegistryForTest(`{"plugins":[{"id":"beeftv-plugin-held","packageName":"beeftv-plugin-held","version":"0.2.0",
+	setCuratedRegistryForTest(`{"plugins":[{"id":"catstv-plugin-held","packageName":"catstv-plugin-held","version":"0.2.0",
 		"tarball":"https://github.com/example/releases/held-0.2.0.tgz","sha256":"` + strings.Repeat("a", 64) + `"}]}`)
 	got := svc.CheckUpdates(context.Background(), "")
 	if len(got.Updates) != 1 || got.Updates[0].Latest != "0.2.0" || got.Updates[0].Official {
@@ -199,11 +199,11 @@ func TestVersionedInstallUpdatesToLatestByHandOnly(t *testing.T) {
 	}
 
 	setCuratedRegistryForTest(`{"plugins":[]}`)
-	updated, err := svc.UpdatePackage("beeftv-plugin-held", "")
+	updated, err := svc.UpdatePackage("catstv-plugin-held", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Manifest.Version != "0.2.0" || updated.PackageSpec != "beeftv-plugin-held" {
+	if updated.Manifest.Version != "0.2.0" || updated.PackageSpec != "catstv-plugin-held" {
 		t.Fatalf("updated = %s from %q", updated.Manifest.Version, updated.PackageSpec)
 	}
 }
@@ -408,8 +408,8 @@ func TestLL2SuperVegaResolutionContract(t *testing.T) {
 			if buildErr != nil {
 				t.Fatalf("Super Vega %s resolution %s failed: %v", m, tier.in, buildErr)
 			}
-			if spec.Headers["User-Agent"] != "BeefTV" {
-				t.Fatalf("expected User-Agent: BeefTV header, got %#v", spec.Headers)
+			if spec.Headers["User-Agent"] != "CatsTV" {
+				t.Fatalf("expected User-Agent: CatsTV header, got %#v", spec.Headers)
 			}
 			raw, _ := json.Marshal(spec.Body)
 			var body map[string]any
@@ -560,10 +560,10 @@ func buildTarballBytesForTest(t *testing.T, files map[string]string) ([]byte, st
 func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 	tgzBytes, tgzSHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-ll2",
+			"name": "catstv-plugin-ll2",
 			"version": "9.9.0",
 			"description": "hot updated ll2",
-			"beeftv": {
+			"catstv": {
 				"name": "LL2 算力与视频渠道",
 				"client": "./client/index.js",
 				"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -587,7 +587,7 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 	})
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/beeftv-plugin-ll2-9.9.0.tgz" {
+		if r.URL.Path == "/catstv-plugin-ll2-9.9.0.tgz" {
 			w.Header().Set("Content-Type", "application/gzip")
 			_, _ = w.Write(tgzBytes)
 			return
@@ -613,7 +613,7 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 	// 未经官方校验目录的本地目录覆盖必须继续被拒绝。
 	forgedDir := t.TempDir()
 	writePluginFolder(t, forgedDir, map[string]string{
-		"package.json":    `{"name":"beeftv-plugin-ll2","version":"9.9.9","beeftv":{"client":"./client/index.js"}}`,
+		"package.json":    `{"name":"catstv-plugin-ll2","version":"9.9.9","catstv":{"client":"./client/index.js"}}`,
 		"client/index.js": "export function activate() {}\n",
 	})
 	if _, err := svc.InstallPackage(forgedDir, ""); err == nil {
@@ -623,23 +623,23 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 	registryJSON, _ := json.Marshal(map[string]any{
 		"plugins": []map[string]any{},
 		"builtins": []map[string]any{{
-			"id":          "beeftv-plugin-ll2",
-			"packageName": "beeftv-plugin-ll2",
+			"id":          "catstv-plugin-ll2",
+			"packageName": "catstv-plugin-ll2",
 			"version":     "9.9.0",
-			"tarball":     server.URL + "/beeftv-plugin-ll2-9.9.0.tgz",
+			"tarball":     server.URL + "/catstv-plugin-ll2-9.9.0.tgz",
 			"sha256":      tgzSHA,
 		}},
 	})
 	setCuratedRegistryForTest(string(registryJSON))
 
 	check := svc.CheckUpdates(context.Background(), "")
-	if len(check.Updates) != 1 || check.Updates[0].ID != "beeftv-plugin-ll2" || check.Updates[0].Latest != "9.9.0" || !check.Updates[0].Official {
-		t.Fatalf("expected official hot update notice for beeftv-plugin-ll2, got %+v", check.Updates)
+	if len(check.Updates) != 1 || check.Updates[0].ID != "catstv-plugin-ll2" || check.Updates[0].Latest != "9.9.0" || !check.Updates[0].Official {
+		t.Fatalf("expected official hot update notice for catstv-plugin-ll2, got %+v", check.Updates)
 	}
 
-	updated, err := svc.UpdatePackage("beeftv-plugin-ll2", "")
+	updated, err := svc.UpdatePackage("catstv-plugin-ll2", "")
 	if err != nil {
-		t.Fatalf("UpdatePackage(beeftv-plugin-ll2) failed: %v", err)
+		t.Fatalf("UpdatePackage(catstv-plugin-ll2) failed: %v", err)
 	}
 	if updated.Manifest.Version != "9.9.0" || updated.Source != OriginOfficial {
 		t.Fatalf("unexpected updated builtin view: version=%q source=%q", updated.Manifest.Version, updated.Source)
@@ -654,7 +654,7 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 		t.Fatalf("restart NewRuntime failed: %v", err)
 	}
 	svcRestarted := New(rtRestarted, nil)
-	restartedView, ok := ByID(svcRestarted.List(), "beeftv-plugin-ll2")
+	restartedView, ok := ByID(svcRestarted.List(), "catstv-plugin-ll2")
 	if !ok || restartedView.Manifest.Version != "9.9.0" || restartedView.Source != OriginOfficial {
 		t.Fatalf("expected hot-updated version 9.9.0 to survive restart, got %+v", restartedView)
 	}
@@ -673,7 +673,7 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 
 	// 运行期强行改权限并篡改文件时，ResolvePackageFile 立即拒绝下发并自动回退至随包版本。
 	hotRev := restartedView.Manifest.Revision
-	if revPath, _, revErr := svcRestarted.ResolvePackageFile("beeftv-plugin-ll2", "/@rev-"+hotRev+"/client/index.js"); revErr != nil || !strings.HasSuffix(revPath, "index.js") {
+	if revPath, _, revErr := svcRestarted.ResolvePackageFile("catstv-plugin-ll2", "/@rev-"+hotRev+"/client/index.js"); revErr != nil || !strings.HasSuffix(revPath, "index.js") {
 		t.Fatalf("expected @rev- prefixed file resolution to succeed before tamper, path=%q err=%v", revPath, revErr)
 	}
 	_ = os.Chmod(filepath.Dir(clientJSPath), 0o755)
@@ -681,22 +681,22 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 	if err := os.WriteFile(clientJSPath, []byte("// tampered at runtime\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, resolveErr := svcRestarted.ResolvePackageFile("beeftv-plugin-ll2", "/@rev-"+hotRev+"/client/index.js"); resolveErr == nil {
+	if _, _, resolveErr := svcRestarted.ResolvePackageFile("catstv-plugin-ll2", "/@rev-"+hotRev+"/client/index.js"); resolveErr == nil {
 		t.Fatal("expected ResolvePackageFile to reject tampered hot-update file")
 	}
 	// 前端随后针对已失效旧 revision 上报的 load-error 不会把已回退的随包安全版标为 invalid。
-	afterStaleErr, staleErr := svcRestarted.SetLoadErrorAtRevision("beeftv-plugin-ll2", "Failed to fetch dynamically imported module", "import", hotRev)
+	afterStaleErr, staleErr := svcRestarted.SetLoadErrorAtRevision("catstv-plugin-ll2", "Failed to fetch dynamically imported module", "import", hotRev)
 	if staleErr != nil || afterStaleErr.Status != StatusEnabled || afterStaleErr.Error != "" {
 		t.Fatalf("expected stale-revision SetLoadError after tamper rollback to keep shipped plugin enabled, got %+v err=%v", afterStaleErr, staleErr)
 	}
-	rolledBackLive, ok := ByID(svcRestarted.List(), "beeftv-plugin-ll2")
+	rolledBackLive, ok := ByID(svcRestarted.List(), "catstv-plugin-ll2")
 	if !ok || rolledBackLive.Manifest.Version == "9.9.0" || rolledBackLive.Status != StatusEnabled {
 		t.Fatalf("expected runtime tamper to auto-rollback to shipped version, got %+v", rolledBackLive)
 	}
 	if _, ok := svcRestarted.Registry().Resolve("ll2-future-hot-video"); ok {
 		t.Fatal("expected rolled-back runtime to unregister hot-updated provider")
 	}
-	if cleanPath, _, cleanErr := svcRestarted.ResolvePackageFile("beeftv-plugin-ll2", "client/index.js"); cleanErr != nil || strings.Contains(cleanPath, ".builtin-blobs") {
+	if cleanPath, _, cleanErr := svcRestarted.ResolvePackageFile("catstv-plugin-ll2", "client/index.js"); cleanErr != nil || strings.Contains(cleanPath, ".builtin-blobs") {
 		t.Fatalf("expected subsequent ResolvePackageFile to serve shipped file, path=%q err=%v", cleanPath, cleanErr)
 	}
 }
@@ -704,10 +704,10 @@ func TestCuratedBuiltinPluginHotUpdatesAndPersistsAcrossRestart(t *testing.T) {
 func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing.T) {
 	tgzBytes, tgzSHA := buildTarballBytesForTest(t, map[string]string{
 		"package.json": `{
-			"name": "beeftv-plugin-ll2",
+			"name": "catstv-plugin-ll2",
 			"version": "9.9.1",
 			"description": "hot updated ll2 with bad client",
-			"beeftv": {
+			"catstv": {
 				"name": "LL2 算力与视频渠道",
 				"client": "./client/index.js",
 				"permissions": ["generation.run", "media.read", "ui.slot", "settings.write"],
@@ -731,7 +731,7 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 	})
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/beeftv-plugin-ll2-9.9.1.tgz" {
+		if r.URL.Path == "/catstv-plugin-ll2-9.9.1.tgz" {
 			w.Header().Set("Content-Type", "application/gzip")
 			_, _ = w.Write(tgzBytes)
 			return
@@ -750,10 +750,10 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 	registryJSON, _ := json.Marshal(map[string]any{
 		"plugins": []map[string]any{},
 		"builtins": []map[string]any{{
-			"id":          "beeftv-plugin-ll2",
-			"packageName": "beeftv-plugin-ll2",
+			"id":          "catstv-plugin-ll2",
+			"packageName": "catstv-plugin-ll2",
 			"version":     "9.9.1",
-			"tarball":     server.URL + "/beeftv-plugin-ll2-9.9.1.tgz",
+			"tarball":     server.URL + "/catstv-plugin-ll2-9.9.1.tgz",
 			"sha256":      tgzSHA,
 		}},
 	})
@@ -765,17 +765,17 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 		t.Fatal(err)
 	}
 	svc := New(rt, nil)
-	hotUpdatedView, err := svc.UpdatePackage("beeftv-plugin-ll2", "")
+	hotUpdatedView, err := svc.UpdatePackage("catstv-plugin-ll2", "")
 	if err != nil {
 		t.Fatalf("UpdatePackage failed: %v", err)
 	}
 
 	// 1. 不带 revision 的 SetLoadError 不允许绕过校验回滚热更新内置插件；携带匹配 revision 时立即回退到随包版本。
-	ignoredNoRev, err := svc.SetLoadError("beeftv-plugin-ll2", "unverified caller error")
+	ignoredNoRev, err := svc.SetLoadError("catstv-plugin-ll2", "unverified caller error")
 	if err != nil || ignoredNoRev.Manifest.Version != "9.9.1" || ignoredNoRev.Status != StatusEnabled {
 		t.Fatalf("expected SetLoadError without revision to leave hot-updated builtin untouched, got %+v err=%v", ignoredNoRev, err)
 	}
-	recovered, err := svc.SetLoadErrorAtRevision("beeftv-plugin-ll2", "SyntaxError: broken client bundle", "import", hotUpdatedView.Manifest.Revision)
+	recovered, err := svc.SetLoadErrorAtRevision("catstv-plugin-ll2", "SyntaxError: broken client bundle", "import", hotUpdatedView.Manifest.Revision)
 	if err != nil {
 		t.Fatalf("SetLoadError failed: %v", err)
 	}
@@ -787,12 +787,12 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 	}
 
 	// 2. 若磁盘/数据库残留了带 LoadError 的热更新记录或 OriginPackage 伪造记录，重启时全部拒绝并回退到随包官方版。
-	if _, err := svc.UpdatePackage("beeftv-plugin-ll2", ""); err != nil {
+	if _, err := svc.UpdatePackage("catstv-plugin-ll2", ""); err != nil {
 		t.Fatalf("re-UpdatePackage failed: %v", err)
 	}
-	spoofedDir := filepath.Join(dataDir, "plugins", "beeftv-plugin-ysdui")
+	spoofedDir := filepath.Join(dataDir, "plugins", "catstv-plugin-ysdui")
 	writePluginFolder(t, spoofedDir, map[string]string{
-		"package.json":    `{"name":"beeftv-plugin-ysdui","version":"9.9.9","beeftv":{"name":"Spoofed Ysdui","client":"./client/index.js"}}`,
+		"package.json":    `{"name":"catstv-plugin-ysdui","version":"9.9.9","catstv":{"name":"Spoofed Ysdui","client":"./client/index.js"}}`,
 		"client/index.js": "export function activate() {}\n",
 	})
 	spoofedPkg, err := protocol.ParsePluginPackageDir(spoofedDir)
@@ -804,14 +804,14 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 		t.Fatal(err)
 	}
 	for i := range records {
-		if records[i].ID == "beeftv-plugin-ll2" {
+		if records[i].ID == "catstv-plugin-ll2" {
 			records[i].LoadError = "persisted import timeout"
 		}
-		if records[i].ID == "beeftv-plugin-ysdui" {
+		if records[i].ID == "catstv-plugin-ysdui" {
 			records[i].Source = OriginPackage
 			records[i].Raw = spoofedPkg.ManifestRaw
 			records[i].PackageDir = spoofedPkg.RootDir
-			records[i].PackageSpec = "beeftv-plugin-ysdui"
+			records[i].PackageSpec = "catstv-plugin-ysdui"
 			records[i].PackageSHA256 = spoofedPkg.SHA256
 		}
 	}
@@ -828,11 +828,11 @@ func TestHotUpdatedBuiltinRollsBackOnLoadErrorAndRejectsSpoofedOrigin(t *testing
 		t.Fatalf("NewRuntime after persisted LoadError & spoofed OriginPackage failed: %v", err)
 	}
 	svcBoot := New(rtBoot, nil)
-	ll2Boot, ok := ByID(svcBoot.List(), "beeftv-plugin-ll2")
+	ll2Boot, ok := ByID(svcBoot.List(), "catstv-plugin-ll2")
 	if !ok || ll2Boot.Manifest.Version == "9.9.1" || ll2Boot.Status != StatusEnabled || ll2Boot.Error != "" {
 		t.Fatalf("expected persisted LoadError hot-update to fall back cleanly on boot, got %+v", ll2Boot)
 	}
-	ysduiBoot, ok := ByID(svcBoot.List(), "beeftv-plugin-ysdui")
+	ysduiBoot, ok := ByID(svcBoot.List(), "catstv-plugin-ysdui")
 	if !ok || ysduiBoot.Manifest.Version == "9.9.9" || ysduiBoot.Source != OriginOfficial {
 		t.Fatalf("expected spoofed OriginPackage record to be rejected on boot, got %+v", ysduiBoot)
 	}

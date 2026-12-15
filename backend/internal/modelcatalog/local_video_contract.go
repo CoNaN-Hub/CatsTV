@@ -7,21 +7,21 @@ import (
 	"infinite-canvas/backend/internal/providerpreset"
 )
 
-func isLocalBeefTVRoute(item LocalChannelModel) bool {
-	return providerpreset.IsBeefTVEndpoint(item.BaseURL) || (strings.TrimSpace(item.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(item.ChannelID), "beeftv"))
+func isLocalCatsTVRoute(item LocalChannelModel) bool {
+	return providerpreset.IsCatsTVEndpoint(item.BaseURL) || (strings.TrimSpace(item.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(item.ChannelID), "beeftv"))
 }
 
-// ApplyLocalVideoContract matches the desktop configuration's BeefTV overlay.
+// ApplyLocalVideoContract matches the desktop configuration's CatsTV overlay.
 // A versioned gateway profile owns its limits. Otherwise, verified route limits
 // repair legacy generic profiles without changing the saved audio default.
 func ApplyLocalVideoContract(item LocalChannelModel, config *ModelCapabilityConfig) *ModelCapabilityConfig {
-	if item.Capability != "video" || item.VideoCapabilitiesVersion != nil || !isLocalBeefTVRoute(item) || config == nil || config.Video == nil {
+	if item.Capability != "video" || item.VideoCapabilitiesVersion != nil || !isLocalCatsTVRoute(item) || config == nil || config.Video == nil {
 		return config
 	}
 	if isSeedance2Family(item.Protocol, item.Model) {
 		config = repairLegacyEnterpriseSeedanceVideoProfile(item.Protocol, item.Model, config)
 	}
-	contract, ok := providerpreset.BeefTVVideoContract(item.Model)
+	contract, ok := providerpreset.CatsTVVideoContract(item.Model)
 	if !ok {
 		return config
 	}

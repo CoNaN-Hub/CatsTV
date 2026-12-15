@@ -43,8 +43,8 @@ export function FirstCreationGuide() {
 
     useEffect(() => {
         const open = () => { setFinished(false); setPosition(null); setCollapsed(false); setWelcome(true); };
-        window.addEventListener("beeftv:open-guide", open);
-        return () => window.removeEventListener("beeftv:open-guide", open);
+        window.addEventListener("catstv:open-guide", open);
+        return () => window.removeEventListener("catstv:open-guide", open);
     }, []);
     useEffect(() => { nodeStepStartedAt.current = step === "node" ? Date.now() : null; }, [step]);
     useEffect(() => {
@@ -100,7 +100,7 @@ export function FirstCreationGuide() {
         const update = () => {
             timer = null;
             let target: HTMLElement | null = null;
-            if (step === "project") target = visible('[title="点击修改画布名称"]') || visible('[aria-label="画布名称"]') || visible(".beeftv-home-start") || visible('[data-nav-id="new"]');
+            if (step === "project") target = visible('[title="点击修改画布名称"]') || visible('[aria-label="画布名称"]') || visible(".catstv-home-start") || visible('[data-nav-id="new"]');
             if (step === "node" && !ready) target = visible('[data-onboarding="image-option"]') || visible('[aria-label="添加节点"]') || visible('[data-onboarding="canvas-tools"]') || visible('[data-nav-id="new"]');
             if (step === "generate" && !hasImageModel) {
                 target = showingSettings ? visible('[data-onboarding="add-api"]') : visible(".first-creation-add-api");

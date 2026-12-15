@@ -31,13 +31,13 @@ func TestExternalCLIAndMCPRealBusinessUpload(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "beeftv")
-	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/beeftv")
+	bin := filepath.Join(dir, "catstv")
+	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/catstv")
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	env := append(os.Environ(), "BEEFTV_BASE_URL="+server.URL+"/api", "BEEFTV_CLIENT_ID="+reg.ID, "BEEFTV_CLIENT_TOKEN="+token, "BEEFTV_CLIENT_TOKEN_FILE=", "BEEFTV_OWNER_TOKEN=", "BEEFTV_DESKTOP_TOKEN=")
+	env := append(os.Environ(), "CATSTV_BASE_URL="+server.URL+"/api", "CATSTV_CLIENT_ID="+reg.ID, "CATSTV_CLIENT_TOKEN="+token, "CATSTV_CLIENT_TOKEN_FILE=", "CATSTV_OWNER_TOKEN=", "CATSTV_DESKTOP_TOKEN=")
 	run := func(args ...string) []byte {
 		command := exec.CommandContext(ctx, bin, args...)
 		command.Env = env

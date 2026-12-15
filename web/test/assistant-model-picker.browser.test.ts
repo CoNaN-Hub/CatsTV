@@ -162,14 +162,14 @@ test("assistant selects grouped Codex models, saves supported effort, and exclud
 
 test("local startup ignores the old API placeholder and never polls an unconfigured account", async () => {
     saved.assistantModel = "";
-    saved.channels = [createModelChannel({ id: "beeftv", pinned: true, name: "BeefTV", baseUrl: "https://beeftv.app" })];
+    saved.channels = [createModelChannel({ id: "beeftv", pinned: true, name: "CatsTV", baseUrl: "https://beeftv.app" })];
     const page = await browser.newPage();
     let requests = 0;
     page.on("request", request => { if (request.url().includes("/beeftv/connection")) requests++; });
     try {
         await page.goto(new URL("/settings", server.url).toString(), { waitUntil: "networkidle" });
         await page.getByRole("combobox", { name: "助手模型" }).waitFor();
-        expect(await page.getByRole("region", { name: "BeefTV" }).count()).toBe(0);
+        expect(await page.getByRole("region", { name: "CatsTV" }).count()).toBe(0);
         saved.channels.push(createModelChannel({ id: "manual", name: "本机模型", baseUrl: "http://localhost:8000", models: ["chat"] }));
         await page.reload({ waitUntil: "networkidle" });
         await page.getByRole("region", { name: "本机模型" }).waitFor();
@@ -244,7 +244,7 @@ test("connected account can disconnect and expose the authorization action again
     try {
         await page.goto(new URL("/settings", server.url).toString());
         await page.getByRole("button", { name: "断开连接", exact: true }).click();
-        const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 Cat‘s TV$/ });
+        const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 Cat’s TV$/ });
         await connect.waitFor({ timeout: 5000 });
         expect(disconnectCalls).toBe(1);
         expect(connectionState).toBe("disconnected");
@@ -255,7 +255,7 @@ test("connected account can disconnect and expose the authorization action again
 test("settings retries failed connected catalog read and retains authorization default intent", async () => {
     connectionState = "disconnected"; catalogReadFailures = 0; failFirstStartCatalogRead = true;
     const page = await browser.newPage(); await page.goto(new URL("/settings", server.url).toString());
-    await page.getByRole("button", { name: "连接 Cat‘s TV", exact: true }).click();
+    await page.getByRole("button", { name: "连接 Cat’s TV", exact: true }).click();
     const retry = page.getByRole("button", { name: "重试更新模型列表" });
     await retry.waitFor(); await retry.click();
     await retry.waitFor({ state: "hidden" });

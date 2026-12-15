@@ -29,7 +29,7 @@ def digest(path):
 def download_fixture(fixture, directory):
     version = fixture['version']
     archive = directory / (version + '.zip')
-    url = f'https://github.com/glanderness/BeefTV/releases/download/{version}/BeefTV-{version}-windows-amd64.zip'
+    url = f'https://github.com/xiongrubing335100-beep/CatsTV/releases/download/{version}/CatsTV-{version}-windows-amd64.zip'
     subprocess.run(['curl.exe', '-fLsS', '--retry', '2', '--max-time', '180', url, '-o', str(archive)], check=True)
     if digest(archive) != fixture['sha256']:
         raise RuntimeError('Published fixture hash mismatch: ' + version)
@@ -67,7 +67,7 @@ def stop_installed(executable):
 
 def install_tree(root):
     result = {}
-    for name in ['BeefTV.exe', 'cli', 'agent-host', 'plugin-packages', 'media-runtime']:
+    for name in ['CatsTV.exe', 'cli', 'agent-host', 'plugin-packages', 'media-runtime']:
         path = root/name
         paths = [path] if path.is_file() else sorted(path.rglob('*')) if path.is_dir() else []
         for item in paths:
@@ -109,11 +109,11 @@ def exercise(source, candidate, version, directory, rollback=False, source_tree=
     shutil.copytree(candidate, staged)
     if rollback:
         # Structurally valid archive, but CreateProcess must reject its program.
-        (staged/'BeefTV.exe').write_bytes(b'not a Windows executable')
+        (staged/'CatsTV.exe').write_bytes(b'not a Windows executable')
     data.mkdir()
     db = data/'open_ai_canvas.db'
-    helper = directory/'BeefTV-update-helper.exe'
-    shutil.copy2(install/'BeefTV.exe', helper)
+    helper = directory/'CatsTV-update-helper.exe'
+    shutil.copy2(install/'CatsTV.exe', helper)
     token = secrets.token_hex(32)
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
@@ -121,10 +121,10 @@ def exercise(source, candidate, version, directory, rollback=False, source_tree=
     env = dict(os.environ, CANVAS_DESKTOP_DATA_DIR=str(data),
                CANVAS_DESKTOP_BACKEND_ADDR=f'127.0.0.1:{port}',
                CANVAS_DESKTOP_LAUNCH_TOKEN=token)
-    parent = subprocess.Popen([str(install/'BeefTV.exe')], env=env)
+    parent = subprocess.Popen([str(install/'CatsTV.exe')], env=env)
     request = directory/'request.json'
     request.write_text(json.dumps(dict(schema=1, parentPid=parent.pid, platform='windows-amd64',
-        targetPath=str(install/'BeefTV.exe'), stagedPath=str(staged), backupPath=str(directory/'backup'),
+        targetPath=str(install/'CatsTV.exe'), stagedPath=str(staged), backupPath=str(directory/'backup'),
         preparedPath=str(directory/'prepared'), resultPath=str(directory/'result.json'), waitTimeoutSec=180)), encoding='utf-8')
     process = None
     try:
@@ -137,7 +137,7 @@ def exercise(source, candidate, version, directory, rollback=False, source_tree=
             source_tree = install_tree(source)
         if not rollback and candidate_tree is None:
             candidate_tree = install_tree(candidate)
-        process = subprocess.Popen([str(helper), '--beeftv-update-helper', str(request)], env=env)
+        process = subprocess.Popen([str(helper), '--catstv-update-helper', str(request)], env=env)
         wait_until(lambda: (directory/'prepared').exists() or process.poll() is not None, 30)
         if not (directory/'prepared').exists():
             raise RuntimeError((directory/'result.json').read_text(encoding='utf-8'))
@@ -161,7 +161,7 @@ def exercise(source, candidate, version, directory, rollback=False, source_tree=
         wait_ready(port, token, version)
         verify_product_rows(db)
         identity = hashlib.sha256(os.path.normpath(str(data)).lower().encode()).hexdigest()
-        runtime_path = Path(os.environ['USERPROFILE'])/'.beeftv'/'runtime'/(identity+'.json')
+        runtime_path = Path(os.environ['USERPROFILE'])/'.catstv'/'runtime'/(identity+'.json')
         runtime = json.loads(runtime_path.read_text(encoding='utf-8'))
         if runtime['version'] != version or runtime['baseUrl'] != f'http://127.0.0.1:{port}/api':
             raise RuntimeError('Wrong application version started')
@@ -173,7 +173,7 @@ def exercise(source, candidate, version, directory, rollback=False, source_tree=
             process.wait(timeout=10)
         primary_error = sys.exc_info()[1]
         try:
-            stop_installed(install/'BeefTV.exe')
+            stop_installed(install/'CatsTV.exe')
             parent.wait(timeout=10)
         except Exception as cleanup_error:
             if primary_error is not None:
@@ -193,7 +193,7 @@ def main():
     fixtures = json.loads(Path(__file__).with_name('windows-upgrade-fixtures.json').read_text())
     receipts = []
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='BeefTV-upgrade-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='CatsTV-upgrade-') as temporary:
         # Windows TEMP can contain an 8.3 alias; CIM reports full executable paths.
         root = Path(temporary).resolve()
         candidate = root/'candidate'

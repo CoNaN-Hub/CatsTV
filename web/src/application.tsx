@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "antd/dist/reset.css";
 import "./styles/globals.css";
-import "./styles/beeftv-local-overrides.css";
+import "./styles/catstv-local-overrides.css";
 import "@/lib/plugins/builtin";
 import { RouterProvider } from "react-router";
 

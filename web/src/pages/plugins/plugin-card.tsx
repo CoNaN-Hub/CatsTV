@@ -2,10 +2,10 @@ import { Cloud, ImagePlus, Library, Plug, Workflow } from "lucide-react";
 import type { PluginCardProps } from "@/lib/plugins/plugin-types";
 
 const pluginIcons = new Map([
-    ["beeftv-plugin-comfyui", Workflow],
-    ["beeftv-plugin-runninghub", Cloud],
-    ["beeftv-plugin-eagle-asset-connector", Library],
-    ["beeftv-plugin-media-conversion", ImagePlus],
+    ["catstv-plugin-comfyui", Workflow],
+    ["catstv-plugin-runninghub", Cloud],
+    ["catstv-plugin-eagle-asset-connector", Library],
+    ["catstv-plugin-media-conversion", ImagePlus],
 ]);
 
 export function PluginCard({ pluginId, name, description, sourceLabel, status, onOpen, openLabel, icon, actions, children, "data-testid": testId }: PluginCardProps & { pluginId?: string }) {

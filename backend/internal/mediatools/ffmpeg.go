@@ -61,7 +61,7 @@ func cachedFFmpegListing(cache *sync.Map, bin, flag string) string {
 	if value, ok := cache.Load(key); ok {
 		return value.(string)
 	}
-	tmpDir, err := os.MkdirTemp("", "beeftv-ffmpeg-caps-")
+	tmpDir, err := os.MkdirTemp("", "catstv-ffmpeg-caps-")
 	if err != nil {
 		return ""
 	}

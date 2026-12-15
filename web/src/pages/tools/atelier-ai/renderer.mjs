@@ -24,7 +24,7 @@ function makeModelConfig(mode, model) {
         supportsMotionReference: model.supportsMotionReference,
         supportsMotionControl: model.supportsMotionControl,
         supportsVideoAudio: model.supportsVideoAudio,
-        beeftv: true,
+        catstv: true,
     };
 }
 
@@ -290,7 +290,7 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
 
     async function splitArtwork({ channel, imageUrl, layerCount = 4, prompt, signal, onStatus, width, height }) {
         const imageConfig = modelConfigs.find(config => config.id === channel && config.type === "Image" && config.supportsImageLayers);
-        if (!imageConfig || imageConfig.supportsImageReference === false) throw new Error("请在 Cat‘s TV 中配置支持图层拆分的模型。");
+        if (!imageConfig || imageConfig.supportsImageReference === false) throw new Error("请在 Cat’s TV 中配置支持图层拆分的模型。");
         if (imageUrl instanceof Blob && !width) {
             const image = await createImageBitmap(imageUrl);
             width = image.width;
@@ -334,7 +334,7 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
             const candidates = modelConfigs.filter((config) => config.supportsMotionControl || config.supportsMotionReference);
             const config = candidates.find((item) => item.id === model)
                 || candidates.find((item) => item.supportsMotionControl) || candidates[0];
-            if (!config) throw new Error("请先启用同时支持参考图与参考视频的 Cat‘s TV 视频模型。");
+            if (!config) throw new Error("请先启用同时支持参考图与参考视频的 Cat’s TV 视频模型。");
             const motion = motionOptions(config, settings, prompt);
             model = motion.model;
             prompt = motion.prompt;
@@ -371,7 +371,7 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
                     ...(index > 0 ? { id: crypto.randomUUID() } : {}),
                     url: outputUrl(media),
                     remoteTaskId: result.task.id,
-                    beeftvResourceId: media.resourceId,
+                    catstvResourceId: media.resourceId,
                     status: "completed",
                     progress: 100,
                     width: media.width,

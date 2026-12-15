@@ -3,8 +3,8 @@ import { scopedLocalStorage } from "@/lib/user-scope";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { downloadBrowserMediaSafely } from "@/services/desktop-media-save";
 
-export const AUTO_DOWNLOAD_GENERATED_MEDIA_KEY = "beeftv.autoDownloadGeneratedMedia";
-export const AUTO_DOWNLOADED_TASK_IDS_SESSION_KEY = "beeftv.autoDownloadedTaskIds";
+export const AUTO_DOWNLOAD_GENERATED_MEDIA_KEY = "catstv.autoDownloadGeneratedMedia";
+export const AUTO_DOWNLOADED_TASK_IDS_SESSION_KEY = "catstv.autoDownloadedTaskIds";
 const MAX_TRACKED_TASK_IDS = 500;
 
 const inMemoryDownloadedTaskIds = new Set<string>();

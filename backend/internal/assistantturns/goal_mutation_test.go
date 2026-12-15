@@ -97,7 +97,7 @@ func TestGoalAmendmentSuppliesCurrentTaskIntentOnEveryClaim(t *testing.T) {
 }
 
 func TestGoalPrerequisiteWaitsLocallyAndPreservesCompletedRows(t *testing.T) {
-	t.Setenv("BEEFTV_GOAL_MAX_CONCURRENCY", "3")
+	t.Setenv("CATSTV_GOAL_MAX_CONCURRENCY", "3")
 	fx := openTurnFixture(t)
 	openGoalSource(t, fx, continuationSource, assistantturns.PermissionCanvas)
 	project := createCoreGoal(t, fx, []assistantturns.GoalTaskSpec{

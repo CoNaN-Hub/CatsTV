@@ -7,7 +7,7 @@ import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "../s
 function fixtureConfig() {
     const channel = createModelChannel({
         id: "beeftv",
-        name: "BeefTV",
+        name: "CatsTV",
         scope: "system",
         pinned: true,
         credentialRef: "beeftv",

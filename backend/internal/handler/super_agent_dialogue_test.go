@@ -14,10 +14,10 @@ import (
 // Only the model transport is scripted, including the choice of roles.
 func TestGoalOpenTeamDialogue(t *testing.T) {
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "team-dialogue")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "16")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "team-dialogue")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "16")
 	first := true
 	asked, answered, resumed := false, false, false
 	cli := &codexEval{Model: "model-a", Limit: 16, fixture: true, run: func(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {

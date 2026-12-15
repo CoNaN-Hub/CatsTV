@@ -12,10 +12,10 @@ function plugin(id: string, source: string, kind: "protocol" | "application" = "
 describe("installed plugin catalog", () => {
     const system = [
         plugin("editor-shell", "official"),
-        plugin("beeftv-plugin-market", "official", "application", "disabled"),
-        plugin("beeftv-plugin-ll2", "bundled", "protocol"),
-        plugin("beeftv-plugin-ysdui", "system", "protocol"),
-        plugin("beeftv-plugin-infistar", "official", "protocol", "disabled"),
+        plugin("catstv-plugin-market", "official", "application", "disabled"),
+        plugin("catstv-plugin-ll2", "bundled", "protocol"),
+        plugin("catstv-plugin-ysdui", "system", "protocol"),
+        plugin("catstv-plugin-infistar", "official", "protocol", "disabled"),
         plugin("new-partner", "official", "protocol"),
     ];
     const user = [

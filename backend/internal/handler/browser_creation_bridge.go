@@ -72,7 +72,7 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 			return
 		}
 		c.Header("Access-Control-Allow-Origin", browserCreationOrigin)
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Beeftv-Creation-Settings")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Catstv-Creation-Settings")
 		c.Header("Access-Control-Allow-Methods", "POST, OPTIONS")
 		c.Header("Access-Control-Allow-Private-Network", "true")
 		c.Header("Cache-Control", "no-store")
@@ -125,7 +125,7 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 	worker.POST("/result/:id/:outcome", func(c *gin.Context) {
 		body := http.MaxBytesReader(c.Writer, c.Request.Body, localcreation.BrowserResultLimit+1)
 		var settings *localcreation.CreationSettings
-		if header := c.GetHeader("X-Beeftv-Creation-Settings"); header != "" {
+		if header := c.GetHeader("X-Catstv-Creation-Settings"); header != "" {
 			decoded, err := url.PathUnescape(header)
 			if len(header) > 2048 || err != nil || json.Unmarshal([]byte(decoded), &settings) != nil {
 				respondBrowserCreation(c, nil, localcreation.ErrInvalidRequest)

@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import { expect, test } from "bun:test";
-import { beefTVVideoContract } from "../src/lib/beeftv-video-contracts";
+import { catsTVVideoContract } from "../src/lib/catstv-video-contracts";
 import { sanitizeVideoPriceQuote, videoPricingDisplayLines } from "../src/lib/video-pricing";
 import { SYSTEM_PROMPT } from "../../agent-host/system-prompt.mjs";
 
 test("H3 preserves CNY seconds and 768p without accepting unverified model aliases", () => {
-    expect(beefTVVideoContract("minimax-h3-max-turbo")?.protocol).toBe("newapi-channel-2");
-    expect(beefTVVideoContract("minimax-h3-max")?.protocol).toBe("newapi-channel-2");
-    expect(beefTVVideoContract("minimax-h3")?.protocol).toBe("newapi-channel-2");
-    expect(beefTVVideoContract("minimax-h3-max-turbo-other")).toBeUndefined();
+    expect(catsTVVideoContract("minimax-h3-max-turbo")?.protocol).toBe("newapi-channel-2");
+    expect(catsTVVideoContract("minimax-h3-max")?.protocol).toBe("newapi-channel-2");
+    expect(catsTVVideoContract("minimax-h3")?.protocol).toBe("newapi-channel-2");
+    expect(catsTVVideoContract("minimax-h3-max-turbo-other")).toBeUndefined();
     const price = {currency: "CNY", mode: "seconds", rates: {"768p": {output: 0.2441304, reference_video: 0}}};
     expect(sanitizeVideoPriceQuote(price)).toEqual(price);
     expect(videoPricingDisplayLines(price)).toEqual(["768p：¥0.2441 / 秒"]);

@@ -89,7 +89,7 @@ func (s *AssistantConfigSnapshot) Decode(data []byte) error {
 
 // ManagedCredentialLookup fills hosted-channel secrets that are not stored in
 // the local snapshot. The lookup is supplied by app; this domain never imports
-// beeftv.
+// catstv.
 type ManagedCredentialLookup func(channelID, credentialRef, baseURL string) (apiKey, resolvedBaseURL string, ok bool)
 
 func SplitModelKey(value string) (channelID, modelID string) {

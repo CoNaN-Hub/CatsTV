@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	beefapi "infinite-canvas/backend/internal/beeftv"
+	beefapi "infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -107,7 +107,7 @@ func TestAssistantManagedVideoRestoresCapabilitiesBeforeEnvelope(t *testing.T) {
 				if err := db.Create(attempt).Error; err != nil {
 					t.Fatal(err)
 				}
-				ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{BeefTVVideoBaseURL: server.URL})
+				ctx := generation.WithEndpoints(context.Background(), generation.Endpoints{CatsTVVideoBaseURL: server.URL})
 				ctx = svc.bindGenerationRuntime(ctx, generation.CallMeta{UserID: stored.UserID, TaskID: stored.ID, TaskType: stored.Type})
 				ctx = context.WithValue(withProviderSubmissionKey(ctx, attempt), imageTaskContext{}, *stored)
 				runtime, _ := generation.RuntimeFromContext(ctx)

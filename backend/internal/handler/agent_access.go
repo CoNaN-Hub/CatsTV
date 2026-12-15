@@ -23,7 +23,7 @@ func requireOwner(c *gin.Context, dirs ownerCredentialDirs) bool {
 		fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求"))
 		return false
 	}
-	if !agentops.OwnerTokenMatches(dirs.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
+	if !agentops.OwnerTokenMatches(dirs.DataDir(), strings.TrimSpace(c.GetHeader("X-Catstv-Owner"))) {
 		fail(c, http.StatusForbidden, app.BadAuthRequest("该操作需要 owner 凭据"))
 		return false
 	}

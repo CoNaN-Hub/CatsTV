@@ -18,7 +18,7 @@ $media = & (Join-Path $PSScriptRoot "assert-media-runtime-windows.ps1") -Runtime
 
 $commit = "4f5ae23172ba60fd7bc11ef671cca678842c7072"
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
-$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("beeftv-depth-build-" + [guid]::NewGuid().ToString("N"))
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("catstv-depth-build-" + [guid]::NewGuid().ToString("N"))
 $runtime = Join-Path $scratch "runtime"
 $destination = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
 New-Item -ItemType Directory -Path $runtime -Force | Out-Null

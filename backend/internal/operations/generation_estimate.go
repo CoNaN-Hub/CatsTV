@@ -8,17 +8,17 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/pricing"
 )
 
-// ServerPricingEstimator calls the authoritative BeefTV pricing estimate API
-// when a live BeefTV connection is active. Callers that do not implement it
+// ServerPricingEstimator calls the authoritative CatsTV pricing estimate API
+// when a live CatsTV connection is active. Callers that do not implement it
 // fall back to local catalog pricing.
 type ServerPricingEstimator interface {
-	EstimateServerPricing(ctx context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error)
+	EstimateServerPricing(ctx context.Context, req catstv.PricingEstimateRequest) (catstv.PricingEstimateResponse, error)
 }
 
 const serverPricingEstimateTimeout = 3 * time.Second
@@ -73,7 +73,7 @@ type preparedEstimateTarget struct {
 	request   pricing.Target
 }
 
-// EstimateGenerationCost prices planned targets. For official BeefTV channel
+// EstimateGenerationCost prices planned targets. For official CatsTV channel
 // targets it prefers the authoritative server POST /v1/pricing/estimate API
 // when available, falling back seamlessly to the saved local catalog when
 // offline, unconfigured, or for BYOK channels.
@@ -84,15 +84,15 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 	}
 	prepared := make([]preparedEstimateTarget, len(targets))
 	serverIndices := make([]int, 0, len(targets))
-	serverTargets := make([]beeftv.PricingEstimateTarget, 0, len(targets))
+	serverTargets := make([]catstv.PricingEstimateTarget, 0, len(targets))
 	for i, target := range targets {
 		item := prepareEstimateTarget(catalog, target)
 		prepared[i] = item
-		managedBeefTV := item.channelID == beeftv.ChannelID
-		if item.found && item.model.ManagedBeefTV != nil {
-			managedBeefTV = *item.model.ManagedBeefTV
+		managedCatsTV := item.channelID == catstv.ChannelID
+		if item.found && item.model.ManagedCatsTV != nil {
+			managedCatsTV = *item.model.ManagedCatsTV
 		}
-		if managedBeefTV && item.shortKey != "" && (catalog == nil || item.found) {
+		if managedCatsTV && item.shortKey != "" && (catalog == nil || item.found) {
 			modelKey := item.shortKey
 			if item.found && strings.TrimSpace(item.model.ModelKey) != "" {
 				_, key := splitEstimateModelKey(item.model.ModelKey)
@@ -101,7 +101,7 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 				}
 			}
 			serverIndices = append(serverIndices, i)
-			serverTargets = append(serverTargets, beeftv.PricingEstimateTarget{
+			serverTargets = append(serverTargets, catstv.PricingEstimateTarget{
 				Model:           modelKey,
 				Kind:            item.request.Kind,
 				Size:            item.request.Size,
@@ -123,7 +123,7 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 	if len(serverTargets) > 0 {
 		if estimator, ok := domain.(ServerPricingEstimator); ok && estimator != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), serverPricingEstimateTimeout)
-			resp, err := estimator.EstimateServerPricing(ctx, beeftv.PricingEstimateRequest{Targets: serverTargets})
+			resp, err := estimator.EstimateServerPricing(ctx, catstv.PricingEstimateRequest{Targets: serverTargets})
 			cancel()
 			if err == nil && len(resp.Items) == len(serverIndices) {
 				for j, idx := range serverIndices {
@@ -205,7 +205,7 @@ func estimatePreparedTarget(item preparedEstimateTarget) pricing.Estimate {
 		table = pricing.FromVideoQuote(item.model.VideoPricing)
 	}
 	if table == nil {
-		if item.channelID != beeftv.ChannelID {
+		if item.channelID != catstv.ChannelID {
 			return pricing.Unknown("自带 Key 的渠道暂无价格，按该渠道实际计费")
 		}
 		return pricing.Unknown("这个模型暂无价格")

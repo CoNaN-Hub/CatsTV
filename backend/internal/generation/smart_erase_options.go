@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 )
 
 const (
@@ -423,10 +423,10 @@ func ValidateSubtitleEraseInput(input Input) error {
 	return err
 }
 
-func toBeefTVSubtitleRegion(region *SubtitleEraseRegion) *beeftv.SubtitleEraseRegion {
+func toCatsTVSubtitleRegion(region *SubtitleEraseRegion) *catstv.SubtitleEraseRegion {
 	clamped := clampNormalizedSmartEraseRegion(region)
 	if clamped == nil {
 		return nil
 	}
-	return &beeftv.SubtitleEraseRegion{X: clamped.X, Y: clamped.Y, Width: clamped.Width, Height: clamped.Height}
+	return &catstv.SubtitleEraseRegion{X: clamped.X, Y: clamped.Y, Width: clamped.Width, Height: clamped.Height}
 }

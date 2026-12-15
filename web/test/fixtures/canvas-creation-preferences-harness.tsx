@@ -40,7 +40,7 @@ const builtinNames: Record<string, string> = {
     "kling-video-v3": "TokenHub 可灵 V3",
 };
 const builtin = createModelChannel({
-    id: "beeftv", name: "BeefTV", pinned: true, credentialRef: "beeftv", hasApiKey: true,
+    id: "beeftv", name: "CatsTV", pinned: true, credentialRef: "beeftv", hasApiKey: true,
     models: Object.keys(builtinNames),
     modelProfiles: Object.entries(builtinNames).map(([model, displayName]) => ({ ...channel.modelProfiles[0]!, model, displayName })),
 });

@@ -69,7 +69,7 @@ const text = (message) => typeof message.content === 'string' ? message.content 
 const userText = (payload) => payload.messages.filter((m) => m.role === 'user').map(text).join('\n');
 const systemText = (payload) => payload.messages.filter((m) => m.role === 'system' || m.role === 'developer').map(text).join('\n');
 const count = (haystack, needle) => haystack.split(needle).length - 1;
-const temp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beeftv-skills-${name}-`));
+const temp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `catstv-skills-${name}-`));
 
 test('active rules survive restart; fresh reselect re-reads while the same request retry stays idempotent', { timeout: 60000 }, async () => {
   const directory = temp('transcript');
@@ -82,8 +82,8 @@ test('active rules survive restart; fresh reselect re-reads while the same reque
     const one = fixture.payloads.at(-1);
     assert.match(userText(one), /<skill name="短剧资产分批" version="1" skillId="batches"/);
     assert.match(userText(one), /第一步：只做 4 张竖版角色图[\s\S]*<\/skill>\n\n按技能做角色图/);
-    assert.doesNotMatch(systemText(one), /beeftv_active_skills/, 'system header must not carry active_skills');
-    assert.match(systemText(one), /<instructions>[\s\S]*<beeftv_skill_catalog>[\s\S]*<available_skills>[\s\S]*<id>catalog-only<\/id>/);
+    assert.doesNotMatch(systemText(one), /catstv_active_skills/, 'system header must not carry active_skills');
+    assert.match(systemText(one), /<instructions>[\s\S]*<catstv_skill_catalog>[\s\S]*<available_skills>[\s\S]*<id>catalog-only<\/id>/);
     assert(fixture.reads.length>=3,'selection, section and dispatch each validate the pin');
     const beforeRetry=fixture.reads.length;
     const retry=await fixture.store.submit(entry,{turnId:'turn-1',content:'按技能做角色图',userText:'按技能做角色图',skills:[batches]});
@@ -457,14 +457,14 @@ test('official close interrupts live work without committing a false skill failu
 
 test('thinking level defaults to low, honours the env, and reaches existing conversations on their next turn', { timeout: 60000 }, async () => {
   assert.equal(agentThinkingLevel({}), 'low');
-  assert.equal(agentThinkingLevel({ BEEFTV_AGENT_THINKING: 'HIGH' }), 'high');
-  assert.equal(agentThinkingLevel({ BEEFTV_AGENT_THINKING: 'off' }), 'off');
-  assert.equal(agentThinkingLevel({ BEEFTV_AGENT_THINKING: 'xhigh' }), 'low');
+  assert.equal(agentThinkingLevel({ CATSTV_AGENT_THINKING: 'HIGH' }), 'high');
+  assert.equal(agentThinkingLevel({ CATSTV_AGENT_THINKING: 'off' }), 'off');
+  assert.equal(agentThinkingLevel({ CATSTV_AGENT_THINKING: 'xhigh' }), 'low');
   const directory = temp('thinking');
   let fixture;
-  const previous = process.env.BEEFTV_AGENT_THINKING;
+  const previous = process.env.CATSTV_AGENT_THINKING;
   try {
-    delete process.env.BEEFTV_AGENT_THINKING;
+    delete process.env.CATSTV_AGENT_THINKING;
     fixture = await skillFixture(directory);
     const entry = await fixture.store.createSession('canvas');
     const first = await fixture.store.submit(entry, { turnId: 'turn-1', content: '你好', userText: '你好' });
@@ -477,14 +477,14 @@ test('thinking level defaults to low, honours the env, and reaches existing conv
     assert.equal((await fixture.store.wait(off, second)).error, null);
     assert.equal(fixture.payloads.at(-1).reasoning_effort, undefined);
     await fixture.close();
-    process.env.BEEFTV_AGENT_THINKING = 'medium';
+    process.env.CATSTV_AGENT_THINKING = 'medium';
     fixture = await skillFixture(directory);
     const medium = await fixture.store.ensureSession('canvas', entry.sessionId);
     const third = await fixture.store.submit(medium, { turnId: 'turn-3', content: '继续', userText: '继续' });
     assert.equal((await fixture.store.wait(medium, third)).error, null);
     assert.equal(fixture.payloads.at(-1).reasoning_effort, 'medium');
   } finally {
-    if (previous === undefined) delete process.env.BEEFTV_AGENT_THINKING; else process.env.BEEFTV_AGENT_THINKING = previous;
+    if (previous === undefined) delete process.env.CATSTV_AGENT_THINKING; else process.env.CATSTV_AGENT_THINKING = previous;
     await fixture?.close(); fs.rmSync(directory, { recursive: true, force: true });
   }
 });

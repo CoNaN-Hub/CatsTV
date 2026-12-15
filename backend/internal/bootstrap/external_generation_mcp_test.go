@@ -38,14 +38,14 @@ func TestExternalMCPGenerationApprovalAndReceipt(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	bin := filepath.Join(t.TempDir(), "beeftv")
-	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/beeftv")
+	bin := filepath.Join(t.TempDir(), "catstv")
+	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/catstv")
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	command := exec.CommandContext(ctx, bin, "mcp", "serve")
-	command.Env = append(os.Environ(), "BEEFTV_BASE_URL="+server.URL+"/api", "BEEFTV_CLIENT_ID="+reg.ID, "BEEFTV_CLIENT_TOKEN="+token, "BEEFTV_CLIENT_TOKEN_FILE=", "BEEFTV_OWNER_TOKEN=", "BEEFTV_DESKTOP_TOKEN=")
+	command.Env = append(os.Environ(), "CATSTV_BASE_URL="+server.URL+"/api", "CATSTV_CLIENT_ID="+reg.ID, "CATSTV_CLIENT_TOKEN="+token, "CATSTV_CLIENT_TOKEN_FILE=", "CATSTV_OWNER_TOKEN=", "CATSTV_DESKTOP_TOKEN=")
 	client := mcp.NewClient(&mcp.Implementation{Name: "generation-fixture", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
 	if err != nil {

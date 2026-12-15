@@ -163,16 +163,16 @@ func (a *DesktopApp) RuntimeConfig() DesktopRuntimeConfig {
 	}
 }
 
-func (a *DesktopApp) OpenBeefTVGitHub() error {
+func (a *DesktopApp) OpenCatsTVGitHub() error {
 	ctx, err := a.dialogContext()
 	if err != nil {
 		return err
 	}
-	wailsruntime.BrowserOpenURL(ctx, "https://github.com/glanderness/BeefTV")
+	wailsruntime.BrowserOpenURL(ctx, "https://github.com/xiongrubing335100-beep/CatsTV")
 	return nil
 }
 
-func (a *DesktopApp) OpenBeefTVWebsite() error {
+func (a *DesktopApp) OpenCatsTVWebsite() error {
 	ctx, err := a.dialogContext()
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (a *DesktopApp) OpenBeefTVWebsite() error {
 	return nil
 }
 
-func (a *DesktopApp) OpenBeefTVX() error {
+func (a *DesktopApp) OpenCatsTVX() error {
 	ctx, err := a.dialogContext()
 	if err != nil {
 		return err
@@ -420,8 +420,8 @@ func (h desktopAssetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					request.Host = "127.0.0.1"
 				}
 				request.Header.Set("X-Desktop-Token", rt.LaunchToken())
-				if uiToken := rt.UIBootstrapToken(); uiToken != "" && request.Header.Get("X-Beeftv-UI-Bootstrap") == "" && shouldInjectUIBootstrapToken(r) {
-					request.Header.Set("X-Beeftv-UI-Bootstrap", uiToken)
+				if uiToken := rt.UIBootstrapToken(); uiToken != "" && request.Header.Get("X-Catstv-UI-Bootstrap") == "" && shouldInjectUIBootstrapToken(r) {
+					request.Header.Set("X-Catstv-UI-Bootstrap", uiToken)
 				}
 				rt.Handler().ServeHTTP(w, request)
 				return

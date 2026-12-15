@@ -61,11 +61,11 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 	env.assistantHost.TestingUseOwnedEndpoint(hostURL, assistantTestNonce, "")
 	host := exec.CommandContext(ctx, "node", filepath.Join(root, "agent-host/server.mjs"))
 	dataDir := t.TempDir()
-	host.Env = append(os.Environ(), "BEEFTV_AGENT_PORT="+fmt.Sprint(addr.Port), "BEEFTV_AGENT_INSTANCE_NONCE="+assistantTestNonce,
-		"BEEFTV_AGENT_DATA_DIR="+dataDir, "BEEFTV_OPS_URL="+backend.URL+"/api", "BEEFTV_AGENT_BASE_URL="+providerURL+"/v1",
-		"BEEFTV_AGENT_MODEL=synthetic", "BEEFTV_AGENT_GOAL_REVIEWER_MODEL=synthetic-review",
-		"BEEFTV_AGENT_API=openai-completions", "BEEFTV_AGENT_API_KEY=fixture-only",
-		"BEEFTV_AGENT_TOTAL_REQUEST_BUDGET=0", "BEEFTV_AGENT_MAX_REQUESTS_PER_TURN=8")
+	host.Env = append(os.Environ(), "CATSTV_AGENT_PORT="+fmt.Sprint(addr.Port), "CATSTV_AGENT_INSTANCE_NONCE="+assistantTestNonce,
+		"CATSTV_AGENT_DATA_DIR="+dataDir, "CATSTV_OPS_URL="+backend.URL+"/api", "CATSTV_AGENT_BASE_URL="+providerURL+"/v1",
+		"CATSTV_AGENT_MODEL=synthetic", "CATSTV_AGENT_GOAL_REVIEWER_MODEL=synthetic-review",
+		"CATSTV_AGENT_API=openai-completions", "CATSTV_AGENT_API_KEY=fixture-only",
+		"CATSTV_AGENT_TOTAL_REQUEST_BUDGET=0", "CATSTV_AGENT_MAX_REQUESTS_PER_TURN=8")
 	var logs bytes.Buffer
 	host.Stdout, host.Stderr = &logs, &logs
 	if err := host.Start(); err != nil {
@@ -83,7 +83,7 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.Header.Set("X-Beeftv-Instance-Nonce", assistantTestNonce)
+	probe.Header.Set("X-Catstv-Instance-Nonce", assistantTestNonce)
 	for {
 		response, err := client.Do(probe)
 		if err == nil {
@@ -252,12 +252,12 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 	soundNode["metadata"].(map[string]any)["content"] = manualText
 	router := gin.New()
 	router.Use(RuntimeDependenciesMiddleware(RuntimeDependencies{DesktopTrust: func(r *http.Request) bool {
-		return r.Header.Get("X-Desktop-Token") == "test-launch" && r.Header.Get("X-Beeftv-UI-Bootstrap") == "test-ui"
+		return r.Header.Get("X-Desktop-Token") == "test-launch" && r.Header.Get("X-Catstv-UI-Bootstrap") == "test-ui"
 	}}))
 	RegisterAgentOpsRoutes(router.Group("/api"), env.service, agentops.NewStore(env.service.Database()), env.clients)
 	params, _ := json.Marshal(map[string]any{"canvasId": env.canvasID, "baseRevision": revision, "upsertNodes": []any{soundNode}})
 	code, saved := postOps(t, router, "canvas.document.patch", "manual-sound-edit", map[string]string{
-		"X-Desktop-Token": "test-launch", "X-Beeftv-UI-Bootstrap": "test-ui",
+		"X-Desktop-Token": "test-launch", "X-Catstv-UI-Bootstrap": "test-ui",
 	}, string(params))
 	if code != http.StatusOK {
 		t.Fatalf("manual save failed: %d %s", code, saved)
@@ -343,7 +343,7 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 		seed, _ := json.Marshal(map[string]any{"canvasId": env.canvasID, "baseRevision": currentRevision,
 			"upsertNodes": []any{startSound, startShots, startLook}})
 		if status, body := postOps(t, router, "canvas.document.patch", "seed-layout-positions", map[string]string{
-			"X-Desktop-Token": "test-launch", "X-Beeftv-UI-Bootstrap": "test-ui",
+			"X-Desktop-Token": "test-launch", "X-Catstv-UI-Bootstrap": "test-ui",
 		}, string(seed)); status != http.StatusOK {
 			t.Fatalf("seed layout: %d %s", status, body)
 		}
@@ -424,7 +424,7 @@ func TestSuperAgentDeliversReviewedWorkToCanvas(t *testing.T) {
 			"upsertNodes": []any{map[string]any{"id": id, "type": "text", "title": title,
 				"position": map[string]int{"x": 503, "y": 71}, "width": 341, "height": 192}}})
 		if status, body := postOps(t, router, "canvas.document.patch", "seed-handoff-card", map[string]string{
-			"X-Desktop-Token": "test-launch", "X-Beeftv-UI-Bootstrap": "test-ui",
+			"X-Desktop-Token": "test-launch", "X-Catstv-UI-Bootstrap": "test-ui",
 		}, string(seed)); status != http.StatusOK {
 			t.Fatalf("seed handoff: %d %s", status, body)
 		}

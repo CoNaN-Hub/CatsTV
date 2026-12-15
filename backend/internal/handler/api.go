@@ -62,7 +62,7 @@ func RegisterDesktopCanvasAPIWithDependencies(api *gin.RouterGroup, svc CanvasAP
 
 // registerDesktopCanvasAPI is deliberately a separate call graph. Keeping the
 // local composition root free of runtime profile branches lets the Go linker
-// discard hosted handlers and their SaaS-only service methods from BeefTV.
+// discard hosted handlers and their SaaS-only service methods from CatsTV.
 func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, dependencies RuntimeDependencies) {
 	if isNilService(svc) {
 		svc = nil
@@ -74,7 +74,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	api.Use(SupportTracingMiddleware(svc))
 	RegisterOpenAPIRoutes(api)
 	RegisterWorkspaceRoutes(api, svc)
-	RegisterBeefTVConnectionRoutes(api, svc)
+	RegisterCatsTVConnectionRoutes(api, svc)
 	RegisterDesktopAppearanceRoutes(api, svc)
 	RegisterDesktopFeatureAvailabilityRoutes(api, svc)
 	// 旧内置 Agent 已从产品运行面退场：这里不再注册 /agent/*，运行、审批和记忆入口

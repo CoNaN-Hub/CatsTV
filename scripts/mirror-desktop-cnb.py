@@ -14,7 +14,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 REPO = "beeftv-downloads/desktop"
-GITHUB = "https://api.github.com/repos/glanderness/BeefTV/releases/tags/"
+GITHUB = "https://api.github.com/repos/xiongrubing335100-beep/CatsTV/releases/tags/"
 START = f"https://api.cnb.cool/{REPO}/-/build/start"
 PUBLIC = f"https://cnb.cool/{REPO}/-/releases/download/"
 PLATFORMS = {
@@ -26,7 +26,7 @@ DEPTH_MODEL_VERSION = "v1.5.5"
 DEPTH_MODEL_NAME = "video_depth_anything_vits.pth"
 DEPTH_MODEL_SIZE = 116440756
 DEPTH_MODEL_SHA256 = "13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609"
-DEPTH_RECORD_NAME = "beeftv-depth-mirror.json"
+DEPTH_RECORD_NAME = "catstv-depth-mirror.json"
 RESUME_PREFIX_BYTES = 16 * 1024 * 1024
 ZIP_VERIFY_WORKERS = 4
 # The hourly CNB job retries a failed sync, so waiting must outlast one full retry.
@@ -57,7 +57,7 @@ class TriggerUncertain(RuntimeError):
 
 
 def request_json(url, payload=None, token=None):
-    headers = {"Accept": "application/json", "User-Agent": "BeefTV-Release-Mirror"}
+    headers = {"Accept": "application/json", "User-Agent": "CatsTV-Release-Mirror"}
     if token:
         if url != START:
             raise RuntimeError("Refusing to send the trigger credential to another endpoint")
@@ -89,20 +89,20 @@ def request_json(url, payload=None, token=None):
 
 
 def _expected_release_asset(release, version, platform, suffix, kind):
-    name = f"BeefTV-{version}-{platform}{suffix}"
+    name = f"CatsTV-{version}-{platform}{suffix}"
     matches = [asset for asset in release.get("assets", []) if asset.get("name") == name]
     if len(matches) != 1:
         raise RuntimeError(f"Missing or duplicate official {kind}: {platform}")
     asset = matches[0]
     if (asset.get("state") != "uploaded" or type(asset.get("size")) is not int or not 1 < asset["size"] <= 2 * 1024 ** 3
             or not re.fullmatch(r"sha256:[a-f0-9]{64}", asset.get("digest") or "")
-            or asset.get("browser_download_url") != f"https://github.com/glanderness/BeefTV/releases/download/{version}/{name}"):
+            or asset.get("browser_download_url") != f"https://github.com/xiongrubing335100-beep/CatsTV/releases/download/{version}/{name}"):
         raise RuntimeError(f"Invalid official {kind} metadata: {platform}")
     return {"platform": platform, "name": name, "size": asset["size"], "sha256": asset["digest"][7:]}
 
 
 def expected_installers(release, version):
-    source = f"https://github.com/glanderness/BeefTV/releases/tag/{version}"
+    source = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
     return [_expected_release_asset(release, version, platform, suffix, "installer")
@@ -110,7 +110,7 @@ def expected_installers(release, version):
 
 
 def expected_zips(release, version):
-    source = f"https://github.com/glanderness/BeefTV/releases/tag/{version}"
+    source = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
     return [_expected_release_asset(release, version, platform, ".zip", "updater zip")
@@ -118,10 +118,10 @@ def expected_zips(release, version):
 
 
 def expected_deltas(release, version):
-    source = f"https://github.com/glanderness/BeefTV/releases/tag/{version}"
+    source = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
-    pattern = re.compile(rf"^BeefTV-{re.escape(version)}-({'|'.join(map(re.escape, PLATFORMS))})-from-(v\d+\.\d+\.\d+)\.delta\.zip$")
+    pattern = re.compile(rf"^CatsTV-{re.escape(version)}-({'|'.join(map(re.escape, PLATFORMS))})-from-(v\d+\.\d+\.\d+)\.delta\.zip$")
     from_versions = sorted({
         m.group(2) for asset in release.get("assets", [])
         if isinstance(asset, dict) and (m := pattern.match(asset.get("name") or ""))
@@ -156,7 +156,7 @@ def _verify_cnb_zip(version, item, opener=None):
         (f"bytes={prefix}-", f"bytes {prefix}-{total - 1}/{total}", total - prefix),
     ]:
         req = urllib.request.Request(url, headers={
-            "User-Agent": f"BeefTV-Desktop-Updater/{version}",
+            "User-Agent": f"CatsTV-Desktop-Updater/{version}",
             "Range": range_header,
             "Cache-Control": "no-cache",
         })
@@ -210,7 +210,7 @@ def _expected_tag_asset(release, tag, name, allow_pinned_model=False):
     if len(matches) != 1:
         raise RuntimeError(f"Missing or duplicate official depth asset: {name}")
     asset = matches[0]
-    expected_url = f"https://github.com/glanderness/BeefTV/releases/download/{tag}/{name}"
+    expected_url = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/download/{tag}/{name}"
     if (asset.get("state") != "uploaded" or type(asset.get("size")) is not int or not 1 < asset["size"] <= 2 * 1024 ** 3
             or asset.get("browser_download_url") != expected_url):
         raise RuntimeError(f"Invalid official depth asset metadata: {name}")
@@ -229,8 +229,8 @@ def _expected_tag_asset(release, tag, name, allow_pinned_model=False):
 
 
 def expected_depth_assets(depth_release, model_release):
-    depth_url = f"https://github.com/glanderness/BeefTV/releases/tag/{DEPTH_RUNTIME_VERSION}"
-    model_url = f"https://github.com/glanderness/BeefTV/releases/tag/{DEPTH_MODEL_VERSION}"
+    depth_url = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/tag/{DEPTH_RUNTIME_VERSION}"
+    model_url = f"https://github.com/xiongrubing335100-beep/CatsTV/releases/tag/{DEPTH_MODEL_VERSION}"
     if not depth_release or depth_release.get("tag_name") != DEPTH_RUNTIME_VERSION or depth_release.get("draft") or depth_release.get("html_url") != depth_url:
         raise RuntimeError("Expected a published depth-runtime-v2 release")
     if not model_release or model_release.get("tag_name") != DEPTH_MODEL_VERSION or model_release.get("draft") or model_release.get("html_url") != model_url:
@@ -271,12 +271,12 @@ def depth_record_matches(record, depth_release, model_release, expected):
 
 def mirror_depth_runtime(token, fetch=request_json, sleep=time.sleep, now=time.monotonic, timeout=MIRROR_WAIT_SECONDS, verify_zips=verify_cnb_zips):
     if not token:
-        raise RuntimeError("Missing repository secret BEEFTV_CNB_TRIGGER_TOKEN")
+        raise RuntimeError("Missing repository secret CATSTV_CNB_TRIGGER_TOKEN")
     depth_release = fetch(GITHUB + DEPTH_RUNTIME_VERSION)
     model_release = fetch(GITHUB + DEPTH_MODEL_VERSION)
     expected = expected_depth_assets(depth_release, model_release)
     try:
-        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"BEEFTV_MIRROR_VERSION": DEPTH_RUNTIME_VERSION}}, token)
+        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"CATSTV_MIRROR_VERSION": DEPTH_RUNTIME_VERSION}}, token)
         if not isinstance(started, dict) or started.get("success") is not True:
             raise RuntimeError("CNB did not accept the mirror trigger")
     except TriggerUncertain:
@@ -305,13 +305,13 @@ def mirror(version, token, fetch=request_json, sleep=time.sleep, now=time.monoto
     if vtuple < (2, 0, 3):
         raise RuntimeError("Expected a version at or after v2.0.3")
     if not token:
-        raise RuntimeError("Missing repository secret BEEFTV_CNB_TRIGGER_TOKEN")
+        raise RuntimeError("Missing repository secret CATSTV_CNB_TRIGGER_TOKEN")
     release = fetch(GITHUB + version)
     expected = expected_assets(release, version)
     zips = (expected_zips(release, version) + expected_deltas(release, version)) if vtuple >= (2, 1, 0) else []
     # Issue one POST only. An uncertain response may already have started the job.
     try:
-        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"BEEFTV_MIRROR_VERSION": version}}, token)
+        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"CATSTV_MIRROR_VERSION": version}}, token)
         if not isinstance(started, dict) or started.get("success") is not True:
             raise RuntimeError("CNB did not accept the mirror trigger")
     except TriggerUncertain:
@@ -319,7 +319,7 @@ def mirror(version, token, fetch=request_json, sleep=time.sleep, now=time.monoto
     deadline = now() + timeout
     while now() < deadline:
         try:
-            record = fetch(PUBLIC + version + "/beeftv-mirror.json")
+            record = fetch(PUBLIC + version + "/catstv-mirror.json")
             if record_matches(record, release, expected):
                 if zips:
                     verify_zips(version, zips)
@@ -339,7 +339,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     args = parser.parse_args()
     try:
-        mirror(args.version, os.environ.get("BEEFTV_CNB_TRIGGER_TOKEN"))
+        mirror(args.version, os.environ.get("CATSTV_CNB_TRIGGER_TOKEN"))
     except RuntimeError as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

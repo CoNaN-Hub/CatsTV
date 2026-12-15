@@ -12,15 +12,15 @@ import { createModelDispatch } from './model-dispatch.mjs';
 function geminiTextDispatch(t, provider) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-text-dispatch-'));
   const originalFetch = globalThis.fetch;
-  const originalBase = process.env.BEEFTV_AGENT_BASE_URL;
+  const originalBase = process.env.CATSTV_AGENT_BASE_URL;
   const base = 'https://generativelanguage.googleapis.com/v1beta';
   t.after(() => {
     globalThis.fetch = originalFetch;
-    if (originalBase === undefined) delete process.env.BEEFTV_AGENT_BASE_URL;
-    else process.env.BEEFTV_AGENT_BASE_URL = originalBase;
+    if (originalBase === undefined) delete process.env.CATSTV_AGENT_BASE_URL;
+    else process.env.CATSTV_AGENT_BASE_URL = originalBase;
     fs.rmSync(directory, { recursive: true, force: true });
   });
-  process.env.BEEFTV_AGENT_BASE_URL = base;
+  process.env.CATSTV_AGENT_BASE_URL = base;
   globalThis.fetch = provider;
   const dispatch = createModelDispatch({ dataDir: directory, runId: 'runtime', api: 'google-generative-ai',
     modelId: 'gemini-3.5-flash-lite', turnBudgetContext: new AsyncLocalStorage(), ops: {} });
@@ -109,7 +109,7 @@ test('Gemini transport restores the separator only for a complete trailing event
 test('background native media is checked under the current task lease before inference', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-native-dispatch-'));
   const originalFetch = globalThis.fetch;
-  const originalBase = process.env.BEEFTV_AGENT_BASE_URL;
+  const originalBase = process.env.CATSTV_AGENT_BASE_URL;
   const base = 'http://127.0.0.1:4444';
   const lease = { goalId: 'goal', taskId: 'review', revision: 2, token: 'lease' };
   const source = { canvasId: 'canvas', nodeId: 'original', resourceId: 'resource', version: 'a'.repeat(64), startMs: 0, endMs: 500 };
@@ -120,7 +120,7 @@ test('background native media is checked under the current task lease before inf
   const reads = [];
   let version = source.version;
   try {
-    process.env.BEEFTV_AGENT_BASE_URL = base;
+    process.env.CATSTV_AGENT_BASE_URL = base;
     globalThis.fetch = async (_url, options) => {
       dispatched.push(JSON.parse(options.body));
       return new Response('{}', { headers: { 'Content-Type': 'application/json' } });
@@ -162,8 +162,8 @@ test('background native media is checked under the current task lease before inf
     assert.equal(entry.budget.goal.requests, 1);
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalBase === undefined) delete process.env.BEEFTV_AGENT_BASE_URL;
-    else process.env.BEEFTV_AGENT_BASE_URL = originalBase;
+    if (originalBase === undefined) delete process.env.CATSTV_AGENT_BASE_URL;
+    else process.env.CATSTV_AGENT_BASE_URL = originalBase;
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -183,13 +183,13 @@ test('media review sends bytes from the leased receipt before the model can choo
   const image = { ...content[0], type: 'image', mimeType: 'image/jpeg', source: imageSource };
   const reads = [], requests = [];
   let currentResource = source.resourceId;
-  const originalFetch = globalThis.fetch, previousBase = process.env.BEEFTV_AGENT_BASE_URL;
+  const originalFetch = globalThis.fetch, previousBase = process.env.CATSTV_AGENT_BASE_URL;
   t.after(() => {
     globalThis.fetch = originalFetch;
-    if (previousBase === undefined) delete process.env.BEEFTV_AGENT_BASE_URL;
-    else process.env.BEEFTV_AGENT_BASE_URL = previousBase;
+    if (previousBase === undefined) delete process.env.CATSTV_AGENT_BASE_URL;
+    else process.env.CATSTV_AGENT_BASE_URL = previousBase;
   });
-  process.env.BEEFTV_AGENT_BASE_URL = base;
+  process.env.CATSTV_AGENT_BASE_URL = base;
   globalThis.fetch = async (_url, options) => {
     requests.push(JSON.parse(options.body));
     return Response.json({ id: 'completion', model, created: 1, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '已看到港灯。' } }] });
@@ -231,12 +231,12 @@ test('media review sends bytes from the leased receipt before the model can choo
 });
 
 test('a transport retry cannot consume the shared slots of the reviewer and joint gate', async t => {
-  const previous = process.env.BEEFTV_AGENT_EVAL_REMAINING;
+  const previous = process.env.CATSTV_AGENT_EVAL_REMAINING;
   t.after(() => {
-    if (previous === undefined) delete process.env.BEEFTV_AGENT_EVAL_REMAINING;
-    else process.env.BEEFTV_AGENT_EVAL_REMAINING = previous;
+    if (previous === undefined) delete process.env.CATSTV_AGENT_EVAL_REMAINING;
+    else process.env.CATSTV_AGENT_EVAL_REMAINING = previous;
   });
-  process.env.BEEFTV_AGENT_EVAL_REMAINING = '4';
+  process.env.CATSTV_AGENT_EVAL_REMAINING = '4';
   let calls = 0;
   const { dispatch, entry, ledger, send } = geminiTextDispatch(t, async () => {
     calls++;

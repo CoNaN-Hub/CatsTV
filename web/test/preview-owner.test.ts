@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { previewOwner, previewProxy } from "../preview-owner";
 
 test("preview follows owner rotation without reloading and limits delegation to trusted requests", () => {
-    const dir = mkdtempSync(join(tmpdir(), "beeftv-owner-"));
+    const dir = mkdtempSync(join(tmpdir(), "catstv-owner-"));
     const file = join(dir, "owner");
     const host = "localhost:18862";
     const path = "/api/ops/canvas.document.patch";
@@ -30,7 +30,7 @@ test("preview follows owner rotation without reloading and limits delegation to 
 });
 
 test("MCP management only delegates to exact same-origin preview operations", () => {
-    const dir = mkdtempSync(join(tmpdir(), "beeftv-mcp-owner-"));
+    const dir = mkdtempSync(join(tmpdir(), "catstv-mcp-owner-"));
     const file = join(dir, "owner");
     const host = "127.0.0.1:18862";
     const token = "a".repeat(64);
@@ -55,7 +55,7 @@ test("MCP management only delegates to exact same-origin preview operations", ()
         expect(read("POST", setup, { "content-type": "text/plain" })).toBeUndefined();
         expect(read("POST", setup, { origin: "http://127.0.0.1:38958" })).toBeUndefined();
         expect(read("POST", setup, { "sec-fetch-site": "cross-site" })).toBeUndefined();
-        expect(read("GET", clients, { "x-beeftv-client": "client" })).toBeUndefined();
+        expect(read("GET", clients, { "x-catstv-client": "client" })).toBeUndefined();
     } finally {
         rmSync(dir, { recursive: true });
     }

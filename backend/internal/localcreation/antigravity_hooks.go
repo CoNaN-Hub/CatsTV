@@ -39,7 +39,7 @@ func checkAntigravityProfileHooks(profile string) error {
 			return errors.New("无法检查本机 Antigravity 自动钩子，请检查 CLI 配置")
 		}
 		if active {
-			return errors.New("已检测到 Antigravity 自动钩子。请在 Antigravity 中停用钩子后使用 Cat‘s TV 的文字对话。")
+			return errors.New("已检测到 Antigravity 自动钩子。请在 Antigravity 中停用钩子后使用 Cat’s TV 的文字对话。")
 		}
 	}
 	return nil

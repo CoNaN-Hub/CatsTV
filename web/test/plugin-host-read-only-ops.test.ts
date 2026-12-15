@@ -14,7 +14,7 @@ mock.module("@/services/local-workspace-repository", () => ({
 }));
 
 const {
-    createBeefTVPluginHost,
+    createCatsTVPluginHost,
     currentCanvasId,
     navigatePluginHost,
     setPluginHostNavigator,
@@ -22,7 +22,7 @@ const {
 
 test("plugin host treats canvas.nodes.get and task.wait as read-only and gates ops.call by declared permissions", async () => {
     calls.length = 0;
-    const rwHost = createBeefTVPluginHost("probe-plugin", {
+    const rwHost = createCatsTVPluginHost("probe-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "probe-plugin",
         name: "Probe",
@@ -46,7 +46,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
 
     await expect(rwHost.ops.call("canvas.generation.submit", { runId: "r1" })).rejects.toThrow("缺少执行操作 canvas.generation.submit 的权限");
 
-    const readOnlyHost = createBeefTVPluginHost("readonly-plugin", {
+    const readOnlyHost = createCatsTVPluginHost("readonly-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "readonly-plugin",
         name: "ReadOnly",
@@ -70,7 +70,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
         { op: "skill.catalog", opId: undefined },
     ]);
 
-    const textOnlyHost = createBeefTVPluginHost("text-plugin", {
+    const textOnlyHost = createCatsTVPluginHost("text-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "text-plugin",
         name: "TextOnly",
@@ -82,7 +82,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     await expect(textOnlyHost.ops.call("task.cancel", { taskId: "t1" })).rejects.toThrow("缺少执行操作 task.cancel 的权限");
     await expect(textOnlyHost.ops.call("skill.draft", { name: "x" })).rejects.toThrow("缺少执行操作 skill.draft 的权限");
 
-    const skillWriteHost = createBeefTVPluginHost("skill-author-plugin", {
+    const skillWriteHost = createCatsTVPluginHost("skill-author-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "skill-author-plugin",
         name: "SkillAuthor",
@@ -98,7 +98,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
         "缺少执行操作 canvas.node.delete 的权限",
     );
 
-    const assetReadOnlyHost = createBeefTVPluginHost("asset-read-plugin", {
+    const assetReadOnlyHost = createCatsTVPluginHost("asset-read-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "asset-read-plugin",
         name: "AssetRead",
@@ -110,7 +110,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     await assetReadOnlyHost.ops.call("asset.list", {});
     await expect(assetReadOnlyHost.ops.call("asset.delete", { id: "a1" })).rejects.toThrow("缺少执行操作 asset.delete 的权限");
 
-    const assetUploadOnlyHost = createBeefTVPluginHost("asset-upload-plugin", {
+    const assetUploadOnlyHost = createCatsTVPluginHost("asset-upload-plugin", {
         apiVersion: "beeftv.plugin/v2",
         id: "asset-upload-plugin",
         name: "AssetUpload",
@@ -128,8 +128,8 @@ test("navigatePluginHost and currentCanvasId honor desktop hash routing, basenam
     setPluginHostNavigator((target) => seenNavigations.push(target));
     try {
         navigatePluginHost("/plugins");
-        navigatePluginHost("p/beeftv-plugin-eagle-asset-connector");
-        expect(seenNavigations).toEqual(["/plugins", "/p/beeftv-plugin-eagle-asset-connector"]);
+        navigatePluginHost("p/catstv-plugin-eagle-asset-connector");
+        expect(seenNavigations).toEqual(["/plugins", "/p/catstv-plugin-eagle-asset-connector"]);
     } finally {
         setPluginHostNavigator(null);
     }

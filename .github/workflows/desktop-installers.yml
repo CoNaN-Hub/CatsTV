@@ -10,7 +10,7 @@ on:
       - 'scripts/smoke-webview-cache.mjs'
       - 'scripts/webview-cache-probe_windows.go'
       - 'scripts/installers/**'
-      - 'scripts/build-beeftv*'
+      - 'scripts/build-catstv*'
       - 'scripts/package-media-runtime-*'
       - 'scripts/test-media-runtime-*'
       - 'scripts/assert-media-runtime-*'
@@ -81,7 +81,7 @@ jobs:
       - name: Select bundled Node runtime
         shell: bash
         run: |
-          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `CATSTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
       - name: Restore native host Node on PATH for cross-builds
         if: matrix.platform == 'darwin-amd64'
         uses: actions/setup-node@v4
@@ -90,7 +90,7 @@ jobs:
           architecture: arm64
       - name: Verify bundled Agent runtime
         env:
-          BEEFTV_WAILS_PLATFORM: ${{ matrix.target }}
+          CATSTV_WAILS_PLATFORM: ${{ matrix.target }}
         shell: bash
         run: bun test scripts/package-agent-host.test.mjs
       - name: Linux desktop dependencies
@@ -125,19 +125,19 @@ jobs:
       - name: Build Unix desktop
         if: runner.os != 'Windows'
         env:
-          BEEFTV_SKIP_LOCAL_VERIFY: '1'
-          BEEFTV_WAILS_PLATFORM: ${{ matrix.target }}
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_SKIP_LOCAL_VERIFY: '1'
+          CATSTV_WAILS_PLATFORM: ${{ matrix.target }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
         run: |
           sh plugin-packages/build-packages.sh
-          ./scripts/build-beeftv-release.sh
+          ./scripts/build-catstv-release.sh
       - name: Build Windows desktop
         if: runner.os == 'Windows'
         env:
           CGO_ENABLED: '1'
-          BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
         shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-beeftv-windows-release.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-catstv-windows-release.ps1
       - name: Package native installer
         shell: bash
         run: python scripts/package-desktop-installer.py --platform '${{ matrix.platform }}'
@@ -146,7 +146,7 @@ jobs:
         working-directory: backend
         shell: pwsh
         run: |
-          go run ./cmd/update-release package --platform windows-amd64 --input cmd/desktop/build/bin --output "$env:RUNNER_TEMP/BeefTV-windows-updater-check.zip"
+          go run ./cmd/update-release package --platform windows-amd64 --input cmd/desktop/build/bin --output "$env:RUNNER_TEMP/CatsTV-windows-updater-check.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test actual installation and preserved user data
         shell: bash
@@ -156,19 +156,19 @@ jobs:
           platform='${{ matrix.platform }}'
           payload='backend/cmd/desktop/build/bin'
           suffix='-setup.exe'
-          if [[ "$platform" == darwin-* ]]; then payload="$payload/BeefTV.app"; suffix='.dmg'; fi
-          if [[ "$platform" == linux-* ]]; then payload="$payload/BeefTV-linux"; suffix='.deb'; fi
-          command=(python scripts/smoke-desktop-installer.py --platform "$platform" --installer "dist/BeefTV-${version}-${platform}${suffix}" --payload "$payload")
+          if [[ "$platform" == darwin-* ]]; then payload="$payload/CatsTV.app"; suffix='.dmg'; fi
+          if [[ "$platform" == linux-* ]]; then payload="$payload/CatsTV-linux"; suffix='.deb'; fi
+          command=(python scripts/smoke-desktop-installer.py --platform "$platform" --installer "dist/CatsTV-${version}-${platform}${suffix}" --payload "$payload")
           if [[ "$platform" == linux-* ]]; then xvfb-run -a dbus-run-session -- "${command[@]}"; else "${command[@]}"; fi
       - name: Verify DEB dependencies on clean Ubuntu
         if: runner.os == 'Linux'
         run: |
           docker run --rm -v "${PWD}/dist:/packages:ro" ubuntu:24.04 sh -ec '
             apt-get update
-            apt-get install -y /packages/BeefTV-*.deb
+            apt-get install -y /packages/CatsTV-*.deb
             dpkg --audit
-            dpkg --verify beeftv
-            ldd /opt/beeftv/BeefTV-linux/BeefTV > /tmp/links
+            dpkg --verify catstv
+            ldd /opt/catstv/CatsTV-linux/CatsTV > /tmp/links
             cat /tmp/links
             ! grep -q "not found" /tmp/links
           '
@@ -177,6 +177,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer-check-${{ matrix.platform }}
-          path: dist/BeefTV-*
+          path: dist/CatsTV-*
           retention-days: 7
           if-no-files-found: error

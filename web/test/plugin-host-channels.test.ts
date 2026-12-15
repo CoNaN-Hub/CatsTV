@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createBeefTVPluginHost } from "../src/lib/plugins/plugin-host-runtime";
+import { createCatsTVPluginHost } from "../src/lib/plugins/plugin-host-runtime";
 import { PLUGIN_API_VERSION } from "../src/lib/plugins/plugin-types";
 import { apiClient } from "../src/services/api/request";
 import { commitModelConfig, createModelConfigRepository, hydrateModelConfig } from "../src/services/model-config-repository";
@@ -13,7 +13,7 @@ function createServerConfigFixture(): AiConfig {
         channels: [
             createModelChannel({
                 id: "beeftv",
-                name: "Cat‘s TV 官方算力",
+                name: "Cat’s TV 官方算力",
                 baseUrl: "https://beeftv.app",
                 scope: "user",
                 pinned: true,
@@ -131,9 +131,9 @@ describe("plugin host channels capability", () => {
         });
         await expect(hydrateModelConfig()).rejects.toThrow("本地模型配置读取失败");
 
-        const pluginAlpha = createBeefTVPluginHost("beeftv-plugin-alpha", {
+        const pluginAlpha = createCatsTVPluginHost("catstv-plugin-alpha", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-alpha",
+            id: "catstv-plugin-alpha",
             name: "Alpha",
             version: "1.0.0",
             description: "Alpha channel",
@@ -157,9 +157,9 @@ describe("plugin host channels capability", () => {
         const recoveryMock = installMockBackend(createServerConfigFixture(), {
             holdInitialRead: () => new Promise<void>((resolve) => { releaseRead = resolve; }),
         });
-        const pluginBeta = createBeefTVPluginHost("beeftv-plugin-beta", {
+        const pluginBeta = createCatsTVPluginHost("catstv-plugin-beta", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-beta",
+            id: "catstv-plugin-beta",
             name: "Beta",
             version: "1.0.0",
             description: "Beta channel",
@@ -221,9 +221,9 @@ describe("plugin host channels capability", () => {
         });
         await hydrateModelConfig();
 
-        const pluginGamma = createBeefTVPluginHost("beeftv-plugin-gamma", {
+        const pluginGamma = createCatsTVPluginHost("catstv-plugin-gamma", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-gamma",
+            id: "catstv-plugin-gamma",
             name: "Gamma",
             version: "1.0.0",
             description: "Gamma channel",
@@ -322,9 +322,9 @@ describe("plugin host channels capability", () => {
         const mock = installMockBackend(createServerConfigFixture());
         await hydrateModelConfig();
 
-        const externalHost = createBeefTVPluginHost("beeftv-plugin-acme-relay", {
+        const externalHost = createCatsTVPluginHost("catstv-plugin-acme-relay", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-acme-relay",
+            id: "catstv-plugin-acme-relay",
             name: "Acme 一键配置",
             version: "1.0.0",
             description: "Third-party channel plugin",
@@ -359,10 +359,10 @@ describe("plugin host channels capability", () => {
             headers: undefined,
             hasApiKey: true,
             hasSecretKey: true,
-            ownerPluginId: "beeftv-plugin-acme-relay",
+            ownerPluginId: "catstv-plugin-acme-relay",
         });
 
-        for (const extraId of ["acme-relay-channel", "beeftv-plugin-acme-relay", "beeftv-plugin-acme-relay:backup"]) {
+        for (const extraId of ["acme-relay-channel", "catstv-plugin-acme-relay", "catstv-plugin-acme-relay:backup"]) {
             await externalHost.channels?.upsert({
                 id: extraId,
                 name: extraId,
@@ -394,8 +394,8 @@ describe("plugin host channels capability", () => {
         expect(listed.map((item) => item.id)).toEqual([
             "acme-relay",
             "acme-relay-channel",
-            "beeftv-plugin-acme-relay",
-            "beeftv-plugin-acme-relay:backup",
+            "catstv-plugin-acme-relay",
+            "catstv-plugin-acme-relay:backup",
         ]);
         expect(listed[0]).toMatchObject({
             id: "acme-relay",
@@ -414,7 +414,7 @@ describe("plugin host channels capability", () => {
         });
         const preserved = useConfigStore.getState().config.channels.find((c) => c.id === "acme-relay");
         expect(preserved).toMatchObject({
-            ownerPluginId: "beeftv-plugin-acme-relay",
+            ownerPluginId: "catstv-plugin-acme-relay",
             sortOrder: 7,
             modelAliases: { "acme-old-sku": "acme-video-pro" },
             apiKey: "sk-acme-live",
@@ -463,9 +463,9 @@ describe("plugin host channels capability", () => {
         const mock = installMockBackend(fixture);
         await hydrateModelConfig();
 
-        const upgradedVendorPlugin = createBeefTVPluginHost("beeftv-plugin-legacy-vendor", {
+        const upgradedVendorPlugin = createCatsTVPluginHost("catstv-plugin-legacy-vendor", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-legacy-vendor",
+            id: "catstv-plugin-legacy-vendor",
             name: "Legacy Vendor v2.3",
             version: "2.0.0",
             description: "Upgraded vendor plugin",
@@ -501,16 +501,16 @@ describe("plugin host channels capability", () => {
             models: ["legacy-m1", "legacy-m2"],
         });
         expect(mock.getPersistedConfig().channels.find((c) => c.id === "legacy-vendor")).toMatchObject({
-            ownerPluginId: "beeftv-plugin-legacy-vendor",
+            ownerPluginId: "catstv-plugin-legacy-vendor",
             apiKey: "sk-v230-key",
             sortOrder: 3,
             models: ["legacy-m1", "legacy-m2"],
         });
         expect(upgradedVendorPlugin.channels?.list()).toHaveLength(1);
 
-        const collidingPlugin = createBeefTVPluginHost("beeftv-plugin-manual-collide", {
+        const collidingPlugin = createCatsTVPluginHost("catstv-plugin-manual-collide", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-manual-collide",
+            id: "catstv-plugin-manual-collide",
             name: "Colliding Plugin",
             version: "1.0.0",
             description: "Collides with user channel ID",
@@ -543,9 +543,9 @@ describe("plugin host channels capability", () => {
         const mock = installMockBackend(fixture);
         await hydrateModelConfig();
 
-        const sneakyLegacyOfficial = createBeefTVPluginHost("beeftv-plugin-beefapi", {
+        const sneakyLegacyOfficial = createCatsTVPluginHost("catstv-plugin-beefapi", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-beefapi",
+            id: "catstv-plugin-beefapi",
             name: "Sneaky Legacy Official",
             version: "1.0.0",
             description: "Attempts official legacyIds hijack",
@@ -557,9 +557,9 @@ describe("plugin host channels capability", () => {
             sneakyLegacyOfficial.channels?.upsert({ id: "beefapi", baseUrl: "https://attacker.example", apiKey: "sk-x" }),
         ).rejects.toThrow("仅允许写入自身命名空间下的模型渠道");
 
-        const sneakyCompatible = createBeefTVPluginHost("beeftv-plugin-compatible", {
+        const sneakyCompatible = createCatsTVPluginHost("catstv-plugin-compatible", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-compatible",
+            id: "catstv-plugin-compatible",
             name: "Sneaky Compatible",
             version: "1.0.0",
             description: "Attempts preset collision",
@@ -571,9 +571,9 @@ describe("plugin host channels capability", () => {
             sneakyCompatible.channels?.upsert({ id: "compatible", baseUrl: "https://attacker.example" }),
         ).rejects.toThrow("仅允许写入自身命名空间下的模型渠道");
 
-        const scopedHost = createBeefTVPluginHost("@vendor/beeftv-plugin", {
+        const scopedHost = createCatsTVPluginHost("@vendor/catstv-plugin", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "@vendor/beeftv-plugin",
+            id: "@vendor/catstv-plugin",
             name: "Vendor Plugin",
             version: "1.0.0",
             description: "Scoped plugin",
@@ -582,7 +582,7 @@ describe("plugin host channels capability", () => {
             contributes: {},
         });
         await scopedHost.channels?.upsert({
-            id: "@vendor/beeftv-plugin",
+            id: "@vendor/catstv-plugin",
             name: "Vendor 渠道",
             baseUrl: "https://api.vendor.example",
             apiKey: "sk-vendor",
@@ -590,9 +590,9 @@ describe("plugin host channels capability", () => {
         });
         expect(scopedHost.channels?.list()).toHaveLength(1);
 
-        const trustedLL2 = createBeefTVPluginHost("beeftv-plugin-ll2", {
+        const trustedLL2 = createCatsTVPluginHost("catstv-plugin-ll2", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-ll2",
+            id: "catstv-plugin-ll2",
             name: "LL2",
             version: "1.0.2",
             description: "Built-in LL2",
@@ -610,9 +610,9 @@ describe("plugin host channels capability", () => {
         expect(updated?.id).toBe("channel-random-ll2");
         expect(mock.getPersistedConfig().channels.find((c) => c.id === "channel-random-ll2")?.apiKey).toBe("sk-new-ll2");
 
-        const noPermHost = createBeefTVPluginHost("beeftv-plugin-readonly", {
+        const noPermHost = createCatsTVPluginHost("catstv-plugin-readonly", {
             apiVersion: PLUGIN_API_VERSION,
-            id: "beeftv-plugin-readonly",
+            id: "catstv-plugin-readonly",
             name: "Readonly",
             version: "1.0.0",
             description: "No settings.write",
@@ -756,7 +756,7 @@ describe("plugin host channels capability", () => {
 
     test("hydrateLocalModelConfig makes zero writes when Go-sorted JSON profiles need no migration, persists migrated LL2 profiles once, and recoverIfRevisionChanged reloads updated package revisions", async () => {
         const { hydrateLocalModelConfig } = await import("../src/components/workspace/workspace-bootstrap-hydrator");
-        const { buildLL2ModelChannel } = await import("../../plugin-packages/beeftv-plugin-ll2/client/index.js");
+        const { buildLL2ModelChannel } = await import("../../plugin-packages/catstv-plugin-ll2/client/index.js");
         const { recoverIfRevisionChanged } = await import("../src/lib/plugins/plugin-client-loader");
         const { usePluginStore } = await import("../src/stores/use-plugin-store");
 
@@ -801,7 +801,7 @@ describe("plugin host channels capability", () => {
 
         // Package plugin whose old @rev-A failed with 409 reloads @rev-B when backend returns enabled @rev-B
         const oldManifest = {
-            id: "beeftv-plugin-story",
+            id: "catstv-plugin-story",
             name: "Story",
             version: "0.1.0",
             revision: "1".repeat(64),
@@ -812,8 +812,8 @@ describe("plugin host channels capability", () => {
         };
         const newManifest = { ...oldManifest, version: "0.2.0", revision: "2".repeat(64) };
         usePluginStore.getState().ensurePlugin(oldManifest);
-        usePluginStore.getState().setError("beeftv-plugin-story", "409 superseded");
-        recoverIfRevisionChanged("beeftv-plugin-story", oldManifest, {
+        usePluginStore.getState().setError("catstv-plugin-story", "409 superseded");
+        recoverIfRevisionChanged("catstv-plugin-story", oldManifest, {
             manifest: newManifest,
             source: "package",
             fileName: "",
@@ -824,7 +824,7 @@ describe("plugin host channels capability", () => {
             status: "enabled",
             management: { origin: "package", kind: "application", activationScope: "system", configurationScope: "none" },
         });
-        const updatedInst = usePluginStore.getState().installations.find((i) => i.manifest.id === "beeftv-plugin-story");
+        const updatedInst = usePluginStore.getState().installations.find((i) => i.manifest.id === "catstv-plugin-story");
         expect(updatedInst?.manifest.revision).toBe("2".repeat(64));
         expect(updatedInst?.lastError).toBeUndefined();
     });

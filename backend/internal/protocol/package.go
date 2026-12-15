@@ -18,7 +18,7 @@ import (
 
 const (
 	PluginPackageFormat    = "beeftv.plugin/package-v1"
-	PluginPackageExtension = ".beeftv-plugin"
+	PluginPackageExtension = ".catstv-plugin"
 	PluginPackageMaxBytes  = 48 << 20
 	PluginManifestMaxBytes = 512 << 10
 	pluginPackageMaxFiles  = 256
@@ -177,7 +177,7 @@ func validateManifestClientPath(raw string) error {
 }
 
 // ParsePluginPackageDir reads an unpacked npm/pi plugin directory containing a
-// package.json with a "beeftv" manifest block.
+// package.json with a "catstv" manifest block.
 func ParsePluginPackageDir(rootDir string) (PluginPackage, error) {
 	trimmedRoot := strings.TrimSpace(rootDir)
 	if trimmedRoot == "" {
@@ -200,29 +200,35 @@ func ParsePluginPackageDir(rootDir string) (PluginPackage, error) {
 			Extensions []string `json:"extensions"`
 			Skills     []string `json:"skills"`
 		} `json:"pi"`
-		BeefTV json.RawMessage `json:"beeftv"`
+		Legacy json.RawMessage `json:"beeftv"`
+		CatsTV json.RawMessage `json:"catstv"`
 	}
 	if err := json.Unmarshal(pkgJSONBytes, &pkgJSON); err != nil {
 		return PluginPackage{}, fmt.Errorf("decode package.json: %w", err)
 	}
-	// A plain pi package (assistant tools and skills only) has no beeftv field;
-	// it installs with an empty BeefTV manifest and its pi resources.
-	beeftvRaw := bytes.TrimSpace(pkgJSON.BeefTV)
-	if len(beeftvRaw) == 0 || string(beeftvRaw) == "null" {
-		beeftvRaw = []byte("{}")
+	// A plain pi package (assistant tools and skills only) has no catstv field;
+	// it installs with an empty CatsTV manifest and its pi resources.
+	if len(pkgJSON.CatsTV) == 0 {
+		pkgJSON.CatsTV = pkgJSON.Legacy
+	} else if len(pkgJSON.Legacy) != 0 {
+		return PluginPackage{}, fmt.Errorf("conflicting plugin manifests")
 	}
-	if beeftvRaw[0] != '{' {
-		return PluginPackage{}, fmt.Errorf("package.json beeftv must be an object")
+	catstvRaw := bytes.TrimSpace(pkgJSON.CatsTV)
+	if len(catstvRaw) == 0 || string(catstvRaw) == "null" {
+		catstvRaw = []byte("{}")
+	}
+	if catstvRaw[0] != '{' {
+		return PluginPackage{}, fmt.Errorf("package.json catstv must be an object")
 	}
 	var manifest Manifest
-	if err := json.Unmarshal(beeftvRaw, &manifest); err != nil {
-		return PluginPackage{}, fmt.Errorf("decode package.json beeftv manifest: %w", err)
+	if err := json.Unmarshal(catstvRaw, &manifest); err != nil {
+		return PluginPackage{}, fmt.Errorf("decode package.json catstv manifest: %w", err)
 	}
-	var beeftvExtra struct {
+	var catstvExtra struct {
 		DisplayName string `json:"displayName"`
 		Author      any    `json:"author"`
 	}
-	_ = json.Unmarshal(beeftvRaw, &beeftvExtra)
+	_ = json.Unmarshal(catstvRaw, &catstvExtra)
 
 	if strings.TrimSpace(manifest.APIVersion) == "" {
 		manifest.APIVersion = "beeftv.plugin/v3"
@@ -234,13 +240,13 @@ func ParsePluginPackageDir(rootDir string) (PluginPackage, error) {
 		manifest.Metadata.Version = strings.TrimSpace(pkgJSON.Version)
 	}
 	if strings.TrimSpace(manifest.Metadata.Name) == "" {
-		manifest.Metadata.Name = firstNonEmptyText(beeftvExtra.DisplayName, pkgJSON.Name, manifest.Metadata.ID)
+		manifest.Metadata.Name = firstNonEmptyText(catstvExtra.DisplayName, pkgJSON.Name, manifest.Metadata.ID)
 	}
 	if strings.TrimSpace(manifest.Metadata.Description) == "" {
 		manifest.Metadata.Description = strings.TrimSpace(pkgJSON.Description)
 	}
 	if strings.TrimSpace(manifest.Metadata.Vendor) == "" {
-		manifest.Metadata.Vendor = firstNonEmptyText(extractPackageAuthor(beeftvExtra.Author), extractPackageAuthor(pkgJSON.Author))
+		manifest.Metadata.Vendor = firstNonEmptyText(extractPackageAuthor(catstvExtra.Author), extractPackageAuthor(pkgJSON.Author))
 	}
 	if strings.TrimSpace(manifest.Metadata.Documentation) == "" {
 		if readmeBytes, err := os.ReadFile(filepath.Join(absRoot, "README.md")); err == nil {
@@ -331,10 +337,13 @@ func ParsePluginPackageDir(rootDir string) (PluginPackage, error) {
 }
 
 // PackageIDFromName derives a plugin ID from an npm package name when the
-// package does not set beeftv.id: "@scope/name" becomes "scope-name", so two
+// package does not set catstv.id: "@scope/name" becomes "scope-name", so two
 // scopes publishing the same name never replace each other.
 func PackageIDFromName(raw string) string {
 	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "beeftv-plugin-") {
+		return "catstv-plugin-" + strings.TrimPrefix(trimmed, "beeftv-plugin-")
+	}
 	if strings.HasPrefix(trimmed, "@") {
 		return strings.Replace(strings.TrimPrefix(trimmed, "@"), "/", "-", 1)
 	}
@@ -449,4 +458,9 @@ func validManifestIdentifier(value string) bool {
 		return false
 	}
 	return true
+}
+
+func IsPackageFile(name string) bool {
+	name = strings.ToLower(name)
+	return strings.HasSuffix(name, PluginPackageExtension) || strings.HasSuffix(name, ".beeftv-plugin")
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "@/stores/use-config-store";
-import { mergeManagedBeefTVCatalog } from "@/pages/settings/channel-settings-pane";
+import { mergeManagedCatsTVCatalog } from "@/pages/settings/channel-settings-pane";
 
 const textModels = ["deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flash", "gpt-6-astra", "claude-opus-5-5", "gemini-3.8-flash", "qwen3.8-flash"];
 const channel = createModelChannel({
@@ -98,6 +98,6 @@ test("managed Gemini can follow the default text model without replacing an expl
 test("authorization adopts server default once while ordinary refresh preserves user choice", () => {
     const current = { ...config, assistantModel: "beeftv::claude-opus-5-5" };
     const server = { ...config, assistantModel: "beeftv::gpt-6-astra" };
-    expect(mergeManagedBeefTVCatalog(current, server, true).assistantModel).toBe(server.assistantModel);
-    expect(mergeManagedBeefTVCatalog(current, server).assistantModel).toBe(current.assistantModel);
+    expect(mergeManagedCatsTVCatalog(current, server, true).assistantModel).toBe(server.assistantModel);
+    expect(mergeManagedCatsTVCatalog(current, server).assistantModel).toBe(current.assistantModel);
 });

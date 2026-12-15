@@ -16,7 +16,7 @@ const MIT_GRANT = [
 ].join("\n");
 
 function makeMinimalFixture(t) {
-    const root = mkdtempSync(resolve(tmpdir(), "beeftv-tpn-audit-"));
+    const root = mkdtempSync(resolve(tmpdir(), "catstv-tpn-audit-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     for (const dir of [
         "web/public/mediapipe/wasm",
@@ -29,7 +29,7 @@ function makeMinimalFixture(t) {
         "plugin-packages/runway-video",
         "plugin-packages/luma-dream-machine",
         "plugin-packages/autodl-comfyui",
-        "plugins/beeftv-skills",
+        "plugins/catstv-skills",
     ]) {
         mkdirSync(resolve(root, dir), { recursive: true });
     }
@@ -78,12 +78,12 @@ function makeMinimalFixture(t) {
         ].join("\n"),
     );
     writeFileSync(
-        resolve(root, "plugins/beeftv-skills/LICENSE"),
+        resolve(root, "plugins/catstv-skills/LICENSE"),
         `Copyright (c) 2026 basketikun\nCopyright (c) 2026 ddcat and Open AI Canvas contributors\n\n${MIT_GRANT}\n`,
     );
     writeFileSync(
         resolve(root, "backend/internal/skills/seed/skills.json"),
-        JSON.stringify([{ skill_id: "s1", effective_user: { name: "BeefTV 官方", avatar_url: "" }, showcase_media: [] }]),
+        JSON.stringify([{ skill_id: "s1", effective_user: { name: "CatsTV 官方", avatar_url: "" }, showcase_media: [] }]),
     );
     writeFileSync(
         resolve(root, "THIRD_PARTY_NOTICES.md"),
@@ -111,7 +111,7 @@ test("passes on the live repository and on a compliant minimal fixture", (t) => 
 test("rejects truncated ddcat copyright, unindexed models, overwritten protocol authors, and external seed CDN links", (t) => {
     {
         const root = makeMinimalFixture(t);
-        writeFileSync(resolve(root, "plugins/beeftv-skills/LICENSE"), `Copyright (c) 2026 basketikun\nCopyright (c) 2026 ddcat\n\n${MIT_GRANT}\n`);
+        writeFileSync(resolve(root, "plugins/catstv-skills/LICENSE"), `Copyright (c) 2026 basketikun\nCopyright (c) 2026 ddcat\n\n${MIT_GRANT}\n`);
         assert.throws(() => execFileSync("sh", [auditScript, root], { stdio: "pipe" }), /missing required license|truncated upstream Open AI Canvas/);
     }
     {

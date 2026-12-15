@@ -15,7 +15,7 @@ else
 fi
 
 mkdir -p ../dist
-work_temp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/beeftv-delta.XXXXXX")"
+work_temp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/catstv-delta.XXXXXX")"
 installer_pid=""
 cleanup() {
   if [[ -n "$installer_pid" ]]; then
@@ -30,10 +30,10 @@ installer_pid=$!
 
 case "$PLATFORM" in
   darwin-arm64|darwin-amd64)
-    input="cmd/desktop/build/bin/BeefTV.app"
+    input="cmd/desktop/build/bin/CatsTV.app"
     ;;
   linux-amd64)
-    input="cmd/desktop/build/bin/BeefTV-linux"
+    input="cmd/desktop/build/bin/CatsTV-linux"
     ;;
   windows-amd64)
     input="cmd/desktop/build/bin"
@@ -47,27 +47,27 @@ esac
 go run ./cmd/update-release package \
   --platform "$PLATFORM" \
   --input "$input" \
-  --output "../dist/BeefTV-${VERSION}-${PLATFORM}.zip"
+  --output "../dist/CatsTV-${VERSION}-${PLATFORM}.zip"
 
 if [[ -n "${PREVIOUS_VERSION:-}" ]] && "$PYTHON_BIN" -c 'import os, re, sys; m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", os.environ["VERSION"]); sys.exit(0 if m and (int(m[1]), int(m[2]), int(m[3])) >= (2, 1, 0) else 1)'; then
   : "${UPDATER_DOWNLOAD_BASE:?UPDATER_DOWNLOAD_BASE is required when PREVIOUS_VERSION is set}"
-  : "${BEEFTV_UPDATER_PUBLIC_KEY:?BEEFTV_UPDATER_PUBLIC_KEY is required when PREVIOUS_VERSION is set}"
+  : "${CATSTV_UPDATER_PUBLIC_KEY:?CATSTV_UPDATER_PUBLIC_KEY is required when PREVIOUS_VERSION is set}"
   if curl --fail --silent --show-error --location --retry 3 --max-time 60 \
     "${UPDATER_DOWNLOAD_BASE}/${PREVIOUS_VERSION}/desktop-update.json" \
     -o "$work_temp/prev-desktop-update.json" && \
     go run ./cmd/update-release verify \
       --envelope "$work_temp/prev-desktop-update.json" \
-      --public-key-text "$BEEFTV_UPDATER_PUBLIC_KEY" && \
+      --public-key-text "$CATSTV_UPDATER_PUBLIC_KEY" && \
     curl --fail --silent --show-error --location --retry 3 --max-time 600 \
-      "${UPDATER_DOWNLOAD_BASE}/${PREVIOUS_VERSION}/BeefTV-${PREVIOUS_VERSION}-${PLATFORM}.zip" \
-      -o "$work_temp/BeefTV-${PREVIOUS_VERSION}-${PLATFORM}.zip"; then
+      "${UPDATER_DOWNLOAD_BASE}/${PREVIOUS_VERSION}/CatsTV-${PREVIOUS_VERSION}-${PLATFORM}.zip" \
+      -o "$work_temp/CatsTV-${PREVIOUS_VERSION}-${PLATFORM}.zip"; then
     go run ./cmd/update-release build-delta \
       --platform "$PLATFORM" \
       --from-version "$PREVIOUS_VERSION" \
       --to-version "$VERSION" \
-      --from-zip "$work_temp/BeefTV-${PREVIOUS_VERSION}-${PLATFORM}.zip" \
-      --to-zip "../dist/BeefTV-${VERSION}-${PLATFORM}.zip" \
-      --output "../dist/BeefTV-${VERSION}-${PLATFORM}-from-${PREVIOUS_VERSION}.delta.zip"
+      --from-zip "$work_temp/CatsTV-${PREVIOUS_VERSION}-${PLATFORM}.zip" \
+      --to-zip "../dist/CatsTV-${VERSION}-${PLATFORM}.zip" \
+      --output "../dist/CatsTV-${VERSION}-${PLATFORM}-from-${PREVIOUS_VERSION}.delta.zip"
   else
     echo "::warning::Previous release ${PREVIOUS_VERSION} ${PLATFORM} zip unavailable; skipping delta archive."
   fi
@@ -81,4 +81,4 @@ fi
 installer_pid=""
 
 "$PYTHON_BIN" ../scripts/smoke-packaged-cli_test.py
-"$PYTHON_BIN" ../scripts/smoke-packaged-cli.py --archive "../dist/BeefTV-${VERSION}-${PLATFORM}.zip" --platform "$PLATFORM"
+"$PYTHON_BIN" ../scripts/smoke-packaged-cli.py --archive "../dist/CatsTV-${VERSION}-${PLATFORM}.zip" --platform "$PLATFORM"

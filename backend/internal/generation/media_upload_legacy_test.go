@@ -3,11 +3,11 @@ package generation
 import (
 	"context"
 	"errors"
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"testing"
 )
 
-func CompleteBeefTVSeedanceUpload(ctx context.Context, config Config, session BeefTVSeedanceUploadSession, data []byte) (BeefTVSeedanceUploadComplete, error) {
+func CompleteCatsTVSeedanceUpload(ctx context.Context, config Config, session CatsTVSeedanceUploadSession, data []byte) (CatsTVSeedanceUploadComplete, error) {
 	uploaded, err := managedMediaClient(ctx, config).CompleteUpload(ctx, session, data, "参考素材")
 	if err != nil {
 		return uploaded, referenceMediaUploadError(ctx, err)
@@ -15,12 +15,12 @@ func CompleteBeefTVSeedanceUpload(ctx context.Context, config Config, session Be
 	return uploaded, nil
 }
 
-func PutBeefTVSeedanceBytes(ctx context.Context, session BeefTVSeedanceUploadSession, data []byte) error {
+func PutCatsTVSeedanceBytes(ctx context.Context, session CatsTVSeedanceUploadSession, data []byte) error {
 	client := managedMediaClient(ctx, Config{})
 	var dispatched bool
 	var phase string
 	observe := client.StorageObserve
-	client.StorageObserve = func(value beeftv.UploadObservation) {
+	client.StorageObserve = func(value catstv.UploadObservation) {
 		dispatched, phase = value.Dispatched, value.Phase
 		if observe != nil {
 			observe(value)
@@ -35,24 +35,24 @@ func PutBeefTVSeedanceBytes(ctx context.Context, session BeefTVSeedanceUploadSes
 	return nil
 }
 
-func ValidateBeefTVSeedanceSecureURL(ctx context.Context, raw string) error {
+func ValidateCatsTVSeedanceSecureURL(ctx context.Context, raw string) error {
 	runtime, _ := RuntimeFromContext(ctx)
-	return (&beeftv.MediaClient{AllowHTTPTest: runtime.Endpoints.BeefTVVideoBaseURL != ""}).ValidateUploadURL(ctx, raw)
+	return (&catstv.MediaClient{AllowHTTPTest: runtime.Endpoints.CatsTVVideoBaseURL != ""}).ValidateUploadURL(ctx, raw)
 }
 
-func completeBeefTVSeedanceMultipart(ctx context.Context, config Config, session BeefTVSeedanceUploadSession, data []byte) (BeefTVSeedanceUploadComplete, error) {
-	return CompleteBeefTVSeedanceUpload(ctx, config, session, data)
+func completeCatsTVSeedanceMultipart(ctx context.Context, config Config, session CatsTVSeedanceUploadSession, data []byte) (CatsTVSeedanceUploadComplete, error) {
+	return CompleteCatsTVSeedanceUpload(ctx, config, session, data)
 }
 func retrySeedanceUpload(ctx context.Context, err error, _ bool) bool {
-	return ctx.Err() == nil && beeftv.RetryUploadError(err)
+	return ctx.Err() == nil && catstv.RetryUploadError(err)
 }
 
-func TestPrepareBeefTVVideoReferencesSkipsTextAndAudioTasks(t *testing.T) {
+func TestPrepareCatsTVVideoReferencesSkipsTextAndAudioTasks(t *testing.T) {
 	cfg := Config{
 		BaseURL:       "https://beeftv.app/v1",
 		APIKey:        "test-key",
 		Model:         "claude-fable-5",
-		CredentialRef: beeftv.CredentialRef,
+		CredentialRef: catstv.CredentialRef,
 	}
 	for _, mode := range []string{"text", "audio"} {
 		input := Input{
@@ -60,7 +60,7 @@ func TestPrepareBeefTVVideoReferencesSkipsTextAndAudioTasks(t *testing.T) {
 			Config:          cfg,
 			ReferenceImages: []Media{{DataURL: "data:image/png;base64,aGVsbG8=", MimeType: "image/png"}},
 		}
-		err := PrepareBeefTVVideoReferences(context.Background(), cfg, &input, func(string, Media) ([]byte, string, bool, error) {
+		err := PrepareCatsTVVideoReferences(context.Background(), cfg, &input, func(string, Media) ([]byte, string, bool, error) {
 			return nil, "", false, errors.New("must not read or preupload reference media for non-video mode")
 		})
 		if err != nil {

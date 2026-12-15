@@ -60,7 +60,7 @@ func (s *Service) builtinMarketReleases() ([]skillhub.Release, map[string]*model
 		releaseID := skill.ID + "-" + versionLabel
 		author := strings.TrimSpace(skill.AuthorName)
 		if author == "" {
-			author = "Cat‘s TV 官方"
+			author = "Cat’s TV 官方"
 		}
 		publishedAt := skill.UpdatedAt.UTC().Format(time.RFC3339)
 		rel := skillhub.Release{

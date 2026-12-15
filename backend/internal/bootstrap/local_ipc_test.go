@@ -75,7 +75,7 @@ func TestDesktopRuntimeClearsPipeDescriptorAndStopsHostWhenPipeListenerFails(t *
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	fakeEndpoint := `\\.\pipe\beeftv-boot-fail-test`
+	fakeEndpoint := `\\.\pipe\catstv-boot-fail-test`
 	if runtime.GOOS != "windows" {
 		sockRoot, err := filepath.EvalSymlinks("/tmp")
 		if err != nil {
@@ -133,7 +133,7 @@ func TestDesktopRuntimeClearsPipeDescriptorAndStopsHostWhenPipeListenerFails(t *
 	}
 	initialOpsPipe, readErr := os.ReadFile(filepath.Join(dataDir, "ops-pipe.txt"))
 	if readErr != nil || strings.TrimSpace(string(initialOpsPipe)) != fakeEndpoint {
-		t.Fatalf("expected initial child BEEFTV_OPS_PIPE=%q, got %q (err=%v)", fakeEndpoint, initialOpsPipe, readErr)
+		t.Fatalf("expected initial child CATSTV_OPS_PIPE=%q, got %q (err=%v)", fakeEndpoint, initialOpsPipe, readErr)
 	}
 
 	// Trigger post-start Serve failure on the workspace pipe listener.
@@ -160,6 +160,6 @@ func TestDesktopRuntimeClearsPipeDescriptorAndStopsHostWhenPipeListenerFails(t *
 	}
 	restartedOpsPipe, readErr := os.ReadFile(filepath.Join(dataDir, "ops-pipe.txt"))
 	if readErr != nil || strings.TrimSpace(string(restartedOpsPipe)) != "" {
-		t.Fatalf("expected restarted child BEEFTV_OPS_PIPE cleared, got %q (err=%v)", restartedOpsPipe, readErr)
+		t.Fatalf("expected restarted child CATSTV_OPS_PIPE cleared, got %q (err=%v)", restartedOpsPipe, readErr)
 	}
 }

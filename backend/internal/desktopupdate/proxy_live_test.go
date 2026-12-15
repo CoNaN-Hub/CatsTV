@@ -10,9 +10,9 @@ import (
 // Opt-in acceptance probe against the official signed feed. No private keys,
 // installation changes, or credentials are needed.
 func TestLiveSystemProxyUpdateDownload(t *testing.T) {
-	key := os.Getenv("BEEFTV_TEST_UPDATER_PUBLIC_KEY")
+	key := os.Getenv("CATSTV_TEST_UPDATER_PUBLIC_KEY")
 	if key == "" {
-		t.Skip("set BEEFTV_TEST_UPDATER_PUBLIC_KEY for a live signed download")
+		t.Skip("set CATSTV_TEST_UPDATER_PUBLIC_KEY for a live signed download")
 	}
 	for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"} {
 		old, present := os.LookupEnv(name)
@@ -25,7 +25,7 @@ func TestLiveSystemProxyUpdateDownload(t *testing.T) {
 			}
 		})
 	}
-	engine := NewWithOptions(Options{CurrentVersion: "v1.5.3", FeedURL: "https://github.com/glanderness/BeefTV/releases/latest/download/desktop-update.json", PublicKey: key, StagingRoot: t.TempDir()})
+	engine := NewWithOptions(Options{CurrentVersion: "v1.5.3", FeedURL: "https://github.com/xiongrubing335100-beep/CatsTV/releases/latest/download/desktop-update.json", PublicKey: key, StagingRoot: t.TempDir()})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	state, err := engine.CheckForUpdate(ctx)

@@ -99,7 +99,7 @@ describe("video audio setting at JSON boundaries", () => {
                     ...defaultConfig,
                     channels: [{
                         id: "beeftv",
-                        name: "BeefTV",
+                        name: "CatsTV",
                         baseUrl: "https://api.beeftv.ai/v1",
                         apiKey: "sk-test",
                         apiFormat: "openai",

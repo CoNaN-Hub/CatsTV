@@ -19,10 +19,10 @@ const (
 	MaxDurationMs   = int64(15_100)
 	OutputName      = "depth-action-reference.mp4"
 
-	pythonEnv   = "BEEFTV_DEPTH_PYTHON"
-	toolDirEnv  = "BEEFTV_DEPTH_TOOL_DIR"
-	runtimeEnv  = "BEEFTV_DEPTH_RUNTIME"
-	manifestEnv = "BEEFTV_DEPTH_MANIFEST_URL"
+	pythonEnv   = "CATSTV_DEPTH_PYTHON"
+	toolDirEnv  = "CATSTV_DEPTH_TOOL_DIR"
+	runtimeEnv  = "CATSTV_DEPTH_RUNTIME"
+	manifestEnv = "CATSTV_DEPTH_MANIFEST_URL"
 
 	componentCOSBase          = "https://beeftv-components-1481187348.cos.ap-guangzhou.myqcloud.com/depth-runtime-v2/"
 	componentR2Base           = "https://updates.beefapi.com/beeftv/components/depth-runtime-v2/"

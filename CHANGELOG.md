@@ -1,6 +1,6 @@
 # Changelog
 
-All notable public changes to BeefTV are documented in this file.
+All notable public changes to CatsTV are documented in this file.
 
 ## Unreleased
 
@@ -95,7 +95,7 @@ All notable public changes to BeefTV are documented in this file.
 ## v2.2.1
 
 - 新增「银盛云枢壹算」内置渠道插件：在插件或模型服务里填入 API Key，即可一键添加 32 款文本、图片和视频模型，本地参考图、参考视频与音频会自动上传；按官方文档补齐各模型的画面比例、分辨率、时长、生成数量和结果读取规则。
-- 插件页面与账户设置改版：统一「插件」页面与技能、资产页的卡片布局，精选推荐优先使用本地缓存秒开并在后台刷新；左侧栏底部整合「登录 BeefTV」账户入口与「联系我们」，在账户设置里集中管理账号与余额、通用设置、模型和内置插件（在线充值目前仅展示预览，标明「暂未开放」）。
+- 插件页面与账户设置改版：统一「插件」页面与技能、资产页的卡片布局，精选推荐优先使用本地缓存秒开并在后台刷新；左侧栏底部整合「登录 CatsTV」账户入口与「联系我们」，在账户设置里集中管理账号与余额、通用设置、模型和内置插件（在线充值目前仅展示预览，标明「暂未开放」）。
 - 画布与技能交互优化：点击画布文件夹可打开全屏网格预览层，支持点空白处收回和一键解散；「自动运行技能脚本」开关移至技能页顶栏；模型服务新增带 `/v1beta/openai` 路径的 Gemini 兼容接口，直接显示实际请求地址（已写版本前缀时不再重复补 `/v1`），文本模型可按接口格式逐个测试连通性；DeepSeek Harness 插件在完全权限下可直接执行付费生成，其他权限模式的确认卡会写明模型、数量和预计费用。
 - 生成报错与重试体验修复：请求在提交阶段就被模型服务拒绝（如参数不支持、参考图不符合要求、余额不足）时直接判为失败，修改提示词、参数或素材后可立即在原节点重新生成，不再误判为「继续取回」或锁住发送按钮；直接展示服务端返回的中文具体原因（含具体第几张参考素材），点击「查看诊断」也能看到失败记录；修复分镜批量排队偶发卡住、顶栏冲突提示被遮挡、外部 Agent 生成失败未写回节点、工作区恢复后项目素材与视频能力丢失，以及固定带声音的视频模型误传静音参数的问题。
 
@@ -107,7 +107,7 @@ All notable public changes to BeefTV are documented in this file.
 - 升级须知：不再自动读取其他工具装在 `~/.agents/skills` 的技能。之前自动出现在「我的技能」里的这些技能会被移除，需要的话用「导入文件」重新添加，电脑上的原文件不会删除。
 - 创作助手：改善连续对话的缓存复用，支持缓存的模型有机会回复更快、费用更低；只做你要求的事，守住你定的数量；分镜草稿可以按技能命名；改完画布后会列出连带改动的节点和字段。
 - 视频生成：关闭声音、画面比例真正生效，竖屏不会再变成横屏；助手可以设置分辨率。
-- 外部 Agent 一键接入：在设置里一键把 Claude Code 或 Codex 接入 BeefTV，并装好画布使用技能，随时可以断开。
+- 外部 Agent 一键接入：在设置里一键把 Claude Code 或 Codex 接入 CatsTV，并装好画布使用技能，随时可以断开。
 - 模型服务：「更多服务商」新增 18 项连接预设，包括 DeepSeek、Kimi、智谱、硅基流动、OpenRouter 等服务商，以及 LiteLLM、vLLM 等本机服务，选好后自动填入名称和地址；「请求协议」改叫「接口格式」，选好后折成一行；插件中心只放插件；修复智谱图片和视频的请求地址。
 - 文本生成只按选好的接口格式请求一次，报错说的是真实原因；已停用的接口不再出现在选择里。
 - 技能：市场投稿规则和本机一致，支持带脚本的技能，可以从 GitHub 安装、免审核发布；助手经你确认后运行技能脚本，也可以设为自动运行，时限默认 5 分钟、最长 30 分钟。
@@ -141,7 +141,7 @@ All notable public changes to BeefTV are documented in this file.
 
 - 插件市场随包上线与角色替换插件：桌面安装包内置插件市场与 LL2 自定义渠道视频协议插件，支持国内镜像加速浏览、查看说明与一键在线安装；插件市场精选新增「角色替换（Character Replacement）」插件，支持两阶段视频角色替换工作台与时间线拼接。
 - 视频节点参考模式与缩略图角色交互：连接参考图或视频时，提示词栏顶部提供「首尾帧 / 全能参考」分段切换；首尾帧模式下参考图缩略图直接展示「首帧 / 尾帧」角标与双图一键互换按钮，全能参考模式下缩略图提供「首帧」提示词快捷按钮；断开参考图连线时自动清理残留帧设置。
-- BeefTV 官方算力预计费用显示：刷新模型目录时自动同步公开价格表，内置助手确认卡、普通生成提案与分镜批量生成确认框统一显示逐项预计费用与合计（支持按张、按秒、按 Token 折算及先扣后结说明，自带 Key 渠道按实际渠道计费）；修复部分图片模型未出现在助手模型列表的问题。
+- CatsTV 官方算力预计费用显示：刷新模型目录时自动同步公开价格表，内置助手确认卡、普通生成提案与分镜批量生成确认框统一显示逐项预计费用与合计（支持按张、按秒、按 Token 折算及先扣后结说明，自带 Key 渠道按实际渠道计费）；修复部分图片模型未出现在助手模型列表的问题。
 - 生成稳定性、报错脱敏与界面优化：修复媒体上传探测偶发中断未重试、报错中的网页链接被误截断，以及旧版系统 WebView 下报错信息残留密钥的问题；技能市场滚动时固定顶部分类栏并在单页时隐藏翻页按钮。
 
 注意：部分影音理解、字幕和助手成片排版仍需结合原素材人工核对。
@@ -187,9 +187,9 @@ All notable public changes to BeefTV are documented in this file.
 
 ## v2.0.6
 
-- 生成结果取回更稳：用 BeefTV 账号生成的图片、视频，结果先保存在云端再直接下载，大尺寸 Seedream 图片和视频不再因下载中断取不回；参考图直接上传到云端，不再经过接口转发。
+- 生成结果取回更稳：用 CatsTV 账号生成的图片、视频，结果先保存在云端再直接下载，大尺寸 Seedream 图片和视频不再因下载中断取不回；参考图直接上传到云端，不再经过接口转发。
 - 生成中途退出、刷新或断网后，重新打开画布会接着原任务取回结果，不重新提交，也不重复扣费；视频和 AI 超分也能在后台继续取回已经生成的结果。
-- 失败节点按服务端给出的结论显示：原任务确定失败时可以直接重新生成，不再一直停在「继续取回」；用 BeefTV 账号提交后若查不到原记录，点击「继续取回」会用原编号补交一次（不重复扣费），原任务还在执行时会自动放回画布，超过保留期仍无法确认则解锁节点。
+- 失败节点按服务端给出的结论显示：原任务确定失败时可以直接重新生成，不再一直停在「继续取回」；用 CatsTV 账号提交后若查不到原记录，点击「继续取回」会用原编号补交一次（不重复扣费），原任务还在执行时会自动放回画布，超过保留期仍无法确认则解锁节点。
 - 视频模型的时长、分辨率等选项跟随线上模型目录，新模型上线后刷新模型列表即可使用。
 - 参考图片支持 TIFF、AVIF、HEIC；扩展名是 .png、实际是 AVIF 或 HEIC 的图片会自动转成 PNG；格式不支持时提示是第几张参考图。
 - 自定义模型：开启「减少动态效果」时也能正常选择模型类型；已添加的模型可以在列表里直接改类型；保存时缺少请求协议，会自动打开这个模型的协议设置；同一渠道新加的同类视频模型沿用已选的协议。
@@ -254,7 +254,7 @@ All notable public changes to BeefTV are documented in this file.
 - 参考图上传遇到临时故障时有限重试，中断后继续原上传记录。
 - 修复部分外接视频渠道的多图请求，以及临时 DNS 错误导致的任务查询中断。
 - 助手宽表格可在侧栏内横向滚动。
-- 修复 Windows 已运行 BeefTV 时再次打开技能安装链接失败的问题；链接仍只打开指定版本的安装确认页。
+- 修复 Windows 已运行 CatsTV 时再次打开技能安装链接失败的问题；链接仍只打开指定版本的安装确认页。
 
 已知限制：影音模型仍可能漏报剪点或写错同音词，字幕与画面需结合原片核对；助手成片的角标排版和局部文字修改仍需人工检查。
 
@@ -321,7 +321,7 @@ All notable public changes to BeefTV are documented in this file.
 
 ## v1.7.22
 
-- 所有视频渠道统一优先取回上游结果；下载中断或链接失效时刷新原任务链接，BeefTV 官方算力还可切换备用文件，无需重新生成。
+- 所有视频渠道统一优先取回上游结果；下载中断或链接失效时刷新原任务链接，CatsTV 官方算力还可切换备用文件，无需重新生成。
 - 修复工作流多个结果在链接更新后取错素材的问题，并按实际文件识别视频、图片和音频。
 - H3 Max、Max Turbo 的时长输入支持小数秒，H3 Max 支持中间帧与参考顺序设置；修复高级设置菜单被弹层遮挡的问题。
 
@@ -356,8 +356,8 @@ All notable public changes to BeefTV are documented in this file.
 - 结果下载完成后才放回画布，并且只更新相关节点，不会覆盖其他编辑。
 - 结果长时间无法写入画布时会结束等待并提示继续取回，不再一直转圈；已生成结果的后台下载支持停止与继续。
 - 批量出图时，排队等待不再消耗自动重试次数，只有真正发出的请求才计数。
-- 修复 BeefTV 官方算力视频模型被当作文本模型调用而报错的问题；模型很多时设置页和下拉不再卡顿。
-- 修复部分 BeefTV 官方算力图片模型因旧协议配置从出图列表消失的问题。
+- 修复 CatsTV 官方算力视频模型被当作文本模型调用而报错的问题；模型很多时设置页和下拉不再卡顿。
+- 修复部分 CatsTV 官方算力图片模型因旧协议配置从出图列表消失的问题。
 - 诊断包补齐漏掉的任务记录，并附带脱敏的模型配置摘要，便于排查默认模型和渠道删除问题。
 - 画布列表、编辑器和文件夹中的删除操作都会先确认。
 - 首页新增新手引导，创作入口增加「3D 导演台」和「Beef Agent」。
@@ -368,7 +368,7 @@ All notable public changes to BeefTV are documented in this file.
 
 ## v1.7.16
 
-- 音频和视频节点的字幕窗口支持云端自动转写，可读取已连接 BeefTV 账号的转写模型。
+- 音频和视频节点的字幕窗口支持云端自动转写，可读取已连接 CatsTV 账号的转写模型。
 - 支持 hy-asr-3.0-preview，识别结果可编辑、保存到画布并导出 SRT；保留本地 whisper.cpp 转写。
 - 转写模型与配音、音乐生成模型分开显示，避免使用不匹配的接口。
 - 云端转写中断且结果不确定时不自动重复提交，避免重复计费。
@@ -399,11 +399,11 @@ All notable public changes to BeefTV are documented in this file.
 - 修复素材读取补齐资源后已成功，助手仍显示先前失败提示的问题。
 - 删除素材记录时保留画布和历史仍在使用的资源，避免影响已有作品。
 - 模型配置支持搜索选择，保留自定义服务和暂不可用的模型设置。
-- 改进 BeefTV MCP 的连接状态和管理入口、侧栏收起与社交入口，并提供应用内中文更新说明。
+- 改进 CatsTV MCP 的连接状态和管理入口、侧栏收起与社交入口，并提供应用内中文更新说明。
 
 ## v1.7.13
 
-- 连接入口改为「连接 BeefTV」，新登录授权和钱包控制台使用 beeftv.app；保留已连接企业账号。
+- 连接入口改为「连接 CatsTV」，新登录授权和钱包控制台使用 beeftv.app；保留已连接企业账号。
 - 创作助手支持图片、视频和音频参考、运行中补充内容与固定版本技能，并使用持久会话恢复中断工作。
 - 助手可将已上传素材绑定到画布参考节点；技能选择器支持直接安装 ZIP 和 Markdown 技能。
 - 内置助手可选择只读、当前画布或完全访问；跨画布编辑可整轮撤销。
@@ -411,7 +411,7 @@ All notable public changes to BeefTV are documented in this file.
 - 助手可裁剪、排列素材，添加旁白和字幕，并在本地渲染视频预览。
 - 助手对话直接显示成片版本，可播放、下载，并在重开对话后恢复。
 - 模型回复失败时保留已完成操作，提供继续处理入口。
-- 外部 Agent 通过 MCP／CLI 使用完整业务工具，无需在 BeefTV 重复选择执行权限。
+- 外部 Agent 通过 MCP／CLI 使用完整业务工具，无需在 CatsTV 重复选择执行权限。
 - 补齐节点移动、删除、移除连线和模型目录；修复失败更新留下安装缓存的问题。
 
 ## v1.7.12
@@ -492,7 +492,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 ## v1.7.1
 
 - Choose the canvas assistant model directly beside the message input.
-- Start with GPT 6 Astra after connecting BeefTV Official Compute, and keep your chosen model when refreshing the catalog.
+- Start with GPT 6 Astra after connecting CatsTV Official Compute, and keep your chosen model when refreshing the catalog.
 - Offer Astra, Opus 5.5, DeepSeek V4.1 Flash, and GLM 5.3 when available on the connected account.
 - Save model changes before starting the next assistant request.
 
@@ -536,7 +536,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 ## v1.6.17
 
-- Restore the audio toggle for BeefTV Official Compute Seedance models so silent video requests explicitly disable audio.
+- Restore the audio toggle for CatsTV Official Compute Seedance models so silent video requests explicitly disable audio.
 - Repair missing task diagnostics columns when upgrading from preview databases that reused migration numbers, preserving existing projects and tasks.
 - Distinguish local task storage failures from model parameter errors and explain when generation has not been submitted.
 - Require two complete rounds of real generation acceptance across six image and video paths before publishing desktop updates.
@@ -581,7 +581,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 ## v1.6.11
 
-- Fix local reference images being rejected before submitting Wan 3.0 video tasks through BeefTV Official Compute.
+- Fix local reference images being rejected before submitting Wan 3.0 video tasks through CatsTV Official Compute.
 - Share verified enterprise video contracts across the model catalog, reference validation, and request preparation; preserve explicit protocols for other models.
 - Reject unsupported reference types and counts before submission, and retain actionable media guidance in task history.
 - Honor installed protocol media declarations and include the shared contracts in container builds.
@@ -594,7 +594,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 ## v1.6.9
 
-- Fix built-in BeefTV Official Compute Seedance profiles selecting a package name instead of the installed video provider ID, which caused false "interface not installed" failures before submission.
+- Fix built-in CatsTV Official Compute Seedance profiles selecting a package name instead of the installed video provider ID, which caused false "interface not installed" failures before submission.
 - Repair existing enterprise profiles automatically and accept previously saved OpenAI Videos protocol aliases without bypassing disabled plugins.
 - Verify imported and restored Seedance profiles against the shipped provider catalog and test legacy aliases through the installed plugin runtime.
 
@@ -621,13 +621,13 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 ## v1.6.4
 
-- Restore Seedance image, video and audio references for built-in BeefTV Official Compute models after catalog import and configuration reload.
+- Restore Seedance image, video and audio references for built-in CatsTV Official Compute models after catalog import and configuration reload.
 - Migrate the old built-in zero-reference profile while preserving unrelated custom limits, and align Seedance submission with the Videos API.
 - Recognize Seedance capabilities for OpenAI Videos model profiles in both frontend and backend validation.
 
 ## v1.6.3
 
-- Preserve explicit first/last-frame roles and adaptive aspect ratios for Seedance 2.5, including official model aliases and BeefTV Official Compute requests.
+- Preserve explicit first/last-frame roles and adaptive aspect ratios for Seedance 2.5, including official model aliases and CatsTV Official Compute requests.
 - Keep reference generation distinct from frame, edit and extension constraints; retain explicitly selected reference and extension modes.
 - Add a supported-mode selector to the professional video canvas and explain when output parameters follow input media.
 - Explain nested TaskTypeConstraint failures with actionable guidance and retain the same message and diagnostic IDs after task reload.
@@ -637,7 +637,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 - Retire the unfinished built-in Agent product surface: the canvas dock, creation entry, home capability card, Agent query parameters, Agent settings and the `/agent/*` API are no longer reachable, so partially working Agent flows can no longer be entered by mistake.
 - Enforce the retirement at the product boundary: generic task creation, task retry and the task worker refuse `cloud_agent`, `cloud_agent_step` and `agent_memory_compact` work instead of executing it as an ordinary paid text generation, and the periodic Agent memory compaction no longer runs in the background.
 - Keep historical Agent runs, profiles, memories and tasks in place with no destructive migration.
-- Manual creation and generation keep their existing authorization, quoting, approval, idempotency and cancellation behaviour on the canvas and in the creation workspace; canvas editing and connections, projects, assets, local storage, model channels, the built-in BeefTV Official Compute connection and the v1.6.0 depth workflow are unchanged. The retired Agent approval and memory endpoints are removed together with the rest of `/agent/*`.
+- Manual creation and generation keep their existing authorization, quoting, approval, idempotency and cancellation behaviour on the canvas and in the creation workspace; canvas editing and connections, projects, assets, local storage, model channels, the built-in CatsTV Official Compute connection and the v1.6.0 depth workflow are unchanged. The retired Agent approval and memory endpoints are removed together with the rest of `/agent/*`.
 - Remove the unused local `AgentPort` wiring, the test-only `generation.Engine`/`Deps` wrapper that had no production caller, and the unreferenced experimental `cmd/mcp` stdio entry.
 - Simplify the core CI gates to the checks that guard the local product surface.
 ## v1.6.1
@@ -650,7 +650,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 ## v1.6.0
 
 - Add depth action capture to the canvas video-processing menu on Apple Silicon Macs, with an optional local runtime and separately cached Small model weights.
-- Download and verify depth components from the BeefTV release, with a Hugging Face fallback for model weights and visible task progress.
+- Download and verify depth components from the CatsTV release, with a Hugging Face fallback for model weights and visible task progress.
 - Keep video first-frame posters visible until hover playback presents a decoded frame, preventing black flashes when playback starts or stops.
 - Preserve current generation, reference-media, desktop-update, and task-retry contracts while integrating the new workflow.
 
@@ -658,7 +658,7 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 - Validate reference image dimensions, aspect ratios, file sizes and audio/video duration using each model's configured capabilities before submitting.
 - Preserve supported reference counts, resolutions and durations instead of silently dropping media or downgrading requested settings.
-- Support local and inline reference audio for BeefTV Official Compute and native Ark channels, while retaining provider-specific audio-only rules.
+- Support local and inline reference audio for CatsTV Official Compute and native Ark channels, while retaining provider-specific audio-only rules.
 - Show actionable reference conversion and request-size errors in both canvas nodes and task history, with safe diagnostics and no unsafe unchanged retries.
 
 ## v1.5.8
@@ -691,12 +691,12 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 - Distinguish content moderation, account quota, provider billing, invalid parameters, rate limits, uncertain submissions and failed result downloads without guessing refunds or the offending input.
 - Preserve safe error codes and request identifiers for support, including business errors returned with HTTP 200 and JSON errors inside media downloads.
 - Prevent unsafe unchanged batch retries; edited prompts and reference media can be submitted as new attempts after moderation failures.
-- Cover all 42 currently declared BeefTV Official Compute error codes with a shared frontend and backend regression contract.
+- Cover all 42 currently declared CatsTV Official Compute error codes with a shared frontend and backend regression contract.
 - Improved the shared model picker with a viewport-safe, internally scrollable layout and consistent single-line model options.
 - Removed redundant model icons, secondary descriptions, and stale option backgrounds from model selection UI.
 - Restored native right-click paste behavior in canvas prompt editors and added regression coverage.
 - Added regression coverage for generation output delivery, model picker overflow, and local generation error handling.
-- Added a canonical local app update script to keep one installed BeefTV application instead of accumulating duplicate builds.
+- Added a canonical local app update script to keep one installed CatsTV application instead of accumulating duplicate builds.
 
 ## v1.5.3
 
@@ -714,6 +714,6 @@ Windows v1.6.20–v1.6.22 的旧更新器无法识别新版目录结构，请关
 
 ## v1.5.1
 
-- Initial public BeefTV snapshot.
+- Initial public CatsTV snapshot.
 - Local-first AI video workspace with image, video, audio, text, asset, canvas, and model-channel workflows.
-- BeefTV Official Compute remains a built-in local channel while its model catalog is discovered dynamically.
+- CatsTV Official Compute remains a built-in local channel while its model catalog is discovered dynamically.

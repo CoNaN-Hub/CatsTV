@@ -22,10 +22,10 @@ import (
 // same UI, specialist, review and canvas paths as the product. Model
 // credentials remain in the Node parent's environment and never enter Go data.
 func TestSuperAgentLocalEvaluation(t *testing.T) {
-	if os.Getenv("BEEFTV_SUPER_AGENT_EVAL") != "1" {
+	if os.Getenv("CATSTV_SUPER_AGENT_EVAL") != "1" {
 		t.Skip("opt-in real model evaluation")
 	}
-	switch os.Getenv("BEEFTV_SUPER_AGENT_EVAL_RUNTIME") {
+	switch os.Getenv("CATSTV_SUPER_AGENT_EVAL_RUNTIME") {
 	case "codex":
 		runCodexEvaluation(t)
 	case "":
@@ -57,11 +57,11 @@ func TestSuperAgentEvalUsesRealHostAndMetersFixture(t *testing.T) {
 	}))
 	t.Cleanup(provider.Close)
 	out := t.TempDir()
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_OUT", out)
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "short-drama-storyboard")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_RUNS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "1")
-	t.Setenv("BEEFTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_OUT", out)
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO", "short-drama-storyboard")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_RUNS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "1")
+	t.Setenv("CATSTV_SUPER_AGENT_EVAL_BUDGET_CNY", "")
 	runSuperAgentEvaluation(t, provider.URL)
 	raw, err := os.ReadFile(filepath.Join(out, "super-agent-p4.json"))
 	if err != nil {
@@ -88,7 +88,7 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OUT")
+	out := os.Getenv("CATSTV_SUPER_AGENT_EVAL_OUT")
 	if out == "" {
 		out = filepath.Join(root, ".local", "super-agent-p4")
 	} else if out, err = filepath.Abs(out); err != nil {
@@ -113,12 +113,12 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	fogReview := cli != nil && os.Getenv("BEEFTV_SUPER_AGENT_EVAL_FOG_REVIEW") == "1"
-	openReview := cli != nil && os.Getenv("BEEFTV_SUPER_AGENT_EVAL_OPEN_REVIEW") == "1"
+	fogReview := cli != nil && os.Getenv("CATSTV_SUPER_AGENT_EVAL_FOG_REVIEW") == "1"
+	openReview := cli != nil && os.Getenv("CATSTV_SUPER_AGENT_EVAL_OPEN_REVIEW") == "1"
 	if fogReview || openReview {
 		dir := t.TempDir()
 		mux.HandleFunc("POST /__eval/fog-review", func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("X-Beeftv-Ui-Session") != env.uiToken {
+			if r.Header.Get("X-Catstv-Ui-Session") != env.uiToken {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
@@ -138,7 +138,7 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 		cli.register(mux, env)
 	}
 	mux.HandleFunc("/__eval/canvases/{canvasId}", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Beeftv-Ui-Session") != env.uiToken {
+		if r.Header.Get("X-Catstv-Ui-Session") != env.uiToken {
 			http.Error(w, "unauthorized", http.StatusForbidden)
 			return
 		}
@@ -181,21 +181,21 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 	}
 	args := []string{filepath.Join(root, "agent-host", "eval", "super-agent-eval.mjs"), "--config", configPath, "--out", out}
 	for _, entry := range []struct{ env, flag string }{
-		{"BEEFTV_SUPER_AGENT_EVAL_SCENARIO", "--scenario"}, {"BEEFTV_SUPER_AGENT_EVAL_RUNS", "--runs"},
-		{"BEEFTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "--max-requests"}, {"BEEFTV_SUPER_AGENT_EVAL_BUDGET_CNY", "--budget-cny"},
+		{"CATSTV_SUPER_AGENT_EVAL_SCENARIO", "--scenario"}, {"CATSTV_SUPER_AGENT_EVAL_RUNS", "--runs"},
+		{"CATSTV_SUPER_AGENT_EVAL_MAX_REQUESTS", "--max-requests"}, {"CATSTV_SUPER_AGENT_EVAL_BUDGET_CNY", "--budget-cny"},
 	} {
 		if value := os.Getenv(entry.env); value != "" {
 			args = append(args, entry.flag, value)
 		}
 	}
 	if fixtureURL != "" {
-		t.Setenv("BEEFTV_SUPER_AGENT_EVAL_URL", fixtureURL+"/v1")
-		t.Setenv("BEEFTV_SUPER_AGENT_EVAL_MODEL", "synthetic")
+		t.Setenv("CATSTV_SUPER_AGENT_EVAL_URL", fixtureURL+"/v1")
+		t.Setenv("CATSTV_SUPER_AGENT_EVAL_MODEL", "synthetic")
 	}
-	if fixtureURL != "" || os.Getenv("BEEFTV_SUPER_AGENT_EVAL_FREE_LOCAL") == "1" {
+	if fixtureURL != "" || os.Getenv("CATSTV_SUPER_AGENT_EVAL_FREE_LOCAL") == "1" {
 		args = append(args, "--free-local")
 	}
-	cmd := exec.CommandContext(ctx, harborMediaBinary(t, "BEEFTV_SUPER_AGENT_EVAL_NODE", "node"), args...)
+	cmd := exec.CommandContext(ctx, harborMediaBinary(t, "CATSTV_SUPER_AGENT_EVAL_NODE", "node"), args...)
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

@@ -285,7 +285,7 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 				if hint == "" {
 					hint = "<proposalId>"
 				}
-				return nil, PermissionDenied("generation_approval_required", "当前凭据设为「每次问我」，请先在 Cat‘s TV 界面确认或运行 beeftv approve "+hint+" 批准生成单；Agent 自身凭据不能自批")
+				return nil, PermissionDenied("generation_approval_required", "当前凭据设为「每次问我」，请先在 Cat’s TV 界面确认或运行 catstv approve "+hint+" 批准生成单；Agent 自身凭据不能自批")
 			}
 			// owner 批准的是整张生成单，不能借一次部分节点的重做扩大成整单付费。
 			if mode == generationRegenerate && !sameNodeIDSet(existingOrder.NodeIDs, args.NodeIDs) {
@@ -306,7 +306,7 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 			}
 			if existingOrder.Status == GenerationOrderPending && mode != generationRegenerate {
 				hint := existingOrder.ProposalID
-				return nil, PermissionDenied("generation_approval_required", "当前凭据设为「每次问我」，请先在 Cat‘s TV 界面确认或运行 beeftv approve "+hint+" 批准生成单；Agent 自身凭据不能自批")
+				return nil, PermissionDenied("generation_approval_required", "当前凭据设为「每次问我」，请先在 Cat’s TV 界面确认或运行 catstv approve "+hint+" 批准生成单；Agent 自身凭据不能自批")
 			}
 			if mode == generationRegenerate && existingOrder.Status != GenerationOrderPending && !existingOrder.Regenerate {
 				return nil, PermissionDenied("generation_approval_required", "这张生成单不是用于原地重做的；请重新提出生成单并由 owner 批准")
@@ -387,10 +387,10 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 			"regenerate":       true,
 			"nodeIds":          existingOrder.NodeIDs,
 			"nextAction": map[string]any{
-				"operation":  "beeftv approve " + existingOrder.ProposalID,
+				"operation":  "catstv approve " + existingOrder.ProposalID,
 				"approval":   "owner-required",
 				"proposalId": existingOrder.ProposalID,
-				"message":    "生成单已标记为原地重做，尚未生成或扣费。请由 owner 在 Cat‘s TV 界面确认或运行 beeftv approve 批准；批准后请用新的 operationId 再调用 canvas.generation.regenerate 读取任务。",
+				"message":    "生成单已标记为原地重做，尚未生成或扣费。请由 owner 在 Cat’s TV 界面确认或运行 catstv approve 批准；批准后请用新的 operationId 再调用 canvas.generation.regenerate 读取任务。",
 			},
 		}, nil
 	}
@@ -728,14 +728,14 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, g
 	var rawVideoProfile, videoProfile *modelcatalog.VideoCapabilityConfig
 	declared := false
 	chID, modelID := modelcatalog.SplitModelKey(modelKey)
-	managedBeefTV := strings.EqualFold(strings.TrimSpace(chID), "beeftv")
+	managedCatsTV := strings.EqualFold(strings.TrimSpace(chID), "beeftv")
 	if reader, ok := domain.(ModelCatalogReader); ok && reader != nil {
 		if catalog, err := reader.AgentModelCatalog(); err == nil && catalog != nil {
 			if foundChID, foundModel, found := findEstimateModel(catalog, modelKey); found {
-				if foundModel.ManagedBeefTV != nil {
-					managedBeefTV = *foundModel.ManagedBeefTV
+				if foundModel.ManagedCatsTV != nil {
+					managedCatsTV = *foundModel.ManagedCatsTV
 				} else {
-					managedBeefTV = strings.EqualFold(strings.TrimSpace(foundChID), "beeftv")
+					managedCatsTV = strings.EqualFold(strings.TrimSpace(foundChID), "beeftv")
 				}
 				if capCfg := estimateCapability(foundModel.CapabilityConfig); capCfg != nil && capCfg.Video != nil {
 					rawVideoProfile = capCfg.Video
@@ -745,14 +745,14 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, g
 					}
 				}
 			} else if len(catalog.Channels) > 0 {
-				managedBeefTV = false
+				managedCatsTV = false
 			}
 		}
 	}
 	var contract providerpreset.VideoContract
 	hasContract := false
-	if managedBeefTV {
-		if routeContract, ok := providerpreset.BeefTVVideoContract(modelID); ok {
+	if managedCatsTV {
+		if routeContract, ok := providerpreset.CatsTVVideoContract(modelID); ok {
 			contract, hasContract = routeContract, true
 		}
 	}

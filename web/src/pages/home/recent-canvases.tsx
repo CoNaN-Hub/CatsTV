@@ -40,9 +40,9 @@ export function RecentCanvases({ gallery, projects, selected, disabled, onSelect
         if (focus) gallery.current?.querySelector<HTMLButtonElement>(`button[data-index="${index}"]`)?.focus({ preventScroll: true });
     };
 
-    return <div className="beeftv-home-gallery" ref={gallery}>
-        {projects.length > 0 && <Link className="beeftv-home-gallery-label" to="/project">{english ? "Recent projects" : "最近项目"}</Link>}
-        <div className="beeftv-home-thumbnails" role="group" aria-label={english ? "Recent canvases" : "最近画布"}
+    return <div className="catstv-home-gallery" ref={gallery}>
+        {projects.length > 0 && <Link className="catstv-home-gallery-label" to="/project">{english ? "Recent projects" : "最近项目"}</Link>}
+        <div className="catstv-home-thumbnails" role="group" aria-label={english ? "Recent canvases" : "最近画布"}
             onKeyDown={event => {
                 const index = { ArrowLeft: selected + 1, ArrowRight: selected - 1, Home: projects.length - 1, End: 0 }[event.key];
                 if (typeof index !== "number") return;
@@ -79,16 +79,16 @@ export function RecentCanvases({ gallery, projects, selected, disabled, onSelect
                 const position = selected - index;
                 if (Math.abs(position) > 5) return null;
                 const title = project.title || (english ? "Untitled canvas" : "未命名画布");
-                return <button type="button" key={project.id} className="beeftv-home-thumbnail"
+                return <button type="button" key={project.id} className="catstv-home-thumbnail"
                     aria-pressed={position === 0} aria-label={title} data-label={title} data-index={index}
                     tabIndex={position ? -1 : 0} disabled={disabled} style={placement(position)}
                     onClick={() => select(index)}>
-                    <span className="beeftv-home-folder">
-                        <span className="beeftv-home-folder-art"><HomeCover id={project.id} sources={covers[index]} /></span>
+                    <span className="catstv-home-folder">
+                        <span className="catstv-home-folder-art"><HomeCover id={project.id} sources={covers[index]} /></span>
                     </span>
                 </button>;
             })}
-            {selected < 5 && <Link className="beeftv-home-thumbnail beeftv-home-blank-tile" to={blankCanvas}
+            {selected < 5 && <Link className="catstv-home-thumbnail catstv-home-blank-tile" to={blankCanvas}
                 style={placement(selected + 1)} aria-label={newCanvas} data-label={newCanvas}>
                 <span><Plus size={13} strokeWidth={2} aria-hidden="true" /></span>
             </Link>}

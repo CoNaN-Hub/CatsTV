@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/catstv"
 	"infinite-canvas/backend/internal/modelcatalog"
 )
 
@@ -48,8 +48,8 @@ func TestManagedUnknownVideoSendsCatalogResolutionAndExplicitBusinessSwitches(t 
 				_ = json.NewEncoder(w).Encode(map[string]string{"id": "same-task"})
 			}))
 			defer server.Close()
-			input := Input{Mode: "video", Prompt: "free wire fixture", Config: Config{CredentialRef: beeftv.CredentialRef, Model: "unseen-catalog-video", BaseURL: server.URL, APIKey: "fixture", VQuality: tc.quality}, VideoCapability: tc.profile, Metadata: map[string]any{"videoH3Options": map[string]any{"seed": float64(0), "enable_safety_checker": true, "sync_mode": index%2 == 0}}}
-			ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{BeefTVVideoBaseURL: server.URL}), "same-attempt")
+			input := Input{Mode: "video", Prompt: "free wire fixture", Config: Config{CredentialRef: catstv.CredentialRef, Model: "unseen-catalog-video", BaseURL: server.URL, APIKey: "fixture", VQuality: tc.quality}, VideoCapability: tc.profile, Metadata: map[string]any{"videoH3Options": map[string]any{"seed": float64(0), "enable_safety_checker": true, "sync_mode": index%2 == 0}}}
+			ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{CatsTVVideoBaseURL: server.URL}), "same-attempt")
 			policy := DefaultVideoPollPolicy()
 			policy.Sleep = func(context.Context, time.Duration) error { return context.Canceled }
 			if _, err := RunVideoTaskWithPolicy(ctx, input, policy); !errors.Is(err, context.Canceled) || creates != 1 {
@@ -62,7 +62,7 @@ func TestManagedUnknownVideoSendsCatalogResolutionAndExplicitBusinessSwitches(t 
 func TestManagedVideoCanonicalIntentHasNoModelTransportRules(t *testing.T) {
 	for _, id := range []string{"opaque-future-video", "minimax-h3-max", "seedance-2.5", "grok-imagine-video-1.5", "kling-video-v3"} {
 		input := Input{Prompt: "scene", Config: Config{Model: id, Size: "9:16", VideoSeconds: "0.925", VQuality: "768", VideoGenerateAudio: "false", VideoWatermark: "false"}, ReferenceImages: []Media{{ID: "first", URL: "https://example.com/first.png"}, {ID: "middle", URL: "https://example.com/middle.png"}, {ID: "last", URL: "https://example.com/last.png"}}, ReferenceVideos: []Media{{ID: "video", URL: "https://example.com/video.mp4"}}, ReferenceAudios: []Media{{ID: "audio", URL: "https://example.com/audio.wav"}}, Metadata: map[string]any{"videoEditOperation": "reference_to_video", "videoStartFrameNodeId": "first", "videoMiddleFrameNodeId": "middle", "videoEndFrameNodeId": "last", "videoMiddleFrameTime": 2.5, "videoReferenceOrder": []string{"audio", "first", "video", "middle", "last"}, "videoH3Options": map[string]any{"seed": float64(0), "prompt_expansion_mode": "quality", "damage_level": "heavy", "sync_mode": true, "enable_safety_checker": false}}}
-		body, err := BeefTVVideoRequestBody(input)
+		body, err := CatsTVVideoRequestBody(input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,10 +135,10 @@ func TestManagedUnknownVideoCreatesOnceAndResumesOnlyGET(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{BeefTVVideoBaseURL: server.URL}), "stable-attempt")
+	ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{CatsTVVideoBaseURL: server.URL}), "stable-attempt")
 	policy := DefaultVideoPollPolicy()
 	policy.Sleep = func(context.Context, time.Duration) error { return nil }
-	input := Input{Mode: "video", Prompt: "scene", Config: Config{CredentialRef: beeftv.CredentialRef, BaseURL: server.URL, APIKey: "fixture", Model: "opaque-future-video", InterfaceType: "stale-unknown-plugin", VQuality: "768", VideoSeconds: "5"}}
+	input := Input{Mode: "video", Prompt: "scene", Config: Config{CredentialRef: catstv.CredentialRef, BaseURL: server.URL, APIKey: "fixture", Model: "opaque-future-video", InterfaceType: "stale-unknown-plugin", VQuality: "768", VideoSeconds: "5"}}
 	for _, call := range []context.Context{ctx, EnrichCallMeta(ctx, CallMeta{ProviderRequestID: "original"})} {
 		result, err := RunVideoTaskWithPolicy(call, input, policy)
 		if err != nil || result["mode"] != "video" {
@@ -153,7 +153,7 @@ func TestManagedUnknownVideoCreatesOnceAndResumesOnlyGET(t *testing.T) {
 func TestManagedUnknownVideoKeepsSameImageFirstAndLastAndRejectsMissingSelection(t *testing.T) {
 	input := Input{Config: Config{Model: "opaque-future"}, ReferenceImages: []Media{{ID: "same", URL: "https://example.com/same.png"}}, Metadata: map[string]any{"videoStartFrameNodeId": "same", "videoEndFrameNodeId": "same"}}
 	for i := 0; i < 5; i++ {
-		body, err := BeefTVVideoRequestBody(input)
+		body, err := CatsTVVideoRequestBody(input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,14 +163,14 @@ func TestManagedUnknownVideoKeepsSameImageFirstAndLastAndRejectsMissingSelection
 		}
 	}
 	input.Metadata["videoEndFrameNodeId"] = "missing"
-	if _, err := BeefTVVideoRequestBody(input); err == nil {
+	if _, err := CatsTVVideoRequestBody(input); err == nil {
 		t.Fatal("missing selection ignored")
 	}
 	posts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { posts++; w.WriteHeader(500) }))
 	defer server.Close()
-	input.Config.BaseURL, input.Config.CredentialRef = server.URL, beeftv.CredentialRef
-	ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{BeefTVVideoBaseURL: server.URL}), "stable-invalid-frame")
+	input.Config.BaseURL, input.Config.CredentialRef = server.URL, catstv.CredentialRef
+	ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{CatsTVVideoBaseURL: server.URL}), "stable-invalid-frame")
 	if _, err := RunVideoTaskWithPolicy(ctx, input, DefaultVideoPollPolicy()); err == nil || posts != 0 {
 		t.Fatalf("invalid frame reached create: %v posts=%d", err, posts)
 	}
@@ -206,11 +206,11 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 		},
 	}
 
-	ref := func(kind, role string) beeftv.LocalMediaReference {
-		return beeftv.LocalMediaReference{MediaReference: beeftv.MediaReference{Kind: kind, Role: role}}
+	ref := func(kind, role string) catstv.LocalMediaReference {
+		return catstv.LocalMediaReference{MediaReference: catstv.MediaReference{Kind: kind, Role: role}}
 	}
 
-	oneImg := []beeftv.LocalMediaReference{ref("image", "reference")}
+	oneImg := []catstv.LocalMediaReference{ref("image", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: frameAndAudioProfile}, oneImg); err != nil || got != "image_to_video" {
 		t.Fatalf("one untagged image op = %q, err = %v, want image_to_video", got, err)
 	}
@@ -219,7 +219,7 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 		t.Fatalf("one untagged image role = %q, want first_frame", oneImg[0].Role)
 	}
 
-	twoImgs := []beeftv.LocalMediaReference{ref("image", "reference"), ref("image", "reference")}
+	twoImgs := []catstv.LocalMediaReference{ref("image", "reference"), ref("image", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: frameAndAudioProfile}, twoImgs); err != nil || got != "image_to_video" {
 		t.Fatalf("two untagged images op = %q, err = %v, want image_to_video", got, err)
 	}
@@ -228,7 +228,7 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 		t.Fatalf("two untagged image roles = [%q, %q], want [first_frame, last_frame]", twoImgs[0].Role, twoImgs[1].Role)
 	}
 
-	imgAndAudio := []beeftv.LocalMediaReference{ref("image", "reference"), ref("audio", "reference")}
+	imgAndAudio := []catstv.LocalMediaReference{ref("image", "reference"), ref("audio", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: frameAndAudioProfile}, imgAndAudio); err != nil || got != "image_to_video" {
 		t.Fatalf("img+audio op = %q, err = %v, want image_to_video", got, err)
 	}
@@ -237,7 +237,7 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 		t.Fatalf("img+audio roles = [%q, %q], want [first_frame, reference]", imgAndAudio[0].Role, imgAndAudio[1].Role)
 	}
 
-	audioOnly := []beeftv.LocalMediaReference{ref("audio", "reference")}
+	audioOnly := []catstv.LocalMediaReference{ref("audio", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: frameAndAudioProfile}, audioOnly); err != nil || got != "audio_to_video" {
 		t.Fatalf("audio-only op = %q, err = %v, want audio_to_video", got, err)
 	}
@@ -248,23 +248,23 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 		t.Fatalf("zero maxAudios should reject audio-only, got op=%q", got)
 	}
 
-	overAudio := []beeftv.LocalMediaReference{ref("image", "reference"), ref("audio", "reference"), ref("audio", "reference")}
+	overAudio := []catstv.LocalMediaReference{ref("image", "reference"), ref("audio", "reference"), ref("audio", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: frameAndAudioProfile}, overAudio); err == nil {
 		t.Fatalf("over-limit audio on no-reference profile should error instead of emitting reference_to_video, got op=%q", got)
 	}
 
-	preferRefImgs := []beeftv.LocalMediaReference{ref("image", "reference")}
+	preferRefImgs := []catstv.LocalMediaReference{ref("image", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{VideoCapability: preferRefProfile}, preferRefImgs); err != nil || got != "reference_to_video" {
 		t.Fatalf("preferReferenceMode op = %q, err = %v, want reference_to_video", got, err)
 	}
 
-	explicitLast := []beeftv.LocalMediaReference{ref("image", "last_frame")}
+	explicitLast := []catstv.LocalMediaReference{ref("image", "last_frame")}
 	assignManagedVideoDefaultFrameRoles(explicitLast, frameAndAudioProfile)
 	if explicitLast[0].Role != "last_frame" {
 		t.Fatalf("explicit last_frame overwritten to %q", explicitLast[0].Role)
 	}
 
-	opaqueUntagged := []beeftv.LocalMediaReference{ref("image", "reference")}
+	opaqueUntagged := []catstv.LocalMediaReference{ref("image", "reference")}
 	if got, err := resolveManagedVideoOperation(Input{}, opaqueUntagged); err != nil || got != "reference_to_video" {
 		t.Fatalf("opaque nil profile op = %q, err = %v, want reference_to_video", got, err)
 	}
@@ -281,7 +281,7 @@ func TestManagedVideoDefaultOperationAndFrameRoles(t *testing.T) {
 			"image_to_video": {MinImages: intPtr(2), MaxImages: intPtr(2), MaxVideos: intPtr(0), MaxAudios: intPtr(0)},
 		},
 	}
-	if got, err := resolveManagedVideoOperation(Input{VideoCapability: minTwoProfile}, []beeftv.LocalMediaReference{ref("image", "reference")}); err != nil || got != "reference_to_video" {
+	if got, err := resolveManagedVideoOperation(Input{VideoCapability: minTwoProfile}, []catstv.LocalMediaReference{ref("image", "reference")}); err != nil || got != "reference_to_video" {
 		t.Fatalf("minImages=2 with 1 image op = %q, err = %v, want reference_to_video", got, err)
 	}
 
@@ -388,15 +388,15 @@ func TestRunManagedVideoTaskWireEnvelopeOperationAndFrameRoles(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			posts := 0
-			var gotReq beeftv.MediaRequest
+			var gotReq catstv.MediaRequest
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
 					w.Header().Set("Content-Type", "application/json")
-					w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+					w.Header().Set(catstv.MediaProtocolHeader, catstv.MediaProtocolVersion)
 					_ = json.NewEncoder(w).Encode(map[string]any{
-						"media_protocol": beeftv.MediaDiscovery{
-							Version:              beeftv.MediaProtocolVersion,
+						"media_protocol": catstv.MediaDiscovery{
+							Version:              catstv.MediaProtocolVersion,
 							SupportedMediaTypes:  []string{"video"},
 							TaskSubmitURL:        "/v1/media/tasks",
 							TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}",
@@ -432,8 +432,8 @@ func TestRunManagedVideoTaskWireEnvelopeOperationAndFrameRoles(t *testing.T) {
 				Mode:   "video",
 				Prompt: "camera push in",
 				Config: Config{
-					CredentialRef:        beeftv.CredentialRef,
-					MediaProtocolVersion: beeftv.MediaProtocolVersion,
+					CredentialRef:        catstv.CredentialRef,
+					MediaProtocolVersion: catstv.MediaProtocolVersion,
 					BaseURL:              server.URL,
 					APIKey:               "fixture",
 					Model:                "opaque-video-model",
@@ -445,7 +445,7 @@ func TestRunManagedVideoTaskWireEnvelopeOperationAndFrameRoles(t *testing.T) {
 				ReferenceAudios: tc.audios,
 				Metadata:        tc.metadata,
 			}
-			ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{BeefTVVideoBaseURL: server.URL}), "wire-test-"+tc.name)
+			ctx := WithSubmissionKey(WithEndpoints(context.Background(), Endpoints{CatsTVVideoBaseURL: server.URL}), "wire-test-"+tc.name)
 			ctx = WithRuntime(ctx, Runtime{
 				Config:       managedVideoWireConfigPort{profile: tc.profile},
 				ManagedMedia: &managedVideoWireMediaPort{},

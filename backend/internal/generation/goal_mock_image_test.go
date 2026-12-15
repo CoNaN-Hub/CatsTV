@@ -32,8 +32,8 @@ func TestGoalMockImageCannotRedirectOrReturnRemoteOutput(t *testing.T) {
 				}
 			}))
 			defer mock.Close()
-			t.Setenv("BEEFTV_GOAL_MOCK_IMAGE_URL", mock.URL+"/v1")
-			t.Setenv("BEEFTV_GOAL_MOCK_IMAGE_MODEL", "fixture::image")
+			t.Setenv("CATSTV_GOAL_MOCK_IMAGE_URL", mock.URL+"/v1")
+			t.Setenv("CATSTV_GOAL_MOCK_IMAGE_MODEL", "fixture::image")
 			result, err := Execute(context.Background(), Input{Mode: "image", Prompt: "黄色围巾", Config: Config{
 				BaseURL: mock.URL + "/v1", InterfaceType: "openai-image", Model: "fixture", GoalMockImage: true,
 			}})

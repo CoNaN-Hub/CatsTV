@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { nanoid } from "nanoid";
 import { App } from "antd";
-import { isActiveBeefTVChannel, useConfigStore } from "@/stores/use-config-store";
+import { isActiveCatsTVChannel, useConfigStore } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasConnection } from "@/types/canvas";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState, getUpscaleInputNodes, getUpscaleOutputPosition, upscaleParamsForNode, type CanvasUpscaleBatchItem } from "@/lib/canvas/canvas-upscale";
 import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
@@ -125,7 +125,7 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodesRef, connections
                 rejectedRetryBlocked = true;
             }
             if (!batch || (batch.items.length > 0 && deriveUpscaleBatchState(batch, nodesRef.current).succeeded === batch.items.length)) {
-                if (!useConfigStore.getState().config.channels.some(isActiveBeefTVChannel)) throw new Error("当前未配置云端超分服务");
+                if (!useConfigStore.getState().config.channels.some(isActiveCatsTVChannel)) throw new Error("当前未配置云端超分服务");
                 const inputs = structuredClone(getUpscaleInputNodes(processor.id, nodesRef.current, connectionsRef.current));
                 if (!inputs.length) throw new Error("请连接可读取的图片或视频");
                 const defaults = createDefaultUpscaleSettings();
@@ -236,7 +236,7 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodesRef, connections
                     await save();
                     continue;
                 }
-                if (!useConfigStore.getState().config.channels.some(isActiveBeefTVChannel)) {
+                if (!useConfigStore.getState().config.channels.some(isActiveCatsTVChannel)) {
                     update(item, { status: "rejected", error: "当前未配置云端超分服务" });
                     await save();
                     continue;

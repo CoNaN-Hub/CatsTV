@@ -26,7 +26,7 @@ func TestSecondLaunchReachesWailsWhilePrimaryOwnsWorkspace(t *testing.T) {
 	t.Cleanup(func() { primary.stop(context.Background()) })
 	primaryOptions := desktopAppOptions(primary)
 	secondary := newDesktopApp(primary.dataDir)
-	link := "beeftv://skills/install?id=official-interview-outline&version=official-interview-outline-1.0.0"
+	link := "catstv://skills/install?id=official-interview-outline&version=official-interview-outline-1.0.0"
 	enteredWails := false
 	err := runDesktopApp(secondary, func(opts *options.App) error {
 		enteredWails = true
@@ -95,12 +95,12 @@ func TestSeparateWorkspaceRunsItsOwnStartup(t *testing.T) {
 func TestWindowsWebViewUserDataPathPreservesDefaultAndIsolatesExtraWorkspaces(t *testing.T) {
 	appData := t.TempDir()
 	t.Setenv("APPDATA", appData)
-	exePath := filepath.Join(t.TempDir(), "BeefTV.exe")
-	defaultWS := filepath.Join(t.TempDir(), "DefaultBeefTV")
+	exePath := filepath.Join(t.TempDir(), "CatsTV.exe")
+	defaultWS := filepath.Join(t.TempDir(), "DefaultCatsTV")
 	wsA := filepath.Join(t.TempDir(), "WorkspaceA")
 	wsB := filepath.Join(t.TempDir(), "WorkspaceB")
 
-	canonicalBase := filepath.Join(appData, "BeefTV.exe")
+	canonicalBase := filepath.Join(appData, "CatsTV.exe")
 	if got := webviewlock.ProfileDirForWorkspaceWithDefault(exePath, defaultWS, defaultWS); got != canonicalBase {
 		t.Fatalf("default workspace must keep canonical profile %q for zero-loss upgrade, got %q", canonicalBase, got)
 	}
@@ -121,7 +121,7 @@ func TestElevatedWebViewResidualAbortsStartupBeforeWailsRun(t *testing.T) {
 	for _, key := range []string{"TMPDIR", "TEMP", "TMP"} {
 		t.Setenv(key, os.Getenv(key))
 	}
-	t.Setenv("BEEFTV_NO_ERROR_DIALOG", "1")
+	t.Setenv("CATSTV_NO_ERROR_DIALOG", "1")
 	prev := prepareStartupWebViewFn
 	t.Cleanup(func() { prepareStartupWebViewFn = prev })
 	for _, blockingErr := range []error{webviewlock.ErrElevatedWebViewResidual, webviewlock.ErrWebViewProfileBusy} {
@@ -185,7 +185,7 @@ func TestPrimaryStartupFailureStillRecordsWorkspaceLockError(t *testing.T) {
 		}
 	}
 
-	data, readErr := os.ReadFile(filepath.Join(app.tempDir, "beeftv-diagnostics", "startup-error.log"))
+	data, readErr := os.ReadFile(filepath.Join(app.tempDir, "catstv-diagnostics", "startup-error.log"))
 	if readErr != nil || strings.TrimSpace(string(data)) != startupErr.Error() {
 		t.Fatalf("startup failure not recorded in temp diagnostics log: %q, %v", data, readErr)
 	}

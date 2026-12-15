@@ -24,7 +24,7 @@ func CodexStatus(ctx context.Context) (ProviderStatus, error) {
 		return ProviderStatus{Detail: "未找到本机 Codex CLI"}, nil
 	}
 	// Probe from an empty directory so the current project cannot provide configuration.
-	dir, err := os.MkdirTemp("", "beeftv-codex-status-")
+	dir, err := os.MkdirTemp("", "catstv-codex-status-")
 	if err != nil {
 		return ProviderStatus{Available: true}, errors.New("无法创建 Codex 状态检查目录")
 	}
@@ -213,7 +213,7 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 }
 
 func startCodexThread(ctx context.Context, p *codexProcess, model, dir, kind string) (string, error) {
-	const instructions = "You are a creative service for Cat‘s TV. Use only the user's creative prompt. Do not run commands, inspect local files, use network tools, call other agents, or alter account or workspace state."
+	const instructions = "You are a creative service for Cat’s TV. Use only the user's creative prompt. Do not run commands, inspect local files, use network tools, call other agents, or alter account or workspace state."
 	params := map[string]any{
 		"modelProvider": "openai", "cwd": dir, "approvalPolicy": "never", "sandbox": "read-only",
 		"ephemeral": true, "baseInstructions": instructions,

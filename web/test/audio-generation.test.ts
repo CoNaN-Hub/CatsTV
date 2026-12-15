@@ -22,7 +22,7 @@ function audioNode(patch: Partial<CanvasNodeData> = {}): CanvasNodeData {
 function enterpriseConfig(): AiConfig {
     const channel = createModelChannel({
         id: "beeftv",
-        name: "BeefTV",
+        name: "CatsTV",
         baseUrl: "https://beeftv.app",
         interfaceType: "openai-audio",
         models: ["minimax-speech-2.8-hd", "minimax-music-v3.0", "gpt-4o-mini-tts"],

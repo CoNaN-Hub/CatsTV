@@ -37,7 +37,7 @@ func TestWorkspaceModelConfigReturnsEmptyChannelsAndPersistenceMetadata(t *testi
 	}
 }
 
-func TestWorkspaceModelConfigGETRedactsBeefTVKey(t *testing.T) {
+func TestWorkspaceModelConfigGETRedactsCatsTVKey(t *testing.T) {
 	router, _ := newModelConfigTestRouter(t)
 	first := putModelConfig(t, router, 0, "local-secret-key")
 	if first.Code != http.StatusOK {

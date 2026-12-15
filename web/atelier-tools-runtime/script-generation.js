@@ -1,4 +1,4 @@
-const gatewayPath = "/beeftv-tool-text/";
+const gatewayPath = "/catstv-tool-text/";
 
 export async function loadScriptModels(request) {
     const models = await request("models", { mode: "text" });

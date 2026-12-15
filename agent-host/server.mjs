@@ -1,4 +1,4 @@
-// Cat‘s TV 内置 pi 会话宿主（正式）：HTTP 适配器。
+// Cat’s TV 内置 pi 会话宿主（正式）：HTTP 适配器。
 // 执行运行时只有 durable-session-owner.mjs 一套；旧 JSONL 会话只读历史在 session-owner.mjs。
 // 画布操作桥在 operation-bridge.mjs。
 import http from 'node:http';
@@ -27,30 +27,30 @@ import { readJsonBody, respond, respondStoreError } from './host-http.mjs';
 // proxy support after imports, before any SDK/ops request or fetch wrapper runs.
 if (process.env.NODE_USE_ENV_PROXY === '1' && typeof http.setGlobalProxyFromEnv === 'function') http.setGlobalProxyFromEnv();
 
-const OPS_URL = (process.env.BEEFTV_OPS_URL || 'http://127.0.0.1:18090/api').replace(/\/+$/, '');
-const OPS_PIPE = String(process.env.BEEFTV_OPS_PIPE || '').trim();
-const HOST_TOKEN = process.env.BEEFTV_AGENT_HOST_TOKEN || '';
-const DESKTOP_TOKEN = process.env.BEEFTV_AGENT_DESKTOP_TOKEN || '';
-const ALLOWED_ORIGIN = process.env.BEEFTV_AGENT_ALLOWED_ORIGIN || '';
-const DATA_DIR = process.env.BEEFTV_AGENT_DATA_DIR || '';
-const LISTEN_FD = Number(process.env.BEEFTV_AGENT_LISTEN_FD || 0);
-const LISTEN_PIPE = String(process.env.BEEFTV_AGENT_PIPE || '').trim();
-const PORT_RAW = String(process.env.BEEFTV_AGENT_PORT || '').trim();
-const INSTANCE_NONCE = process.env.BEEFTV_AGENT_INSTANCE_NONCE || '';
-const LIFETIME_STDIN = process.env.BEEFTV_AGENT_LIFETIME_STDIN === '1';
+const OPS_URL = (process.env.CATSTV_OPS_URL || 'http://127.0.0.1:18090/api').replace(/\/+$/, '');
+const OPS_PIPE = String(process.env.CATSTV_OPS_PIPE || '').trim();
+const HOST_TOKEN = process.env.CATSTV_AGENT_HOST_TOKEN || '';
+const DESKTOP_TOKEN = process.env.CATSTV_AGENT_DESKTOP_TOKEN || '';
+const ALLOWED_ORIGIN = process.env.CATSTV_AGENT_ALLOWED_ORIGIN || '';
+const DATA_DIR = process.env.CATSTV_AGENT_DATA_DIR || '';
+const LISTEN_FD = Number(process.env.CATSTV_AGENT_LISTEN_FD || 0);
+const LISTEN_PIPE = String(process.env.CATSTV_AGENT_PIPE || '').trim();
+const PORT_RAW = String(process.env.CATSTV_AGENT_PORT || '').trim();
+const INSTANCE_NONCE = process.env.CATSTV_AGENT_INSTANCE_NONCE || '';
+const LIFETIME_STDIN = process.env.CATSTV_AGENT_LIFETIME_STDIN === '1';
 if (!LISTEN_FD && !PORT_RAW && !LISTEN_PIPE) {
-  console.error('agent-host: 缺少 BEEFTV_AGENT_PORT、BEEFTV_AGENT_LISTEN_FD 或 BEEFTV_AGENT_PIPE（由产品启动链注入）');
+  console.error('agent-host: 缺少 CATSTV_AGENT_PORT、CATSTV_AGENT_LISTEN_FD 或 CATSTV_AGENT_PIPE（由产品启动链注入）');
   process.exit(2);
 }
 const PORT = Number(PORT_RAW || 0);
-const MODEL_ID = (process.env.BEEFTV_AGENT_MODEL || '').trim();
+const MODEL_ID = (process.env.CATSTV_AGENT_MODEL || '').trim();
 import { agentApi } from './openai-route.mjs';
-const MODEL_API = agentApi((process.env.BEEFTV_AGENT_API || 'openai-completions').trim(),
-  process.env.BEEFTV_AGENT_BASE_URL?.trim(), MODEL_ID);
-const READ_ONLY_MODE = process.env.BEEFTV_AGENT_READ_ONLY === '1';
+const MODEL_API = agentApi((process.env.CATSTV_AGENT_API || 'openai-completions').trim(),
+  process.env.CATSTV_AGENT_BASE_URL?.trim(), MODEL_ID);
+const READ_ONLY_MODE = process.env.CATSTV_AGENT_READ_ONLY === '1';
 
-for (const [name, value] of Object.entries({ BEEFTV_AGENT_HOST_TOKEN: HOST_TOKEN,
-  BEEFTV_AGENT_DATA_DIR: DATA_DIR })) {
+for (const [name, value] of Object.entries({ CATSTV_AGENT_HOST_TOKEN: HOST_TOKEN,
+  CATSTV_AGENT_DATA_DIR: DATA_DIR })) {
   if (!value) { console.error(`agent-host: 缺少 ${name}（由产品启动链注入）`); process.exit(2); }
 }
 const SESSION_ROOT = path.join(DATA_DIR, 'sessions');
@@ -235,12 +235,12 @@ function timingSafeMatch(got, expected) {
 
 function instanceOK(req) {
   if (!INSTANCE_NONCE) return true;
-  return timingSafeMatch(req.headers['x-beeftv-instance-nonce'] || '', INSTANCE_NONCE);
+  return timingSafeMatch(req.headers['x-catstv-instance-nonce'] || '', INSTANCE_NONCE);
 }
 
 function authorized(req) {
   if (!instanceOK(req)) return { ok: false, reason: 'instance_mismatch' };
-  if (!timingSafeMatch(req.headers['x-beeftv-agent-token'] || '', HOST_TOKEN)) return { ok: false, reason: 'unauthorized' };
+  if (!timingSafeMatch(req.headers['x-catstv-agent-token'] || '', HOST_TOKEN)) return { ok: false, reason: 'unauthorized' };
   const origin = String(req.headers.origin || '');
   if (ALLOWED_ORIGIN && origin && origin !== ALLOWED_ORIGIN) return { ok: false, reason: 'origin_rejected' };
   const host = String(req.headers.host || '');

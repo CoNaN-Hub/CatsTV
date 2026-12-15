@@ -6,14 +6,14 @@ import { ModelLogo } from "@/components/model-logo";
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CAPABILITY_LABELS, MODEL_SERVICE_PRESETS, type VendorPreset } from "@/lib/model-service-presets";
-import { channelModelProfile, isBuiltinBeefTVChannel, type ModelChannel } from "@/stores/use-config-store";
+import { channelModelProfile, isBuiltinCatsTVChannel, type ModelChannel } from "@/stores/use-config-store";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import appIcon from "../../../../assets/app-icon.png";
 import { ProviderMark, providerId } from "./model-service-shortcuts";
 import { recordChannelDeleteConfirmOpen } from "./model-settings-diagnostics";
 
 export function ServiceIcon({ channel, vendors, size }: { channel: ModelChannel; vendors: VendorPreset[]; size: number }) {
-    if (isBuiltinBeefTVChannel(channel)) return <img src={appIcon} alt="" width={size} height={size} draggable={false} />;
+    if (isBuiltinCatsTVChannel(channel)) return <img src={appIcon} alt="" width={size} height={size} draggable={false} />;
     const id = providerId(channel, vendors);
     if (id === "compatible") return <Server size={size} aria-hidden />;
     return <ProviderMark id={id} icon={MODEL_SERVICE_PRESETS.find(preset => preset.id === id)?.icon} size={size} />;

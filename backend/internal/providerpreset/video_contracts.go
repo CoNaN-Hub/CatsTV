@@ -43,12 +43,12 @@ var videoContracts = func() []VideoContract {
 	return contracts
 }()
 
-func IsBeefTVEndpoint(baseURL string) bool {
+func IsCatsTVEndpoint(baseURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	return err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), "beeftv.app") && u.User == nil && (u.Port() == "" || u.Port() == "443")
 }
 
-func BeefTVVideoContract(model string) (VideoContract, bool) {
+func CatsTVVideoContract(model string) (VideoContract, bool) {
 	model = strings.ToLower(strings.TrimSpace(model))
 	for _, contract := range videoContracts {
 		for _, name := range contract.Models {
@@ -60,14 +60,14 @@ func BeefTVVideoContract(model string) (VideoContract, bool) {
 	return VideoContract{}, false
 }
 
-// HostedBeefTVVideoProfile overlays the official video route onto a stored
+// HostedCatsTVVideoProfile overlays the official video route onto a stored
 // profile only when the channel talks to beeftv.app. Custom
 // gateways keep their configured capability even if the model name matches.
-func HostedBeefTVVideoProfile(baseURL, model string) (capability, protocol string, ok bool) {
-	if !IsBeefTVEndpoint(baseURL) {
+func HostedCatsTVVideoProfile(baseURL, model string) (capability, protocol string, ok bool) {
+	if !IsCatsTVEndpoint(baseURL) {
 		return "", "", false
 	}
-	contract, ok := BeefTVVideoContract(model)
+	contract, ok := CatsTVVideoContract(model)
 	if !ok {
 		return "", "", false
 	}
