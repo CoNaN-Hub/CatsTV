@@ -105,10 +105,10 @@ export function useCanvasNativeNodeControls({
         const channelId = localCreationChannelId(item);
         const ready = localCreationConnected(query.data, item, kind);
         const browser = item === "google-flow" || item === "gemini-web";
-        const showBrowserStatus = browser && !visibility?.hideUnconfigured;
-        if (item !== provider && ((!ready && !showBrowserStatus) || visibility?.hiddenChannelIds.includes(channelId))) continue;
-        const label = channelName(item, kind);
         const models = [...new Set(localCreationModels(query.data, kind))];
+        const showCatalog = (browser || (models.length && (item === "dreamina" || item === "libtv"))) && !visibility?.hideUnconfigured;
+        if (item !== provider && ((!ready && !showCatalog) || visibility?.hiddenChannelIds.includes(channelId))) continue;
+        const label = channelName(item, kind);
         const legacyWeb = browser && !query.data?.catalogReady && !models.length &&
             (query.data?.automaticTabs || (item === "google-flow" ? !query.data?.flowSettings : kind !== "text"));
         // Google Flow's image/video catalog can arrive before Flow Music has opened.
@@ -127,7 +127,7 @@ export function useCanvasNativeNodeControls({
                 }));
             }
         }
-        if ((!ready || !choices.length) && (item === provider || showBrowserStatus || visibility?.hideEmpty === false)) {
+        if ((!ready || !choices.length) && (item === provider || showCatalog || visibility?.hideEmpty === false)) {
             emptyChannels[channelId] = {
                 label,
                 detail: query.isError && !query.data ? "暂时无法检测渠道。" :

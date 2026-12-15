@@ -480,12 +480,19 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         await page.addInitScript(() => {
             let starts = 0;
             class BrowserSpeechStub {
+                interimResults = false;
                 onstart?: () => void;
                 onresult?: (event: { results: unknown[] }) => void;
                 onend?: () => void;
                 start() {
                     document.documentElement.dataset.speechStarts = String(++starts);
                     this.onstart?.();
+                    if (!this.interimResults) return;
+                    this.onresult?.({ results: [{ isFinal: false, 0: { transcript: "港口 亮起" } }] });
+                    window.addEventListener("revise-speech", () => this.onresult?.({ results: [
+                        { isFinal: true, 0: { transcript: "港口" } },
+                        { isFinal: false, 0: { transcript: "亮了" } },
+                    ] }), { once: true });
                 }
                 stop() {
                     const first = { isFinal: true, 0: { transcript: "港口" } };
@@ -508,6 +515,9 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBeNull();
         await page.keyboard.down("Space");
         await page.getByText("正在听写", { exact: true }).waitFor();
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起");
+        await page.evaluate(() => { window.dispatchEvent(new Event("revise-speech")); });
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮了");
         await page.keyboard.up("Space");
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来");
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("1");
@@ -538,6 +548,13 @@ test("holding Space transcribes to the draft, tapping or starting a space drag s
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来 港口 亮起来 港口 亮起来");
         expect(await page.locator("html").getAttribute("data-speech-starts")).toBe("3");
         expect(await page.getByRole("complementary", { name: "Cat‘s TV Agent" }).count()).toBe(0);
+
+        await videoStarter.getByRole("button", { name: "交给 Agent", exact: true }).focus();
+        await page.keyboard.down("Space");
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent?.endsWith("港口 亮起"));
+        await page.keyboard.press("Escape");
+        await page.keyboard.up("Space");
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-launcher-input")?.textContent === "港口 亮起来 港口 亮起来 港口 亮起来");
     } finally { await page.close(); }
 }, 15000);
 
@@ -855,7 +872,7 @@ test("the unified conversation selects a skill with Slash and exports a confirme
 
 async function saveAudioPreference(page: Page) {
     const prefs = page.getByRole("dialog", { name: "本对话生成偏好" });
-    await prefs.getByRole("combobox", { name: "音频模型" }).click();
+    await prefs.getByRole("combobox", { name: "配音模型" }).click();
     await page.getByRole("option", { name: "偏好声音" }).click();
     await prefs.getByRole("button", { name: "保存偏好" }).click();
     await prefs.waitFor({ state: "hidden" });
@@ -890,7 +907,7 @@ test("canvas conversation keeps independent image, video and audio choices throu
             expect(chats.at(-1)?.generationPreferences).toMatchObject({
                 image: { model: "prefs-fixture::偏好图片", size: expect.any(String) },
                 video: { model: "prefs-fixture::偏好视频", size: "9:16", resolution: "1080p" },
-                audio: { model: "prefs-fixture::偏好声音" },
+                speech: { model: "prefs-fixture::偏好声音" },
             });
             await page.getByText("已读取提供的参考素材。").last().waitFor();
         }
@@ -937,9 +954,39 @@ test("Chat edits a poster idea and sends a canvas portrait with an independent a
             message: prompt + detail,
             attachments: [{ nodeId: "n1", resourceId: "existing", kind: "image" }],
         });
-        expect(chats.at(-1)?.generationPreferences).toEqual({ audio: { model: "prefs-fixture::偏好声音" } });
+        expect(chats.at(-1)?.generationPreferences).toEqual({ speech: { model: "prefs-fixture::偏好声音" } });
     } finally {
         chats.splice(chatCount);
+        turns.splice(0, turns.length, ...history);
+        await page.close();
+    }
+}, 20000);
+
+test("Chat routes three audio roles in one turn and only sends voice for speech", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const history = turns.splice(0);
+    turns.push({
+        agentMode: "super", turnId: "sounds", userText: "做背景音乐、音效、配音", reply: "请确认。",
+        selectedNodeIds: [], toolCalls: [], proposals: [], error: null, cancelled: false,
+        nativeMedia: {
+            music: { model: "local-google-flow::Lyria" },
+            soundEffect: { model: "local-libtv::effects" },
+            speech: { model: "local-libtv::speaker", voice: "abc" },
+        },
+        change: { revisionBefore: 1, revisionAfter: 2, createdEdgeIds: [], updatedNodeIds: [], createdNodeIds: ["sound0", "sound1", "sound2"] },
+    });
+    try {
+        await page.goto(new URL("?chat&nativeDraft", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        for (const label of ["背景音乐", "音效", "配音"]) {
+            await page.getByRole("button", { name: "生成" + label, exact: true }).click({ timeout: 5000 });
+        }
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.nativeCalls().map(({ nodeId, input }: any) =>
+            [nodeId, input.provider, input.model, input.voice || "", input.request.prompt]))).toEqual([
+            ["sound0", "google-flow", "Lyria", "", "轻快钢琴曲"],
+            ["sound1", "libtv", "effects", "", "门铃响两声"],
+            ["sound2", "libtv", "speaker", "abc", "我听见音乐和音效"],
+        ]);
+    } finally {
         turns.splice(0, turns.length, ...history);
         await page.close();
     }
@@ -1626,3 +1673,26 @@ test("workbench keeps Super Agent beside the bottom of the composer while refere
         await measureDock();
     } finally { await page.close(); }
 }, 15000);
+
+test("Chat forwards only the chosen photo to an image draft", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const history = turns.splice(0);
+    const photo = { resourceId: "existing", kind: "image", purpose: "analysis", name: "photo.png", bytes: 100, mimeType: "image/png" };
+    turns.push({
+        turnId: "logo", userText: "制作标志", reply: "已准备", agentMode: "super", selectedNodeIds: [], toolCalls: [], proposals: [], error: null, cancelled: false,
+        attachments: [photo, { ...photo, resourceId: "second", name: "second.png" }],
+        nativeMedia: { image: { model: "local-codex::image_gen" } },
+        change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["draft-image"], createdEdgeIds: [], updatedNodeIds: [] },
+    });
+    try {
+        await page.goto(new URL("?chat&nativeDraft", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        const submit = page.getByRole("button", { name: "生成图片", exact: true });
+        await submit.waitFor({timeout:5000});
+        expect(await submit.isDisabled()).toBe(true);
+        await page.getByLabel("生图参考图").click();
+        await page.locator(".ant-select-item-option-content").filter({hasText:"second.png"}).click({timeout:2500});
+        await submit.click();
+        const calls = await page.evaluate(() => (window as any).assistantInputFixture.nativeCalls());
+        expect(calls[0].input.referenceResourceId).toBe("second");
+    } finally { turns.splice(0, turns.length, ...history); await page.close(); }
+}, 20000);

@@ -61,6 +61,7 @@ export type Skill = {
     isTest: boolean;
     extraInfo: string;
     isAdded: boolean;
+    isInstalled?: boolean;
     isOwner: boolean;
 };
 
@@ -97,6 +98,7 @@ export type SkillMutationInput = {
 };
 
 export type SkillPackageFile = {
+    isCover?: boolean;
     path: string;
     kind: "markdown" | "code" | "text" | "image" | "video" | "audio" | "binary" | string;
     mimeType: string;
@@ -200,7 +202,7 @@ export function installSkillUpload(input: InstallSkillUploadInput) {
 }
 
 export function installGitHubSkill(input: InstallGitHubSkillInput) {
-    return http.post<{ skill: Skill }>("/skills/install/github", input).finally(invalidateAddedSkillsCache);
+    return http.post<{ skill: Skill }>("/skills/install/github", input, { timeout: 100_000 }).finally(invalidateAddedSkillsCache);
 }
 
 export function listSkillFiles(id: string) {
@@ -239,6 +241,19 @@ export function updateSkill(id: string, input: SkillMutationInput) {
     return http.put<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}`, input).finally(invalidateAddedSkillsCache);
 }
 
+export function uninstallSkill(id: string) {
+    return http.delete<{ uninstalled: boolean }>(`/skills/${encodeURIComponent(id)}/installation`).finally(invalidateAddedSkillsCache);
+}
+
+export async function listLocalSkills() {
+    const skills: Skill[] = [];
+    for (let page = 1; ; page++) {
+        const result = await listSkills({ scope: "mine", page, pageSize: 80 });
+        skills.push(...result.skills);
+        if (!result.hasMore || !result.skills.length) return skills;
+    }
+}
+
 export function deleteSkill(id: string) {
     return http.delete<{ deleted: boolean }>(`/skills/${encodeURIComponent(id)}`).finally(invalidateAddedSkillsCache);
 }
@@ -257,4 +272,22 @@ export function likeSkill(id: string) {
 
 export function unlikeSkill(id: string) {
     return http.delete<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}/like`);
+}
+
+export type SkillCatalogItem = { coverPath?: string; title: string; description: string; path: string; files: number };
+export type SkillCatalog = { repo: string; commit: string; items: SkillCatalogItem[] };
+
+export function discoverGitHubSkills(url: string) {
+    return http.post<SkillCatalog>("/skills/discover/github", { url }, { timeout: 45_000 });
+}
+
+export type FlovaDetails = {
+    needsCopy?: boolean;
+    description: string; author: string; updated: number; models: string[] | null; categories: string[] | null;
+    poster?: string; video?: string;
+};
+
+export function readSkillPage(url: string, copyFlova = false) {
+    return http.post<{ content: string; html: boolean; source?: "flova"; flova?: FlovaDetails; title?: string;
+        references?: { path: string; body: string }[] }>("/skills/discover/page", copyFlova ? { url, copyFlova } : { url }, { timeout: 60_000 });
 }

@@ -65,6 +65,69 @@ func registerSkillRoutes(r *gin.RouterGroup, owners workspaceOwners, skillsDomai
 	})
 
 	if includeRemote {
+		r.POST("/skills/discover/flova-preview", func(c *gin.Context) {
+			if _, err := currentUser(c, owners); err != nil {
+				failService(c, err)
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+			var req struct{ ID, Title, Author string }
+			if err := c.ShouldBindJSON(&req); err != nil {
+				failService(c, kernel.BadAuthRequest("无效的预览请求"))
+				return
+			}
+			preview, err := skills.ReadFlovaPreview(c.Request.Context(), req.ID, req.Title, req.Author)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, preview)
+		})
+		r.POST("/skills/discover/page", func(c *gin.Context) {
+			if _, err := currentUser(c, owners); err != nil {
+				failService(c, err)
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
+			var req struct {
+				URL       string `json:"url"`
+				CopyFlova bool   `json:"copyFlova"`
+			}
+			if err := c.ShouldBindJSON(&req); err != nil {
+				failService(c, kernel.BadAuthRequest("请输入公开技能网页地址"))
+				return
+			}
+			read := skills.ReadSkillPage
+			if req.CopyFlova {
+				read = skills.ReadFlovaWithCopy
+			}
+			result, err := read(c.Request.Context(), req.URL)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, result)
+		})
+		r.POST("/skills/discover/github", func(c *gin.Context) {
+			if _, err := currentUser(c, owners); err != nil {
+				failService(c, err)
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
+			var req struct {
+				URL string `json:"url"`
+			}
+			if err := c.ShouldBindJSON(&req); err != nil {
+				failService(c, kernel.BadAuthRequest("请输入公开仓库地址"))
+				return
+			}
+			result, err := skills.DiscoverGitHubSkills(c.Request.Context(), req.URL)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, result)
+		})
 		r.POST("/skills/install/github", func(c *gin.Context) {
 			user, err := currentUser(c, owners)
 			if err != nil {
@@ -309,6 +372,18 @@ func registerSkillRoutes(r *gin.RouterGroup, owners workspaceOwners, skillsDomai
 		ok(c, gin.H{"deleted": true})
 	})
 
+	r.DELETE("/skills/:id/installation", func(c *gin.Context) {
+		user, err := currentUser(c, owners)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := skillsDomain.UninstallSkill(user.ID, c.Param("id")); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"uninstalled": true})
+	})
 	r.POST("/skills/:id/add", setSkillAdded(owners, skillsDomain, true))
 	r.DELETE("/skills/:id/add", setSkillAdded(owners, skillsDomain, false))
 	r.POST("/skills/:id/like", setSkillLiked(owners, skillsDomain, true))

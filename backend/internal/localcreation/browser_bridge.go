@@ -263,6 +263,11 @@ func (b *BrowserBridge) supportsRecovery(request Request) bool {
 
 func (b *BrowserBridge) Executor(provider string) Executor {
 	return func(ctx context.Context, req Request, dir string) (Result, error) {
+		// The existing Gemini bridge calls its single-image upload mode "motion".
+		if provider == "gemini-web" && req.ReferenceResourceID != "" {
+			req.ImageEdit = "motion"
+			req.ReferenceResourceID = ""
+		}
 		return b.run(ctx, BrowserTask{Provider: provider, Request: req, Reference: req.BrowserReference}, dir)
 	}
 }

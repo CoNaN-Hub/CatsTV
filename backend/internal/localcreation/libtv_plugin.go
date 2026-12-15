@@ -159,12 +159,17 @@ func runLibTVPlugin(ctx context.Context, s *mediaMCPSession, server mediaMCPStat
 	return result, errors.New("LibTV 未返回任务编号或成品")
 }
 
-func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCPStatus, req Request) (map[string]any, error) {
+type libTVContract struct {
+	Model   json.RawMessage            `json:"model"`
+	Schemas map[string]json.RawMessage `json:"parameterSchemas"`
+}
+
+func libTVModelContract(ctx context.Context, s *mediaMCPSession, server mediaMCPStatus, name string) (*libTVContract, error) {
 	fields := server.Tools["get_model"].InputSchema.Properties
 	args := map[string]any{}
 	for _, field := range []string{"model", "model_key", "modelKey", "model_name", "name"} {
 		if fields[field] != nil {
-			args[field] = req.Model
+			args[field] = name
 			break
 		}
 	}
@@ -172,10 +177,7 @@ func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCP
 		return nil, errors.New("LibTV 模型详情的参数暂不可用")
 	}
 	var model struct {
-		InputContract struct {
-			Model   json.RawMessage            `json:"model"`
-			Schemas map[string]json.RawMessage `json:"parameterSchemas"`
-		} `json:"inputContract"`
+		InputContract libTVContract `json:"inputContract"`
 	}
 	if err := s.tool(ctx, "get_model", args, &model); err != nil {
 		return nil, err
@@ -183,8 +185,16 @@ func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCP
 	if len(model.InputContract.Model) == 0 || string(model.InputContract.Model) == "null" {
 		return nil, errors.New("LibTV 未返回所选模型的生成契约")
 	}
+	return &model.InputContract, nil
+}
+
+func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCPStatus, req Request) (map[string]any, error) {
+	contract, err := libTVModelContract(ctx, s, server, req.Model)
+	if err != nil {
+		return nil, err
+	}
 	params := map[string]any{}
-	properties := model.InputContract.Schemas
+	properties := contract.Schemas
 	if req.Kind == "image" && properties["count"] != nil {
 		params["count"] = 1
 	}
@@ -218,7 +228,7 @@ func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCP
 			params[key] = libTVEnumValue(properties[key], setting.value)
 		}
 	}
-	return map[string]any{"model": model.InputContract.Model, "prompt": req.Prompt, "params": params}, nil
+	return map[string]any{"model": contract.Model, "prompt": req.Prompt, "params": params}, nil
 }
 
 func (t *libTVPluginTask) id() string {

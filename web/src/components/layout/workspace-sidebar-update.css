@@ -23,6 +23,14 @@
     flex-wrap: wrap;
 }
 
+.app-workspace-update:not(.is-collapsed):has(.workspace-profile-trigger) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.app-workspace-update .workspace-profile-trigger { justify-self: start; }
+.app-workspace-update .app-workspace-update-status { grid-column: 1 / -1; }
+
 .app-workspace-update.is-collapsed {
     flex: none;
     width: 100%;

@@ -88,7 +88,8 @@ func (r *Repository) SkillsForDisplayNameEnsure(userSource int) ([]model.Skill, 
 
 func (r *Repository) AutoUpdatingGitHubSkills() ([]model.Skill, error) {
 	var skills []model.Skill
-	err := r.db.Where("status = ? AND source_type = ? AND auto_update = ?", 1, "github", true).Find(&skills).Error
+	err := r.db.Where("status = ? AND source_type = ? AND auto_update = ?", 1, "github", true).
+		Where("NOT EXISTS (SELECT 1 FROM user_skill_states us WHERE us.skill_id = skills.id AND us.user_id = skills.owner_id AND us.added = ? AND us.installed_version_id = ?)", false, "").Find(&skills).Error
 	return skills, err
 }
 

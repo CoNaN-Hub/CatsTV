@@ -160,8 +160,8 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 	inputs := []map[string]string{{"type": "text", "text": codexPrompt(req)}}
 	if req.AssistantImages != nil {
 		for _, img := range req.AssistantImages.Parts {
-			ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}[img.Mime]
-			if req.Kind != "text" || ext == "" || len(img.Data) == 0 {
+			ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[img.Mime]
+			if ext == "" || len(img.Data) == 0 {
 				return Result{}, errors.New("Codex 对话图片无效")
 			}
 			// Never use client filenames. The host removes this private work directory
@@ -170,6 +170,7 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 			if err != nil {
 				return Result{}, errors.New("无法准备 Codex 对话图片")
 			}
+			defer os.Remove(file.Name())
 			_, writeErr := file.Write(img.Data)
 			if closeErr := file.Close(); writeErr != nil || closeErr != nil {
 				return Result{}, errors.New("无法写入 Codex 对话图片")
@@ -177,7 +178,7 @@ func runCodex(ctx context.Context, command codexCommand, req Request, workDir st
 			inputs = append(inputs, map[string]string{"type": "localImage", "path": file.Name()})
 		}
 	}
-	if req.ImageEdit == "motion" && req.BrowserReference != nil {
+	if (req.ImageEdit == "motion" || req.ReferenceResourceID != "") && req.BrowserReference != nil {
 		reference := filepath.Join(workDir, filepath.Base(req.BrowserReference.Name))
 		if err := os.WriteFile(reference, req.BrowserReference.Data, 0600); err != nil {
 			return Result{}, errors.New("无法准备动图参考素材")
@@ -250,6 +251,9 @@ func codexPrompt(req Request) string {
 		return req.Prompt
 	}
 	prompt := "Generate one image from this creative brief.\n\n" + req.Prompt
+	if req.ReferenceResourceID != "" || req.AssistantImages != nil {
+		prompt = "Use the attached image as the visual reference.\n" + prompt
+	}
 	if ratio := strings.TrimSpace(req.Ratio); ratio != "" && !strings.EqualFold(ratio, "auto") {
 		prompt += "\n\nPreferred aspect ratio: " + ratio
 	}

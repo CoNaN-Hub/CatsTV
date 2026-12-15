@@ -11,6 +11,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
 type VoiceRecordingButtonProps = {
     /** 转写完成回调，返回转写文本 */
+    onPreview?: (text: string | null) => void;
     onTranscribed: (text: string) => void;
     /** 是否禁用（如发送中或未连接） */
     disabled?: boolean;
@@ -18,10 +19,10 @@ type VoiceRecordingButtonProps = {
 };
 
 /**
- * 语音输入按钮：点击后在输入行内展开波形录制条，录制完成自动 STT 转写
+ * 语音输入按钮：点击后在输入行内展开波形录制条，实时显示听写结果
  * 使用局部状态，多个输入行可独立使用
  */
-export function VoiceRecordingButton({ onTranscribed, disabled, className }: VoiceRecordingButtonProps) {
+export function VoiceRecordingButton({ onTranscribed, onPreview, disabled, className }: VoiceRecordingButtonProps) {
     const theme = canvasThemes[useActiveTheme()];
     const [open, setOpen] = useState(false);
 
@@ -32,7 +33,7 @@ export function VoiceRecordingButton({ onTranscribed, disabled, className }: Voi
                     type="text"
                     shape="circle"
                     className={cn("!h-8 !w-8 !min-w-8", className)}
-                    disabled={disabled}
+                    disabled={disabled || open}
                     style={className ? undefined : { color: theme.node.muted }}
                     icon={<Mic className="size-4" />}
                     onClick={() => setOpen(true)}
@@ -41,6 +42,7 @@ export function VoiceRecordingButton({ onTranscribed, disabled, className }: Voi
             </Tooltip>
             {open ? (
                 <VoiceRecordingInline
+                    onPreview={onPreview}
                     onTranscribed={(text) => {
                         setOpen(false);
                         onTranscribed(text);

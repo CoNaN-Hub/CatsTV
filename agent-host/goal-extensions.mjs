@@ -30,6 +30,14 @@ function requireApiMedia(nativeMedia, kind) {
 export function createGoalExtensions({ entry, state, update, canvasId, sessionId, buildTools, authorization,
   readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels, runWithBudget }) {
   async function beforeCanvasWrite(operation, args, signal, specialist) {
+    const native = entry.input?.nativeMedia;
+    if (operation === 'canvas.nodes.create' && (native?.music || native?.soundEffect || native?.speech)) {
+      for (const node of args.nodes || []) {
+        if (node.type === 'audio' && !/^【(背景音乐|音效|配音)】/.test(node.title?.trim() || '')) {
+          throw new Error('请按音频用途给每个 audio 节点的标题添加【背景音乐】、【音效】或【配音】前缀后重试。');
+        }
+      }
+    }
     if (operation === 'canvas.generation.propose') requireApiMedia(entry.input?.nativeMedia, args?.kind);
     const nodeScope = entry.input?.goalNodeScope;
     verifyGoalNodeWrite(nodeScope, canvasId, operation, args);

@@ -23,6 +23,7 @@ printf '%s\n' "$*" >> "$DREAMINA_TEST_CALLS"
 if [ "$1" = "-h" ]; then printf 'Usage: dreamina <command>\n'; exit; fi
 if [ "$2" = "-h" ]; then
     case "$1" in
+        image2image) printf '  --prompt string\n  --images strings\n  --resolution_type string\n  --model_version string (options: 4.0; default: 4.0)\n';;
         text2image) printf '  --prompt string\n  --poll int\n  --ratio string\n  --resolution_type string\n  --model_version string (options: 4.0, 5.0Pro; default: 4.0)\n';;
         text2video) printf '  --prompt string\n  --poll int\n  --ratio string\n  --duration int\n  --video_resolution string\n  --model_version string (options: seedance2.0, seedance2.5; default: seedance2.0)\n';;
         query_result) printf '  --submit_id string\n  --download_dir string\n';;
@@ -32,6 +33,9 @@ if [ "$2" = "-h" ]; then
 fi
 case "$1" in
     user_credit) printf '{"ret":0,"data":{"total_credit":7000001,"token":"secret-test-value"}}\n';;
+    image2image)
+        [ "$(cat "${3#--images=}")" = "first" ] && [ "$(cat "${4#--images=}")" = "second" ] || exit 1
+        printf '{"submit_id":"edited-123","gen_status":"querying"}\n';;
     text2image)
         case " $* " in
             *" --resolution_type=2k "*|*" --resolution_type=1.5k "*) printf '{"message":"starting generation"}\n{"submit_id":"image-123","gen_status":"querying"}\n';;
@@ -65,6 +69,18 @@ esac
 		t.Fatalf("model lists do not match the media-specific command help: %+v", status)
 	}
 	work := t.TempDir()
+	if !slices.Equal(status.ImageEditModels, []string{"4.0"}) {
+		t.Fatalf("unexpected edit catalog: %v", status.ImageEditModels)
+	}
+	edit, err := RunDreamina(ctx, Request{Kind: "image", Model: "4.0", Prompt: "merge", AssistantImages: &AssistantImageBatch{Parts: []BrowserImageReference{
+		{Name: "a.png", Data: []byte("first")}, {Name: "b.png", Data: []byte("second")},
+	}}}, work)
+	if err != nil || edit.JobID != "edited-123" || !edit.Pending {
+		t.Fatalf("reference order or edit command failed: %+v %v", edit, err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(work, "reference-*")); len(files) > 0 {
+		t.Fatal("reference files were not cleaned up")
+	}
 	image, err := RunDreamina(ctx, Request{Kind: "image", Prompt: "一棵树", Model: "5.0Pro", Ratio: "1:1"}, work)
 	if err != nil || image.JobID != "image-123" || !image.Pending {
 		t.Fatalf("unexpected image receipt: %+v, %v", image, err)

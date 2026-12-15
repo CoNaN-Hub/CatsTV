@@ -91,7 +91,15 @@ test("compact assets shows generated history and the real library in the current
     const page = await browser.newPage({ viewport: { width: 1000, height: 540 } });
     try {
         await page.goto(new URL("/project?selected=harbor", server.url).href);
-        const panel = page.getByRole("region", { name: "资产" });
+        const panel = page.getByRole("region", { name: "素材库" });
+        await panel.getByText("我的文件夹", { exact: true }).waitFor();
+        await panel.getByRole("button", { name: /^角色/ }).click();
+        await panel.getByRole("button", { name: "返回素材目录" }).click();
+        const search = panel.getByRole("searchbox", { name: "搜索素材" });
+        await search.pressSequentially("港口");
+        await panel.getByRole("button", { name: "查看素材：港口参考图" }).waitFor();
+        await search.clear();
+        await panel.getByRole("tab", { name: "历史" }).click();
         await panel.getByRole("button", { name: "查看生成结果：生成的港口剧照" }).waitFor();
         await panel.getByRole("button", { name: "列表视图" }).click();
         expect(await panel.getByRole("button", { name: "列表视图" }).getAttribute("aria-pressed")).toBe("true");
@@ -103,7 +111,8 @@ test("compact assets shows generated history and the real library in the current
         await panel.getByRole("searchbox", { name: "搜索生成历史" }).fill("港口");
         await panel.getByRole("button", { name: "查看生成结果：生成的港口剧照" }).waitFor();
 
-        await panel.getByRole("tab", { name: "素材库" }).click();
+        await panel.getByRole("tab", { name: "资产" }).click();
+        await panel.getByText("全部素材").click();
         await panel.getByRole("button", { name: "查看素材：港口参考图" }).waitFor();
         await panel.getByRole("button", { name: "筛选素材" }).click();
         await panel.getByRole("combobox", { name: "项目来源" }).selectOption("港口项目");
@@ -116,7 +125,7 @@ test("compact assets shows generated history and the real library in the current
         expect((await fileChooser).isMultiple()).toBe(true);
         expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/project?selected=harbor");
         expect(await page.getByRole("main", { name: "当前画布" }).isVisible()).toBe(true);
-        await panel.getByRole("button", { name: "关闭资产面板" }).click();
+        await panel.getByRole("button", { name: "关闭素材库" }).click();
         expect(await panel.count()).toBe(0);
     } finally {
         await page.close();
@@ -136,7 +145,7 @@ test("templates stays in the compact panel and only the expand command opens the
             return route.fulfill({ json: { code: 0, data: { workflows: [] }, msg: "ok" } });
         });
         await page.goto(workspace);
-        const panel = page.getByRole("region", { name: "资产" });
+        const panel = page.getByRole("region", { name: "素材库" });
         const templateTab = panel.getByRole("tab", { name: "模板" });
         await templateTab.click();
         await panel.getByText("模板读取失败", { exact: true }).waitFor();
@@ -144,7 +153,7 @@ test("templates stays in the compact panel and only the expand command opens the
         expect(await panel.getByText("还没有模板", { exact: true }).count()).toBe(0);
         await panel.getByRole("button", { name: /^重\s*试$/u }).click();
         await panel.getByText("还没有模板", { exact: true }).waitFor();
-        await panel.getByRole("button", { name: "展开资产页" }).click();
+        await panel.getByRole("button", { name: "展开素材库" }).click();
         await page.waitForURL("**/assets?tab=templates");
         await page.getByRole("heading", { name: "模板", exact: true }).waitFor();
         await page.getByRole("button", { name: "收起资产页" }).click();

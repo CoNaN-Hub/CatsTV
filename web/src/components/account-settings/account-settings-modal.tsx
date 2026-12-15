@@ -13,7 +13,7 @@ import {
 } from "@/lib/task-completion-sound";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 import { CanvasFeatureSettings, NetworkSettings } from "@/pages/settings/canvas-feature-settings";
-import { modelCatalogSections, modelCatalogs, SettingsModelCatalog, type ModelCatalogSection } from "@/pages/settings/settings-model-catalog";
+import { useExternalModelCounts, modelCatalogSections, modelCatalogs, SettingsModelCatalog, type ModelCatalogSection } from "@/pages/settings/settings-model-catalog";
 import { ModelDefaultGrid } from "@/pages/settings/model-default-grid";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasProviderSection } from "@/lib/creation-channels";
@@ -38,7 +38,7 @@ export type AccountSettingsSection = typeof sections[number]["id"] | "prompts";
 
 const sectionEnglish: Record<AccountSettingsSection, string> = {
     general: "General", "canvas-features": "Canvas features", channels: "API connections",
-    text: "Chat", image: "Images", video: "Video", "3d": "3D", music: "Music", audio: "Voice", storage: "Storage",
+    text: "Chat", image: "Images", video: "Video", "3d": "3D", music: "Music", soundEffect: "Sound effects", speech: "Voice", storage: "Storage",
     network: "Network", diagnostics: "Diagnostics", prompts: "Prompt preferences",
 };
 
@@ -60,6 +60,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
     const [channelModel, setChannelModel] = useState<string>();
     const english = useInterfaceLanguage(state => state.language === "en-US");
     const config = useEffectiveConfig();
+    const countExternal = useExternalModelCounts(open);
     const catalogs = useMemo(() => modelCatalogs(config), [config]);
     const catalogSection = modelCatalogSections.find(section => section.id === active)?.id;
     const { state: updateState } = useDesktopUpdate();
@@ -85,7 +86,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
                 {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button"
                     aria-current={activeCategory === id ? "page" : undefined} onClick={() => id === "channels" ? manageChannels() : setActive(id)}>
                     <Icon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{english ? sectionEnglish[id] : label}</span>
-                    {id in catalogs && <small>{catalogs[id as ModelCatalogSection].length}</small>}
+                    {id in catalogs && <small>{countExternal(id as ModelCatalogSection, catalogs[id as ModelCatalogSection].length)}</small>}
                 </button>)}
             </nav>
             <section ref={contentRef} className="account-settings-content" data-section={active} aria-label={title}

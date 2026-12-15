@@ -1,0 +1,32 @@
+[
+  {
+    "repo": "xiongxianzhu/xskills",
+    "commit": "c49aad8f76e2f60fa56fa4bd13165f2b2a6e2cc4",
+    "path": "skills/ai-music/music-mv-storyboard",
+    "files": 5,
+    "title": "音乐 MV 分镜",
+    "category": "分镜",
+    "description": "结合歌曲节奏和歌词，设计表演场景与镜头切换。",
+    "still": 12
+  },
+  {
+    "repo": "zenstory-ai/drama-skills",
+    "commit": "fae8c424cfce276224f8368ae8c311e2225d3546",
+    "path": "skills/short-drama-write",
+    "files": 8,
+    "title": "短剧剧本写作",
+    "category": "编剧",
+    "description": "从故事设定出发，组织分场、人物动作和对白。",
+    "still": 13
+  },
+  {
+    "repo": "xiongxianzhu/xskills",
+    "commit": "c49aad8f76e2f60fa56fa4bd13165f2b2a6e2cc4",
+    "path": "skills/ai-music/suno-lyric-creator",
+    "files": 6,
+    "title": "Suno 歌曲创作",
+    "category": "音乐",
+    "description": "编写歌词、段落结构和风格提示，供 Suno 创作使用。",
+    "still": 15
+  }
+]

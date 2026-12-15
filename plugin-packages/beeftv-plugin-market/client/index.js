@@ -6,13 +6,11 @@ const REGISTRY_MIRRORS = [
   { value: "https://registry.npmjs.org", label: "npm 官方源（npmjs.org）" },
 ];
 
-const FEATURED_IDS = [
-  "beeftv-plugin-comfyui",
-  "beeftv-plugin-runninghub",
-  "beeftv-plugin-eagle-asset-connector",
-  "beeftv-plugin-media-conversion",
-];
+const FEATURED_IDS = ["beeftv-plugin-eagle-asset-connector"];
 const HIDDEN_IDS = new Set([
+  "comfyui",
+  "runninghub",
+  "media-conversion",
   "character-replacement",
   "prompt-optimizer",
   "ai-art-critique",
@@ -179,7 +177,7 @@ export function createMarketView(React, fallbackInstall = undefined) {
       setLoadingReadme(true);
       const readme = await fetchReadme(item, registryMirror).catch(() => "使用说明暂时无法读取。");
       if (readmeReqIdRef.current !== requestId) return;
-      setDetailReadme(readme);
+      setDetailReadme(props.pluginGuide?.(item.id || item.packageName, readme) ?? readme);
       setLoadingReadme(false);
     };
 
@@ -324,13 +322,15 @@ export function createMarketView(React, fallbackInstall = undefined) {
             : h(props.Markdown, { className: "plugin-details-document", source: detailReadme || "此插件未提供独立的使用说明。" })),
           h("details", null, h("summary", null, "安装来源"),
             h("p", { className: "plugin-market-notice", "data-testid": "plugin-market-disclaimer" }, "被推荐列表收录不代表我们为它担保；请仅安装你信任来源的插件。"),
-            h("dl", null, metadata("插件包", selectedPlugin.packageName || selectedPlugin.id), metadata("下载源", registryMirror)),
+            h("dl", null, !/beeftv/i.test(selectedPlugin.packageName || selectedPlugin.id) && metadata("插件包", selectedPlugin.packageName || selectedPlugin.id), metadata("下载源", registryMirror)),
           ),
           h("details", null, h("summary", null, "插件与高级信息"),
             h("dl", null,
               metadata("分类", selectedPlugin.category || "扩展插件"),
               metadata("标签", (selectedPlugin.tags || []).join("、") || "未提供"),
-              metadata("仓库 / 主页", selectedPlugin.repository || selectedPlugin.homepage || "未提供"),
+              metadata("仓库 / 主页", /^https:\/\//i.test(selectedPlugin.repository || selectedPlugin.homepage)
+                ? h("a", { href: selectedPlugin.repository || selectedPlugin.homepage, target: "_blank", rel: "noreferrer" }, "查看原始文档")
+                : "未提供"),
             ),
           ),
         ),
@@ -338,7 +338,7 @@ export function createMarketView(React, fallbackInstall = undefined) {
     );
   }
 
-  PluginMarketView.marketCatalogVersion = 3;
+  PluginMarketView.marketCatalogVersion = 4;
   return PluginMarketView;
 }
 

@@ -50,9 +50,22 @@ func archiveFromMarkdownWithFiles(data []byte, fallbackName string, fallbackDesc
 }
 
 func archiveFromZip(data []byte, subdir string) (skillPackageArchive, error) {
+	raw, err := readSkillZip(data)
+	if err != nil {
+		return skillPackageArchive{}, err
+	}
+	files, err := normalizeSkillArchiveRoot(raw, subdir)
+	if err != nil {
+		return skillPackageArchive{}, err
+	}
+	metadata := parseSkillPackageMetadata(files["SKILL.md"])
+	return finalizeSkillArchive(files, metadata)
+}
+
+func readSkillZip(data []byte) (map[string][]byte, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return skillPackageArchive{}, kernel.BadAuthRequest("ZIP 文件无法解析")
+		return nil, kernel.BadAuthRequest("ZIP 文件无法解析")
 	}
 	raw := make(map[string][]byte)
 	var total int64
@@ -61,43 +74,38 @@ func archiveFromZip(data []byte, subdir string) (skillPackageArchive, error) {
 			continue
 		}
 		if entry.Mode()&os.ModeSymlink != 0 || !entry.Mode().IsRegular() {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包不能包含软链接或特殊文件")
+			return nil, kernel.BadAuthRequest("技能包不能包含软链接或特殊文件")
 		}
 		entryPath, err := normalizeSkillPath(entry.Name)
 		if err != nil {
-			return skillPackageArchive{}, err
+			return nil, err
 		}
 		if strings.HasPrefix(entryPath, "__MACOSX/") || path.Base(entryPath) == ".DS_Store" {
 			continue
 		}
 		if _, exists := raw[entryPath]; exists {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包包含重复文件路径")
+			return nil, kernel.BadAuthRequest("技能包包含重复文件路径")
 		}
 		// 声明的大小可能是假的，按实际读到的字节数算总量。
 		file, err := entry.Open()
 		if err != nil {
-			return skillPackageArchive{}, err
+			return nil, err
 		}
 		content, readErr := io.ReadAll(io.LimitReader(file, maxSkillPackageBytes-total+1))
 		closeErr := file.Close()
 		if readErr != nil {
-			return skillPackageArchive{}, readErr
+			return nil, readErr
 		}
 		if closeErr != nil {
-			return skillPackageArchive{}, closeErr
+			return nil, closeErr
 		}
 		total += int64(len(content))
 		if total > maxSkillPackageBytes {
-			return skillPackageArchive{}, errSkillPackageTooLarge()
+			return nil, errSkillPackageTooLarge()
 		}
 		raw[entryPath] = content
 	}
-	files, err := normalizeSkillArchiveRoot(raw, subdir)
-	if err != nil {
-		return skillPackageArchive{}, err
-	}
-	metadata := parseSkillPackageMetadata(files["SKILL.md"])
-	return finalizeSkillArchive(files, metadata)
+	return raw, nil
 }
 
 func normalizeSkillArchiveRoot(raw map[string][]byte, subdir string) (map[string][]byte, error) {

@@ -122,7 +122,7 @@ export function CanvasAssistantLauncher({ mediaEditor, hideAgent, value, onChang
         return () => observer.disconnect();
     }, []);
     const showShortcuts = idle && !value;
-    const suggestedReference = focused && !value && !hasContext && !mediaEditor && !skillsOpen
+    const suggestedReference = voice.state === "idle" && focused && !value && !hasContext && !mediaEditor && !skillsOpen
         ? references.find(item => item.nodeId && item.previewUrl && (item.kind === "image" || item.kind === "video"))
         : undefined;
     const suggestion = (name: string) => `把 ${name} ${suggestedReference?.kind === "video" ? "剪短一点" : "调暖一点"}`;
@@ -232,7 +232,9 @@ export function CanvasAssistantLauncher({ mediaEditor, hideAgent, value, onChang
             </div> : null}
             <div className="canvas-launcher-writing">
                 <div className="canvas-launcher-editor">
-                    <CanvasResourceMentionTextarea value={value} onChange={onChange} onSubmit={() => void submit()} references={mentionReferences}
+                    <CanvasResourceMentionTextarea
+                        value={voice.preview ? [value.trimEnd(), voice.preview].filter(Boolean).join(" ") : value}
+                        readOnly={voice.state !== "idle"} onChange={onChange} onSubmit={() => void submit()} references={mentionReferences}
                         onSelectReference={reference => reference} includeAssetLibrary aria-label="输入创作目标" aria-keyshortcuts="/"
                         placeholder={showShortcuts || suggestedReference ? "" : "描述创意..."}
                         className="canvas-assistant-launcher-input" containerClassName="canvas-assistant-launcher-field"
@@ -286,7 +288,7 @@ export function CanvasAssistantLauncher({ mediaEditor, hideAgent, value, onChang
     return <>
         <button className="super-agent-launch" data-canvas-no-zoom type="button" aria-label="打开 Super Agent"
             title="Super Agent（⌘ / Ctrl + J）" onClick={onOpen}>
-            <SuperAgentAvatar size={32} />
+            <SuperAgentAvatar size={32} working={assistant.streaming || assistant.awaitingReceipt} />
         </button>
         {composer}
     </>;

@@ -755,7 +755,7 @@ export async function streamAgentChat(
     if (request.agentMode === "super") {
         body.agentMode = "super";
         body.permissionMode = "canvas";
-        if (request.generationPreferences?.image || request.generationPreferences?.video || request.generationPreferences?.audio) {
+        if (request.generationPreferences && Object.values(request.generationPreferences).some(Boolean)) {
             body.generationPreferences = request.generationPreferences;
         }
         if (request.goalAdjustmentId) body.goalAdjustmentId = request.goalAdjustmentId;

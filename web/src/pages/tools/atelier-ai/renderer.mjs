@@ -100,6 +100,30 @@ function motionOptions(config, settings, prompt) {
     };
 }
 
+// Keep controls usable before a source exists. Never create a placeholder project
+// (it would enable image actions and get saved as a real draft).
+function useEditModels(React, project, setProject, images, chats, busy) {
+    const [pending, setPending] = React.useState({});
+    const settings = project || pending;
+    const isBusy = busy.current;
+    const imageModelId = settings.imageModelId || images[0]?.id || "";
+    const chatModelId = settings.chatModelId || chats[0]?.id || "";
+    // The catalog may arrive after upload. Fill only empty fields, so a missing
+    // channel never silently switches an existing project to another provider.
+    React.useEffect(() => {
+        if (!project || isBusy || (project.imageModelId === imageModelId && project.chatModelId === chatModelId)) return;
+        setProject(prev => prev === project ? { ...prev, imageModelId, chatModelId } : prev);
+    }, [project, setProject, imageModelId, chatModelId, isBusy]);
+    function update(change) {
+        if (busy.current) return;
+        if (project) setProject(prev => prev && { ...prev, ...change });
+        else setPending(prev => ({ ...prev, ...change }));
+    }
+    // The browser channel chooses its own output size (see submitToolTask).
+    const canSetSize = Boolean(imageModelId) && !imageModelId.startsWith("tool-local:gemini-web:");
+    return [{ ...settings, imageModelId, chatModelId }, update, canSetSize];
+}
+
 export function attachAtelierGeneration({ toolId, request, eventTarget = globalThis, resolveOwnedMedia }) {
     let modelConfigs = [];
     const active = new Map();
@@ -379,5 +403,5 @@ export function attachAtelierGeneration({ toolId, request, eventTarget = globalT
         };
     }
 
-    return { listModels, installModelCatalog, pickerModels, layerPicker, splitArtwork, runEditImage, runImageLayers, runVision, generate, run: runEditImage, bindRunner };
+    return { listModels, installModelCatalog, pickerModels, useEditModels, layerPicker, splitArtwork, runEditImage, runImageLayers, runVision, generate, run: runEditImage, bindRunner };
 }

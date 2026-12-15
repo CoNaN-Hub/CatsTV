@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/oauth2"
@@ -21,24 +22,48 @@ type mediaMCPTool struct {
 }
 type mediaMCPStatus struct{ Tools map[string]mediaMCPTool }
 type mediaMCPSession struct {
+	bridge  *lovartBridge
 	session *mcp.ClientSession
 	label   string
 }
 
-func (s *mediaMCPSession) close() { _ = s.session.Close() }
+func (s *mediaMCPSession) close() {
+	if s.bridge != nil {
+		s.bridge.close()
+		return
+	}
+	_ = s.session.Close()
+}
 
 func (p *MediaProviders) startLibTV(ctx context.Context, owner string) (*mediaMCPSession, mediaMCPStatus, error) {
 	return p.startMediaMCP(ctx, owner, libTVOAuth)
 }
 
 func (p *MediaProviders) startMediaMCP(ctx context.Context, owner string, provider mediaOAuthProvider) (*mediaMCPSession, mediaMCPStatus, error) {
+	if provider.id == "lovart" && p.useCodexLovart(owner) {
+		return openLovartBridge(ctx)
+	}
 	token, err := p.mediaToken(ctx, owner, provider)
 	if err != nil {
 		return nil, mediaMCPStatus{}, err
 	}
 	client := *p.http
 	client.Transport = &oauth2.Transport{Base: p.http.Transport, Source: oauth2.StaticTokenSource(token)}
+	// Retry only the handshake and tool discovery, never a generation call.
+	session, status, err := connectMediaMCP(ctx, provider.resource, provider.label, &client)
+	if err == nil || !retryDiscovery(ctx) {
+		return session, status, err
+	}
 	return connectMediaMCP(ctx, provider.resource, provider.label, &client)
+}
+
+func retryDiscovery(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(350 * time.Millisecond):
+		return ctx.Err() == nil
+	}
 }
 
 func connectMediaMCP(ctx context.Context, endpoint, label string, httpClient *http.Client) (*mediaMCPSession, mediaMCPStatus, error) {
@@ -70,8 +95,14 @@ func (s *mediaMCPSession) tool(ctx context.Context, name string, args map[string
 	if args == nil {
 		args = map[string]any{}
 	}
+	if s.bridge != nil {
+		return s.bridge.tool(ctx, name, args, dst)
+	}
 	reply, err := s.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
-	if err != nil || reply.IsError {
+	if err != nil && (name == "list_models" || name == "describe_model" || name == "search_models" || name == "get_model") && retryDiscovery(ctx) {
+		reply, err = s.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	}
+	if err != nil || reply == nil || reply.IsError {
 		return errors.New(s.label + " 未能执行 " + name + "，请检查账号、额度或模型参数")
 	}
 	if dst == nil {

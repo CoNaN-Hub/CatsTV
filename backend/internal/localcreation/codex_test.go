@@ -100,6 +100,19 @@ func TestCodexAssistantImagesArePrivateAndOnlyPassedAsTurnInputs(t *testing.T) {
 	}
 }
 
+func TestCodexAttachedImageGeneration(t *testing.T) {
+	command, work := codexFixture(t, "image-inline")
+	command.args = append(command.args, "expect-image", work)
+	data, _ := base64.StdEncoding.DecodeString(fixturePNG)
+	req := Request{Kind: "image", Model: "image_gen", Prompt: "Draw a dot", ReferenceResourceID: "reference",
+		BrowserReference: &BrowserImageReference{Name: "reference.png", Mime: "image/png", Data: data}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := runCodex(ctx, command, req, work); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCodexReportsAuthorizationFailureFromTheRequestedTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -291,7 +304,11 @@ func TestCodexServerFixture(t *testing.T) {
 			}
 			if len(os.Args) >= 6 && os.Args[4] == "expect-image" {
 				items := request.Params["input"].([]any)
-				if len(items) != 2 || items[0].(map[string]any)["text"] != "Look at [Image #1]" {
+				expected := "Look at [Image #1]"
+				if scenario == "image-inline" {
+					expected = codexPrompt(Request{Kind: "image", Prompt: "Draw a dot", ReferenceResourceID: "reference"})
+				}
+				if len(items) != 2 || items[0].(map[string]any)["text"] != expected {
 					os.Exit(18)
 				}
 				ref := items[1].(map[string]any)

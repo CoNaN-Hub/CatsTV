@@ -29,17 +29,12 @@
 .super-agent-crew b { position: absolute; inset: 0 -1px auto auto; display: grid; place-items: center; border-radius: 50%; width: 15px; height: 15px; font-size: 10px; background: var(--foreground); color: var(--sidebar); }
 .super-agent-scene .canvas-team-avatar { --sprite-size: 32px; }
 @media (prefers-reduced-motion: no-preference) {
-    .super-agent-eyes { transform-origin: center 64%; animation: agent-blink 5s step-end infinite; }
-    .super-agent-scene > .super-agent-face { animation: agent-float 3.2s ease-in-out infinite; }
-    .super-agent-launch:hover .super-agent-crown { transform: translateY(-1px); }
     .super-agent-thought i { animation: agent-think 2s ease-in-out infinite; }
     .super-agent-crew b { animation: agent-respond 6.4s ease-out infinite both; }
     .super-agent-thought i:nth-child(2), .super-agent-crew > :nth-child(2) b { animation-delay: .32s; }
     .super-agent-thought i:nth-child(3), .super-agent-crew > :nth-child(3) b { animation-delay: .64s; }
     .super-agent-reunion { animation: agent-resolve 6.4s ease-in-out infinite; }
 }
-@keyframes agent-float { 50% { transform: translateY(-3px); } }
-@keyframes agent-blink { 48%, 54% { transform: scaleY(.2); } 51%, 56% { transform: scaleY(1); } }
 @keyframes agent-think { 50% { opacity: .55; transform: scaleX(.76); } }
 @keyframes agent-respond {
     0%, 28%, 86%, 100% { opacity: 0; transform: scale(.35); }

@@ -13,12 +13,13 @@ type SkillPublishing interface {
 }
 
 func registerSkillPublishingOps(r *Registry) {
-	r.Register(Op{ID: "skill.draft", AssistantCanvas: true, Scope: ScopeCanvas, Summary: "保存私人技能草稿（不上传）", Params: json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"instruction":{"type":"string"}},"required":["canvasId","name","description","instruction"],"additionalProperties":false}`), Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
+	r.Register(Op{ID: "skill.draft", AssistantCanvas: true, Scope: ScopeCanvas, Summary: "保存私人技能草稿（不上传）", Params: json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"instruction":{"type":"string"},"refs":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","additionalProperties":false,"properties":{"body":{"type":"string"},"path":{"type":"string","description":"references/name.md，正文须引用"}},"required":["path","body"]}}},"required":["canvasId","name","description","instruction"],"additionalProperties":false}`), Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
 		var a struct {
-			CanvasID    string `json:"canvasId"`
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Instruction string `json:"instruction"`
+			CanvasID    string                  `json:"canvasId"`
+			Name        string                  `json:"name"`
+			Description string                  `json:"description"`
+			Instruction string                  `json:"instruction"`
+			Refs        []skills.DraftReference `json:"refs"`
 		}
 		if e := decodeParams(raw, &a); e != nil {
 			return nil, e
@@ -30,7 +31,7 @@ func registerSkillPublishingOps(r *Registry) {
 		if _, e := ctx.Domain.UserCanvasProject(ctx.UserID, a.CanvasID); e != nil {
 			return nil, mapDomainError(e)
 		}
-		v, e := p.DraftSkill(ctx.UserID, skills.SkillMutationRequest{SkillName: a.Name, Description: a.Description, Instruction: a.Instruction, Tag: "others", IsPrivate: true})
+		v, e := p.DraftSkill(ctx.UserID, skills.SkillMutationRequest{SkillName: a.Name, Description: a.Description, Instruction: a.Instruction, DraftRefs: a.Refs, Tag: "others", IsPrivate: true})
 		return v, mapDomainError(e)
 	}})
 	r.Register(Op{ID: "skill.publish.prepare", AssistantCanvas: true, Scope: ScopeCanvas, Summary: "准备技能投稿预览，等待用户确认上传", Params: json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"skillId":{"type":"string"},"publicationTarget":{"type":"string","enum":["new","existing"]},"marketSkillId":{"type":"string","description":"existing时填市场ID，禁填本机skillId"},"metadata":{"type":"object","properties":{"license":{"type":"string"},"requirements":{"type":"array","description":"纯文字填[]，禁填text","items":{"type":"string","enum":["beeftv.canvas","model.image","model.video","model.audio"]}},"requirementNotes":{"type":"string"}},"required":["license","requirements"]}},"required":["canvasId","skillId","publicationTarget","metadata"]}`), Handler: func(ctx *Context, raw json.RawMessage) (any, error) {

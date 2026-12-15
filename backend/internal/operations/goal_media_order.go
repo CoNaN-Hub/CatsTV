@@ -14,7 +14,7 @@ import (
 
 func goalAudioOperation(model modelcatalog.PublicChannelModel) string {
 	key := strings.ToLower(model.ModelKey + " " + string(model.Protocol))
-	if strings.Contains(key, "music") {
+	if strings.Contains(key, "music") || strings.Contains(key, "lyria") {
 		return "generate"
 	}
 	if model.AudioOptions != nil || strings.Contains(key, "speech") || strings.Contains(key, "tts") ||
@@ -95,7 +95,7 @@ func goalMediaTarget(domain Domain, work assistantturns.GoalMediaWork, prompt, u
 	if (occupied && !repair) || dependencyString(meta, "content") != "" || dependencyString(meta, "generationSubmissionState") == "submitting" {
 		return GenerationTarget{}, nil, 0, Conflict("goal_media_stale", "原卡已有任务或成品，请先使用空白媒体卡", nil)
 	}
-	if _, err := applyGenerationPreference(&Context{Domain: domain}, doc, work.NodeID, work.Kind, preferenceForMedia(work.GenerationPreferences, work.Kind)); err != nil {
+	if _, err := applyGenerationPreference(&Context{Domain: domain}, doc, work.NodeID, work.Kind, preferenceForMedia(work.GenerationPreferences, work.Kind, dependencyString(node, "title"), work.Operation)); err != nil {
 		return GenerationTarget{}, nil, 0, err
 	}
 	meta, _ = node["metadata"].(map[string]any)
@@ -110,6 +110,9 @@ func goalMediaTarget(domain Domain, work assistantturns.GoalMediaWork, prompt, u
 	if work.Kind == "audio" {
 		if operation == "" {
 			operation = "synthesize"
+			if audioRole(dependencyString(node, "title"), "") == "music" {
+				operation = "generate"
+			}
 		}
 		if err := setGoalAudioTarget(domain, node, meta, operation); err != nil {
 			return GenerationTarget{}, nil, 0, err

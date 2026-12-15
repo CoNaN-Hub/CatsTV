@@ -27,6 +27,7 @@ export function CanvasProviderSettings({ provider, manageChannels }: {
 function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" }) {
     const name = provider === "lovart" ? "Lovart" : "LibTV";
     const { data: status, refetch, isFetching } = useLocalCreationStatus(provider);
+    const needsClient = provider === "lovart" && status?.available === false;
     const [busy, setBusy] = useState(false);
     const [authorizationUrl, setAuthorizationUrl] = useState("");
     const [error, setError] = useState("");
@@ -49,7 +50,7 @@ function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" })
     };
     return <>
         <ProviderRow title={`${name} 账户`} detail={<span role="status">{status?.detail || (isFetching ? "正在检测…" : `等待连接 ${name}`)}</span>}>
-            {status?.connected ? "已连接" : provider === "lovart" && status && !status.available ? "等待官方开通" : "待授权"}
+            {status?.connected ? "已连接" : needsClient ? "待配置" : "待授权"}
         </ProviderRow>
         {!status?.connected && (provider === "libtv" || status?.available) && <ProviderRow title="登录授权" detail={status?.usesOfficialPluginClient
             ? `Lovart 的授权页可能显示 Codex 插件名称。${PRODUCT_NAME} 会直接接收授权，并使用你的 Lovart 账号。`

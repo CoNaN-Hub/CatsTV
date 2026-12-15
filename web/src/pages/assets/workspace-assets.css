@@ -277,3 +277,33 @@
     .assets-library-page .assets-library-source-rail-item { display: flex; gap: var(--space-1); padding-inline: var(--space-2); white-space: nowrap; }
     .assets-library-page .assets-library-source-rail-item .assets-filter-count { display: none; }
 }
+
+.workspace-assets-panel .media-add,
+.media-directory > button span {
+    display: grid;
+    place-items: center;
+    background: var(--user-surface-muted, var(--muted));
+    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+}
+.workspace-assets-panel .media-add { width: 36px; height: 36px; cursor: pointer; }
+.media-directory > button, .media-back, .media-folder-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: 8px;
+}
+.media-directory > button { width: 100%; min-height: 41px; }
+.media-directory > button:hover, .media-back:hover, .media-add:hover { background: var(--user-surface-hover); }
+.media-directory > button svg, .media-folder-title, .media-directory small { color: var(--user-ink-muted); }
+.media-directory > button > svg { flex: none; margin-inline: 2px; }
+.media-directory strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.media-directory small { margin-inline-start: auto; font-size: 13px; }
+.media-folder-title { margin-top: 10px; justify-content: space-between; font-size: 12px; cursor: default; }
+.media-folder-title button { cursor: pointer; }
+.media-folder-title button:hover { color: var(--user-ink); }

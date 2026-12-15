@@ -25,8 +25,6 @@ type CanvasTopBarProps = {
     providerBalances?: ReactNode;
     versionsOpen: boolean;
     onToggleVersions: () => void;
-    onOpenWorkflows?: () => void;
-    workflowsOpen?: boolean;
     title: string;
     titleDraft: string;
     isTitleEditing: boolean;
@@ -73,8 +71,6 @@ export function CanvasTopBar({
     providerBalances,
     versionsOpen,
     onToggleVersions,
-    onOpenWorkflows,
-    workflowsOpen = false,
     title,
     titleDraft,
     isTitleEditing,
@@ -259,8 +255,8 @@ export function CanvasTopBar({
                                 aria-label="画布名称"
                             />
                         ) : (
-                            <div className="canvas-topbar-title-row flex min-w-0 items-center gap-0.5">
-                                <button type="button" className={`min-w-0 flex-1 truncate text-left tracking-normal transition-opacity hover:opacity-75 ${workspaceNavigation ? "text-sm font-medium" : "text-base font-semibold"}`} onClick={onStartTitleEditing} title="点击修改画布名称">
+                            <div className="canvas-topbar-title-row grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+                                <button type="button" className={`min-w-0 w-full truncate text-left tracking-normal transition-opacity hover:opacity-75 ${workspaceNavigation ? "text-sm font-medium" : "text-base font-semibold"}`} onClick={onStartTitleEditing} title={title + " · 点击修改画布名称"}>
                                     {title}
                                 </button>
                                 <CanvasTopBarTooltip label="重命名画布">
@@ -415,14 +411,12 @@ export function CanvasTopBar({
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex`} style={workspaceNavigation ? undefined : dockStyle}>
                     {providerBalances}
                     {searchAction}
-                    {onOpenWorkflows ? <Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-9 !rounded-xl !px-2.5" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} onClick={onOpenWorkflows}>工作流</Button> : null}
                     {!libtvChrome ? <CanvasTopBarTooltip label="版本记录"><Button type="text" className="canvas-topbar-action !h-9 !w-9 !min-w-9 !rounded-xl !p-0" style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }} icon={<History className="size-4" />} onClick={onToggleVersions} aria-label="版本记录" aria-pressed={versionsOpen} /></CanvasTopBarTooltip> : null}
                 </div>
 
                 <div className={`${workspaceNavigation ? "canvas-workbench-top-actions" : "canvas-topbar-cluster"} canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1.5 lg:hidden`} style={workspaceNavigation ? undefined : dockStyle}>
                     {providerBalances}
                     {searchAction}
-                    {onOpenWorkflows ? <CanvasTopBarTooltip label="工作流"><Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} aria-label="工作流" onClick={onOpenWorkflows} /></CanvasTopBarTooltip> : null}
                     <CanvasTopBarTooltip label="搜索画布节点">
                         <Button
                             type="text"

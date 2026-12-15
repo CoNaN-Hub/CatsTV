@@ -1,3 +1,5 @@
+import { readVisibleSkill } from './skill-page.mjs';
+import { sendSkillPreview } from './tapnow.mjs';
 import { channelForURL, downloadPageMedia, flowMusicPage, flowPage, geminiPage, readPageMedia } from './pages.mjs';
 import { createFlowProject, flowMusicAccess, isRecoveryTask, openCreationTab } from './creation-tabs.mjs';
 
@@ -301,7 +303,23 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
     return true;
 });
 
+async function previewSelectedSkill(tabId, provider) {
+    const { connection } = await chrome.storage.local.get('connection');
+    if (!connection?.origin) throw new Error('请先配对 Cat’s TV。');
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: readVisibleSkill });
+    if (result?.provider !== provider || result.error) throw new Error(result?.error || '请打开所选技能详情。');
+    const payload = 'CATSTV-SKILL/1\n' + JSON.stringify(result);
+    if (payload.length > 2000000) throw new Error('技能内容超过导入上限。');
+    await sendSkillPreview(connection.origin, payload);
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    const jimeng = message?.type === 'jimeng-preview' && sender.origin === 'https://jimeng.jianying.com';
+    const lovart = message?.type === 'lovart-preview' && ['https://www.lovart.ai', 'https://lovart.ai'].includes(sender.origin);
+    if ((jimeng || lovart) && sender.id === chrome.runtime.id && sender.tab?.id && sender.frameId === 0) {
+        previewSelectedSkill(sender.tab.id, jimeng ? '即梦' : 'Lovart').then(() => respond({ ok: true }), error => respond({ ok: false, error: error.message }));
+        return true;
+    }
     if (sender.url !== chrome.runtime.getURL('popup.html')) return;
     handlePopup(message).then(data => respond({ ok: true, data }), error => respond({ ok: false, error: error.message }));
     return true;
@@ -311,6 +329,10 @@ async function handlePopup(message) {
     const { active, pending } = await chrome.storage.session.get(['active', 'pending']);
     const { connection, bindings = {} } = await chrome.storage.local.get(['connection', 'bindings']);
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (message.type === 'skill-preview') {
+        if (!connection?.origin) throw new Error('请先配对 Cat’s TV。');
+        return sendSkillPreview(connection.origin, message.payload);
+    }
     if (message.type === 'confirm') {
         if (active || !pending || Date.now() >= pending.expires) throw new Error('连接请求已过期或渠道正在生成');
         const result = await workerRequest(pending.origin, 'pair', '', JSON.stringify({ code: pending.code }));

@@ -1,17 +1,21 @@
+import { CanvasNativeGenerationSettings } from "../canvas/canvas-native-generation-settings";
+import "../canvas/canvas-native-node-controls.css";
+import { mediaKind, mediaLabels, supportsAudioSlot, legacyAudioSlot, type MediaSlot } from "@/lib/canvas/media-slots";
 import { App, Button, Input, Popconfirm, Select, Switch } from "antd";
-import { Box, FlaskConical, Image, MessageSquare, Mic, Music, Plug, Search, Video } from "lucide-react";
+import { AudioLines, Box, FlaskConical, Image, MessageSquare, Mic, Music, Plug, Search, Video } from "lucide-react";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
 import { ModelLogo } from "@/components/model-logo";
 import { localCreationStatusOptions } from "@/hooks/use-local-creation-status";
-import { creationModelBrand, externalProviderLabel, localCreationConnected, localCreationModelLabel, localCreationModels, localCreationProviderIcon, localCreationProvidersByKind } from "@/lib/creation-channels";
-import type { LocalCreationProvider } from "@/services/api/local-creation";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { conversationMediaModels, localCreationChannelId, geminiFlowShotExplorer, creationModelBrand, externalProviderLabel, localCreationConnected, localCreationModelLabel, localCreationModels, localCreationProviderIcon, localCreationProvidersByKind } from "@/lib/creation-channels";
+import type { LocalCreationProvider, LocalCreationStatus } from "@/services/api/local-creation";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
-import { audioSpeechKind } from "@/lib/audio-generation";
+
 import { testChannelModelConnection } from "@/lib/model-connection-test";
 import { scopedLocalStorage } from "@/lib/user-scope";
-import { channelHasGenerationCredential, channelModelProfile, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
+import { encodeChannelModel, channelHasGenerationCredential, channelModelProfile, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { currentModelConnectionReceipt, modelConnectionTestSignature, useModelConnectionTests } from "@/stores/use-model-connection-tests";
 import { catalogDisplayAddress } from "./settings-model-catalog-config";
 import { SettingsModelCatalogConnection } from "./settings-model-catalog-connection";
@@ -19,25 +23,27 @@ import "./settings-model-catalog.css";
 
 export const modelCatalogSections = [
     { id: "text", label: "对话", icon: MessageSquare },
-    { id: "image", label: "绘画", icon: Image },
+    { id: "image", label: "图片", icon: Image },
     { id: "video", label: "视频", icon: Video },
     { id: "3d", label: "3D", icon: Box },
-    { id: "music", label: "音乐", icon: Music },
-    { id: "audio", label: "语音", icon: Mic },
+    { id: "music", label: "背景音乐", icon: Music },
+    { id: "soundEffect", label: "音效", icon: AudioLines },
+    { id: "speech", label: "配音", icon: Mic },
 ] as const;
 
 export type ModelCatalogSection = typeof modelCatalogSections[number]["id"];
 
 export function modelCatalogs(config: AiConfig): Record<ModelCatalogSection, string[]> {
     const audio = selectableModelsByCapability(config, "audio");
-    const music = audio.filter(value => ["minimax-music", "lyria"].includes(audioSpeechKind(value)));
+
     return {
         text: selectableModelsByCapability(config, "text"),
         image: selectableModelsByCapability(config, "image"),
         video: selectableModelsByCapability(config, "video"),
         "3d": [],
-        music,
-        audio: audio.filter(value => !music.includes(value)),
+        music: audio.filter(value => legacyAudioSlot(value) === "music"),
+        soundEffect: audio.filter(value => legacyAudioSlot(value) === "soundEffect"),
+        speech: audio.filter(value => legacyAudioSlot(value) === "speech"),
     };
 }
 
@@ -54,7 +60,7 @@ const modelFamilies = [
     { id: "Volcengine", label: "豆包", terms: /\b(doubao|seedream|seedance)\b|豆包/i },
 ];
 
-const defaultKeys = { text: "textModel", image: "imageModel", video: "videoModel", audio: "audioModel" } as const;
+const defaultKeys = { text: "textModel", image: "imageModel", video: "videoModel" } as const;
 
 function catalogRows(config: AiConfig, models: string[]) {
     return models.map(value => {
@@ -80,7 +86,56 @@ function readInfrequentModels(key: string): Set<string> {
 
 function catalogTestCapability(section: ModelCatalogSection): ModelCapability | undefined {
     if (section === "3d") return undefined;
-    return section === "music" ? "audio" : section;
+    return section === "text" ? "text" : mediaKind(section);
+}
+
+// Lovart lists audio in its catalog, but the current plugin only submits images and videos.
+function catalogOnly(provider: LocalCreationProvider, capability?: string | null) {
+    return provider === "lovart" && capability === "audio";
+}
+
+const audioToolLabels: Record<string, string> = {
+    music: "配乐", clipMusic: "片段配乐", soundEffect: "音效", speech: "配音",
+    voiceDesign: "音色生成", voiceClone: "音色克隆", voiceSeparation: "人声分离", other: "其他音频",
+};
+
+function externalModels(section: ModelCatalogSection, provider: LocalCreationProvider, status?: LocalCreationStatus) {
+    const kind = catalogTestCapability(section);
+    if (!kind || !status || (!catalogOnly(provider, kind) && !localCreationProvidersByKind[kind].includes(provider))) return [];
+    const models = localCreationModels(status, kind);
+    if (kind === "text") return models;
+    const choices = conversationMediaModels(provider, kind, status).map(model => model ?? "@default");
+    if (models.includes(geminiFlowShotExplorer)) choices.push(geminiFlowShotExplorer);
+    return choices.filter(model => {
+        if (kind !== "audio") return true;
+        return section !== "text" && section !== "3d" && supportsAudioSlot(section, provider, model, status.audioTools?.[model]);
+    });
+}
+
+export function useExternalModelCounts(open: boolean) {
+    const providers = open && isLocalWorkspaceMode() ? [...new Set(Object.values(localCreationProvidersByKind).flat())] : [];
+    const statuses = useQueries({ queries: providers.map(provider => localCreationStatusOptions(provider)) });
+    return (section: ModelCatalogSection, apiCount: number) => {
+        const kind = catalogTestCapability(section);
+        const pending = providers.some((provider, i) => kind && localCreationProvidersByKind[kind].includes(provider) && statuses[i].isLoading);
+        const total = providers.reduce((count, provider, i) => count + (kind && !catalogOnly(provider, kind) && (localCreationConnected(statuses[i].data, provider, kind) || provider === "libtv" || provider === "dreamina")
+            ? externalModels(section, provider, statuses[i].data).length : 0), apiCount);
+        return pending ? "…" : total;
+    };
+}
+
+function DefaultAction({ kind, model, active, needsVoice }: {
+    kind: MediaSlot; model: string; active: boolean; needsVoice: boolean;
+}) {
+    const [voice, setVoice] = useState("");
+    const setDefault = useCreationPreferencesStore(state => state.setChatDefault);
+    if (active) return <Button type="link" size="small" title="取消对话默认模型" onClick={() => setDefault(kind)}>对话默认 ✓</Button>;
+    return <>
+        {needsVoice && <Input size="small" placeholder="先填写音色 ID" aria-label="默认音色 ID" maxLength={128}
+            value={voice} onChange={e => setVoice(e.target.value)} />}
+        <Button size="small" disabled={needsVoice && !voice.trim()} onClick={() =>
+            setDefault(kind, { model, voice: needsVoice ? voice.trim() : undefined })}>设为默认</Button>
+    </>;
 }
 
 export function SettingsModelCatalog({ config, models, section, onManage, onManageExternal }: {
@@ -102,23 +157,22 @@ export function SettingsModelCatalog({ config, models, section, onManage, onMana
     const { receipts, record } = useModelConnectionTests();
     const rows = useMemo(() => catalogRows(config, models), [config, models]);
     const testCapability = catalogTestCapability(section);
+    const kind = section === "text" || section === "3d" ? undefined : section;
+    const preferred = useCreationPreferencesStore(state => kind && state.preferences.chatDefaults?.[kind]);
+    const setDefault = useCreationPreferencesStore(state => state.setChatDefault);
+    const channelLabel = (provider: LocalCreationProvider) =>
+        section === "music" && provider === "google-flow" ? "Flow Music" : externalProviderLabel[provider];
     const providers = testCapability && isLocalWorkspaceMode()
-        ? localCreationProvidersByKind[testCapability].filter(provider => section !== "audio" || provider !== "google-flow") : [];
+        ? localCreationProvidersByKind[testCapability].concat(testCapability === "audio" ? ["lovart"] : []).filter(provider => section === "music" || testCapability !== "audio" || provider !== "google-flow") : [];
     const statuses = useQueries({ queries: providers.map(provider => localCreationStatusOptions(provider)) });
     const externalCatalogs = providers.flatMap((provider, index) => {
         if (!testCapability) return [];
         const status = statuses[index];
-        const models = localCreationModels(status.data, testCapability).filter(model => {
-            if (section !== "music" && section !== "audio") return true;
-            if (provider === "google-flow") return section === "music";
-            const tools = status.data?.audioTools?.[model] ?? [];
-            if (section === "music") return tools.includes("music");
-            return !tools.length || tools.some(tool => tool === "speech" || tool === "soundEffect" || tool === "voiceDesign");
-        });
-        return [{ provider, status, models, connected: localCreationConnected(status.data, provider, testCapability) }];
+        const models = externalModels(section, provider, status.data);
+        return [{ provider, status, models, connected: !catalogOnly(provider, testCapability) && localCreationConnected(status.data, provider, testCapability) }];
     });
     const channels = new Map(rows.map(({ channel }) => [channel.id, channel.publicAlias || channel.name]));
-    externalCatalogs.forEach(({ provider }) => channels.set(`local-${provider}`, externalProviderLabel[provider]));
+    externalCatalogs.forEach(({ provider }) => channels.set(`local-${provider}`, channelLabel(provider)));
     const families = new Map<string, { id: string; label: string }>();
     const activeFamilies = new Set(rows.map(row => row.family.id));
     modelFamilies.forEach(family => { if (activeFamilies.has(family.id)) families.set(family.id, family); });
@@ -133,10 +187,17 @@ export function SettingsModelCatalog({ config, models, section, onManage, onMana
     const externalVisible = externalCatalogs.flatMap(group => {
         const channel = `local-${group.provider}`;
         if (activeFamilyId || (activeChannelId && activeChannelId !== channel)) return [];
-        const models = group.models.filter(model => !filter || [model, localCreationModelLabel(model, group.status.data), externalProviderLabel[group.provider]].some(
+        const models = group.models.filter(model => !filter || [model, localCreationModelLabel(model, group.status.data), channelLabel(group.provider)].some(
             text => text.toLowerCase().includes(filter),
         ));
-        return models.length || !filter ? [{ ...group, models }] : [];
+        const audioCatalog = testCapability === "audio" ? [...new Set(group.status.data?.audioModels)].flatMap(model => {
+            const label = localCreationModelLabel(model, group.status.data);
+            const roles = group.status.data?.audioTools?.[model]?.map(tool => audioToolLabels[tool] ?? tool).join(" · ")
+                || (group.provider === "google-flow" ? "配乐" : "未标明用途");
+            return !filter || [model, label, roles, channelLabel(group.provider)].some(text => text.toLowerCase().includes(filter))
+                ? [{ model, label, roles }] : [];
+        }) : [];
+        return models.length || audioCatalog.length || !filter ? [{ ...group, models, audioCatalog }] : [];
     });
 
     function markInfrequent(value: string) {
@@ -177,6 +238,24 @@ export function SettingsModelCatalog({ config, models, section, onManage, onMana
     }
 
     return <div className="settings-model-catalog">
+        {kind && <div className="settings-chat-default">
+            <strong>对话默认{mediaLabels[kind]}</strong>
+            <span>{preferred ? externalCatalogs.flatMap(({ provider, models, status }) => models
+                .filter(model => encodeChannelModel(localCreationChannelId(provider), model) === preferred.model)
+                .map(model => channelLabel(provider) + " · " + localCreationModelLabel(model, status.data)))[0]
+                || (models.includes(preferred.model) ? modelDisplayName(config, preferred.model) : preferred.model) : "跟随系统设置"}</span>
+            {preferred && (kind === "image" || kind === "video") && externalCatalogs.map(({ provider, models }) => {
+                if (provider !== "dreamina" && provider !== "libtv" && provider !== "lovart") return null;
+                const model = models.find(name => encodeChannelModel(localCreationChannelId(provider), name) === preferred.model);
+                if (!model) return null;
+                return <CanvasNativeGenerationSettings key={preferred.model} provider={provider} kind={kind} allowVoice={false}
+                    settings={{ model, ratio: preferred.size, resolution: preferred.resolution, durationSeconds: preferred.durationSeconds, modelParams: preferred.modelParams }}
+                    onChange={({ ratio, resolution, durationSeconds, modelParams }) =>
+                        setDefault(kind, { model: preferred.model, size: ratio, resolution, durationSeconds, modelParams })} />;
+            })}
+            {preferred && <Button size="small" onClick={() => setDefault(kind)}>恢复自动</Button>}
+
+        </div>}
         <SettingsModelCatalogConnection config={config} />
         {families.size > 0 && <div className="settings-model-catalog-families" role="group" aria-label="模型品牌">
             <Button shape="round" autoInsertSpace={false} aria-pressed={!activeFamilyId} onClick={() => setFamilyId("")}>全部</Button>
@@ -191,30 +270,44 @@ export function SettingsModelCatalog({ config, models, section, onManage, onMana
             <Input type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" prefix={<Search size={15} aria-hidden />} value={query} onChange={event => setQuery(event.target.value)} />
         </div>
         {externalVisible.length > 0 && <div className="settings-model-catalog-results" aria-label="外部模型">
-            {externalVisible.map(({ provider, status, models, connected }) => <section key={provider} className="settings-model-catalog-card" aria-label={externalProviderLabel[provider]}>
+            {externalVisible.map(({ provider, status, models, connected, audioCatalog }) => <section key={provider} className="settings-model-catalog-card" aria-label={channelLabel(provider)}>
                 <header>
-                    <h3><ModelLogo icon={localCreationProviderIcon[provider]} />{externalProviderLabel[provider]}</h3>
+                    <h3><ModelLogo icon={localCreationProviderIcon[provider]} />{channelLabel(provider)}</h3>
+                    <small>{status.isLoading ? "读取中…" : models.length + " 个模型"}</small>
+                    <Button size="small" loading={status.isFetching} onClick={() => void status.refetch()}>刷新</Button>
                     <Button size="small" onClick={() => onManageExternal?.(provider)}>查看渠道</Button>
                 </header>
-                {!connected && <p className="settings-model-catalog-card-note">{status.isFetching ? "正在检测官方渠道…" : "等待连接官方账号"}</p>}
+                {(!connected || !models.length) && (!filter || catalogOnly(provider, testCapability)) && <p className="settings-model-catalog-card-note">{status.isFetching ? "正在检测官方渠道…" : catalogOnly(provider, testCapability) && audioCatalog.length ? "仅供查看，当前 Lovart 插件未开放独立音频生成" : !connected && models.length ? "可预选，生成前请先连接官方账号" : status.data?.detail || "请连接渠道或刷新目录"}</p>}
                 {models.length ? <ul className="settings-external-model-list">{models.map(model => {
                     const label = localCreationModelLabel(model, status.data);
+                    const value = encodeChannelModel(localCreationChannelId(provider), model);
+                    const tools = status.data?.audioTools?.[model] ?? [];
                     return <li key={model}><ModelLogo size={15} icon={creationModelBrand(label) || localCreationProviderIcon[provider]} />
-                        <span>{label}</span>{label !== model && <small>{model}</small>}</li>;
+                        <span title={model}>{label}</span>
+                        {kind && (connected || provider === "libtv" || provider === "dreamina") && model !== geminiFlowShotExplorer && <DefaultAction kind={kind} model={value}
+                            active={preferred?.model === value} needsVoice={kind === "speech" && tools.includes("speech") && !tools.includes("music")} />}
+                    </li>;
                 })}</ul> : connected ? <p role="status" className="settings-model-catalog-card-note">{status.isFetching ? "正在刷新模型…" : "此分类暂未同步到模型"}</p> : null}
+                {audioCatalog.length > 0 && <details key={filter} open={filter ? true : undefined} className="mt-3 text-sm">
+                    <summary className="cursor-pointer text-muted-foreground">{filter ? "匹配的音频模型" : "全部音频模型"}（{audioCatalog.length}）</summary>
+                    <ul className="mt-2 space-y-1">{audioCatalog.map(({ model, label, roles }) =>
+                        <li key={model} className="flex flex-wrap justify-between gap-x-3">
+                            <span title={model}>{label}</span><span className="text-muted-foreground">{roles}</span>
+                        </li>)}</ul>
+                </details>}
             </section>)}
         </div>}
         {visible.length ? <div className="settings-model-catalog-results">{visible.map(({ value, channel, model, name, icon, family }) => {
             const managed = Boolean(channel.credentialRef || channel.pinned || channel.scope === "system");
             const credentialSaved = channelHasGenerationCredential(channel, model) || channel.hasApiKey;
             const receipt = currentModelConnectionReceipt(receipts, channel, model);
-            const isDefault = defaultKey && config[defaultKey] === value;
+            const isDefault = preferred ? preferred.model === value : defaultKey && config[defaultKey] === value;
             const isInfrequent = infrequent.has(value);
             return <section key={value} className="settings-model-catalog-card" aria-label={name}>
                 <header>
                     <h3><ModelLogo icon={icon || family.id} size={18} />{name}</h3>
                     <div className="settings-model-catalog-card-actions">
-                        {defaultKey && (isDefault ? <span className="settings-model-catalog-card-note">默认模型</span> : channel.enabled !== false && <Button size="small" onClick={() => useConfigStore.getState().updateConfig(defaultKey, value)}>设为默认</Button>)}
+                        {(defaultKey || kind) && (isDefault ? <span className="settings-model-catalog-card-note">默认模型</span> : channel.enabled !== false && <Button size="small" onClick={() => { if (defaultKey) useConfigStore.getState().updateConfig(defaultKey, value); if (kind) setDefault(kind, { model: value }); }}>设为默认</Button>)}
                         <Button size="small" aria-pressed={isInfrequent} onClick={() => markInfrequent(value)}>{isInfrequent ? "恢复常用" : "标记不常用"}</Button>
                         {testCapability && <Popconfirm title="测试此模型的连接？" description="会提交一次真实生成任务，服务商可能收取费用。" okText="开始测试" cancelText="取消"
                             disabled={Boolean(testing) || channel.enabled === false} onConfirm={() => testModel(channel, value, model)}>

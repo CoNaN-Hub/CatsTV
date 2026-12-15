@@ -217,3 +217,19 @@ test("completing a pending deletion does not redirect after browser back opens a
     expect(new URL(page.url()).pathname).toBe("/canvas/solo");
     await page.getByRole("link", { name: "同组画布", exact: true }).waitFor();
 });
+
+test("project deletion requires confirmation and removes only the selected group", async () => {
+    await page.goto(new URL("/canvas/sibling", server.url).href);
+    const remove = page.getByRole("button", { name: "删除项目：测试项目" });
+    await remove.click();
+    const dialog = page.getByRole("dialog");
+    expect(await dialog.textContent()).toContain("3 个画布");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    expect(deleted).toEqual([]);
+    await remove.click();
+    await dialog.getByRole("button", { name: "删除", exact: true }).click();
+    await page.getByRole("heading", { name: "画布库" }).waitFor();
+    expect(deleted.sort()).toEqual(["root", "sibling", "summary"]);
+    expect(await remove.count()).toBe(0);
+    expect(await page.getByRole("button", { name: "独立项目", exact: true }).count()).toBe(1);
+});

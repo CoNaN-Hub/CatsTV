@@ -205,6 +205,17 @@ func downloadAndVerifyGitHubZip(ctx context.Context, client *http.Client, target
 	if requireTree && (len(treeSHA) != 40 || !outbound.ValidHexDigest(treeSHA)) {
 		return nil, false, errors.New("缺少 Git 树哈希，拒绝使用第三方代理下载")
 	}
+	data, exceeded, err := downloadGitHubZip(ctx, client, targetURL)
+	if err != nil {
+		return nil, exceeded, err
+	}
+	if err := verifyGitHubCommitZip(data, commitSHA, treeSHA); err != nil {
+		return nil, false, err
+	}
+	return data, false, nil
+}
+
+func downloadGitHubZip(ctx context.Context, client *http.Client, targetURL string) ([]byte, bool, error) {
 	if _, err := validateGitHubSkillOutboundURL(ctx, targetURL); err != nil {
 		return nil, false, fmt.Errorf("下载 GitHub 技能失败: %w", err)
 	}
@@ -227,9 +238,6 @@ func downloadAndVerifyGitHubZip(ctx context.Context, client *http.Client, target
 	}
 	if len(data) > maxSkillPackageBytes {
 		return nil, true, kernel.BadAuthRequest("GitHub 技能包超过 200MB")
-	}
-	if err := verifyGitHubCommitZip(data, commitSHA, treeSHA); err != nil {
-		return nil, false, err
 	}
 	return data, false, nil
 }

@@ -1,7 +1,9 @@
+import { SaveSkillImage } from "./save-skill-image";
 import { Input } from "antd";
 import { ArrowUpRight, AtSign, FileText, Film, Image, Music2, Search } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
@@ -32,6 +34,21 @@ export function ChatReferencePicker({ references, onPick, onClose }: {
             })}
         </div>
     </AppModal>;
+}
+
+function ChatResultImage({ node }: { node: CanvasNodeData }) {
+    const [loadedUrl, setLoadedUrl] = useState("");
+    const [open, setOpen] = useState(false);
+    const title = node.title || "生成的图片";
+    return <>
+        <button type="button" className="chat-result-image" aria-label={`放大查看 ${title}`} aria-haspopup="dialog"
+            disabled={!loadedUrl} onClick={() => setOpen(true)}>
+            <CachedResourceImage storageKey={node.metadata?.storageKey} src={node.metadata?.content} alt={title}
+                onLoad={event => setLoadedUrl(event.currentTarget.currentSrc)} onLoadError={() => setLoadedUrl("")}
+                fallback={<span>图片预览暂不可用</span>} loadingFallback={<span>正在读取图片…</span>}/>
+        </button>
+        {open && <CanvasImagePreview readOnly node={node} src={loadedUrl} alt={title} onClose={() => setOpen(false)}/>}
+    </>;
 }
 
 function Playback({ node }: { node: CanvasNodeData }) {
@@ -72,12 +89,11 @@ export function ChatMediaResults({ canvasId, turn, nodes, onPick, onLocate }: {
     }, [canvasId, nodes, turn]);
     if (!media.length) return null;
     return <div className="chat-media" role="group" aria-label="本轮作品">
-        {media.map(node => <figure key={node.id}>
-            {node.type === "image" ? <CachedResourceImage storageKey={node.metadata?.storageKey} src={node.metadata?.content}
-                alt={node.title || "生成的图片"} fallback={<span>图片预览暂不可用</span>} loadingFallback={<span>正在读取图片…</span>}/>
-                : <Playback node={node}/>}
+        {media.map(node => <figure key={node.id} className={node.type === "image" ? "chat-image-figure" : undefined}>
+            {node.type === "image" ? <ChatResultImage node={node}/> : <Playback node={node}/>}
             <figcaption>
                 <button type="button" title="在画布上查看" onClick={() => onLocate([node.id])}><span>{node.title || "查看作品"}</span><ArrowUpRight size={14}/></button>
+                {node.type === "image" && <SaveSkillImage turn={turn} node={node}/>}
                 {onPick && <button type="button" onClick={() => onPick(node.id)}><AtSign size={13}/>引用</button>}
             </figcaption>
         </figure>)}

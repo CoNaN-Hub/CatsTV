@@ -1,3 +1,4 @@
+import { legacyAudioSlot, mediaKind } from "@/lib/canvas/media-slots";
 import { App, Button, Select } from "antd";
 import { useState } from "react";
 import { ImageSizePicker } from "@/components/image-size-picker";
@@ -30,18 +31,25 @@ export function CanvasAssistantGenerationPreferences({ canvasId, sessionId, onCl
     const imageModels = selectableModelsByCapability(config, "image");
     const videoModels = selectableModelsByCapability(config, "video");
     const audioModels = selectableModelsByCapability(config, "audio");
-    const audioOptions = useChannelModelOptions(config, audioModels, preferences.audio?.model);
+    const musicModels = audioModels.filter(model => legacyAudioSlot(model) === "music");
+    const effectModels = audioModels.filter(model => legacyAudioSlot(model) === "soundEffect");
+    const speechModels = audioModels.filter(model => legacyAudioSlot(model) === "speech");
+    const musicOptions = useChannelModelOptions(config, musicModels, preferences.music?.model);
+    const effectOptions = useChannelModelOptions(config, effectModels, preferences.soundEffect?.model);
+    const speechOptions = useChannelModelOptions(config, speechModels, preferences.speech?.model);
     const imageOptions = useChannelModelOptions(config, imageModels, preferences.image?.model);
     const videoOptions = useChannelModelOptions(config, videoModels, preferences.video?.model);
     const manage = onManage && (() => { onClose(); onManage(); });
     const external = onExternal && ((provider?: LocalCreationProvider) => { onClose(); onExternal(provider); });
     const localOptions = useAssistantLocalMediaOptions(allowLocal, external);
     const local = {
-        image: localOptions("image", preferences.image?.model),
-        video: localOptions("video", preferences.video?.model),
-        audio: localOptions("audio", preferences.audio?.model),
+        image: localOptions("image", preferences.image?.model ?? defaults?.image?.model),
+        video: localOptions("video", preferences.video?.model ?? defaults?.video?.model),
+        music: localOptions("music", preferences.music?.model ?? defaults?.music?.model),
+        soundEffect: localOptions("soundEffect", preferences.soundEffect?.model ?? defaults?.soundEffect?.model),
+        speech: localOptions("speech", preferences.speech?.model ?? defaults?.speech?.model),
     };
-    const voiceMissing = local.audio.selected?.needsVoice && !preferences.audio?.voice?.trim();
+    const voiceMissing = preferences.speech && local.speech.selected?.needsVoice && !preferences.speech?.voice?.trim();
     const setKind = (kind: keyof AssistantGenerationPreferences, value?: AssistantMediaPreference) => {
         setPreferences(current => ({ ...current, [kind]: value }));
     };
@@ -52,28 +60,32 @@ export function CanvasAssistantGenerationPreferences({ canvasId, sessionId, onCl
         onClose();
     }}>
         <div className="canvas-assistant-media-preferences">
-            <p className="canvas-assistant-meta">按对话内容调用所需模型。可以在同一条消息里要求文案、图片、视频和音频。</p>
+            <p className="canvas-assistant-meta">按对话内容调用所需模型。图片、视频、背景音乐、音效和配音可分别指定，未指定的沿用全局偏好。</p>
             {([
                 ["image", "图片", imageModels, imageOptions],
                 ["video", "视频", videoModels, videoOptions],
-                ["audio", "音频", audioModels, audioOptions],
+                ["music", "背景音乐", musicModels, musicOptions],
+                ["soundEffect", "音效", effectModels, effectOptions],
+                ["speech", "配音", speechModels, speechOptions],
             ] as const).map(([kind, label, models, modelOptions]) => {
                 const choice = preferences[kind];
+                const effective = choice ?? defaults?.[kind];
                 const { options, emptyChannels, selected } = local[kind];
                 const profile = choice && models.includes(choice.model) ? modelCapabilityConfigFor(config, choice.model) : undefined;
-                const automatic = options.find(item => item.value === defaults?.[kind]?.model);
-                const fallback = automatic ? "自动 · " + mediaLabel(automatic) : "沿用节点设置";
+                const automatic = [...options, ...modelOptions].find(item => item.value === defaults?.[kind]?.model);
+                const fallback = automatic ? "自动 · " + mediaLabel(automatic) :
+                    defaults?.[kind] ? `默认 · ${defaults[kind].model}（检测中或未连接）` : "沿用节点设置";
                 const available = options.length || modelOptions.length;
                 return <section key={kind}>
                     <div className="flex items-center justify-between gap-2">
                         <span className="shrink-0">{label}模型</span>
-                        {selected && choice && <AssistantLocalMediaSettings kind={kind} option={selected} value={choice} onChange={value => setKind(kind, value)} />}
+                        {selected && effective && <AssistantLocalMediaSettings kind={mediaKind(kind)} option={selected} value={effective} onChange={value => setKind(kind, value)} />}
                     </div>
                     <ChannelModelMenu label={`${label}模型`} resetLabel={fallback} options={[...modelOptions, ...options]} value={choice?.model}
-                        selectedOption={selected && { ...selected, label: mediaLabel(selected) }}
+                        selectedOption={choice && selected && { ...selected, label: mediaLabel(selected) }}
                         onManage={manage} emptyChannels={emptyChannels}
                         placeholder={choice && !models.includes(choice.model) ? `${choice.model}（当前不可用）` :
-                            available ? fallback : "暂无可用模型"} onSelect={model => {
+                            available || defaults?.[kind] ? fallback : "暂无可用模型"} onSelect={model => {
                             if (!model) { setKind(kind); return; }
                             const native = options.find(option => option.value === model);
                             if (native) { setKind(kind, localMediaPreference(native)); return; }
@@ -90,8 +102,8 @@ export function CanvasAssistantGenerationPreferences({ canvasId, sessionId, onCl
                                 setKind(kind, { model });
                             }
                         }} />
-                    {kind === "audio" && voiceMissing && <p role="alert" className="canvas-assistant-meta">请在音频高级设置中填写 LibTV 音色 ID。</p>}
-                    {choice && kind !== "audio" && models.includes(choice.model) && (kind === "image" ? profile?.image && <>
+                    {kind === "speech" && voiceMissing && <p role="alert" className="canvas-assistant-meta">请在音频高级设置中填写 LibTV 音色 ID。</p>}
+                    {choice && (kind === "image" || kind === "video") && models.includes(choice.model) && (kind === "image" ? profile?.image && <>
                         <ImageSizePicker key={choice.model} profile={profile.image} size={choice.size || "auto"} quality={choice.resolution}
                             onChange={(size, quality) => setKind(kind, { ...choice, size, resolution: quality ?? choice.resolution })} />
                         {profile.image.quality.supported && !imageResolutionUsesQuality(profile.image) ? <label>

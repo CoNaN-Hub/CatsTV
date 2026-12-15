@@ -15,7 +15,9 @@ import { SkillPackageEditor } from "@/pages/skills/skill-package-editor";
 import { useChatMediaDefaults } from "./assistant-local-media-options";
 import { CanvasAssistantGenerationPreferences } from "./canvas-assistant-generation-preferences";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
+import { ChatHistory } from "../chat/chat-history";
+import { takeChatStart } from "../chat/chat-start";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import type { GoalTask } from "@/services/api/assistant-goal-team";
@@ -54,6 +56,7 @@ type Props = {
     canvasTitle: string;
     dockable: boolean;
     chat?: boolean;
+    chatStart?: { controls: React.ReactNode; busy: boolean; submit: (draft: AssistantInputDraft) => void };
     nativeGeneration?: ChatNativeGeneration;
     onOpenProviderSettings?: (provider?: LocalCreationProvider) => void;
     hidden?: boolean;
@@ -130,7 +133,8 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     const [skillsOpen, setSkillsOpen] = useState(false);
     const [skillInstallOpen, setSkillInstallOpen] = useState(false);
     const [ideaCaret, setIdeaCaret] = useState<{ key: number; offset: number; draftId: string }>();
-    const chatDefaults = useChatMediaDefaults(Boolean(props.chat && props.nativeGeneration?.enabled));
+    const allowLocal = Boolean(props.nativeGeneration?.enabled || props.chatStart);
+    const chatDefaults = useChatMediaDefaults(allowLocal, Boolean(props.chat));
     const [generationPreferencesOpen, setGenerationPreferencesOpen] = useState(false);
     const [skillPackageId, setSkillPackageId] = useState<string>();
     const [skillInstallGeneration, setSkillInstallGeneration] = useState(0);
@@ -158,6 +162,11 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         setRevisionTarget(undefined);
         setSavedAdjustment(undefined);
         setPickedNodeIds([]); setDraftLoaded(false); setLoadedDraftIdentity(null); setDraft(""); setAttachments([]); setSelectedSkills([]); setResultSelection(null); setUploads([]); setInputError(""); setAvailableSkills([]); setSkillsOpen(false); setSkillInstallOpen(false); setReferencePickerOpen(false);
+        if (!assistant.canvasId) {
+            setDraftLoaded(true);
+            setLoadedDraftIdentity(draftIdentity);
+            return;
+        }
         void readAssistantInputDraft(assistant.canvasId).then(saved => {
             if (generation !== inputGeneration.current) return;
             if (saved) { setPickedNodeIds(saved.pickedNodeIds ?? []); setRevisionTarget(saved.revisionTarget); setSavedAdjustment(saved.goalAdjustment); setDraft(saved.text || ""); setAttachments(saved.attachments || []); setSelectedSkills(saved.skills || []); setResultSelection(saved.resultSelection ?? null); }
@@ -167,7 +176,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     }, [assistant.canvasId, draftIdentity, draftReadAttempt]);
 
     useEffect(() => {
-        if (!draftLoaded || loadedDraftIdentity !== draftIdentity) return;
+        if (!assistant.canvasId || !draftLoaded || loadedDraftIdentity !== draftIdentity) return;
         const generation = inputGeneration.current;
         const version = ++draftWriteVersion.current;
         void saveAssistantInputDraft(assistant.canvasId, { text: draft, agentMode: "super", revisionTarget, goalAdjustment, attachments, skills: selectedSkills, resultSelection, pickedNodeIds })
@@ -232,11 +241,9 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         setSelectedSkills(items => items.some(selected => selected.skillId === skill.skillId)
             ? skillCommand ? items : items.filter(selected => selected.skillId !== skill.skillId)
             : [...items, item]);
-        if (skillCommand) {
-            setDraft("");
-            setSkillsOpen(false);
-            focusComposer();
-        }
+        if (skillCommand) setDraft("");
+        setSkillsOpen(false);
+        focusComposer();
     };
     const quoteReply = (text: string) => {
         const quote = text.split("\n").map(line => `> ${line}`).join("\n");
@@ -291,7 +298,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
     const inputReady = draftLoaded && loadedDraftIdentity === draftIdentity;
     const cannotAdjust = Boolean(goalAdjustment && (assistant.sessionId !== goalAdjustment.sessionId || activeRun || assistant.permissionMode === "read-only"));
-    const composerDisabled = readOnly || !inputReady || Boolean(props.hidden);
+    const composerDisabled = readOnly || !inputReady || Boolean(props.hidden || props.chatStart?.busy);
     const [capturing, setCapturing] = useState(false);
     const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : !draftLoaded ? "正在读取未发送内容…" : loadedDraftIdentity !== draftIdentity ? "未能读取草稿，请重新读取后继续。" : undefined;
     useEffect(() => {
@@ -392,6 +399,10 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     const send = useCallback(() => {
         const text = draft;
         if (cannotAdjust || (goalAdjustment && !text.trim()) || (!goalAdjustment && revisionSessionMismatch) || (!text.trim() && !attachments.length) || readOnly || !draftLoaded || loadedDraftIdentity !== draftIdentity || uploads.length || attachments.some(item => attachmentRangeError(item)) || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy || (assistant.streaming && !assistant.canSupplement)) return;
+        if (props.chatStart) {
+            props.chatStart.submit({ text, attachments, skills: selectedSkills, agentMode: "super" });
+            return;
+        }
         followLatestRef.current = true;
         const generation = inputGeneration.current;
         const beforeClear = draftWriteVersion.current;
@@ -426,7 +437,13 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 setRevisionTarget(revisionTarget);
             });
         clearAdjustment();
-    }, [assistant, attachedIds, attachments, chatDefaults, cannotAdjust, clearAdjustment, draft, goalAdjustment, handoffNode, latest, revisionTarget, revisionSessionMismatch, draftIdentity, draftLoaded, loadedDraftIdentity, readOnly, references, scopedTextKind, selectedSkills, uploads.length, pickedNodeIds, resultSelection, textScope]);
+    }, [props.chatStart, assistant, attachedIds, attachments, chatDefaults, cannotAdjust, clearAdjustment, draft, goalAdjustment, handoffNode, latest, revisionTarget, revisionSessionMismatch, draftIdentity, draftLoaded, loadedDraftIdentity, readOnly, references, scopedTextKind, selectedSkills, uploads.length, pickedNodeIds, resultSelection, textScope]);
+
+    const chatStartId = useLocation().state?.chatStart;
+    useEffect(() => {
+        if (!chatStartId || !props.chat || composerDisabled || !assistant.historyLoaded || assistant.sessionBusy || activeRun || turnCount) return;
+        if (takeChatStart(chatStartId, assistant.canvasId, { text: draft, attachments, skills: selectedSkills })) send();
+    }, [chatStartId, props.chat, composerDisabled, assistant, activeRun, turnCount, draft, attachments, selectedSkills, send]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -501,23 +518,24 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     <Dropdown trigger={["click"]} placement="bottomLeft"
                         popupRender={menu => <div className="canvas-assistant-session-menu" data-canvas-keyboard-scope>{menu}</div>}
                         menu={{ items: [
-                            { key: "new", icon: <MessageSquarePlus size={15}/>, label: "新对话", disabled: sessionActionsDisabled, onClick: () => void assistant.startNewSession() },
-                            { key: "history", icon: <History size={15}/>, label: "历史对话", children: sessionItems },
-                            { type: "divider" },
+                            ...(!props.chatStart ? [
+                                { key: "new", icon: <MessageSquarePlus size={15}/>, label: props.chat ? "在当前画布新建对话" : "新对话", disabled: sessionActionsDisabled, onClick: () => void assistant.startNewSession() },
+                                { key: "history", icon: <History size={15}/>, label: props.chat ? "当前画布的对话" : "历史对话", children: sessionItems },
+                                { type: "divider" as const },
+                            ] : []),
                             { key: "generation", icon: <Settings2 size={15}/>, label: "本对话生成偏好", disabled: !assistant.historyLoaded || readOnly, onClick: () => setGenerationPreferencesOpen(true) },
                             { key: "models", icon: <Settings2 size={15}/>, label: "模型设置", onClick: onOpenModelSettings },
                             { key: "skills", icon: <LibraryBig size={15}/>, label: <Link to="/tools?tab=skills&skillTab=market" state={{ originCanvasId: assistant.canvasId }}>Skill 市场</Link> },
                             ...(props.onOpenExternalProviders ? [{ key: "external-providers", icon: <ExternalLink size={15}/>, label: "外部渠道", disabled: composerDisabled, onClick: () => props.onOpenExternalProviders?.(draft) }] : []),
                         ], selectedKeys: assistant.sessionId ? [assistant.sessionId] : [] }}>
-                        <button type="button" className="canvas-assistant-session-trigger" aria-label="历史对话" aria-haspopup="menu" title={sessionTitle || "历史对话和设置"}>
-                            <SuperAgentAvatar size={19}/><span>{props.chat ? "Chat" : "Super Agent"}</span>
+                        <button type="button" className="canvas-assistant-session-trigger" aria-label={props.chat ? "Chat 设置" : "历史对话"} aria-haspopup="menu" title={sessionTitle || (props.chatStart ? "Chat 设置" : "历史对话和设置")}>
+                            <SuperAgentAvatar size={19} working={activeRun}/><span>{props.chat ? "Chat" : "Super Agent"}</span>
                             {props.chat && <ChevronDown size={14}/>}
                         </button>
                     </Dropdown>
                 </h2>
-                {props.chat && <>
-                    <button type="button" className="canvas-assistant-header-action" aria-label="新对话" title="新对话"
-                        disabled={sessionActionsDisabled || capturing || readOnly} onClick={() => void assistant.startNewSession()}><MessageSquarePlus size={17}/></button>
+                {props.chat && !props.chatStart && <>
+                    {!readOnly && !capturing && <Link className="canvas-assistant-header-action" aria-label="新对话" title="新对话" to="/chat"><MessageSquarePlus size={17}/></Link>}
                     {sessionTitle && <span className="chat-session-title">{sessionTitle}</span>}
                 </>}
                 <div className="canvas-assistant-header-spacer" />
@@ -525,7 +543,8 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     aria-label="任务与项目记忆" title="任务与项目记忆" disabled={capturing} onClick={props.onManageTasks}>
                     <ListChecks size={17}/>{props.goalProjects?.some(p => p.status === "running") && <i/>}
                 </button>}
-                {props.chat ? <ChatCanvasMenu canvasId={assistant.canvasId} onOpen={props.onClose} readOnly={readOnly} disabled={capturing}/> :
+                {props.chat && !readOnly && <ChatHistory assistant={assistant} disabled={capturing || sessionActionsDisabled || Boolean(props.chatStart?.busy)}/>}
+                {props.chat ? !props.chatStart && <ChatCanvasMenu canvasId={assistant.canvasId} onOpen={props.onClose} readOnly={readOnly} disabled={capturing}/> :
                 <button type="button" className="canvas-assistant-header-action" aria-label="关闭 Agent"
                     title={capturing ? "请先停止录屏或取消共享" : "关闭 Agent"} disabled={capturing}
                     onClick={props.onClose ?? (() => assistant.setOpen(false))}>
@@ -681,6 +700,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 ) : null}
             </div>
 
+            {props.chatStart?.controls}
             <CanvasAssistantComposer
                 key={draftIdentity}
                 onCaptureBusyChange={setCapturing}
@@ -768,7 +788,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 </>}
             />
             {generationPreferencesOpen && <CanvasAssistantGenerationPreferences key={`${draftIdentity}/${assistant.sessionId}`} canvasId={assistant.canvasId}
-                sessionId={assistant.sessionId} allowLocal={props.nativeGeneration?.enabled} defaults={chatDefaults} onManage={onOpenModelSettings}
+                sessionId={assistant.sessionId} allowLocal={allowLocal} defaults={chatDefaults} onManage={onOpenModelSettings}
                 onExternal={props.onOpenProviderSettings} onClose={() => setGenerationPreferencesOpen(false)} />}
             {skillPackageId && <SkillPackageEditor key={skillPackageId} skillId={skillPackageId}
                 onClose={() => setSkillPackageId(undefined)} onSaved={skill => {

@@ -24,12 +24,12 @@ export function CanvasAssistantSkillsPicker({ skills, selectedIds, commandQuery,
         const handleOutside = (event: PointerEvent) => {
             const element = event.target instanceof Element ? event.target : null;
             const anchor = root.current?.parentElement;
-            if (element?.closest(".canvas-assistant-input, [data-assistant-skill-trigger]") && anchor?.contains(element)) return;
+            if (element?.closest(commandQuery === undefined ? "[data-assistant-skill-trigger]" : ".canvas-assistant-input, [data-assistant-skill-trigger]") && anchor?.contains(element)) return;
             if (element && !root.current?.contains(element)) onClose();
         };
         const handleEscape = (event: KeyboardEvent) => {
-            if (event.key !== "Escape" || !(event.target instanceof HTMLElement) || !root.current?.parentElement?.contains(event.target)) return;
-            if (root.current.contains(event.target)) root.current.parentElement.querySelector<HTMLButtonElement>("[data-assistant-skill-trigger]")?.focus();
+            if (event.key !== "Escape" || !root.current?.parentElement) return;
+            if (event.target instanceof Node && root.current.contains(event.target)) root.current.parentElement.querySelector<HTMLButtonElement>("[data-assistant-skill-trigger]")?.focus();
             event.stopPropagation();
             onClose();
         };
@@ -39,7 +39,7 @@ export function CanvasAssistantSkillsPicker({ skills, selectedIds, commandQuery,
             document.removeEventListener("pointerdown", handleOutside);
             document.removeEventListener("keydown", handleEscape, true);
         };
-    }, [onClose]);
+    }, [commandQuery, onClose]);
 
     return <div className="canvas-assistant-skill-menu" ref={root} role="dialog" aria-label="选择技能包">
         {commandQuery === undefined && <label className="canvas-assistant-skill-search">

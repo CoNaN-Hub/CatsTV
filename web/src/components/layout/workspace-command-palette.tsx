@@ -38,7 +38,7 @@ export function WorkspaceCommandPalette({ open, onClose, onOpenAssets, onOpenAge
         return [
             { id: "home", title: "首页", icon: Home, to: "/" },
             { id: "projects", title: "项目", icon: Folder, keywords: ["画布", "Canvas"], to: "/project" },
-            { id: "assets", title: "资产", icon: Images, keywords: ["模板", "素材库", "生成历史"], run: onOpenAssets, to: "/assets" },
+            { id: "assets", title: "素材库", icon: Images, keywords: ["模板", "资产", "生成历史"], run: onOpenAssets, to: "/assets" },
             { id: "tools", title: "应用", icon: LayoutGrid, keywords: ["工具", "技能", "插件", "灵感", "市场"], to: "/tools" },
             { id: "agents", title: "MCP", icon: Plug, keywords: ["连接 Agent"], run: onOpenAgents },
             {

@@ -1,3 +1,5 @@
+import { ChatCanvasDivider } from "../chat/chat-controls";
+import { X } from "lucide-react";
 import { App, Button } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
@@ -97,7 +99,10 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     const projectId = params.id || "";
     const readOnly = searchParams.get("readonly") === "1" || searchParams.get("mode") === "readonly";
     const [projectLoaded, setProjectLoaded] = useState(false);
-    const viewportState = useCanvasViewportState(projectId, projectLoaded);
+    const [chatCanvas, setChatCanvas] = useState<{ projectId: string; targets?: string[] }>();
+    const split = chat && chatCanvas?.projectId === projectId;
+    const showCanvas = !chat || split;
+    const viewportState = useCanvasViewportState(projectId, projectLoaded && showCanvas);
     const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
     const config = useConfigStore((state) => state.config);
@@ -499,12 +504,12 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
 
     const externalCreationImports = useCanvasExternalCreation({ canvasId: projectId, readOnly, nodesRef, insert: uploads.handleAssetsInsert });
     const submitExternalToNode = (nodeId: string, id: string, provider: LocalCreationProvider, request: LocalCreationOptions) => {
-        const { kind, prompt, model, ratio, resolution, durationSeconds, thinking, voice, firstFrame } = request;
-        return generation.nativeGeneration.submit(nodeId, { provider, kind, model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, request: { prompt } }, id);
+        const { kind, prompt, model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame } = request;
+        return generation.nativeGeneration.submit(nodeId, { provider, kind, model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, request: { prompt } }, id);
     };
     const mediaSelection = useCanvasProjectMediaAndSelection({
         projectId,
-        prewarmThumbnails: !chat,
+        prewarmThumbnails: showCanvas,
         linkedProjectId,
         readOnly,
         directorScenes: currentProject?.directorScenes,
@@ -575,7 +580,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
         localOnly,
         readOnly,
         internalAssistantEnabled,
-        projectLoaded: projectLoaded && !chat,
+        projectLoaded: projectLoaded && showCanvas,
         focusMode,
         config,
         theme,
@@ -641,11 +646,24 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     useCanvasAgentMotion(projectId, projectLoaded && assistantLauncherEnabled && isLocalWorkspaceMode(), goalData.projects, nodeById);
     const { activateShortDramaStep, shortDramaGuide, skipShortDramaGuide, clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
 
+    useEffect(() => { setChatCanvas(undefined); }, [projectId]);
+    useEffect(() => {
+        if (!split || !chatCanvas.targets || !projectLoaded) return;
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (!rect?.width || rect.width !== size.width || rect.height !== size.height) return;
+        if (chatCanvas.targets.length) locateAssistantNodes(chatCanvas.targets);
+        else viewportController.fitCanvasContent();
+        setChatCanvas({ projectId });
+    }, [split, chatCanvas, projectLoaded, containerRef, size, locateAssistantNodes, viewportController.fitCanvasContent, projectId]);
+
     const openChatCanvas = (nodeIds: string[] = [], tasks = false) => {
+        if (!tasks) {
+            setChatCanvas({ projectId, targets: nodeIds });
+            return;
+        }
         const query = new URLSearchParams();
         if (readOnly) query.set("readonly", "1");
-        if (tasks) query.set("dispatch", "1");
-        for (const id of nodeIds) query.append("chatResult", id);
+        query.set("dispatch", "1");
         navigate({ pathname: "/canvas/" + encodeURIComponent(projectId), search: query.toString() });
     };
     useEffect(() => {
@@ -686,7 +704,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
             >
                 {chat ? "跳转到对话" : "跳转到画布主内容"}
             </a>
-            <main ref={canvasMainRef} id="canvas-main" data-canvas-focus-mode={focusMode} data-canvas-readonly={readOnly ? "true" : "false"} data-libtv-readonly-dense={searchParams.get("fixture") === "libtv-readonly-dense" ? "true" : "false"} tabIndex={-1} className="relative flex h-full min-h-0 overflow-hidden outline-none" style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}>
+            <main ref={canvasMainRef} id="canvas-main" data-chat-split={split || undefined} data-canvas-focus-mode={focusMode} data-canvas-readonly={readOnly ? "true" : "false"} data-libtv-readonly-dense={searchParams.get("fixture") === "libtv-readonly-dense" ? "true" : "false"} tabIndex={-1} className="relative flex h-full min-h-0 overflow-hidden outline-none" style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}>
                 {internalAssistantEnabled ? (
                     <CanvasAssistantSidebar
                         key={`assistant:${projectId}`}
@@ -733,7 +751,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                             }}
                             onClose={() => setExternalCreation(undefined)} {...externalCreationImports} />
                     </Suspense>}
-                {!chat && <>
+                {showCanvas && <>
                 {dispatchVisible && dispatchRoute ? <CanvasDispatchPanel
                     key={`dispatch:${projectId}`} route={dispatchRoute} data={dispatch} assistant={assistant} goalData={goalData} dockable={assistantDockable}
                     readOnly={readOnly} nodes={nodes} onNavigate={navigateDispatch}
@@ -743,13 +761,19 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                     onDeleteNote={readOnly ? undefined : note => deleteNodes(new Set([note.id]))}
                     onMain={adjustment => { setGoalAdjustment(adjustment); openAssistant(); }} onLocateNodes={locateAssistantNodes}
                 /> : null}
-                {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
+                {!chat && !focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
                     <CanvasProjectSidebar projectId={currentProject.projectId} detail={linkedProjectQuery.data} onAddChapter={uploads.handleProjectChapterInsert} onLocateStyle={locateProjectStyleNode} onOpenAssets={() => timelineAssetInsert.openProjectAssets()} />
                 ) : null}
+                {split && <ChatCanvasDivider />}
                 <CanvasOverlayLayerProvider>
                     <div className="canvas-editor-shell relative flex min-w-0 flex-1" data-canvas-editor-panel-open={dialogNode || textEditorNodeId ? "true" : "false"} data-canvas-toolbar-node={toolbarNode?.id || undefined}>
                         <section data-canvas-editor data-workbench-controls={workbenchChrome || undefined} inert={Boolean(versions.preview)} style={{ visibility: versions.preview ? "hidden" : undefined, opacity: versions.preview ? 0 : undefined }} className="relative min-w-0 flex-1 flex flex-col min-h-0 overflow-hidden">
-                            {!focusMode ? (
+                            {split && <div className="chat-canvas-heading">
+                                <span>画布</span>
+                                <button type="button" onClick={viewportController.fitCanvasContent}>适应画布</button>
+                                <button type="button" onClick={() => setChatCanvas(undefined)} aria-label="关闭右侧画布" title="关闭右侧画布"><X size={16}/></button>
+                            </div>}
+                            {!chat && !focusMode ? (
                                 <CanvasTopBar
                                     workspaceNavigation={workbenchChrome}
                                     providerBalances={isLocalWorkspaceMode() ? <CanvasProviderBalances onOpen={openCanvasSettings} /> : undefined}
@@ -774,8 +798,6 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                                     onDuplicateProject={projectMenu.duplicateCurrentProject}
                                     versionsOpen={versions.open}
                                     onToggleVersions={toggleVersions}
-                                    onOpenWorkflows={readOnly ? undefined : () => workflowsRef.current?.toggleLibrary()}
-                                    workflowsOpen={workflowLibraryOpen}
                                     // LibTV 的画布工作区使用“未命名工作区”作为首屏默认标题；
                                     // 项目库仍保留“未命名项目”，因此只在画布顶栏做显示层映射。
                                     title={workspaceProject?.title === "未命名项目" || !workspaceProject?.title ? "未命名工作区" : workspaceProject.title}
@@ -823,7 +845,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                                 />
                             ) : null}
 
-                            {!focusMode && shortDramaGuide ? (
+                            {!chat && !focusMode && shortDramaGuide ? (
                                 <CanvasShortDramaGuide progress={shortDramaGuide.progress} collapsed={shortDramaGuide.collapsed} onToggle={shortDramaGuide.onToggle} onSkip={skipShortDramaGuide} onStepClick={activateShortDramaStep} />
                             ) : null}
 
@@ -951,7 +973,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                     </div>
                 </CanvasOverlayLayerProvider>
                 <CanvasVersionHistory history={versions} />
-                <CanvasWorkflowWorkspace
+                {!chat && <CanvasWorkflowWorkspace
                     key={projectId}
                     ref={workflowsRef}
                     nodes={nodes}
@@ -962,7 +984,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                     visible={!focusMode && !versions.preview}
                     onOpenChange={(open) => { setWorkflowLibraryOpen(open); if (open) { if (conversationRoute) navigateDispatch(); versions.close(); } }}
                     onInstantiate={workflowInstances.add}
-                />
+                />}
                 </>}
             </main>
         </>

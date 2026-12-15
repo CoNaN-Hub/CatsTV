@@ -95,3 +95,12 @@ test('background inference sends only the lease as authority and keeps it out of
   expect(lease).toEqual(goalLease);
   expect(JSON.stringify(input)).not.toContain(goalLease.token);
 });
+
+test('Codex can carry skill tool results past 100 KB while retaining a bounded prompt', async () => {
+  const ops = { async opsRequest() { return { text: 'ok' }; } };
+  const run = (runtime, size) => dispatchLocalModel({ ops, runtime, model: payload.model, budget: { turnId: 'test-turn' },
+    body: JSON.stringify({ ...payload, messages: [...payload.messages, { role: 'tool', content: 'x'.repeat(size) }] }) });
+  expect((await run('codex', 110000)).ok).toBe(true);
+  expect((await run('antigravity', 110000)).ok).toBe(false);
+  expect((await run('codex', 262144)).ok).toBe(false);
+});

@@ -12,6 +12,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
 type VoiceRecordingInlineProps = {
     /** 转写完成回调，返回转写文本 */
+    onPreview?: (text: string | null) => void;
     onTranscribed: (text: string) => void;
     /** 取消录制回调 */
     onCancel: () => void;
@@ -21,9 +22,9 @@ type TranscribeState = "idle" | "transcribing" | "done" | "error";
 
 /**
  * 内联语音录制条（输入行内展示）
- * 挂载后自动开始录音，显示波形动画；点击停止后自动转写为文字（浏览器 Web Speech API，无需后端与 API Key）
+ * 挂载后自动开始录音，显示波形动画；实时预览，停止后确认文字（浏览器 Web Speech API，无需后端与 API Key）
  */
-export function VoiceRecordingInline({ onTranscribed, onCancel }: VoiceRecordingInlineProps) {
+export function VoiceRecordingInline({ onTranscribed, onCancel, onPreview }: VoiceRecordingInlineProps) {
     const theme = canvasThemes[useActiveTheme()];
     const {
         state,
@@ -38,11 +39,14 @@ export function VoiceRecordingInline({ onTranscribed, onCancel }: VoiceRecording
     });
     const {
         supported: speechSupported,
+        transcript,
         error: speechError,
         start: startSpeech,
         stop: stopSpeech,
         cancel: cancelSpeech,
     } = useSpeechRecognition();
+    useEffect(() => { onPreview?.(transcript); }, [onPreview, transcript]);
+    useEffect(() => () => onPreview?.(null), [onPreview]);
     const [transcribeState, setTranscribeState] = useState<TranscribeState>("idle");
     const [transcribeError, setTranscribeError] = useState("");
     const stopRequestedRef = useRef(false);
@@ -78,8 +82,7 @@ export function VoiceRecordingInline({ onTranscribed, onCancel }: VoiceRecording
             return;
         }
         setTranscribeState("done");
-        // 短暂展示成功状态后回调
-        window.setTimeout(() => onTranscribed(trimmed), 600);
+        onTranscribed(trimmed);
     };
 
     // 录音达到最大时长自动停止时，自动触发转写

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"golang.org/x/oauth2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -208,5 +209,24 @@ func TestLovartOAuthUsesConfiguredPublicClientAndExchangesWithLovart(t *testing.
 	token, err := p.mediaToken(ctx, "owner", lovartOAuth)
 	if err != nil || token.AccessToken != "fixture" {
 		t.Fatalf("direct OAuth token unavailable: %v", err)
+	}
+}
+
+func TestLovartBoundClientRestart(t *testing.T) {
+	p := NewMediaProviders(t.TempDir())
+	p.lovartClientID = ""
+	account := mediaOAuthAccount{ClientID: "test-client", Token: &oauth2.Token{AccessToken: "test"}}
+	if err := p.saveCredential("owner", "lovart", account); err != nil {
+		t.Fatal(err)
+	}
+	if p.boundLovartClient("owner") != "test-client" || p.boundLovartClient("other") != "" {
+		t.Fatal("owner binding")
+	}
+	if _, err := p.mediaToken(context.Background(), "owner", lovartOAuth); err != nil {
+		t.Fatal(err)
+	}
+	p.lovartClientID = "changed"
+	if _, err := p.mediaToken(context.Background(), "owner", lovartOAuth); err == nil {
+		t.Fatal("client mismatch")
 	}
 }

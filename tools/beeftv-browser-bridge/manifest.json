@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Cat‘s TV Google 浏览器桥接",
-  "version": "0.1.27",
-  "description": "按任务打开 Google 网页，在已登录的账号中完成 Cat‘s TV 创作任务。",
+  "name": "Cat‘s TV 浏览器桥接",
+  "version": "0.1.36",
+  "description": "连接 Google 创作网页，或将当前 TapNow、Lovart 或即梦 技能正文送到 Cat’s TV 核对。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnqVyPyrLlSA/m1SLvJohqGovXgue7RhM38E3FyLCCylL2ob87bc+kCkzZq1IvL4C8f0iXYA8G7dzuGHlZMGCZmDPG4Mdy29HMXwKlNpjZLJE9HyCkfvPt6MH+bkDAEf6///8F1Cmi35YPS0mTrGRN31Sr9Jk8+ciHelQCCIp9HMp6l1X227EHUEb/wIm3DK1mqU7Ejk+TgJ//59KFMNskyzmXYlMtCF0onC6coJlnHDTDTxUTLQHkKooeNwShHj2p5r8mZZV3AvnjEHtPZn3hTqmGd0RS6yKwqVDGZ3KM04RCo8ZzYjj81RFo5VXoGO/A5nvvxxAjVzCCLzPzHoDzQIDAQAB",
   "permissions": ["storage", "alarms", "scripting", "activeTab"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "https://flow.google.com/*", "https://labs.google/*", "https://gemini.google.com/*"],

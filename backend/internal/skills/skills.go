@@ -80,6 +80,7 @@ type SkillItem struct {
 	AddedCount      int64                `json:"addedCount"`
 	IsTest          bool                 `json:"isTest"`
 	ExtraInfo       string               `json:"extraInfo"`
+	IsInstalled     bool                 `json:"isInstalled"`
 	IsAdded         bool                 `json:"isAdded"`
 	IsOwner         bool                 `json:"isOwner"`
 	MarketRelease   *skillhub.Release    `json:"marketRelease,omitempty"`
@@ -110,6 +111,7 @@ type SkillList struct {
 }
 
 type SkillMutationRequest struct {
+	DraftRefs     []DraftReference     `json:"-"`
 	SkillName     string               `json:"skillName"`
 	Description   string               `json:"description"`
 	Instruction   string               `json:"instruction"`
@@ -242,6 +244,25 @@ func (s *Service) DeleteSkill(userID string, id string) error {
 	return os.RemoveAll(filepath.Join(s.dataDir, "skill-packages", skill.ID))
 }
 
+// Uninstall clears the user's installation, keeping the owner's files and versions for restoration.
+func (s *Service) UninstallSkill(userID, id string) error {
+	skill, err := s.visibleSkill(userID, id)
+	if err != nil {
+		return err
+	}
+	if skill.SourceType == "plugin" {
+		return kernel.BadAuthRequest("请在插件页管理插件自带技能")
+	}
+	state, err := s.skillState(userID, skill.ID)
+	if err != nil {
+		return err
+	}
+	state.Added = false
+	state.InstalledVersionID = ""
+	state.AutoUpdate = false
+	return s.repo.SetUserSkillAdded(state)
+}
+
 func (s *Service) SetSkillAdded(userID string, id string, added bool) (*SkillItem, error) {
 	skill, err := s.visibleSkill(userID, id)
 	if err != nil {
@@ -341,7 +362,7 @@ func (s *Service) skillItems(userID string, skills []model.Skill, includeInstruc
 			Source: skill.Source, Tag: skill.Tag, SortWeight: skill.SortWeight, IsPrivate: skill.IsPrivate,
 			LikeCount: metric.LikeCount, IsLike: state.Liked, OwnerUID: skill.OwnerID,
 			EffectiveUser: SkillEffectiveUser{Name: ownerName, AvatarURL: ownerAvatarURL, UID: skill.OwnerID}, ShowcaseMedia: showcaseMedia,
-			AddedCount: metric.AddedCount, ExtraInfo: skill.ExtraInfo, IsAdded: state.Added, IsOwner: skill.OwnerID == userID,
+			AddedCount: metric.AddedCount, ExtraInfo: skill.ExtraInfo, IsInstalled: state.Added || state.InstalledVersionID != "", IsAdded: state.Added, IsOwner: skill.OwnerID == userID,
 			MarketRelease: release,
 		})
 	}

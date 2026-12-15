@@ -81,3 +81,26 @@ export function ChatWelcome({ onPrompt, disabled }: { onPrompt: (prompt: string)
         </div>
     </div>;
 }
+
+export function ChatCanvasDivider() {
+    function resize(handle: HTMLButtonElement, x: number) {
+        const host = handle.parentElement;
+        if (!host) return;
+        const bounds = host.getBoundingClientRect();
+        host.style.setProperty("--chat-pane-width", Math.round(x - bounds.left) + "px");
+    }
+    return <button type="button" className="chat-canvas-divider" aria-label="调整对话和画布宽度" title="拖动调整宽度，双击复位"
+        onPointerDown={event => {
+            if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget, event.clientX);
+        }}
+        onDoubleClick={event => event.currentTarget.parentElement?.style.removeProperty("--chat-pane-width")}
+        onKeyDown={event => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            event.stopPropagation();
+            resize(event.currentTarget, event.currentTarget.getBoundingClientRect().left + 4 + (event.key === "ArrowLeft" ? -24 : 24));
+        }} />;
+}

@@ -42,8 +42,8 @@ const operations = {
 
 export function capturedSettings(run?: CanvasNodeMetadata["nativeCreation"], saved?: CanvasCreationSettings) {
     if (!run && !saved) return undefined;
-    const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run?.request, ...run, ...saved };
-    return { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl };
+    const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run?.request, ...run, ...saved };
+    return { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl };
 }
 
 export function resultSettings(node: CanvasNodeData, archived?: CanvasCreationSettings) {

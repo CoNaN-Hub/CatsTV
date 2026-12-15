@@ -19,9 +19,10 @@ import (
 )
 
 type codexCommand struct {
-	path string
-	args []string
-	home string
+	lovart bool
+	path   string
+	args   []string
+	home   string
 }
 
 func findCodex() (codexCommand, error) {
@@ -100,7 +101,7 @@ func startCodex(ctx context.Context, command codexCommand, dir string) (*codexPr
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	overrides, err := codexMCPOverrides(command.home, dir)
+	overrides, err := isolatedMCPFlags(command.home, dir, command.lovart)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,8 @@ func startCodex(ctx context.Context, command codexCommand, dir string) (*codexPr
 	p := &codexProcess{cmd: cmd, stdin: stdin, stdout: stdout, cancel: cancel, stop: make(chan struct{}), packets: make(chan codexPacket, 4)}
 	go p.read()
 	if err := p.call(ctx, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "beeftv", "title": "Cat‘s TV", "version": "1"},
+		"capabilities": map[string]bool{"experimentalApi": command.lovart},
+		"clientInfo":   map[string]string{"name": "beeftv", "title": "Cat‘s TV", "version": "1"},
 	}, nil); err != nil {
 		p.close()
 		return nil, err

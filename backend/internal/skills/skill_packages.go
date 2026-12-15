@@ -50,6 +50,7 @@ type SkillGitHubInstallRequest struct {
 }
 
 type SkillPackageFileItem struct {
+	IsCover  bool   `json:"isCover,omitempty"`
 	Path     string `json:"path"`
 	Kind     string `json:"kind"`
 	MimeType string `json:"mimeType"`
@@ -184,7 +185,7 @@ func (s *Service) ensureDefaultAddedBuiltinSkills() error {
 			}
 			continue
 		}
-		if state.InstalledVersionID != skill.CurrentVersionID {
+		if (state.Added || state.InstalledVersionID != "") && state.InstalledVersionID != skill.CurrentVersionID {
 			state.InstalledVersionID = skill.CurrentVersionID
 			if err := s.repo.SetUserSkillAdded(state); err != nil {
 				return err
@@ -329,7 +330,11 @@ func (s *Service) syncGitHubSkillWithContext(ctx context.Context, skill *model.S
 }
 
 func (s *Service) createSingleMarkdownSkill(userID string, req SkillMutationRequest) (*SkillItem, error) {
-	archive, err := archiveFromMarkdown([]byte(req.Instruction), req.SkillName, req.Description)
+	files, err := draftFiles(req.Instruction, req.DraftRefs)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := archiveFromMarkdownWithFiles([]byte(req.Instruction), req.SkillName, req.Description, files)
 	if err != nil {
 		return nil, err
 	}
@@ -524,8 +529,18 @@ func (s *Service) SkillPackageFiles(userID string, skillID string) ([]SkillPacka
 		return nil, err
 	}
 	items := make([]SkillPackageFileItem, 0, len(files))
+	var candidates []string
 	for _, file := range files {
 		items = append(items, skillFileItem(file))
+		if file.Kind == "image" && file.Size > 0 && file.Size <= 8<<20 {
+			candidates = append(candidates, file.Path)
+		}
+	}
+	if len(candidates) > 0 {
+		cover := skillCover(skill.Instruction, candidates)
+		for i := range items {
+			items[i].IsCover = items[i].Path == cover
+		}
 	}
 	return items, nil
 }

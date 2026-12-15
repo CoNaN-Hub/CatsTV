@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CanvasHistoryStackFrame } from "../../src/components/canvas/canvas-node-history-stack";
-import { CanvasNodeInfoModal } from "../../src/components/canvas/canvas-node-toolbar";
+import { CanvasNodeInfoModal } from "../../src/components/canvas/canvas-node-info-modal";
 import { CanvasImageViewerModal } from "../../src/components/canvas/image-viewer/canvas-image-viewer-modal";
 import { CanvasVideoViewer } from "../../src/components/canvas/image-viewer/canvas-video-viewer";
 import { getAntThemeConfig } from "../../src/lib/app-theme";

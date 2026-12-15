@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button, Dropdown, Popover, type MenuProps } from "antd";
-import { AudioLines, Box, CheckCheck, Copy, Download, FileText, FileX2, FolderOpen, MoreHorizontal, PencilLine, Play, Trash2 } from "lucide-react";
+import { AudioLines, Box, CheckCheck, Copy, Download, FileText, FileX2, FolderOpen, MoreHorizontal, PencilLine, Play, Star, Trash2 } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -14,6 +14,7 @@ export function buildAssetCardMenuItems({
     folderOptions,
     pluginItemActions,
     onStartRename,
+    onFavorite,
     onCopy,
     onDownload,
     onMoveToFolder,
@@ -23,12 +24,14 @@ export function buildAssetCardMenuItems({
     folderOptions: Array<{ label: string; value: string }>;
     pluginItemActions: Array<{ entryId: string; payload: { icon?: React.ReactNode; label: string; onSelect: (input: { asset: Asset }) => unknown } }>;
     onStartRename: () => void;
+    onFavorite?: () => void;
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
     onMoveToFolder: (folderId: string) => void;
     onOpenDeleteConfirm: () => void;
 }): NonNullable<MenuProps["items"]> {
     return [
+        ...(onFavorite ? [{ key: "favorite", icon: <Star className="size-3.5" />, label: asset.metadata?.favorite ? "取消收藏" : "收藏", onClick: onFavorite }] : []),
         { key: "rename", icon: <PencilLine className="size-3.5" />, label: "重命名", onClick: onStartRename },
         ...(asset.kind === "text" ? [{ key: "copy", icon: <Copy className="size-3.5" />, label: "复制文本", onClick: () => void onCopy(asset) }] : []),
         ...(asset.kind === "image" || asset.kind === "video" || asset.kind === "audio" || asset.kind === "model" ? [{ key: "download", icon: <Download className="size-3.5" />, label: "下载", onClick: () => onDownload(asset) }] : []),
@@ -53,6 +56,7 @@ export function AssetCard({
     onSelect,
     onOpen,
     onRename,
+    onFavorite,
     onCopy,
     onDownload,
     onDelete,
@@ -67,6 +71,7 @@ export function AssetCard({
     deletePending: boolean;
     onSelect: (selected: boolean) => void;
     onOpen: () => void;
+    onFavorite?: () => void;
     onRename: (title: string) => Promise<void>;
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
@@ -96,6 +101,7 @@ export function AssetCard({
         asset,
         folderOptions,
         pluginItemActions,
+        onFavorite,
         onStartRename: () => { setRenameDraft(asset.title); setRenaming(true); },
         onCopy,
         onDownload,

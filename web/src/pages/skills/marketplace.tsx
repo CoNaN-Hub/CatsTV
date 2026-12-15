@@ -1,4 +1,5 @@
-import { PRODUCT_NAME } from "@/lib/product-brand";
+import { cleanupLabel, cleanupOptions, useSkillCleanup } from "./use-skill-cleanup";
+import { formatCatalogCopy, PRODUCT_NAME } from "@/lib/product-brand";
 import { App, Alert, Button, Dropdown, Select, Skeleton, Tooltip, type MenuProps } from "antd";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
@@ -6,7 +7,7 @@ import { PaginationBar } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CatalogToolbar } from "@/pages/applications/catalog-controls";
 import { skillsSearch, type SkillTab } from "@/pages/applications/navigation";
-import { addSkill, deleteSkill, getSkill, installGitHubSkill, likeSkill, listSkills, removeSkill, syncSkill, unlikeSkill, type Skill } from "@/services/api/skills";
+import { addSkill, listLocalSkills, getSkill, installGitHubSkill, likeSkill, listSkills, removeSkill, syncSkill, unlikeSkill, type Skill } from "@/services/api/skills";
 import { forkSkill, getInstalledVersions, getMarketRelease, getPublicSkillsAbout, installMarketRelease, rollbackSkill, searchPublicSkillMarket, searchSkillMarket, type InstalledVersion, type MarketItem, type MarketRelease, type PublicMarketSkill } from "@/services/api/skill-market";
 import { PublicSkillCard, SkillCard } from "./skill-market-cards";
 import { SkillEditorDrawer } from "./skill-editor-drawer";
@@ -27,7 +28,7 @@ const SKILL_PAGE_SIZE = 20;
 type InstallTarget = MarketItem | MarketRelease | PublicMarketSkill;
 
 export default function SkillMarketplace({ query = "", search }: { query?: string; search?: ReactNode }) {
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
     const [params, setParams] = useSearchParams();
     const { state: navigationState } = useLocation();
     const listTab = params.get("skillTab");
@@ -111,14 +112,8 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
         setInstalledLoading(true);
         setInstalledError("");
         void (async () => {
-            const skills: Skill[] = [];
-            for (let page = 1; ; page++) {
-                const result = await listSkills({ scope: "mine", page, pageSize: 100 });
-                if (stale) return;
-                skills.push(...result.skills);
-                if (!result.hasMore) break;
-            }
-            if (!stale) setInstalled(skills);
+            const skills = await listLocalSkills();
+            if (!stale) setInstalled(skills.filter(skill => skill.isInstalled !== false));
         })().catch(error => { if (!stale) setInstalledError(skillFailureMessage(error, "无法读取安装状态", "请刷新Skill 市场后重试。")); })
             .finally(() => { if (!stale) setInstalledLoading(false); });
         return () => { stale = true; };
@@ -163,7 +158,10 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
         setEditorOpen(true);
     };
     const openRelease = (skillId: string, releaseId: string) => changeTab("market", { skillId, releaseId });
-    const deleteLocal = (skill: Skill) => modal.confirm({ title: `删除本机的“${skill.skillName}”？`, content: "本机技能文件和历史版本会被删除。公开市场中的版本不会改变。", okText: "删除本机技能", cancelText: "取消", okButtonProps: { danger: true }, onOk: async () => { await deleteSkill(skill.skillId); setDetail(null); reload(); } });
+    const cleanup = useSkillCleanup(() => {
+        if (localSkillId) closeLocal();
+        reload();
+    });
     const showVersions = async (skill: Skill) => action(async () => { const value = await getInstalledVersions(skill.skillId); setVersions({ skill, items: value.versions }); setVersionId(skill.versionId); }, undefined, "无法读取历史版本", "请关闭版本窗口后重试。");
     const toggleSkill = (skill: Skill) => void action(async () => {
         const change = skill.isAdded ? removeSkill : addSkill;
@@ -270,7 +268,7 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                     const isOfficial = isOfficialBuiltinMarketSkill(item, installed);
                     return <SkillCard key={`${item.skillId}/${item.releaseId}`} name={item.name} icon={Store}
                         onOpen={() => openRelease(item.skillId, item.releaseId)}
-                        origin={<Tooltip title={isOfficial ? `${PRODUCT_NAME} 官方内置技能` : `作者：${item.author || "未提供"}`}><span className="skill-origin-label">{isOfficial ? "官方" : "市场"}</span></Tooltip>}>
+                        origin={<Tooltip title={isOfficial ? `${PRODUCT_NAME} 官方内置技能` : `作者：${formatCatalogCopy(item.author || "未提供", "author")}`}><span className="skill-origin-label">{isOfficial ? "官方" : "市场"}</span></Tooltip>}>
                         <Button type="primary" size="small" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.releaseId}
                             disabled={!canInstallMarketRelease({ busy, installedLoading, installedError, installation, unsupportedReasons: itemUnsupported })}
                             onClick={() => requestInstall(item, false)}>{installLabel}</Button>
@@ -280,7 +278,8 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                     return <SkillCard key={skill.skillId} name={skill.skillName} icon={BookOpen}
                         onOpen={() => openLocal(skill)}
                         origin={<Tooltip title={origin.hint}><span className="skill-origin-label">{origin.label}</span></Tooltip>}>
-                        <label className="skill-market-toggle"><span>{skill.isAdded ? "已启用" : "已停用"}</span><Switch size="sm" aria-label={`启用${skill.skillName}`} checked={skill.isAdded} disabled={busy} onChange={() => toggleSkill(skill)} /></label>
+                        {skill.isInstalled === false ? <Button size="small" disabled={busy} onClick={() => toggleSkill(skill)}>重新安装</Button> :
+                        <label className="skill-market-toggle"><span>{skill.isAdded ? "已启用" : "已停用"}</span><Switch size="sm" aria-label={`启用${skill.skillName}`} checked={skill.isAdded} disabled={busy} onChange={() => toggleSkill(skill)} /></label>}
                         <Dropdown trigger={["click"]} menu={{ items: [
                             ...(skill.sourceType === "market" ? [
                                 { key: "updates", label: "检查更新", onClick: () => changeTab("market", { q: skill.skillName }) },
@@ -292,7 +291,7 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                                 { key: "edit", label: "编辑技能", onClick: () => void action(async () => openEditor((await getSkill(skill.skillId)).skill), undefined, "无法打开技能编辑", "请刷新“我的 Skill”后重新打开。") },
                                 { key: "publish", label: "分享投稿", onClick: () => changeTab("publish", { skillId: skill.skillId }) },
                             ]),
-                            ...(skill.isOwner ? [{ type: "divider" as const }, { key: "delete", label: "删除技能", danger: true, onClick: () => deleteLocal(skill) }] : []),
+                            ...cleanupOptions(skill).map(key => ({ key, label: cleanupLabel[key], danger: key === "delete", onClick: () => cleanup(skill, key) })),
                         ] }}><Button type="text" size="small" aria-label={`管理${skill.skillName}`} disabled={busy} icon={<MoreHorizontal className="size-4" />} /></Dropdown>
                     </SkillCard>;
                 })}
@@ -310,10 +309,10 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                 <div className="skill-release-overview">
                     <dl className="skill-release-metadata">
                         <div><dt>版本</dt><dd>{release.versionLabel}</dd></div>
-                        <div><dt>作者</dt><dd>{release.author || "未提供"}</dd></div>
+                        <div><dt>作者</dt><dd>{formatCatalogCopy(release.author || "未提供", "author")}</dd></div>
                         <div><dt>许可</dt><dd>{release.license}</dd></div>
                     </dl>
-                    <p className="skill-release-description">{release.description}</p>
+                    <p className="skill-release-description">{formatCatalogCopy(release.description || "")}</p>
                 </div>
                 <div className="skill-release-sections">
                     <section className="skill-release-section" aria-label="使用条件">
@@ -367,6 +366,7 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
             onClose={closeLocal}
             onEdit={openEditor}
             onAdd={toggleSkill}
+            onCleanup={cleanup}
             onLike={(skill) => void action(async () => {
                 const res = skill.isLike ? await unlikeSkill(skill.skillId) : await likeSkill(skill.skillId);
                 setDetail(res.skill);

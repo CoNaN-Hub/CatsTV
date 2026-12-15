@@ -43,8 +43,8 @@ export function useCanvasNativeNodeGeneration({ canvasId, enabled, nodesRef, set
         };
         const send = () => {
             if (!run.request) throw new Error("没有可以重试的请求。");
-            const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, kind } = run;
-            return submitLocalCreation(canvasId, run.provider, run.id, { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, ...run.request, kind });
+            const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, referenceResourceId, kind } = run;
+            return submitLocalCreation(canvasId, run.provider, run.id, { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, referenceResourceId, ...run.request, kind });
         };
         try {
             let job: LocalCreationJob;

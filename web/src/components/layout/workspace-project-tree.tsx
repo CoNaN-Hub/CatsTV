@@ -1,5 +1,5 @@
 import { App, Input, Tooltip } from "antd";
-import { Folder, FolderOpen, Hash, LayoutGrid, Plus } from "lucide-react";
+import { Folder, FolderOpen, Hash, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router";
 
@@ -64,6 +64,23 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
     }, [projects]);
 
+    const [deleteGroupId, setDeleteGroupId] = useState<string | null>(null);
+    const deletingGroup = groups.find(group => group.id === deleteGroupId);
+    const confirmDeleteProject = async () => {
+        if (!deletingGroup) return;
+        const ids = deletingGroup.items.map(canvas => canvas.id);
+        try {
+            await deleteWorkspaceCanvasProjects(ids);
+            message.success(english ? "Project deleted" : "项目已删除");
+        } finally {
+            const active = currentCanvasIdRef.current;
+            if (active && ids.includes(active) && !useCanvasStore.getState().projects.some(canvas => canvas.id === active)) {
+                onNavigate();
+                navigate("/canvas", { replace: true });
+            }
+        }
+    };
+
     const createProject = async (group?: { id: string; root: CanvasProject }) => {
         const name = group ? "未命名画布" : title.trim();
         if (!name || pending.current) return;
@@ -123,6 +140,10 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
                                     <button type="button" className="workspace-project-tree-add" aria-label={english ? `New canvas in ${label}` : `在${label}中新建画布`}
                                         aria-busy={creatingId === group.id} disabled={creatingId !== null} onClick={() => void createProject(group)}><Plus size={16} aria-hidden /></button>
                                 </Tooltip>
+                                <Tooltip title={english ? "Delete project" : "删除项目"}>
+                                    <button type="button" className="workspace-project-tree-delete" aria-label={english ? `Delete project: ${label}` : `删除项目：${label}`}
+                                        disabled={creatingId !== null} onClick={() => setDeleteGroupId(group.id)}><Trash2 size={15} aria-hidden /></button>
+                                </Tooltip>
                             </div>
                             {open ? <ul className="workspace-project-tree-canvases">
                                 {group.items.map(canvas => {
@@ -150,6 +171,11 @@ export function WorkspaceProjectTree({ onNavigate }: { onNavigate: () => void })
                 <Input autoFocus aria-label={english ? "Project name" : "项目名称"} placeholder={english ? "Enter project name" : "输入项目名称"} value={title} maxLength={100}
                     onChange={(event) => setTitle(event.target.value)} onPressEnter={() => void createProject()} />
             </AppModal>
+            {deletingGroup && <CanvasDeleteConfirmation title={english ? "Delete project?" : "删除项目？"}
+                description={english
+                    ? `Delete “${deletingGroup.root.title || "Untitled project"}” and all canvases inside it (${deletingGroup.items.length}), including their nodes and connections?`
+                    : `将删除项目「${deletingGroup.root.title || "未命名项目"}」及其中的全部 ${deletingGroup.items.length} 个画布，节点和连线也会一起移除。`}
+                onConfirm={confirmDeleteProject} onCancel={() => setDeleteGroupId(null)} />}
             {action?.kind === "delete" ? <CanvasDeleteConfirmation title="删除画布？"
                 description={`将删除「${action.title}」，里面的节点和连线也会一起移除。`}
                 onConfirm={confirmDeleteCanvas} onCancel={() => setAction(null)} />

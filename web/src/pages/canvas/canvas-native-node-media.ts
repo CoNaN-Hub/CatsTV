@@ -10,9 +10,9 @@ export function matchesNativeJob(run: CanvasNativeCreationRun, job: LocalCreatio
 }
 
 function creationSource(run: CanvasNativeCreationRun) {
-    const { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run.request, ...run };
+    const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run.request, ...run };
     const settings = model || ratio || resolution || durationSeconds || thinking || voice || firstFrame || referenceNodeId || flowProjectUrl
-        ? { model, ratio, resolution, durationSeconds, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } : undefined;
+        ? { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } : undefined;
     return { provider: run.provider, runId: run.id, ...(settings ? { settings } : {}) };
 }
 

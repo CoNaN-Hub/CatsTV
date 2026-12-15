@@ -34,9 +34,9 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	}
 
 	browser := localcreation.NewBrowserBridge(svc.DataDir())
-	providers := localcreation.NewMediaProviders(svc.DataDir())
+	providers := localcreation.NewLocalMediaProviders(svc.DataDir())
 	jobs := localcreation.NewJobs(filepath.Join(svc.DataDir(), "local-creation"), saveLocalCreationMedia(local.ResourceService()), map[string]localcreation.Executor{
-		"codex": localcreation.RunCodex, "dreamina": localcreation.RunDreamina,
+		"antigravity": localcreation.RunAntigravity, "codex": localcreation.RunCodex, "dreamina": localcreation.RunDreamina,
 		"lovart": providers.Executor("lovart"), "libtv": providers.Executor("libtv"),
 		"google-flow": browser.Executor("google-flow"), "gemini-web": browser.Executor("gemini-web"),
 	})
@@ -60,7 +60,22 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		return permitted
 	}
 	registerBrowserCreationBridge(r, browser, allowUI)
+	registerToolCreation(r, local, jobs, browser, allowUI, owned)
+	registerSkillRebuild(r, allowUI, localcreation.RunCodex, localcreation.RunAntigravity)
 
+	r.GET("/assistant/local-creation/providers/:provider/video-options", func(c *gin.Context) {
+		if !allowUI(c) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+		defer cancel()
+		fields, err := providers.ModelOptions(ctx, c.Param("provider"), c.GetString("agentUserId"), c.Query("model"), c.DefaultQuery("kind", "video"))
+		if err != nil {
+			fail(c, 502, app.BadAuthRequest("暂时无法读取模型规格"))
+			return
+		}
+		ok(c, fields)
+	})
 	r.GET("/assistant/local-creation/providers/:provider", func(c *gin.Context) {
 		if canvasID := c.Query("canvasId"); canvasID != "" {
 			if !allow(c, canvasID) {
@@ -70,7 +85,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			return
 		}
 		timeout := 12 * time.Second
-		if c.Param("provider") == "antigravity" {
+		if c.Param("provider") == "dreamina" || c.Param("provider") == "antigravity" || c.Param("provider") == "libtv" || c.Param("provider") == "lovart" {
 			timeout = 22 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
@@ -192,7 +207,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		}
 		if input.Provider == "google-flow" || input.Provider == "gemini-web" {
 			status := browser.Status(input.Provider)
-			if input.ImageEdit != "" && !status.GeminiImageEdit {
+			if (input.ImageEdit != "" || input.ReferenceResourceID != "") && !status.GeminiImageEdit {
 				fail(c, http.StatusBadRequest, errors.New("请重新加载 Cat‘s TV Google 浏览器桥接扩展以支持图片编辑。"))
 				return
 			}
@@ -211,7 +226,14 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			}
 		}
 		owner := c.GetString("agentUserId")
-		if input.Kind == "image" && !input.ExistingMedia && (input.ImageEdit != "" || (input.Provider == "gemini-web" && input.Model == localcreation.GeminiFlowShotExplorer)) {
+		if input.ReferenceResourceID != "" {
+			ref, err := readOwnedImageReference(local.ResourceService(), owner, input.ReferenceResourceID)
+			if err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+			input.BrowserReference = ref
+		} else if input.Kind == "image" && !input.ExistingMedia && (input.ImageEdit != "" || (input.Provider == "gemini-web" && input.Model == localcreation.GeminiFlowShotExplorer)) {
 			ref, err := readCanvasImageReference(local.ResourceService(), owner, document, input.ReferenceNodeID)
 			if err != nil {
 				fail(c, http.StatusBadRequest, err)
@@ -315,7 +337,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 }
 
 func readCanvasImageReference(service *asset.Service, owner string, document json.RawMessage, nodeID string) (*localcreation.BrowserImageReference, error) {
-	const limit = 4 << 20
+
 	var canvas struct {
 		Nodes []struct {
 			ID       string `json:"id"`
@@ -334,26 +356,32 @@ func readCanvasImageReference(service *asset.Service, owner string, document jso
 		if node.ID != nodeID || node.Type != "image" || !stored || resourceID == "" {
 			continue
 		}
-		resource, body, err := service.Open(owner, resourceID)
-		if err != nil {
-			return nil, missing
-		}
-		defer body.Close()
-		if resource.Kind != "image" || resource.Size > limit {
-			return nil, errors.New("参考图片须小于或等于 4 MB。")
-		}
-		data, err := io.ReadAll(io.LimitReader(body, limit+1))
-		if err != nil || len(data) == 0 || len(data) > limit {
-			return nil, errors.New("无法读取参考图片，或图片超过 4 MB。")
-		}
-		mime := http.DetectContentType(data)
-		extension := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
-		if extension == "" {
-			return nil, errors.New("参考图片须为 JPEG、PNG 或 WebP。")
-		}
-		return &localcreation.BrowserImageReference{Name: "beeftv-flow-reference." + extension, Mime: mime, Data: data}, nil
+		return readOwnedImageReference(service, owner, resourceID)
 	}
 	return nil, missing
+}
+
+func readOwnedImageReference(service *asset.Service, owner, resourceID string) (*localcreation.BrowserImageReference, error) {
+	const limit = 4 << 20
+	missing := errors.New("参考图片已不可用，请重新上传或选择仅使用提示词。")
+	resource, body, err := service.Open(owner, resourceID)
+	if err != nil {
+		return nil, missing
+	}
+	defer body.Close()
+	if resource.Kind != "image" || resource.Size > limit {
+		return nil, errors.New("参考图片须小于或等于 4 MB。")
+	}
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil || len(data) == 0 || len(data) > limit {
+		return nil, errors.New("无法读取参考图片，或图片超过 4 MB。")
+	}
+	mime := http.DetectContentType(data)
+	extension := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
+	if extension == "" {
+		return nil, errors.New("参考图片须为 JPEG、PNG 或 WebP。")
+	}
+	return &localcreation.BrowserImageReference{Name: "beeftv-flow-reference." + extension, Mime: mime, Data: data}, nil
 }
 
 func legacyFlowResultPrompt(document json.RawMessage, job localcreation.Job) string {

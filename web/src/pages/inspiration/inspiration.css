@@ -1,0 +1,229 @@
+.inspiration {
+    container-type: inline-size;
+    color: var(--user-ink);
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.inspiration header, .inspiration-title, .inspiration-actions, .inspiration-filters,
+.inspiration-filters > div, .inspiration-sources form, .inspiration-source {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.inspiration header, .inspiration-title, .inspiration-actions, .inspiration-filters, .inspiration-filters > div {
+    flex-wrap: wrap;
+}
+.inspiration header { justify-content: space-between; }
+.inspiration-title h2 { margin: 0; color: inherit; font-size: 16px; line-height: 22px; font-weight: 500; }
+.inspiration-title span { font-size: 12px; line-height: 18px; color: var(--user-ink-muted); }
+.inspiration-actions > div { min-width: 0; max-width: 100%; }
+.inspiration-actions .ant-btn { min-height: 36px; }
+.inspiration-filters { margin: 20px 0; gap: 12px 20px; }
+.inspiration-filters > div { gap: 4px; }
+.inspiration-filters .idea-selects { margin-inline-start: auto; gap: 8px; max-width: 100%; }
+.idea-selects .ant-select { width: 136px; min-width: 0; }
+.inspiration-filters button {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 13px;
+    border-radius: 20px;
+    color: var(--user-ink-muted);
+    cursor: pointer;
+}
+.inspiration-filters button:hover, .inspiration-filters button[aria-pressed="true"] {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+.inspiration-filters > div:first-child button[aria-pressed="true"] {
+    color: var(--user-page-bg);
+    background: var(--user-ink);
+}
+.inspiration-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.inspiration-grid article {
+    container-type: inline-size;
+    overflow: hidden;
+    position: relative;
+    border-radius: 14px;
+    background: var(--user-surface);
+    border: 1px solid var(--user-border);
+}
+.inspiration-grid article:focus-within, .inspiration-grid article:hover {
+    background: var(--user-surface-hover);
+    border-color: var(--user-ink-soft);
+}
+.inspiration .idea-open {
+    display: grid;
+    grid-template-columns: clamp(105px, 36cqw, 168px) minmax(0, 1fr);
+    gap: clamp(8px, 2.6cqw, 12px);
+    align-items: center;
+    padding: clamp(8px, 2.5cqw, 11px);
+    text-align: start;
+    width: 100%;
+    cursor: pointer;
+}
+.inspiration .idea-open:focus-visible { outline-offset: -3px; }
+:is(.inspiration, .inspiration-detail) .idea-cover {
+    display: grid;
+    position: relative;
+    place-items: center;
+
+    overflow: hidden;
+    background: linear-gradient(135deg, #293c4b, #413452);
+    color: #fafafa;
+    border-radius: 10px;
+}
+:is(.inspiration, .inspiration-detail) .idea-cover :is(img, svg, video) { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.inspiration-detail .idea-cover video { object-fit: contain; background: #101010; }
+.idea-cover small { color: #ddd; }
+.inspiration .idea-cover { aspect-ratio: 1; }
+.inspiration .idea-cover span {
+    position: absolute;
+    color: #fff;
+    background: rgb(12 12 15 / 74%);
+    border-radius: 20px;
+    font-size: 11px;
+    line-height: 16px;
+    top: 6px;
+    left: 6px;
+    padding: 1px 7px;
+}
+.inspiration .idea-cover .idea-low-badge { top: auto; bottom: 6px; }
+.inspiration .idea-heart {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    color: var(--user-ink-muted);
+    background: color-mix(in srgb, var(--user-ink) 6%, transparent);
+    cursor: pointer;
+}
+.inspiration .idea-heart:hover { color: var(--user-ink); background: color-mix(in srgb, var(--user-ink) 12%, transparent); }
+.inspiration .idea-copy { display: flex; flex-direction: column; align-self: stretch; min-width: 0; gap: 5px; padding-block: 4px 2px; }
+.inspiration .idea-copy strong, :is(.inspiration, .inspiration-detail) :is(.idea-byline, .idea-tags) span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.inspiration .idea-copy strong { font-weight: 600; font-size: 16px; line-height: 22px; }
+.inspiration .idea-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    height: 36px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+.inspiration-detail .idea-byline { display: flex; color: var(--user-ink-muted); }
+:is(.inspiration, .inspiration-detail, .flova-summary) .idea-tags { display: flex; gap: 5px; }
+.inspiration .idea-tags { margin: auto 30px 0 0; }
+.inspiration .idea-tags span:last-child { flex-shrink: 0; }
+:is(.inspiration, .inspiration-detail, .flova-summary) .idea-tags span {
+    padding: 0 6px;
+    background: color-mix(in srgb, var(--user-ink) 7%, transparent);
+    font-size: 11px;
+    line-height: 18px;
+    border-radius: 4px;
+    color: var(--user-ink-muted);
+}
+@container (max-width: 330px) {
+    .inspiration .idea-copy { padding-block: 0; gap: 3px; }
+    .inspiration .idea-copy strong { font-size: 14px; }
+}
+.inspiration-empty { text-align: center; padding: 70px 0; }
+.inspiration-empty p { margin-bottom: 12px; }
+
+.inspiration-sources {
+    color: var(--user-ink);
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 22px;
+    padding-block: 8px;
+}
+.inspiration-sources > p { margin: 10px 0; color: var(--user-ink-muted); }
+.inspiration-source { padding: 12px 0; }
+.inspiration-source > div { flex: 1; min-width: 0; }
+.inspiration-source p { margin: 2px 0 0; color: var(--user-ink-muted); font-size: 12px; line-height: 18px; }
+.inspiration-source summary { cursor: pointer; }
+.inspiration-sources h3 { margin: 20px 0 8px; font-size: 14px; font-weight: 550; }
+.inspiration-sources h3:first-child { margin-top: 0; }
+/* Keep 296px for each card, including when the workspace sidebar changes width. */
+@container (width < 908px) {
+    .inspiration-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width < 602px) {
+    .inspiration-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 780px) {
+    .inspiration-filters .idea-selects { margin-inline-start: 0; }
+}
+@container (max-width: 500px) {
+    .inspiration-actions { width: 100%; }
+    .inspiration-actions > div { flex: 1 1 136px; }
+    .inspiration-actions .toolbox-search { inline-size: 100%; }
+    .inspiration-filters { margin-block: 12px; gap: 8px; }
+    .inspiration-filters .idea-selects { width: 100%; }
+    .idea-selects .ant-select { flex: 1; }
+    .inspiration-filters button { padding: 5px 9px; }
+}
+
+.inspiration-status {
+    width: 100%;
+    text-align: start;
+    overflow-wrap: anywhere;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    line-height: 20px;
+    margin-bottom: 8px;
+}
+
+.flova-summary { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.flova-summary :is(video,img) { flex-shrink: 0; width: 31%; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: #111; }
+.flova-summary p { color: var(--user-ink-muted); margin: 5px 0 9px; line-height: 1.5; }
+.flova-review { display: grid; grid-template-columns: 32% minmax(0,1fr); gap: 14px; }
+.flova-files { display: grid; align-content: start; gap: 4px; max-height: 290px; overflow: auto; grid-template-columns: minmax(0,1fr); }
+.flova-files .ant-btn { justify-content: space-between; padding: 6px 10px; height: auto; font-size: 13px; }
+.flova-files .ant-btn .truncate { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.flova-files .ant-btn[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--user-ink) 13%, transparent);
+    color: var(--user-ink);
+    border-radius: 8px;
+}
+.flova-files .ant-btn[aria-pressed="true"]::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px 1px;
+    width: 3px;
+    border-radius: 3px;
+    background: currentColor;
+    opacity: 0.85;
+}
+.flova-files small { flex-shrink: 0; color: var(--user-ink-muted); }
+.flova-review .inspiration-source { padding-top: 0; }
+@media (max-width: 700px) {
+    .flova-review { grid-template-columns: minmax(0,1fr); }
+    .flova-files { max-height: 145px; }
+    .flova-summary { display: block; }
+    .flova-summary :is(video,img) { width: 100%; max-height: 155px; object-fit: contain; }
+}
+
+.lovart-picker {
+    margin: 14px 0;
+    padding: 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.lovart-picker p { margin: 8px 0 0; line-height: 1.65; color: var(--user-ink-muted); }
+.lovart-picker a { display: inline-block; margin-top: 10px; text-decoration: underline; }

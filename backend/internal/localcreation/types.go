@@ -18,6 +18,7 @@ type ProviderStatus struct {
 	FlowSettings             bool                `json:"flowSettings,omitempty"`
 	Detail                   string              `json:"detail"`
 	Models                   []string            `json:"models,omitempty"`
+	ImageEditModels          []string            `json:"imageEditModels,omitempty"`
 	ImageModels              []string            `json:"imageModels,omitempty"`
 	VideoModels              []string            `json:"videoModels,omitempty"`
 	AudioModels              []string            `json:"audioModels,omitempty"`
@@ -33,17 +34,19 @@ type ProviderStatus struct {
 }
 
 type CreationSettings struct {
-	Model           string      `json:"model,omitempty"`
-	Ratio           string      `json:"ratio,omitempty"`
-	Resolution      string      `json:"resolution,omitempty"`
-	DurationSeconds int         `json:"durationSeconds,omitempty"`
-	Thinking        string      `json:"thinking,omitempty"`
-	Voice           string      `json:"voice,omitempty"`
-	FirstFrame      *FirstFrame `json:"firstFrame,omitempty"`
-	ImageEdit       string      `json:"imageEdit,omitempty"`
-	ReferenceNodeID string      `json:"referenceNodeId,omitempty"`
-	ImageSizes      *[]int64    `json:"imageSizes,omitempty"`
-	FlowProjectURL  string      `json:"flowProjectUrl,omitempty"`
+	ModelParams         map[string]string `json:"modelParams,omitempty"`
+	Model               string            `json:"model,omitempty"`
+	Ratio               string            `json:"ratio,omitempty"`
+	Resolution          string            `json:"resolution,omitempty"`
+	DurationSeconds     int               `json:"durationSeconds,omitempty"`
+	Thinking            string            `json:"thinking,omitempty"`
+	Voice               string            `json:"voice,omitempty"`
+	FirstFrame          *FirstFrame       `json:"firstFrame,omitempty"`
+	ImageEdit           string            `json:"imageEdit,omitempty"`
+	ReferenceResourceID string            `json:"referenceResourceId,omitempty"`
+	ReferenceNodeID     string            `json:"referenceNodeId,omitempty"`
+	ImageSizes          *[]int64          `json:"imageSizes,omitempty"`
+	FlowProjectURL      string            `json:"flowProjectUrl,omitempty"`
 }
 
 type BrowserImageReference struct {
@@ -52,7 +55,7 @@ type BrowserImageReference struct {
 	Data []byte `json:"data"`
 }
 
-// AssistantImageBatch is only attached by the authenticated inference handler.
+// AssistantImageBatch is only attached by authenticated handlers.
 type AssistantImageBatch struct {
 	Parts []BrowserImageReference
 }
@@ -63,9 +66,14 @@ type FirstFrame struct {
 }
 
 func (s CreationSettings) valid() bool {
+	for k, v := range s.ModelParams {
+		if len(k) > 48 || len(v) > 80 || lovartFields[k] == "" {
+			return false
+		}
+	}
 	return len(s.Model) <= 100 && len(s.Ratio) <= 20 && len(s.Resolution) <= 20 &&
 		s.DurationSeconds >= 0 && s.DurationSeconds <= 60 && len(s.Thinking) <= 16 && len(s.Voice) <= 128 &&
-		len(s.ReferenceNodeID) <= 100 && len(s.FlowProjectURL) <= 512
+		len(s.ReferenceResourceID) <= 100 && len(s.ReferenceNodeID) <= 100 && len(s.FlowProjectURL) <= 512
 }
 
 // ModelActivity receives only stage identifiers, never model content or item details.
@@ -74,6 +82,7 @@ type ModelActivity struct {
 }
 
 type Request struct {
+	ModelParams             map[string]string      `json:"modelParams,omitempty"`
 	RequireChatGPT          bool                   `json:"-"`
 	Owner                   string                 `json:"-"`
 	Prompt                  string                 `json:"prompt"`
@@ -86,6 +95,7 @@ type Request struct {
 	Voice                   string                 `json:"voice,omitempty"`
 	FirstFrame              *FirstFrame            `json:"firstFrame,omitempty"`
 	ImageEdit               string                 `json:"imageEdit,omitempty"`
+	ReferenceResourceID     string                 `json:"referenceResourceId,omitempty"`
 	ReferenceNodeID         string                 `json:"referenceNodeId,omitempty"`
 	BrowserReference        *BrowserImageReference `json:"-"`
 	AssistantImages         *AssistantImageBatch   `json:"-"`
@@ -100,8 +110,8 @@ type Request struct {
 }
 
 func (r Request) settings() CreationSettings {
-	return CreationSettings{Model: r.Model, Ratio: r.Ratio, Resolution: r.Resolution, DurationSeconds: r.DurationSeconds,
-		Thinking: r.Thinking, Voice: r.Voice, FirstFrame: r.FirstFrame, ImageEdit: r.ImageEdit, ReferenceNodeID: r.ReferenceNodeID}
+	return CreationSettings{ModelParams: r.ModelParams, Model: r.Model, Ratio: r.Ratio, Resolution: r.Resolution, DurationSeconds: r.DurationSeconds,
+		Thinking: r.Thinking, Voice: r.Voice, FirstFrame: r.FirstFrame, ImageEdit: r.ImageEdit, ReferenceResourceID: r.ReferenceResourceID, ReferenceNodeID: r.ReferenceNodeID}
 }
 
 type Result struct {

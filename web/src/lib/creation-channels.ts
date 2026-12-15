@@ -55,6 +55,7 @@ export function browserCreationCatalogDetail(provider: CanvasWebProvider, kind: 
 }
 
 export function localCreationModelLabel(model: string, status?: LocalCreationStatus) {
+    if (model === "@default") return "网页当前模型";
     if (model === geminiFlowShotExplorer) return "Google Flow 模板 · 镜头探索";
     return status?.modelNames?.[model] || (model === "web-default" ? "网页当前模型" : model === "image_gen" ? "Codex 生图（image_gen）" : model);
 }
@@ -107,4 +108,17 @@ export function creationModelBrand(model: string) {
         const brand = modelBrands.find(([pattern]) => pattern.test(part));
         if (brand) return brand[1];
     }
+}
+
+export function conversationMediaModels(provider: LocalCreationProvider, kind: Exclude<LocalCreationKind, "text">, status: LocalCreationStatus, current?: string): (string | undefined)[] {
+    // The shot explorer needs a specific image node. A conversation preference has no bound source.
+    const models = [...new Set(localCreationModels(status, kind).filter(model => model && model !== geminiFlowShotExplorer))];
+    if (provider !== "google-flow" && provider !== "gemini-web") return models;
+    // A catalog refresh must not invalidate a saved choice to use the active browser model.
+    if (current === "@default") return [undefined, ...models];
+    if (models.length) return models;
+    // Match the node picker for old bridges and for Flow Music before its first catalog sync.
+    if ((provider === "google-flow" && kind === "audio") ||
+        (!status.catalogReady && (status.automaticTabs || provider === "gemini-web" || !status.flowSettings))) return [undefined];
+    return [];
 }

@@ -1,3 +1,4 @@
+import Inspiration from "@/pages/inspiration";
 import { Search, X } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useEffect, useRef } from "react";
@@ -8,7 +9,6 @@ import { useUserStore } from "@/stores/use-user-store";
 import PluginsCatalog from "@/pages/plugins";
 import SkillMarketplace from "@/pages/skills/marketplace";
 import { ToolboxNavigation } from "@/pages/tools/toolbox-navigation";
-import { FeaturedSkills } from "./featured-skills";
 import { applicationSearch, toolboxTab } from "./navigation";
 import "./applications.css";
 
@@ -59,8 +59,8 @@ export default function ToolboxCatalog() {
                 </div>
                 <PluginsCatalog mode={tab} query={query} clearSearch={() => setQuery("")} />
             </> : <WorkspaceState icon="empty" title="插件暂不可用" description="当前工作区未启用插件中心。" />)}
+            {tab === "inspiration" && <Inspiration search={search} query={query} clear={() => setQuery("")} scroll={() => content.current?.scrollTo({ top: 0 })} />}
             {tab === "skills" && <SkillMarketplace query={query} search={search} />}
-            {tab === "inspiration" && <FeaturedSkills query={query} search={search} />}
         </div>
     </WorkspacePage>;
 }

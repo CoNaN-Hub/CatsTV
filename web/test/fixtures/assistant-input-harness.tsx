@@ -78,6 +78,10 @@ function useNativeDraftFixture(enabled: boolean) {
     } };
     const nodes: CanvasNodeData[] = [
         completed,
+        ...["【背景音乐】片头", "【音效】门铃", "【配音】旁白"].map((title, index) => ({
+            ...handoffNodes[3], id: "sound" + index, title, metadata: { prompt: ["轻快钢琴曲", "门铃响两声", "我听见音乐和音效"][index] },
+        })),
+        { ...handoffNodes[0], id: "draft-image", metadata: { prompt: "根据照片制作标志", nativeCreation: run } },
         { ...completed, id: "replaced", title: "已替换的作品", metadata: { ...completed.metadata, externalCreation: { provider: "codex", runId: "another-run" } } },
         { ...handoffNodes[1], metadata: { prompt: "雨夜中的霓虹缓慢亮起", nativeCreation: run } },
         { ...handoffNodes[1], id: "foreign", metadata: { prompt: "跨画布同名节点" } },

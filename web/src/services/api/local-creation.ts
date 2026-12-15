@@ -48,6 +48,7 @@ export type LocalCreationStatus = {
     detail: string;
     models?: string[];
     imageModels?: string[];
+    imageEditModels?: string[];
     videoModels?: string[];
     audioModels?: string[];
     audioTools?: Record<string, string[]>;
@@ -67,7 +68,15 @@ async function config() {
 }
 
 export async function getLocalCreationStatus(provider: LocalCreationStatusProvider, signal?: AbortSignal) {
-    return readLocalCreation<LocalCreationStatus>(`/providers/${provider}`, signal, provider === "antigravity" ? 25_000 : 15_000);
+    return readLocalCreation<LocalCreationStatus>(`/providers/${provider}`, signal, ["antigravity", "lovart", "libtv", "dreamina"].includes(provider) ? 25_000 : 15_000);
+}
+
+export function getModelOptions(provider: "lovart" | "libtv" | "dreamina", kind: "image" | "video", model: string, signal: AbortSignal) {
+    return readLocalCreation<{ ratios?: string[]; resolutions?: string[]; durations?: number[]; extra?: {
+            key: string; label: string; values: string[]; default?: string;
+            hiddenWhen?: Record<string, string[]>; byVersion?: Record<string, string[]>;
+        }[] }>(
+        `/providers/${provider}/video-options?model=${encodeURIComponent(model)}&kind=${kind}`, signal, 23_000);
 }
 
 function readLocalCreation<T>(path: string, signal?: AbortSignal, timeout = 15_000) {
@@ -128,4 +137,28 @@ export async function retrieveLocalCreation(canvasId: string, id: string) {
 
 export async function confirmLocalCreation(canvasId: string, id: string, credits: number) {
     return http.post<LocalCreationJob>(`${root}/jobs/${encodeURIComponent(id)}/confirm?canvasId=${encodeURIComponent(canvasId)}`, { credits }, await config());
+}
+
+export async function rebuildLocalSkill(provider: "codex" | "antigravity", model: string, prompt: string, images: string[]) {
+    return http.post<{ text: string }>(`${root}/skill-rebuild`, { provider, model, prompt, images }, { ...(await config()), timeout: 250_000 });
+}
+
+type ToolCreationInput = {
+    provider: LocalCreationProvider;
+    kind: Exclude<LocalCreationKind, "audio">;
+    model: string;
+    prompt: string;
+    images: string[];
+    layers?: boolean;
+    ratio?: string;
+    resolution?: string;
+    durationSeconds?: number;
+};
+
+export async function toolCreationJob(tool: string, id: string, canvasId?: string, signal?: AbortSignal,
+    input?: ToolCreationInput | { credits: number } | { retrieve: true }) {
+    const action = input && "credits" in input ? "/confirm" : input && "retrieve" in input ? "/retrieve" : "";
+    const path = `/tools/${encodeURIComponent(tool)}/jobs/${encodeURIComponent(id)}${action}?canvasId=${encodeURIComponent(canvasId || "")}`;
+    if (!input) return readLocalCreation<LocalCreationJob>(path, signal);
+    return http.post<LocalCreationJob>(root + path, input, { ...(await config()), signal });
 }

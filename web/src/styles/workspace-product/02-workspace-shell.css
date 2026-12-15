@@ -68,10 +68,15 @@
 .app-user-workspace.app-product-workspace .app-workspace-topbar-icon-button { width:44px;height:44px;border:1px solid var(--user-border);border-radius:12px;background:var(--user-surface);color:var(--user-ink-muted); }
 .app-user-workspace.app-product-workspace .app-workspace-topbar-icon-button:hover { background:var(--user-surface-hover);color:var(--user-ink); }
 .app-user-workspace.app-product-workspace .app-workspace-floating-menu {
-    position: absolute;
-    z-index: 60;
-    top: 12px;
-    left: 12px;
+    position: static;
+    flex: none;
+    align-self: flex-start;
+    margin: 4px 8px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    place-items: center;
 }
 @media (max-width: 1500px) {
     .app-user-workspace.app-product-workspace { --workspace-reference-topbar: 78px; }

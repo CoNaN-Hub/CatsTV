@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 import type { AssetsTab } from "./assets-shared";
 
 export const assetTabOptions = [
-    { value: "history", label: "生成历史", icon: History },
-    { value: "personal", label: "素材库", icon: FolderOpen },
+    { value: "personal", label: "资产", icon: FolderOpen },
+    { value: "history", label: "历史", icon: History },
     { value: "templates", label: "模板", icon: LayoutTemplate },
 ] as const;
 
@@ -24,7 +24,7 @@ export function AssetsSourceRail({ activeTab, onSelect, historyCount, libraryCou
                     return (
                         <button key={value} type="button" className={cn("assets-library-source-rail-item", activeTab === value && "is-active")} aria-current={activeTab === value ? "page" : undefined} onClick={() => onSelect(value)}>
                             <span className="assets-library-source-rail-icon"><Icon className="size-3.5" aria-hidden /></span>
-                            <span>{value === "personal" ? "个人资产库" : label}</span>
+                            <span>{value === "personal" ? "个人资产库" : value === "history" ? "生成历史" : label}</span>
                             {count != null ? <span className="assets-filter-count">{count}</span> : null}
                         </button>
                     );

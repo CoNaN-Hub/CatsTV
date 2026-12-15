@@ -42,11 +42,13 @@ type UseSpeechRecognitionOptions = {
 export type UseSpeechRecognitionReturn = {
     /** 浏览器是否支持 Web Speech API */
     supported: boolean;
+    /** 本次听写的完整快照，包含浏览器仍在修正的末尾文字 */
+    transcript: string;
     /** 识别错误（权限、网络、不支持等） */
     error: SpeechRecognitionError | null;
     /** 开始识别，挂载后自动调用 */
     start: () => void;
-    /** 停止识别并返回已累积的最终文本 */
+    /** 停止识别，未收到最终事件时保留最后一次快照 */
     stop: () => Promise<string>;
     /** 取消识别并清空累积文本 */
     cancel: () => void;
@@ -59,7 +61,8 @@ export type UseSpeechRecognitionReturn = {
 export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}): UseSpeechRecognitionReturn {
     const { lang = "zh-CN" } = options;
     const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-    const finalTextRef = useRef("");
+    const [transcript, setTranscript] = useState("");
+    const latestTextRef = useRef("");
     const stopResolveRef = useRef<((text: string) => void) | null>(null);
     const stopTimerRef = useRef<number | null>(null);
     const [supported] = useState(() => Boolean(getSpeechRecognition()));
@@ -72,11 +75,12 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
             return;
         }
         setError(null);
-        finalTextRef.current = "";
+        latestTextRef.current = "";
+        setTranscript("");
         const recognition = new Constructor();
         recognition.lang = lang;
         recognition.continuous = true;
-        recognition.interimResults = false;
+        recognition.interimResults = true;
         recognition.maxAlternatives = 1;
         recognition.onstart = () => { if (recognitionRef.current === recognition) setError(null); };
         recognition.onresult = (event) => {
@@ -84,11 +88,13 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
             const portions: string[] = [];
             for (let i = 0; i < event.results.length; i += 1) {
                 const result = event.results[i];
-                if (result.isFinal && result[0]?.transcript) {
+                if (result[0]?.transcript) {
                     portions.push(result[0].transcript.trim());
                 }
             }
-            finalTextRef.current = portions.filter(Boolean).join(" ");
+            // Each event replaces the previous hypothesis, including any revised words.
+            latestTextRef.current = portions.filter(Boolean).join(" ");
+            setTranscript(latestTextRef.current);
         };
         recognition.onerror = (event) => {
             if (recognitionRef.current !== recognition) return;
@@ -111,7 +117,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
             }
             const resolve = stopResolveRef.current;
             stopResolveRef.current = null;
-            resolve?.(finalTextRef.current);
+            resolve?.(latestTextRef.current);
         };
         recognitionRef.current = recognition;
         try {
@@ -126,7 +132,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
         return new Promise((resolve) => {
             const recognition = recognitionRef.current;
             if (!recognition) {
-                resolve(finalTextRef.current);
+                resolve(latestTextRef.current);
                 return;
             }
             stopResolveRef.current = resolve;
@@ -137,7 +143,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
                     stopTimerRef.current = null;
                     recognitionRef.current = null;
                     try { recognition.abort(); } catch { /* 已停止 */ }
-                    resolve(finalTextRef.current);
+                    resolve(latestTextRef.current);
                 }
             }, 1500);
             try {
@@ -148,7 +154,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
                     stopTimerRef.current = null;
                 }
                 stopResolveRef.current = null;
-                resolve(finalTextRef.current);
+                resolve(latestTextRef.current);
             }
         });
     }, []);
@@ -168,10 +174,11 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
                 recognition.abort();
             } catch { /* ignore */ }
         }
-        finalTextRef.current = "";
+        latestTextRef.current = "";
+        setTranscript("");
     }, []);
 
     useEffect(() => cancel, [cancel]);
 
-    return { supported, error, start, stop, cancel };
+    return { supported, transcript, error, start, stop, cancel };
 }

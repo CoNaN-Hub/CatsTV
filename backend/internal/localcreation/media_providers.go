@@ -19,6 +19,7 @@ import (
 )
 
 type MediaProviders struct {
+	codexLovart    bool
 	root           string
 	mu             sync.Mutex
 	logins         map[string]*mediaOAuthLogin

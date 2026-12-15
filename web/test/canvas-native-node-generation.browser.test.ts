@@ -343,3 +343,29 @@ test("Gemini images and Flow Music regenerate through their original browser cha
         }
     } finally { await page.close(); }
 }, 25000);
+
+test("selected Lovart video model reads its own options and sends settings", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.route("**/providers/lovart", route => route.fulfill({ json: {code:0, data:{available:true,connected:true,videoModels:["demo-v1","demo-v2"]}} }));
+        await page.route("**/providers/lovart/video-options?*", route => route.fulfill({ json: {code:0, data:{
+            extra:[{key:"fps",label:"帧率",values:["24","30"]}], ratios:["9:16"], resolutions:["720p"], durations: new URL(route.request().url()).searchParams.get("model") === "demo-v1" ? [5,7] : [10,12],
+        }} }));
+        await page.goto(new URL("?external&target&kind=video", server.url).toString());
+        const dialog = page.getByRole("dialog", { name: "外部渠道" });
+        await dialog.getByRole("tab", { name: "Lovart", exact: true }).click();
+        const model = dialog.getByRole("combobox", {name:"模型",exact:true});
+        await model.selectOption("demo-v1");
+        const duration = dialog.getByRole("combobox", {name:"时长（秒）"});
+        await duration.selectOption("7");
+        await model.selectOption("demo-v2");
+        await duration.selectOption("12");
+        await dialog.getByLabel("帧率").selectOption("24");
+        expect(await duration.locator("option").allTextContents()).toEqual(["渠道默认","10 秒","12 秒"]);
+        await dialog.getByLabel("画幅").selectOption("9:16");
+        await dialog.getByLabel("分辨率").selectOption("720p");
+        const sent = page.waitForRequest(req => req.url().endsWith("/local-creation/jobs") && req.method() === "POST");
+        await dialog.getByRole("button", {name:"提交到渠道",exact:true}).click();
+        expect((await sent).postDataJSON()).toMatchObject({model:"demo-v2",modelParams:{fps:"24"},durationSeconds:12,ratio:"9:16",resolution:"720p"});
+    } finally { await page.close(); }
+}, 15000);

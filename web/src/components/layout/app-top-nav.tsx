@@ -1,7 +1,7 @@
 import { WorkspaceSearchContext } from "./workspace-search-context";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router";
-import { PanelLeftOpen } from "lucide-react";
+import { Menu } from "lucide-react";
 
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
@@ -28,7 +28,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const agentsRoute = useMatch("/agents");
     const agentsOpen = Boolean(agentsRoute) || showAgents;
     const [assetsPath, setAssetsPath] = useState<string | null>(null);
-    const [assetsTab, setAssetsTab] = useState<AssetsTab>("history");
+    const [assetsTab, setAssetsTab] = useState<AssetsTab>("personal");
     useDesktopUpdateBootstrap();
 
     const canvasEditor = isCanvasEditorPath(pathname);
@@ -48,24 +48,12 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             return;
         }
         if (!assetsLocation?.reopenWorkspaceAssets || pathname === "/assets") return;
-        setAssetsTab(assetsLocation.workspaceAssetTab ?? "history");
+        setAssetsTab(assetsLocation.workspaceAssetTab ?? "personal");
         setAssetsPath(pathname);
         navigate({ pathname, search, hash }, { replace: true, state: null });
     }, [assetsLocation, hash, key, navigate, pathname, search]);
 
     const isMobileViewport = () => window.innerWidth < 1024;
-
-    const toggleSidebar = () => {
-        if (isMobileViewport()) {
-            setMobileSidebarExpanded((current) => !current);
-            return;
-        }
-        setDesktopSidebarCollapsed((current) => {
-            const next = !current;
-            writeWorkspaceSidebarCollapsed(next);
-            return next;
-        });
-    };
 
     const expandDesktopSidebar = () => {
         setDesktopSidebarCollapsed(false);
@@ -111,6 +99,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                 state: { reopenWorkspaceAssets: true, workspaceAssetTab: tab },
             });
         } else {
+            if (!assetsOpen) setAssetsTab("personal");
             setAssetsPath(assetsOpen ? null : pathname);
         }
     };
@@ -161,7 +150,6 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 collapsed={sidebarCollapsed}
                                 assetsOpen={assetsOpen}
                                 onNavigate={handleNavClick}
-                                onOpenSearch={openSearch}
                                 onOpenAssets={toggleAssets}
                                 onOpenAgents={openAgents}
                                 onExpand={expandDesktopSidebar}
@@ -172,16 +160,16 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
 
                     {assetsOpen ? (
                         <div className="app-workspace-assets-dock">
-                            <Suspense fallback={<div className="app-workspace-assets-pending" role="status">正在读取资产…</div>}>
+                            <Suspense fallback={<div className="app-workspace-assets-pending" role="status">正在读取素材库…</div>}>
                                 <WorkspaceAssetsPanel activeTab={assetsTab} onTabChange={setAssetsTab} onClose={() => setAssetsPath(null)} onExpand={expandAssets} />
                             </Suspense>
                         </div>
                     ) : null}
 
                     <div className="app-workspace-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                        {!hideChrome ? (
-                            <button type="button" className="app-workspace-mobile-menu app-workspace-topbar-icon-button app-workspace-floating-menu" aria-label="展开侧栏" onClick={toggleSidebar}>
-                                <PanelLeftOpen className="size-4" strokeWidth={1.7} />
+                        {!hideChrome && !mobileSidebarExpanded ? (
+                            <button type="button" className="app-workspace-mobile-menu app-workspace-topbar-icon-button app-workspace-floating-menu" aria-label="展开侧栏" onClick={() => setMobileSidebarExpanded(true)}>
+                                <Menu className="size-4" strokeWidth={1.7} />
                             </button>
                         ) : null}
                         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden"><WorkspaceSearchContext.Provider value={openSearch}>{children}</WorkspaceSearchContext.Provider></div>

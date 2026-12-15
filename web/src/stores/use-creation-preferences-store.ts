@@ -1,3 +1,5 @@
+import type { AssistantMediaPreference } from "@/lib/canvas/assistant-generation-preferences";
+import { mediaSlots, legacyAudioSlot, type MediaSlot } from "@/lib/canvas/media-slots";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -37,7 +39,11 @@ export type CreationCustomPreset = {
     modes: CanvasGenerationMode[];
 };
 
+
+type ChatDefault = AssistantMediaPreference;
+
 export type CreationComposerPreferences = {
+    chatDefaults?: Partial<Record<MediaSlot, ChatDefault>>;
     promptFontSize?: number;
     mode?: CreationModePreference;
     image?: CreationImagePreferences;
@@ -58,6 +64,7 @@ export type CreationPreferences = CreationComposerPreferences;
 type CreationPreferencesStore = {
     hydrated: boolean;
     preferences: CreationComposerPreferences;
+    setChatDefault: (kind: MediaSlot, value?: ChatDefault) => void;
     rememberMode: (mode: CreationModePreference) => void;
     rememberPromptFontSize: (fontSize: number) => void;
     rememberImageSettings: (settings: CreationImagePreferences) => void;
@@ -160,8 +167,26 @@ export function normalizeCreationComposerPreferences(value: unknown): CreationCo
         }
     }
     const customPresets = normalizeCustomPresets(raw.customPresets);
+    const chatDefaults: Partial<Record<MediaSlot, ChatDefault>> = {};
+    const stored = raw.chatDefaults as Partial<Record<MediaSlot | "audio", ChatDefault>> | undefined;
+    for (const kind of mediaSlots) {
+        const old = stored?.audio;
+        const item = stored?.[kind] ?? (old && nonEmptyString(old.model) && legacyAudioSlot(old.model) === kind ? old : undefined);
+        if (item && nonEmptyString(item.model) && item.model.length <= 512) {
+            const media = kind === "image" || kind === "video";
+            chatDefaults[kind] = {
+                model: item.model,
+                voice: kind === "speech" && nonEmptyString(item.voice) ? item.voice : undefined,
+                size: media && nonEmptyString(item.size) ? item.size : undefined,
+                resolution: media && nonEmptyString(item.resolution) ? item.resolution : undefined,
+                durationSeconds: kind === "video" && Number.isInteger(item.durationSeconds) ? item.durationSeconds : undefined,
+                modelParams: media && item.model.startsWith("local-lovart::") ? item.modelParams : undefined,
+            };
+        }
+    }
     const channelDisplay = raw.modelChannels as Partial<ModelChannelDisplayPreferences> | undefined;
     return {
+        ...(Object.keys(chatDefaults).length ? { chatDefaults } : {}),
         ...(typeof raw.promptFontSize === "number" && Number.isFinite(raw.promptFontSize) ? { promptFontSize: normalizePromptFontSize(raw.promptFontSize) } : {}),
         ...(raw.mode === "text" || raw.mode === "image" || raw.mode === "video" ? { mode: raw.mode } : {}),
         ...(image ? { image } : {}),
@@ -191,6 +216,9 @@ export const useCreationPreferencesStore = create<CreationPreferencesStore>()(
         (set) => ({
             hydrated: false,
             preferences: {},
+            setChatDefault: (kind, value) => set(({ preferences }) => ({
+                preferences: { ...preferences, chatDefaults: { ...preferences.chatDefaults, [kind]: value } },
+            })),
             rememberMode: (mode) => set((state) => ({ preferences: { ...state.preferences, mode } })),
             rememberPromptFontSize: (fontSize) => {
                 if (Number.isFinite(fontSize)) set((state) => ({ preferences: { ...state.preferences, promptFontSize: normalizePromptFontSize(fontSize) } }));

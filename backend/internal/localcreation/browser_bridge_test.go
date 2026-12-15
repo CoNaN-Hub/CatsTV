@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if claim == nil || claim.Request != request {
+	if claim == nil || !reflect.DeepEqual(claim.Request, request) {
 		t.Fatalf("wrong browser task: %#v", claim)
 	}
 	if duplicate, err := bridge.Poll(secret, ready, true); duplicate != nil || err != nil {
@@ -102,7 +103,7 @@ func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
 			t.Fatal(err)
 		}
 		if job.State == "completed" {
-			if job.ResourceID != "flow-video-resource" || job.Settings == nil || *job.Settings != settings {
+			if job.ResourceID != "flow-video-resource" || job.Settings == nil || !reflect.DeepEqual(*job.Settings, settings) {
 				t.Fatalf("wrong completed asset: %#v", job)
 			}
 			return
@@ -149,7 +150,7 @@ func TestBrowserBridgeDescribesFlowWithoutStartingCreation(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := <-answer
-	if result.err != nil || result.result.Path != "" || result.result.Settings == nil || *result.result.Settings != settings {
+	if result.err != nil || result.result.Path != "" || result.result.Settings == nil || !reflect.DeepEqual(*result.result.Settings, settings) {
 		t.Fatalf("incorrect settings response: %+v", result)
 	}
 }

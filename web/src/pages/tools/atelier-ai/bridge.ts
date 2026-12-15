@@ -1,3 +1,5 @@
+import { toolChannelModels } from "./tool-channels";
+import { readToolTask, submitToolTask, toolTaskId } from "./tool-jobs";
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { createClientId } from "@/lib/client-id";
 import { generationTaskShowsProgress, generationTaskStatusLabel } from "@/lib/generation-task-display";
@@ -194,7 +196,7 @@ export function atelierModelOptions(config: AiConfig, mode: AtelierMode): Atelie
 }
 
 export function listAtelierModels(mode: AtelierMode) {
-    return atelierModelOptions(currentConfig(), mode);
+    return [...atelierModelOptions(currentConfig(), mode), ...toolChannelModels(mode)];
 }
 
 function chooseConfig(config: AiConfig, request: AtelierGenerationRequest): AiConfig {
@@ -364,6 +366,15 @@ function atelierTask(task: GenerationTask, expectedToolId?: string): AtelierTask
 }
 
 export async function submitAtelierGeneration(request: AtelierGenerationRequest, options?: AtelierGenerationOptions): Promise<AtelierTask> {
+    if (request.model?.startsWith("tool-local:")) {
+        const operation = operationId(request.toolId, request.clientOperationId);
+        return submitToolTask(request, options, operation, async (item, index) => {
+            const media = await prepareMediaReference(item, "image", operation, `image:${index}`, options?.signal);
+            const id = "storageKey" in media && resourceIdFromStorageKey(media.storageKey);
+            if (!id) throw new Error("请先将参考图导入素材库或上传本机图片。");
+            return id;
+        });
+    }
     const prepared = await prepareAtelierGeneration(request, options);
     return atelierTask(await submitBackendGenerationTask(prepared), request.toolId);
 }
@@ -381,16 +392,22 @@ async function findAtelierTask(taskId: string, options?: AtelierGenerationOption
 }
 
 export async function getAtelierGeneration(taskId: string, options?: AtelierGenerationOptions) {
+    if (taskId.startsWith("tool-local:")) return (await readToolTask(taskId, options)).task;
     return (await findAtelierTask(taskId, options)).view;
 }
 
 export async function findAtelierGeneration(toolId: string, identity: string, options: AtelierGenerationOptions = {}) {
     if (options.toolId && options.toolId !== toolId) throw new Error("Atelier 生成请求与当前工具不一致");
     const task = await findGenerationTaskByOperation(operationId(toolId, identity), options.projectId || "", options.signal);
-    return task ? atelierTask(task, toolId) : undefined;
+    if (task) return atelierTask(task, toolId);
+    const id = await toolTaskId(toolId, operationId(toolId, identity));
+    return readToolTask(id, options).then(result => result.task, () => undefined);
 }
 
 export async function cancelAtelierGeneration(taskId: string, options?: AtelierGenerationOptions) {
+    if (taskId.startsWith("tool-local:")) {
+        throw new Error("已停止等待，渠道任务可能仍在运行。");
+    }
     const { view } = await findAtelierTask(taskId, options);
     options?.signal?.throwIfAborted();
     return atelierTask(await cancelGenerationTask(taskId), view.toolId);
@@ -459,6 +476,29 @@ async function includeMediaBlob(media: AtelierMedia, signal?: AbortSignal): Prom
 }
 
 export async function readAtelierGeneration(taskId: string, options?: AtelierGenerationOptions): Promise<AtelierGenerationResult> {
+    if (taskId.startsWith("tool-local:")) {
+        const { job, task } = await readToolTask(taskId, options, true);
+        if (task.status !== "succeeded") throw new Error(task.error || task.label);
+        if (job.kind === "text" && job.text) return { task, text: job.text, images: [] };
+        if (job.layerIds?.length || job.settings?.imageEdit === "layers") {
+            const { arrangeLayers } = await import("@/services/canvas-image-edit");
+            const signal = options?.signal ?? new AbortController().signal;
+            const parts = await Promise.all((job.layerIds || []).map(async resourceId => {
+                const blob = await getResourceBlob(resourceStorageKey(resourceId), { signal });
+                if (!blob) throw new Error("无法读取图层素材");
+                return { blob, resourceId, label: "" };
+            }));
+            const layers = await arrangeLayers(parts, parts.length, signal);
+            return {
+                task,
+                images: layers.map(({ blob, resourceId }) => ({ blob, resourceId, url: resourceId ? resourceFileUrl(resourceId) : "", mimeType: blob.type })),
+                imageLayers: layers.map(({ label }, imageIndex) => ({ imageIndex, name: label, type: imageIndex ? "foreground" : "background" })),
+            };
+        }
+        if (!job.resourceId) throw new Error("渠道没有返回可读取的结果");
+        const media = await includeMediaBlob({ resourceId: job.resourceId, url: resourceFileUrl(job.resourceId) }, options?.signal);
+        return job.kind === "video" ? { task, video: media, images: [] } : { task, images: [media] };
+    }
     const { task, view } = await findAtelierTask(taskId, options);
     const signal = options?.signal;
     const initialTask = view.canRecover ? await recoverTask(taskId, { signal }) : task;

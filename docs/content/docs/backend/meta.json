@@ -5,7 +5,7 @@
   "pages": [
     "local-development",
     "external-agents",
-    "beeftv-cli",
+    "cats-tv-cli",
     "http-api",
     "storyboard-operations",
     "code-map",

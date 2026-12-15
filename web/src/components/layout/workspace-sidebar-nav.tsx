@@ -1,7 +1,7 @@
-import { ChevronLeft, ChevronRight, Images, MessageSquare, Plug, Plus, Search, LayoutGrid } from "lucide-react";
+import { ChevronLeft, ChevronRight, Library, MessageSquare, Plug, Plus, LayoutGrid } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
-import { Link, useLocation, useMatch } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { WorkspaceSidebarUpdate } from "@/components/layout/workspace-sidebar-update";
@@ -25,7 +25,7 @@ export type WorkspaceNavItem = {
     shortcut?: string;
     badge?: string | number;
     disabled?: boolean;
-    action?: "search" | "assets" | "agents";
+    action?: "assets" | "agents";
     children?: WorkspaceNavItem[];
 };
 
@@ -38,8 +38,7 @@ const workspaceNavGroups = (english: boolean): WorkspaceNavGroup[] => [{
     items: [
         { id: "new", title: english ? "New" : "新建", icon: Plus, to: "/" },
         { id: "chat", title: "Chat", icon: MessageSquare, to: "/chat" },
-        { id: "search", title: english ? "Search" : "搜索", icon: Search, action: "search", shortcut: "⌘K" },
-        { id: "assets", title: english ? "Assets" : "资产", icon: Images, action: "assets" },
+        { id: "assets", title: english ? "Media Library" : "素材库", icon: Library, action: "assets" },
         { id: "agents", title: "MCP", icon: Plug, action: "agents" },
         { id: "tools", title: english ? "Apps" : "应用", icon: LayoutGrid, to: "/tools" },
     ],
@@ -238,34 +237,24 @@ function NavGroup({ group, activeId, onNavigate, onAction, collapsed, primary }:
     );
 }
 
-export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenSearch, onOpenAssets, onOpenAgents, onExpand, onCollapse }: {
+export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenAssets, onOpenAgents, onExpand, onCollapse }: {
     collapsed: boolean;
     assetsOpen: boolean;
     onNavigate: () => void;
-    onOpenSearch: () => void;
     onOpenAssets: () => void;
     onOpenAgents: () => void;
     onExpand: () => void;
     onCollapse: () => void;
 }) {
-    const { pathname, search } = useLocation();
+    const { pathname } = useLocation();
     useEffect(() => {
         syncActiveClientPlugins();
     }, []);
     const pluginSidebarEntries = usePluginSlot("app.sidebar");
-    const canvasId = useMatch("/canvas/:id")?.params.id;
-    const chatId = useMatch("/chat/:id")?.params.id;
-    const query = new URLSearchParams(search);
-    const readOnly = query.get("readonly") === "1" || query.get("mode") === "readonly";
     const english = useInterfaceLanguage(state => state.language === "en-US");
     const expandLabel = english ? "Expand sidebar" : "展开侧栏菜单";
     const groups = useMemo(() => {
-        const id = canvasId || chatId;
-        const base = workspaceNavGroups(english).map(group => ({
-            ...group,
-            items: group.items.filter(item => !canvasId || item.id !== "search").map(item =>
-                item.id === "chat" && id ? { ...item, to: "/chat/" + encodeURIComponent(id) + (readOnly ? "?readonly=1" : "") } : item),
-        }));
+        const base = workspaceNavGroups(english);
         if (!pluginSidebarEntries.length) return base;
         return [
             ...base,
@@ -279,14 +268,13 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenS
                 })),
             },
         ];
-    }, [pluginSidebarEntries, canvasId, chatId, readOnly, english]);
+    }, [pluginSidebarEntries, english]);
 
     const rawSlug = pathname.split("/").filter(Boolean)[0] || "home";
     const matchedPluginNav = pluginSidebarEntries.find((entry) => pathname === entry.payload.path || pathname.startsWith(`${entry.payload.path}/`));
     const activeId = assetsOpen ? "assets" : matchedPluginNav?.payload.id ?? (pathname === "/" ? "new" : rawSlug);
     const onAction = (action: NonNullable<WorkspaceNavItem["action"]>) => {
-        if (action === "search") onOpenSearch();
-        else if (action === "agents") onOpenAgents();
+        if (action === "agents") onOpenAgents();
         else onOpenAssets();
     };
 

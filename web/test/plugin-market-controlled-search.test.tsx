@@ -19,8 +19,8 @@ test("the bundled view and the activated market both keep community options clos
     }
 });
 
-test("the market keeps four featured plugins and excludes retired entries from catalog and package search results", () => {
-    const expected = ["ComfyUI", "RunningHub", "Eagle 素材库", "媒体转换节点"];
+test("the market keeps only Eagle featured and excludes retired entries from catalog and package search results", () => {
+    const expected = ["Eagle 素材库"];
     const names = (items: { name: string }[]) => items.map(item => item.name);
     expect(names(registry.plugins.filter(item => item.recommended))).toEqual(expected);
     const remote = registry.plugins.map(item => ({ ...item, recommended: true, installed: true })).reverse();

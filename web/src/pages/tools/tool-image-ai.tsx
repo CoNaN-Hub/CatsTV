@@ -1,11 +1,12 @@
 import { useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Button, Input, Segmented } from "antd";
+import { Button, Input, Segmented, Select } from "antd";
 import { Brush, WandSparkles } from "lucide-react";
 
 import { ImageMaskSelectionDialog } from "@/components/canvas/canvas-node-mask-edit-dialog";
 import { ModelPicker } from "@/components/model-picker";
 import { TRY_ON_BATCH_PROMPT } from "@/lib/canvas/canvas-batch-table";
-import { resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
+import { configuredModelDisplayName, resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
+import { useToolModels } from "./atelier-ai/tool-channels";
 import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
 import { imageToolModelConfig } from "./tools-ai-models";
 import { ToolImageEditIngredients, type ToolImageReferenceDraft } from "./tool-image-ai-ingredients";
@@ -45,8 +46,10 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const limit = mode?.limit ?? TOOL_IMAGE_REFERENCE_LIMIT;
     const imageCount = 1 + (masked ? 0 : Math.max(mode ? 1 : 0, references.length));
     const { pickerConfig, requirements } = useMemo(() => imageToolModelConfig(config, imageCount, masked), [config, imageCount, masked]);
-    const preferred = resolveCompatibleModel(config, preferredModel || config.imageModel || config.model, requirements);
-    const model = pickerConfig.models.includes(preferred) ? preferred : pickerConfig.models[0] ?? "";
+    const { models: channels, loading } = useToolModels("image", imageCount, !masked);
+    const preferred = resolveCompatibleModel(config, preferredModel.startsWith("tool-local:") ? "" : preferredModel || config.imageModel || config.model, requirements);
+    const model = channels.find(item => item.id === preferredModel)?.id ??
+        (pickerConfig.models.includes(preferred) ? preferred : pickerConfig.models[0] ?? channels[0]?.id ?? "");
     const validSource = source?.kind === "image" && Boolean(previewUrl);
     const missingReference = !masked && toolImageReferenceError(prompt, imageCount);
     const productInputError = mode && (references.length < 1 ? `请添加${mode.reference}` : references.length > limit ? `当前模式最多使用 ${limit} 张${mode.reference}` : "");
@@ -56,7 +59,7 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
         if (!source || !canRun) return;
         const generationConfig = {
             ...config,
-            ...resolveModelGenerationDefaults(config, model, "image", { count: "1" }, config),
+            ...(model.startsWith("tool-local:") ? {} : resolveModelGenerationDefaults(config, model, "image", { count: "1" }, config)),
             model,
             imageModel: model,
         };
@@ -70,9 +73,13 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const modelPicker = (
         <div className="tools-number-field">
             <span className={masked ? undefined : "tools-instruction-model-label"}>图片模型</span>
-            <ModelPicker config={pickerConfig} showConfiguredModelName value={model} onChange={setPreferredModel} capability="image"
-                requirements={requirements} fullWidth placeholder="选择图片模型" />
-            {!model ? <small role="status">{masked
+            {channels.length ? <Select showSearch optionFilterProp="label" style={{ width: "100%" }}
+                value={model} onChange={setPreferredModel} options={[
+                    ...pickerConfig.models.map(id => ({ value: id, label: configuredModelDisplayName(config, id) })),
+                    ...channels.map(item => ({ value: item.id, label: item.label })),
+                ]} /> : <ModelPicker config={pickerConfig} showConfiguredModelName value={model} onChange={setPreferredModel} capability="image"
+                requirements={requirements} fullWidth placeholder="选择图片模型" />}
+            {!model ? <small role="status">{loading ? "正在检测可用的改图模型…" : masked
                 ? "请在模型设置中添加支持蒙版编辑的图片模型。"
                 : imageCount > 1 ? `当前没有支持 ${imageCount} 张输入图片的模型，请检查模型设置。` : "请在模型设置中添加支持参考图的图片模型。"}</small> : null}
         </div>

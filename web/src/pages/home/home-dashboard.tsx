@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
@@ -57,6 +57,13 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
     const showLastCanvas = selected === projects[0] && (!nodes.length || !selected?.title || /^未命名(画布|项目)$/.test(title));
     const label = showLastCanvas ? (english ? "your last canvas" : "上次那张画布") : title;
     const draft = drafts[id] ?? "";
+    const [voicePreview, setVoicePreview] = useState<string | null>(null);
+    const listening = voicePreview !== null;
+    const promptRef = useRef<HTMLTextAreaElement>(null);
+    useLayoutEffect(() => {
+        const input = promptRef.current;
+        if (voicePreview && input) input.scrollTop = input.scrollHeight;
+    }, [voicePreview]);
     const updateDraft = (value: string) => {
         setDraftError(false);
         setDrafts(current => ({ ...current, [id]: value }));
@@ -113,11 +120,11 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
                                 : (english ? "Create your first canvas" : "创建第一张画布")}
                     </div>
                     <div className="beeftv-home-prompt">
-                        {!draft && <h1><ResumeHint id={id} title={label} nodes={nodes} /></h1>}
-                        {!isEmbeddedRuntime() && <textarea aria-label={prompt} rows={1} disabled={loading || saving}
-                            placeholder={prompt} value={draft} onChange={event => updateDraft(event.target.value)}
+                        {!draft && !voicePreview && <h1><ResumeHint id={id} title={label} nodes={nodes} /></h1>}
+                        {!isEmbeddedRuntime() && <textarea ref={promptRef} aria-label={prompt} rows={1} disabled={loading || saving}
+                            placeholder={prompt} readOnly={listening} value={[draft, voicePreview].filter(Boolean).join(" ")} onChange={event => updateDraft(event.target.value)}
                             onKeyDown={event => {
-                                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                                if (listening || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
                                 event.preventDefault();
                                 void resume();
                             }} />}
@@ -126,10 +133,10 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
                 <div className="beeftv-home-actions">
                     <Link className="beeftv-home-start" to={blankCanvas}>{english ? "Start with a blank canvas" : "从空白画布开始"} <ArrowRight size={14} aria-hidden="true" /></Link>
                     <div className="beeftv-home-action-group">
-                        {!isEmbeddedRuntime() && <VoiceRecordingButton key={id} className="beeftv-home-mic" disabled={saving || loading}
+                        {!isEmbeddedRuntime() && <VoiceRecordingButton key={id} onPreview={setVoicePreview} className="beeftv-home-mic" disabled={saving || loading}
                             onTranscribed={value => updateDraft([draft, value].filter(Boolean).join(" "))} />}
-                        {draft.trim() || loading || saving
-                            ? <button type="button" className="beeftv-home-continue" disabled={saving || loading} onClick={() => void resume()}>{action}</button>
+                        {listening || draft.trim() || loading || saving
+                            ? <button type="button" className="beeftv-home-continue" disabled={listening || saving || loading} onClick={() => void resume()}>{action}</button>
                             : <Link className="beeftv-home-continue" to={selectedPath}>{action}</Link>}
                     </div>
                 </div>

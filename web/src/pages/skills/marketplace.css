@@ -182,3 +182,7 @@
     .skill-card { padding: 13px 15px; gap: 10px; }
     .skill-card-symbol { width: 28px; height: 28px; padding: 5px; }
 }
+
+@media (min-width: 901px) {
+    .skill-package-header .skill-package-actions { max-width: 60%; }
+}

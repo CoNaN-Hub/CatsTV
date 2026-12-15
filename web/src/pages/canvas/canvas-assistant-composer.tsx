@@ -110,16 +110,12 @@ export function CanvasAssistantComposer({
                 </div>}
                 {voice.notice ? <span role="status" className="canvas-assistant-meta">{voice.notice}</span> : null}
                 <div className="assistant-write-row">
-                    <button type="button" className="canvas-assistant-tool" disabled={disabled || !voice.supported || capture.busy || voice.state === "transcribing"}
-                        aria-label={voice.state === "listening" ? "停止听写" : "听写"} title={voice.supported ? "语音输入" : "当前环境不支持听写"}
-                        onClick={() => void voice.toggle()}>
-                        {voice.state === "listening" ? <Square size={14} fill="currentColor"/> : <Mic size={16}/>}
-                    </button>
                     <div className="canvas-assistant-input" style={{ height: height + 8 }}>
                         {idle && <AssistantHint/>}
                         <CanvasResourceMentionTextarea
                             caretRequest={caretRequest}
-                            value={value}
+                            value={value + voice.preview}
+                            readOnly={voice.state !== "idle"}
                             references={references}
                             onChange={onChange}
                             onKeyDown={onKeyDown}
@@ -133,14 +129,6 @@ export function CanvasAssistantComposer({
                             aria-label="给助手的消息"
                         />
                     </div>
-                    <div className="canvas-assistant-composer-actions">
-                        {streaming ? <>
-                            <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
-                            <button className="canvas-assistant-send" type="button" aria-label="停止" onClick={onStop}><Square size={12} fill="currentColor"/></button>
-                        </> : <Tooltip title="Enter 发送 · Shift + Enter 换行" placement="topRight">
-                            <button className="canvas-assistant-send" type="button" aria-label="发送" disabled={!canSend} onClick={onSend}><ArrowUp size={16}/></button>
-                        </Tooltip>}
-                    </div>
                 </div>
                 {disabled && disabledReason ? <span className="canvas-assistant-meta">{disabledReason}</span> : null}
             </div>
@@ -150,6 +138,19 @@ export function CanvasAssistantComposer({
                 <div className="canvas-assistant-composer-settings">
                     {chatControls}
                     <CanvasAssistantModelPicker busy={disabled || streaming || Boolean(modelBusy)} onManage={onManageModels}/>
+                    <div className="canvas-assistant-composer-actions">
+                        {streaming && <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>}
+                        <button type="button" className="canvas-assistant-tool" disabled={disabled || !voice.supported || capture.busy || voice.state === "transcribing"}
+                            aria-label={voice.state === "listening" ? "停止听写" : "听写"} title={voice.supported ? "语音输入" : "当前环境不支持听写"}
+                            onClick={() => void voice.toggle()}>
+                            {voice.state === "listening" ? <Square size={14} fill="currentColor"/> : <Mic size={16}/>}
+                        </button>
+                        {streaming ?
+                            <button className="canvas-assistant-send" type="button" aria-label="停止" onClick={onStop}><Square size={12} fill="currentColor"/></button>
+                        : <Tooltip title="Enter 发送 · Shift + Enter 换行" placement="topRight">
+                            <button className="canvas-assistant-send" type="button" aria-label="发送" disabled={!canSend} onClick={onSend}><ArrowUp size={16}/></button>
+                        </Tooltip>}
+                    </div>
                 </div>
             </div>
         </footer>

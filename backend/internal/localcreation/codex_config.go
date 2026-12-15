@@ -16,7 +16,8 @@ import (
 var codexConfigName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type codexMCPFlags map[string]struct {
-	Enabled *bool `toml:"enabled"`
+	URL     string `toml:"url"`
+	Enabled *bool  `toml:"enabled"`
 }
 
 type codexConfigFlags struct {
@@ -45,6 +46,9 @@ func (flags codexMCPFlags) active() []string {
 }
 
 func codexMCPOverrides(home, workDir string) ([]string, error) {
+	return isolatedMCPFlags(home, workDir, false)
+}
+func isolatedMCPFlags(home, workDir string, lovart bool) ([]string, error) {
 	// An empty `mcp_servers={}` override merges with the inherited table. Flag
 	// each user registration explicitly, without asking app-server to send its
 	// full configuration or to contact any MCP server.
@@ -78,9 +82,18 @@ func codexMCPOverrides(home, workDir string) ([]string, error) {
 		}
 	}
 	names := userConfig.MCP.active()
+	if lovart {
+		entry, ok := userConfig.MCP["lovart"]
+		if !ok || entry.URL != lovartOAuth.resource || (entry.Enabled != nil && !*entry.Enabled) {
+			return nil, errors.New("请在本机 Codex 启用官方 Lovart MCP 并完成登录")
+		}
+	}
 	sort.Strings(names)
 	var args []string
 	for _, name := range names {
+		if lovart && name == "lovart" {
+			continue
+		}
 		if !codexConfigName.MatchString(name) {
 			return nil, errors.New("Codex MCP 服务名称无法安全隔离")
 		}

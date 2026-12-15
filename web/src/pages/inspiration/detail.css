@@ -1,0 +1,142 @@
+.idea-modal .ant-modal-container {
+    border-radius: 20px;
+    border: 1px solid var(--user-border);
+    box-shadow: none;
+}
+.inspiration-detail {
+    --gutter: clamp(16px, 2.5vw, 32px);
+    --panel: color-mix(in srgb, var(--user-ink) 4%, var(--user-page-bg));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: min(840px, 92dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 42px var(--gutter) 0;
+    background: radial-gradient(ellipse at top left, #79957920, transparent 58%), var(--panel);
+    color: var(--user-ink);
+    font-size: 14px;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+}
+.inspiration-detail button { cursor: pointer; }
+.inspiration-detail button:disabled { cursor: default; opacity: .6; }
+.inspiration-detail .idea-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+    align-items: center;
+    gap: var(--gutter);
+    padding-bottom: 12px;
+}
+.inspiration-detail .idea-hero .idea-cover { aspect-ratio: 16/9; max-height: 39dvh; width: 100%; border-radius: 12px; }
+.inspiration-detail .idea-summary { padding-inline-end: var(--gutter); }
+.inspiration-detail .idea-heading { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; margin: 10px 0 14px; }
+.inspiration-detail h2 { margin: 0; font-size: clamp(22px, 2.2vw, 28px); line-height: 1.3; font-weight: 600; color: inherit; }
+.inspiration-detail label { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 12px; color: var(--user-ink-muted); padding-top: 5px; }
+.inspiration-detail .idea-summary p { margin: 0 0 16px; color: var(--user-ink-muted); }
+.inspiration-detail .idea-bundled { display: inline-flex; align-items: center; gap: 5px; padding-inline: 8px; font-size: 13px; color: var(--user-ink-muted); }
+.inspiration-detail .idea-tags { flex-wrap: wrap; }
+.inspiration-detail .idea-tags span { padding: 3px 10px; font-size: 12px; line-height: 20px; border-radius: 6px; }
+.inspiration-detail .idea-commands, .inspiration-detail footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.inspiration-detail .idea-commands { margin: 22px 0 10px; }
+.inspiration-detail :is(.idea-commands, footer) > :is(button, a) {
+    display: inline-flex;
+    gap: 7px;
+    justify-content: center;
+    align-items: center;
+    padding: 7px 18px;
+    border-radius: 24px;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 550;
+    background: transparent;
+    border: 1px solid var(--user-border);
+    color: var(--user-ink);
+}
+.inspiration-detail .idea-commands button.idea-use {
+    background: linear-gradient(115deg, #ffb582, #d9e6bf 35%, #fff 64%);
+    color: #161616;
+    min-width: 128px;
+    border-color: #0001;
+}
+.inspiration-detail :is(.idea-commands, footer) :is(button, a):hover { border-color: var(--user-ink-muted); }
+.inspiration-detail small { display: block; font-size: 12px; line-height: 18px; color: var(--user-ink-muted); }
+.inspiration-detail .idea-reader {
+    flex: 1 0 200px;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(180px, 18vw, 216px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 18px;
+}
+.inspiration-detail .idea-reader nav, .inspiration-detail .idea-document {
+    border: 1px solid var(--user-border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.inspiration-detail .idea-reader nav { padding: 8px; overflow: auto; }
+.inspiration-detail .idea-reader button, .inspiration-detail .idea-filebar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+.inspiration-detail .idea-reader button { padding: 10px; border-radius: 8px; width: 100%; }
+.inspiration-detail .idea-reader nav button + button { margin-top: 4px; }
+.inspiration-detail .idea-reader button:is(:hover, [aria-pressed=true]) { color: var(--user-ink); background: var(--user-surface-hover); }
+.inspiration-detail .idea-reader [data-main] { background: #62547c; color: white; padding-inline: 6px; border-radius: 5px; flex-shrink: 0; font-size: 11px; }
+.inspiration-detail .idea-reader [data-main=true] { background: #367849; }
+.inspiration-detail .idea-reader :is(button span:last-child, .idea-filebar span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inspiration-detail .idea-document { display: flex; flex-direction: column; background: color-mix(in srgb, var(--user-page-bg) 36%, transparent); }
+.inspiration-detail .idea-filebar { flex: none; padding: 5px 12px 5px 16px; background: var(--panel); }
+.inspiration-detail .idea-filebar span { flex: 1; }
+.inspiration-detail .idea-filebar button { width: auto; padding: 8px; background: color-mix(in srgb, var(--user-ink) 5%, transparent); }
+.inspiration-detail .idea-content { padding: 22px var(--gutter); overflow: auto; flex: 1; }
+.inspiration-detail .idea-content pre { white-space: pre-wrap; font: 12px/20px var(--font-mono); }
+.inspiration-detail .idea-content :is(h1,h2) { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 10px; border: none; }
+.inspiration-detail .idea-content h2 { margin-top: 20px; }
+.inspiration-detail footer { flex: none; margin-inline: calc(-1 * var(--gutter)); padding: 14px var(--gutter); border-top: 1px solid var(--user-border); }
+.inspiration-detail footer div { margin-right: auto; color: var(--user-ink-muted); font-size: 13px; }
+.inspiration-detail footer a { color: inherit; }
+.inspiration-detail footer a:hover { text-decoration: underline; }
+.inspiration-detail[data-expanded=true] { padding-top: 52px; }
+@media (max-width: 900px) {
+    .inspiration-detail .idea-summary { padding-inline-end: 0; }
+    .inspiration-detail .idea-hero { grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); }
+    .inspiration-detail .idea-commands { margin-top: 12px; }
+}
+@media (max-height: 730px) and (min-width: 721px) {
+    .inspiration-detail { padding-top: 32px; gap: 10px; }
+    .inspiration-detail .idea-hero { padding-bottom: 0; }
+    .inspiration-detail .idea-commands { margin-block: 12px 6px; }
+    .inspiration-detail footer { padding-block: 9px; }
+}
+@media (max-width: 720px) {
+    .inspiration-detail { padding-top: 48px; }
+    .inspiration-detail .idea-hero { grid-template-columns: minmax(0, 1fr); padding-bottom: 0; }
+    .inspiration-detail .idea-hero .idea-cover { max-height: 25dvh; }
+    .inspiration-detail .idea-reader { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; flex-basis: 330px; }
+    .inspiration-detail .idea-reader nav { display: flex; gap: 4px; padding: 4px; }
+    .inspiration-detail .idea-reader nav button { flex: none; width: auto; max-width: 190px; }
+    .inspiration-detail .idea-reader nav button + button { margin: 0; }
+    .inspiration-detail footer div { width: 100%; }
+    .inspiration-detail .idea-commands :is(button,a) { padding-inline: 12px; }
+}
+
+.inspiration-detail footer button.idea-delete { color: var(--ant-color-error, #e45d62); }
+
+.idea-cover-editor { position: relative; min-width: 0; align-self: center; }
+.idea-cover-editor > div { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.idea-cover-editor > div button {
+    border: 1px solid #ffffff38; border-radius: 16px; color: white; background: #121212bf;
+    font-size: 12px; padding: 5px 11px; cursor: pointer;
+}
+.idea-cover-editor > div button:hover { background: #111; }
+
+.skill-examples { display: grid; gap: 8px; max-height: 160px; overflow: auto; font-size: 13px; }
+.skill-examples > div { display: flex; align-items: center; gap: 10px; }
+.skill-examples > div > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill-examples button { color: var(--muted-foreground); }
+.skill-examples button:hover { color: var(--foreground); }

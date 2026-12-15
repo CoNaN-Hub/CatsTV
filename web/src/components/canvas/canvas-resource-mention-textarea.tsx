@@ -195,6 +195,11 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     }, [activeReferences, reportContentSize, useRichEditor, value, issueKey]);
 
     useLayoutEffect(() => {
+        const input = useRichEditor ? editorRef.current : textareaRef.current;
+        if (props.readOnly && input) input.scrollTop = input.scrollHeight;
+    }, [props.readOnly, useRichEditor, value]);
+
+    useLayoutEffect(() => {
         const anchor = useRichEditor ? editorRef.current : textareaRef.current;
         const suggestion = autoLinkSuggestionRef.current;
         if (!autoLinkMatch || !anchor || !suggestion) {

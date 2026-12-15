@@ -10,14 +10,42 @@ import (
 )
 
 func hasGenerationPreferences(p model.AssistantGenerationPreferences) bool {
-	return p.Image.Model != "" || p.Video.Model != "" || p.Audio.Model != ""
+	return p.Image.Model != "" || p.Video.Model != "" || p.Audio.Model != "" || p.Music.Model != "" || p.SoundEffect.Model != "" || p.Speech.Model != ""
 }
 
-func preferenceForMedia(p model.AssistantGenerationPreferences, kind string) model.AssistantMediaPreference {
+func audioRole(title, operation string) string {
+	label := strings.ToLower(strings.TrimLeft(strings.TrimSpace(title), "【［["))
+	for _, prefix := range []string{"背景音乐", "配乐", "音乐", "bgm", "音效", "环境音", "拟音", "sfx", "配音", "旁白", "台词", "对白", "人声"} {
+		if strings.HasPrefix(label, prefix) {
+			switch prefix {
+			case "背景音乐", "配乐", "音乐", "bgm":
+				return "music"
+			case "音效", "环境音", "拟音", "sfx":
+				return "soundEffect"
+			default:
+				return "speech"
+			}
+		}
+	}
+	if operation == "generate" {
+		return "music"
+	}
+	if operation == "synthesize" {
+		return "speech"
+	}
+	return ""
+}
+
+func preferenceForMedia(p model.AssistantGenerationPreferences, kind, title, operation string) model.AssistantMediaPreference {
 	switch kind {
 	case "image":
 		return p.Image
 	case "audio":
+		slot := audioRole(title, operation)
+		pref := map[string]model.AssistantMediaPreference{"music": p.Music, "speech": p.Speech, "soundEffect": p.SoundEffect}[slot]
+		if pref.Model != "" {
+			return pref
+		}
 		return p.Audio
 	case "video":
 		return p.Video
@@ -73,7 +101,7 @@ func applyProposalPreferences(ctx *Context, doc map[string]any, canvasID string,
 	var changed []string
 	for _, nodeID := range uniqueTargetIDs(ids) {
 		kind := nodeGenerationKind(findDocNode(doc, nodeID))
-		updated, err := applyGenerationPreference(ctx, doc, nodeID, kind, preferenceForMedia(ctx.Caller.GenerationPreferences, kind))
+		updated, err := applyGenerationPreference(ctx, doc, nodeID, kind, preferenceForMedia(ctx.Caller.GenerationPreferences, kind, dependencyString(findDocNode(doc, nodeID), "title"), ""))
 		if err != nil {
 			return nil, err
 		}

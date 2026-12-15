@@ -2,54 +2,84 @@ package localcreation
 
 import (
 	"context"
+
 	"errors"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 )
 
 var errLovartClientRegistration = errors.New("Lovart 尚未向 Cat‘s TV 开通独立 OAuth 客户端")
 
 const lovartOfficialPluginClientID = "codex-lovart"
 
-func (p *MediaProviders) lovartOAuthAvailable() bool {
-	return p.lovartClientID != ""
+// A desktop relaunch may not inherit the terminal configuration used at binding.
+func (p *MediaProviders) boundLovartClient(owner string) string {
+	if p.lovartClientID != "" {
+		return p.lovartClientID
+	}
+	var account mediaOAuthAccount
+	if p.readCredential(owner, "lovart", &account) != nil || account.Token == nil {
+		return ""
+	}
+	return account.ClientID
 }
 
 func (p *MediaProviders) lovartMCPStatus(ctx context.Context, owner string) (ProviderStatus, error) {
-	if !p.lovartOAuthAvailable() {
+	clientID := p.boundLovartClient(owner)
+	if clientID == "" && !p.useCodexLovart(owner) {
 		return ProviderStatus{Detail: errLovartClientRegistration.Error()}, nil
 	}
-	status := ProviderStatus{Available: true, UsesOfficialPluginClient: p.lovartClientID == lovartOfficialPluginClientID}
+	status := ProviderStatus{Available: true, UsesOfficialPluginClient: clientID == lovartOfficialPluginClientID}
 	session, server, err := p.startMediaMCP(ctx, owner, lovartOAuth)
 	if err != nil {
+		if clientID == "" {
+			status.Available = false
+		}
 		status.Detail = err.Error()
 		return status, nil
 	}
 	defer session.close()
-	for _, name := range []string{"generate_image", "generate_video", "get_task_status"} {
-		if _, ok := server.Tools[name]; !ok {
-			status.Detail = "Lovart 已授权，当前账号尚未开放所需的创作工具。"
-			return status, nil
-		}
+	_, image := server.Tools["generate_image"]
+	_, video := server.Tools["generate_video"]
+	if _, ok := server.Tools["get_task_status"]; !ok || (!image && !video) {
+		status.Detail = "Lovart 已授权，当前账号尚未开放所需的创作工具。"
+		return status, nil
 	}
 	status.Connected = true
 	status.Detail = "已直接连接 Lovart。"
-	for _, kind := range []string{"image", "video"} {
+	if session.bridge != nil {
+		status.Detail = "已通过本机 Codex 连接 Lovart，授权由 Codex 管理。"
+	}
+	// The plugin accepts no audio filter, but includes audio in the full catalog.
+	var all struct{ Models []lovartCatalogModel }
+	if session.tool(ctx, "list_models", map[string]any{}, &all) == nil {
+		readLovartCatalog(&status, all.Models, image, video)
+	}
+	var reads sync.WaitGroup
+	list := func(kind string, dest *[]string) {
 		var catalog struct{ Models []struct{ Name, Kind string } }
 		if session.tool(ctx, "list_models", map[string]any{"kind": kind}, &catalog) != nil {
-			continue
+			return
 		}
 		for _, model := range catalog.Models {
-			if model.Kind != kind || model.Name == "" {
-				continue
-			}
-			if kind == "image" {
-				status.ImageModels = append(status.ImageModels, model.Name)
-			} else {
-				status.VideoModels = append(status.VideoModels, model.Name)
+			name := strings.TrimSpace(model.Name)
+			if (model.Kind == "" || strings.EqualFold(model.Kind, kind)) && name != "" && !slices.Contains(*dest, name) {
+				*dest = append(*dest, name)
 			}
 		}
+	}
+	if image && len(status.ImageModels) == 0 {
+		reads.Go(func() { list("image", &status.ImageModels) })
+	}
+	if video && len(status.VideoModels) == 0 {
+		reads.Go(func() { list("video", &status.VideoModels) })
+	}
+	reads.Wait()
+	status.CatalogReady = (!image || len(status.ImageModels) > 0) && (!video || len(status.VideoModels) > 0)
+	if !status.CatalogReady {
+		status.Detail = "Lovart 已连接，部分模型目录未返回，请稍后刷新。"
 	}
 	return status, nil
 }
@@ -73,7 +103,7 @@ func (p *MediaProviders) runLovartMCP(ctx context.Context, req Request, workDir 
 	if req.JobID != "" && !strings.HasPrefix(req.JobID, pluginReceiptPrefix) {
 		return p.runLovartAPI(ctx, req, workDir)
 	}
-	if !p.lovartOAuthAvailable() {
+	if p.boundLovartClient(req.Owner) == "" && !p.useCodexLovart(req.Owner) {
 		return result, errLovartClientRegistration
 	}
 	s, server, err := p.startMediaMCP(ctx, req.Owner, lovartOAuth)
@@ -111,21 +141,18 @@ func (p *MediaProviders) runLovartMCP(ctx context.Context, req Request, workDir 
 		if req.Kind == "video" && req.DurationSeconds > 0 {
 			args["duration"] = req.DurationSeconds
 		}
-		if req.Resolution != "" {
+		if req.Resolution != "" || len(req.ModelParams) > 0 {
 			var detail struct {
-				Schema struct {
-					Properties map[string]struct{ Enum []string }
-				}
+				Schema lovartSchema
 			}
 			if req.Model == "" || s.tool(ctx, "describe_model", map[string]any{"model": req.Model}, &detail) != nil {
-				return result, errors.New("请先选可设置分辨率的 Lovart 模型")
+				return result, errors.New("无法核对 Lovart 模型参数，请刷新规格")
 			}
-			opt := detail.Schema.Properties["resolution"].Enum
-			i := slices.IndexFunc(opt, func(value string) bool { return strings.EqualFold(value, req.Resolution) })
-			if i < 0 {
-				return result, errors.New("所选 Lovart 模型暂不支持原分辨率")
+			params, err := detail.Schema.parameters(req)
+			if err != nil {
+				return result, err
 			}
-			args["params"] = map[string]any{"resolution": opt[i]}
+			args["params"] = params
 		}
 		if schema.InputSchema.Properties["n"] != nil && req.Kind == "image" {
 			args["n"] = 1
@@ -220,4 +247,66 @@ func lovartFirstFrame(ctx context.Context, s *mediaMCPSession, receipt string) (
 		return "", "", errors.New("Lovart 原任务未返回首帧图片")
 	}
 	return frame, project, nil
+}
+
+type lovartCatalogModel struct {
+	Name, Kind, Description string
+	DisplayName             string `json:"display_name"`
+}
+
+func readLovartCatalog(status *ProviderStatus, models []lovartCatalogModel, image, video bool) {
+	status.AudioTools = map[string][]string{}
+	status.ModelNames = map[string]string{}
+	for _, item := range models {
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			continue
+		}
+		var dest *[]string
+		switch strings.ToLower(item.Kind) {
+		case "image":
+			if image {
+				dest = &status.ImageModels
+			}
+		case "video":
+			if video {
+				dest = &status.VideoModels
+			}
+		case "audio":
+			// Catalog discovery alone does not grant a generation tool.
+			text := strings.ToLower(name + " " + item.DisplayName + " " + item.Description)
+			var role string
+			label := item.DisplayName
+			switch {
+			case strings.Contains(text, "voice-clone"), strings.Contains(text, "voice clone"):
+				role = "voiceClone"
+			case strings.Contains(text, "separate-voice"), strings.Contains(text, "voice separator"):
+				role = "voiceSeparation"
+			case strings.Contains(text, "sound effect"), strings.Contains(text, "sfx"):
+				role = "soundEffect"
+			case strings.Contains(text, "narration"), strings.Contains(text, "speech"), strings.Contains(text, "tts"):
+				role = "speech"
+			case strings.Contains(text, "song"), strings.Contains(text, "instrumental"), strings.Contains(text, "music"):
+				role = "music"
+			default:
+				role = "other"
+			}
+			switch name {
+			case "mureka/mureka-song":
+				label = "Mureka · 歌曲"
+			case "mureka/mureka-song-easy":
+				label = "Mureka · 简易歌曲"
+			case "mureka/mureka-instrumental":
+				label = "Mureka · 纯乐器"
+			}
+			status.AudioTools[name] = []string{role}
+			if label != "" {
+				status.ModelNames[name] = label
+			}
+			dest = &status.AudioModels
+		}
+		if dest != nil && !slices.Contains(*dest, name) {
+			*dest = append(*dest, name)
+		}
+	}
 }

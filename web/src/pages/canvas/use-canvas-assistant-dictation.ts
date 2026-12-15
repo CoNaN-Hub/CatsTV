@@ -123,5 +123,5 @@ export function useCanvasAssistantDictation(scope: RefObject<HTMLElement | null>
         };
     }, [enabled, scope, speech.cancel, speech.supported]);
 
-    return { state, notice, supported: speech.supported, cancel, toggle: state === "listening" ? finish : () => start() };
+    return { state, notice, preview: state === "idle" ? "" : speech.transcript, supported: speech.supported, cancel, toggle: state === "listening" ? finish : () => start() };
 }

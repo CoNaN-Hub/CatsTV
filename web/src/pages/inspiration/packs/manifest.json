@@ -1,0 +1,58 @@
+{
+    "short-drama-storyboard": {
+        "repo": "zenstory-ai/drama-skills",
+        "path": "skills/short-drama-storyboard",
+        "commit": "fae8c424cfce276224f8368ae8c311e2225d3546",
+        "hash": "b18aa43af4abddc847d8cb8569356e7bff29d66b5f6fb54df82f2cac07e07ac0",
+        "files": 10
+    },
+    "short-drama-review": {
+        "repo": "zenstory-ai/drama-skills",
+        "path": "skills/short-drama-review",
+        "commit": "fae8c424cfce276224f8368ae8c311e2225d3546",
+        "hash": "251b3e61a2183a1818848935175bd5c32695838f2e2f6a8dc85fd33bacabccae",
+        "files": 10
+    },
+    "short-drama-assets": {
+        "repo": "zenstory-ai/drama-skills",
+        "path": "skills/short-drama-assets",
+        "commit": "fae8c424cfce276224f8368ae8c311e2225d3546",
+        "hash": "39ae40ffac02074c7de120f9d886f4f660beab4efda51cbafe2b19ab7d764ffc",
+        "files": 7
+    },
+    "prompt-iteration-and-diagnostics": {
+        "repo": "0xhughs/director-skills",
+        "path": "skills/prompt-iteration-and-diagnostics",
+        "commit": "35ca0a2b4cd55b0668aa9ea0f40273324b774bb4",
+        "hash": "ea7119e1a74bb88441788b016a421a6956ecf80ab96d27587cd3a47d347b7db7",
+        "files": 14
+    },
+    "shotlist-and-visual-breakdown": {
+        "repo": "0xhughs/director-skills",
+        "path": "skills/shotlist-and-visual-breakdown",
+        "commit": "35ca0a2b4cd55b0668aa9ea0f40273324b774bb4",
+        "hash": "37c70fe0f09f577be20f7b746030489668d26435df9f813af4a2b87976a369ff",
+        "files": 12
+    },
+    "character-turnaround-sheet": {
+        "repo": "xiongxianzhu/xskills",
+        "path": "skills/ai-drama/character-turnaround-sheet",
+        "commit": "c49aad8f76e2f60fa56fa4bd13165f2b2a6e2cc4",
+        "hash": "178032d8476489d4b143de3cb9423c178fa6b3dff2a3664863b7806f0e80c06f",
+        "files": 5
+    },
+    "color-script": {
+        "repo": "Benitoow/cinema-skills",
+        "path": "skills/color-script",
+        "commit": "b3d96caaf90729f086ce8bfa96654f40fd98e4e5",
+        "hash": "93374e27e428021c7e516e76e6d3845b612da21e4176000f6d230cad42b49c14",
+        "files": 2
+    },
+    "cut-list": {
+        "repo": "Benitoow/cinema-skills",
+        "path": "skills/cut-list",
+        "commit": "b3d96caaf90729f086ce8bfa96654f40fd98e4e5",
+        "hash": "7d38440cd24e919785c5c85154d3f3019b83b6143175745f8459cca592196868",
+        "files": 2
+    }
+}

@@ -1,9 +1,10 @@
+import { cleanupOptions, cleanupLabel, type Cleanup } from "./use-skill-cleanup";
 import { Button, Input, Skeleton, Tree, Tooltip } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import type { DataNode } from "antd/es/tree";
-import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2, FileImage, FileText, Folder, FolderOpen, Heart, Pencil, Plus, RefreshCw, Users } from "lucide-react";
+import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2, FileImage, FileText, Folder, FolderOpen, Heart, Pencil, Plus, RefreshCw, Trash2, PackageMinus, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,7 +17,7 @@ import { getSkillFile, listSkillFiles, skillFileRawURL, type Skill, type SkillCa
 
 type PreviewMode = "preview" | "source";
 
-export function SkillDetailModal({ skill, loading, mutating, categories, onClose, onAdd, onLike, onEdit, onSync, fileOnly = false }: { skill: Skill | null; loading: boolean; mutating: boolean; categories: SkillCategory[]; onClose: () => void; onAdd: (skill: Skill) => void; onLike: (skill: Skill) => void; onEdit: (skill: Skill) => void; onSync: (skill: Skill) => void; fileOnly?: boolean }) {
+export function SkillDetailModal({ skill, loading, mutating, categories, onClose, onAdd, onCleanup, onLike, onEdit, onSync, fileOnly = false }: { skill: Skill | null; loading: boolean; mutating: boolean; categories: SkillCategory[]; onClose: () => void; onAdd: (skill: Skill) => void; onCleanup: (skill: Skill, operation: Cleanup) => void; onLike: (skill: Skill) => void; onEdit: (skill: Skill) => void; onSync: (skill: Skill) => void; fileOnly?: boolean }) {
     const [files, setFiles] = useState<SkillPackageFile[]>([]);
     const [filesLoading, setFilesLoading] = useState(false);
     const [filesError, setFilesError] = useState("");
@@ -108,7 +109,8 @@ export function SkillDetailModal({ skill, loading, mutating, categories, onClose
                             {skill.sourceType === "github" && skill.isOwner ? <Tooltip title={skill.syncError || "从 GitHub 检查并同步最新提交"}><Button loading={mutating} icon={<RefreshCw className="size-4" />} onClick={() => onSync(skill)}>同步</Button></Tooltip> : null}
                             {skill.isOwner ? <Button icon={<Pencil className="size-4" />} onClick={() => onEdit(skill)}>编辑</Button> : null}
                             <Button loading={mutating} icon={<Heart className={`size-4 ${skill.isLike ? "fill-current text-rose-500" : ""}`} />} onClick={() => onLike(skill)}>{skill.isLike ? "已收藏" : "收藏"}</Button>
-                            <Button type={skill.isAdded ? "default" : "primary"} loading={mutating} icon={skill.isAdded ? <Check className="size-4" /> : <Plus className="size-4" />} onClick={() => onAdd(skill)}>{skill.isAdded ? "已启用" : "启用技能"}</Button>
+                            <Button type={skill.isAdded ? "default" : "primary"} loading={mutating} icon={skill.isAdded ? <Check className="size-4" /> : <Plus className="size-4" />} onClick={() => onAdd(skill)}>{skill.isInstalled === false ? "重新安装" : skill.isAdded ? "已启用" : "启用技能"}</Button>
+                            {cleanupOptions(skill).map(op => <Button key={op} aria-label={cleanupLabel[op]} icon={op === "delete" ? <Trash2 size={15}/> : <PackageMinus size={15}/>} danger={op === "delete"} disabled={mutating} onClick={() => onCleanup(skill, op)}>{cleanupLabel[op]}</Button>)}
                         </div> : null}
                     </header>
 
@@ -174,7 +176,7 @@ function SkillFilePreview({ skill, file, content, mode, filePaths, onNavigate }:
     return <pre className="skill-package-source"><code>{content.content}</code></pre>;
 }
 
-function SkillMarkdown({ source, currentPath, filePaths, onNavigate }: { source: string; currentPath: string; filePaths: Set<string>; onNavigate: (path: string) => void }) {
+export function SkillMarkdown({ source, currentPath, filePaths, onNavigate, localOnly = false }: { localOnly?: boolean; source: string; currentPath: string; filePaths: Set<string>; onNavigate: (path: string) => void }) {
     const navigate = (event: MouseEvent<HTMLAnchorElement>, href?: string) => {
         const target = resolveSkillPath(currentPath, href || "");
         if (!target || !filePaths.has(target)) return;
@@ -186,10 +188,17 @@ function SkillMarkdown({ source, currentPath, filePaths, onNavigate }: { source:
             <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
-                    a: ({ children, href }) => <a href={href} target={isExternalURL(href) ? "_blank" : undefined} rel={isExternalURL(href) ? "noreferrer" : undefined} onClick={(event) => navigate(event, href)}>{children}</a>,
+                    a: ({ children, href }) => {
+                        const external = isExternalURL(href);
+                        if (localOnly && !/^https?:\/\//i.test(href || "") && !filePaths.has(resolveSkillPath(currentPath, href || ""))) {
+                            return <span>{children}</span>;
+                        }
+                        return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined}
+                            onClick={(event) => navigate(event, href)}>{children}</a>;
+                    },
                     table: ({ children }) => <div className="skill-package-table-wrap"><table>{children}</table></div>,
                     img: ({ src, alt }) => {
-                        if (isExternalURL(src)) return <img src={src} alt={alt || ""} loading="lazy" />;
+                        if (!localOnly && isExternalURL(src)) return <img src={src} alt={alt || ""} loading="lazy" />;
                         const target = resolveSkillPath(currentPath, src || "");
                         if (target && filePaths.has(target)) return <button type="button" className="skill-package-inline-file" onClick={() => onNavigate(target)}><FileImage className="size-4" />{alt || target}</button>;
                         return <span className="skill-package-inline-missing">{alt || src || "图片"}</span>;

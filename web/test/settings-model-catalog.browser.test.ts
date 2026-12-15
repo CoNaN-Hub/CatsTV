@@ -38,6 +38,15 @@ beforeAll(async () => {
         if (path === "/api/assistant/ui-session") return Response.json({ code: 0, data: { token: `test-${++uiSessions}`, expiresAt: new Date(Date.now() + 60000).toISOString() } });
         if (path.startsWith("/api/assistant/local-creation/providers/")) {
             const provider = path.split("/").at(-1);
+            if (provider === "video-options") return Response.json({ code: 0, data: path.includes("/lovart/")
+                ? { ratios: ["16:9"], resolutions: ["4k"], durations: [5, 10] }
+                : { ratios: ["9:16"], resolutions: ["720p"], durations: [4, 6] } });
+            if (provider === "lovart" || provider === "dreamina") return Response.json({ code: 0, data: {
+                ...(provider === "lovart" ? { audioModels: ["mureka/song", "seed"], audioTools: { "mureka/song": ["music"], seed: ["soundEffect"] } } : {}),
+                connected: true, videoModels: ["shared-video"], imageModels: ["shared-image"],
+            } });
+            if (provider === "libtv") return Response.json({ code: 0, data: { audioConnected: true, audioModels: ["Seed Audio 1.5"], audioTools: { "Seed Audio 1.5": ["music","speech","soundEffect"] } } });
+            if (provider === "google-flow") return Response.json({ code: 0, data: { audioConnected: true, audioModels: ["Lyria"] } });
             if (provider === "gemini-web" && rejectGeminiToken) {
                 const token = request.headers.get("X-Beeftv-Ui-Session");
                 rejectedGeminiToken ??= token;
@@ -156,3 +165,51 @@ test("an open model catalog refreshes a session rejected after the local backend
         await page.close();
     }
 }, 15000);
+
+test("external media defaults keep the chosen channel per kind after reload and reset independently", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4500);
+    try {
+        await page.goto(server.url.toString());
+        const select = async (section: string, channel: string) => {
+            await page.getByRole("button", { name: section, exact: true }).click();
+            const group = page.getByRole("region", { name: channel, exact: true });
+            await group.getByRole("button", { name: "设为默认" }).click();
+            await group.getByText("对话默认 ✓").waitFor();
+        };
+        await select("image", "Gemini 网页");
+        await select("video", "即梦 CLI");
+        await page.getByRole("button", { name: "高级设置：渠道默认" }).click();
+        await page.getByLabel("即梦视频时长").selectOption("6");
+        await page.keyboard.press("Escape");
+        await select("video", "Lovart");
+        await page.getByRole("button", { name: "高级设置：渠道默认" }).click();
+        await page.getByLabel("时长（秒）").selectOption("10");
+        await page.getByLabel("画幅", { exact:true }).selectOption("16:9");
+        await page.getByLabel("分辨率", { exact:true }).selectOption("4k");
+        await page.keyboard.press("Escape");
+        await select("music", "Flow Music");
+        const catalog = page.getByRole("region", { name: "Lovart", exact: true });
+        await catalog.getByText("mureka/song").first().waitFor();
+        expect(await catalog.getByText("seed", { exact: true }).isVisible()).toBe(false);
+        await catalog.getByText("全部音频模型（2）").click();
+        await catalog.getByText("seed", { exact: true }).waitFor();
+        expect(await catalog.getByRole("button", { name: "设为默认" }).count()).toBe(0);
+        await select("soundEffect", "LibTV");
+        await select("speech", "LibTV");
+        await page.reload();
+        const defaults = async () => JSON.parse(await page.getByLabel("对话默认值").innerText());
+        expect(await defaults()).toEqual({
+            image: { model: "local-gemini-web::Nano Banana 3" },
+            video: { model: "local-lovart::shared-video", durationSeconds: 10, resolution: "4k", size: "16:9" },
+            music: { model: "local-google-flow::Lyria" },
+            speech: { model: "local-libtv::Seed Audio 1.5" },
+            soundEffect: { model: "local-libtv::Seed Audio 1.5" },
+        });
+        await page.getByRole("button", { name: "video", exact: true }).click();
+        await page.getByRole("button", { name: "恢复自动" }).click();
+        expect(Object.keys(await defaults())).toEqual(["image", "music", "soundEffect", "speech"]);
+    } finally {
+        await page.close();
+    }
+}, 20000);

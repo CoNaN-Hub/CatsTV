@@ -90,3 +90,34 @@ func TestNonOwnerCanDisableAndReenableInstalledSkillsAndKeepInMineScope(t *testi
 		t.Fatalf("re-enable private non-owned skill failed: item=%+v err=%v", onItem, err)
 	}
 }
+
+func TestUninstallRetainsOwnerPackageUntilDelete(t *testing.T) {
+	s, _ := agentSkillFixture(t)
+	pin := installAgentSkill(t, s, map[string]string{"SKILL.md": "# Test\n\nInstructions here."})
+	if err := s.UninstallSkill("owner", pin.SkillID); err != nil {
+		t.Fatal(err)
+	}
+	item, err := s.SkillDetail("owner", pin.SkillID)
+	if err != nil || item.IsAdded || item.IsInstalled {
+		t.Fatal(item, err)
+	}
+	if _, err := s.AgentVersion("owner", pin); err == nil {
+		t.Fatal("uninstalled skill still selectable")
+	}
+	if _, err := s.SkillPackageFile("owner", pin.SkillID, "SKILL.md"); err != nil {
+		t.Fatal(err)
+	}
+	item, err = s.SetSkillAdded("owner", pin.SkillID, true)
+	if err != nil || !item.IsInstalled || !item.IsAdded || item.VersionID != pin.VersionID {
+		t.Fatal(item, err)
+	}
+	if err := s.DeleteSkill("other", pin.SkillID); err == nil {
+		t.Fatal("non-owner delete")
+	}
+	if err := s.DeleteSkill("owner", pin.SkillID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SkillDetail("owner", pin.SkillID); err == nil {
+		t.Fatal("deleted skill retained")
+	}
+}

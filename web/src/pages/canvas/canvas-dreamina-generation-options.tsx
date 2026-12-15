@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getModelOptions } from "@/services/api/local-creation";
 import type { CanvasCreationSettings } from "@/types/canvas";
 
 type Props = {
@@ -26,7 +28,16 @@ export function dreaminaGenerationFields(kind: Props["kind"], model = "") {
 }
 
 export function CanvasDreaminaGenerationOptions({ kind, settings, onChange }: Props) {
-    const { ratios, sizes, maximum } = dreaminaGenerationFields(kind, settings.model);
+    const model = settings.model || "";
+    const query = useQuery({
+        queryKey: ["model-options", "dreamina", kind, model], staleTime: 300_000, retry: 1,
+        queryFn: ({ signal }) => getModelOptions("dreamina", kind, model, signal),
+    });
+    const preset = dreaminaGenerationFields(kind, model);
+    const ratios = query.data?.ratios?.length ? query.data.ratios : preset.ratios;
+    const sizes = query.data?.resolutions?.length ? query.data.resolutions : preset.sizes;
+    const durations = query.data?.durations?.length ? query.data.durations :
+        Array.from({ length: preset.maximum - 3 }, (_, index) => index + 4);
     return <>
         <label>画幅<select aria-label="即梦画幅" value={settings.ratio || ""} onChange={event => onChange({ ...settings, ratio: event.target.value || undefined })}>
             <option value="">渠道默认</option>{ratios.map(value => <option key={value}>{value}</option>)}
@@ -37,8 +48,10 @@ export function CanvasDreaminaGenerationOptions({ kind, settings, onChange }: Pr
         </select></label>
         {kind === "video" && <label>时长<select aria-label="即梦视频时长" value={settings.durationSeconds || ""}
             onChange={event => onChange({ ...settings, durationSeconds: Number(event.target.value) || undefined })}>
-            <option value="">渠道默认</option>{Array.from({ length: maximum - 3 }, (_, index) => index + 4).map(seconds =>
+            <option value="">渠道默认</option>{durations.map(seconds =>
                 <option value={seconds} key={seconds}>{seconds} 秒</option>)}
         </select></label>}
+        {!query.isFetching && (!query.data?.ratios?.length || !query.data.resolutions?.length || (kind === "video" && !query.data.durations?.length)) &&
+            <p className="canvas-native-settings-note">即梦 CLI 未返回的规格使用预设。<button type="button" onClick={() => void query.refetch()}>重新读取</button></p>}
     </>;
 }

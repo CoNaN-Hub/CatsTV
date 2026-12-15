@@ -136,6 +136,37 @@ PATCHES["toolVisionModels-Mg7pUZbz.js"].extend([
 ])
 PATCHES["CutoutRepairWorkspace-DJ69WElK.js"] = [
     ("LLM 识别目标 · GPT 抠图补图 · 分层 PSD", "识别目标 · 抠图补图 · 分层 PSD"),
+    ('v=U.find(r=>r.id===s?.imageModelId),z=ae.find(r=>r.id===s?.chatModelId),w=_e(v?.id||"",s||void 0)',
+     f'[selection,changeModel,canSetSize]={GLOBAL}.useEditModels(u,s,C,U,ae,B),v=U.find(r=>r.id===selection.imageModelId),z=ae.find(r=>r.id===selection.chatModelId),w=_e(v?.id||"",selection)'),
+    ('g=r=>{B.current||C(a=>a&&{...a,...r})},S=r=>', 'g=changeModel,S=r=>'),
+    ('value:s?.chatModelId||"",models:ae', 'value:selection.chatModelId,models:ae'),
+    ('value:s?.imageModelId||"",models:U', 'value:selection.imageModelId,models:U'),
+    ('onSelect:r=>g({chatModelId:r}),disabled:m||!s', 'onSelect:r=>g({chatModelId:r}),disabled:m||!ae.length'),
+    ('onSelect:we,disabled:m||!s', 'onSelect:we,disabled:m||!U.length'),
+    ('platformGroup:s.chatGroup,modelId:z.id', 'platformGroup:selection.chatGroup,modelId:z.id'),
+    ('platformGroup:s.imageGroup,modelId:v.id', 'platformGroup:selection.imageGroup,modelId:v.id'),
+    ('s?.imageModelId||T.imageModelId', 'selection.imageModelId||T.imageModelId'),
+    ('s?.chatModelId||T.chatModelId', 'selection.chatModelId||T.chatModelId'),
+    ('w.resolutions.length>0&&e.jsx(Ae,{scopeId:"cutout-repair"', 'canSetSize&&w.resolutions.length>0&&e.jsx(Ae,{scopeId:"cutout-repair"'),
+    ('imageGroup:s?.imageGroup||T.imageGroup,chatGroup:s?.chatGroup||T.chatGroup,imageResolution:s?.imageResolution,imageQuality:s?.imageQuality',
+     'imageGroup:selection.imageGroup||T.imageGroup,chatGroup:selection.chatGroup||T.chatGroup,imageResolution:selection.imageResolution,imageQuality:selection.imageQuality'),
+]
+PATCHES["LocalEditWorkspace-CrHKya9b.js"] = [
+    ('I=ue.find(s=>s.id===t?.imageModelId),D=me.find(s=>s.id===t?.chatModelId),Ae=I?.resolutions?.length?I.resolutions:$e(t?.imageModelId||"")',
+     f'[selection,changeModel,canSetSize]={GLOBAL}.useEditModels(l,t,b,ue,me,w),I=ue.find(s=>s.id===selection.imageModelId),D=me.find(s=>s.id===selection.chatModelId),Ae=I?.resolutions?.length?I.resolutions:$e(selection.imageModelId)'),
+    ('X=s=>{w.current||b(r=>r&&{...r,...s})},he=s=>', 'X=changeModel,he=s=>'),
+    ('const p=J.current,x={version:1,id:f,name:Y,source:L', 'const p=J.current||selection,x={version:1,id:f,name:Y,source:L'),
+    ('value:t?.chatModelId||"",models:me', 'value:selection.chatModelId,models:me'),
+    ('value:t?.imageModelId||"",models:ue', 'value:selection.imageModelId,models:ue'),
+    ('onSelect:s=>X({chatModelId:s}),disabled:!!i||!t', 'onSelect:s=>X({chatModelId:s}),disabled:!!i||!me.length'),
+    ('const r=$e(s);X({imageModelId:s,resolution:r.includes(t?.resolution||"")?t.resolution:r[0]||"2K"})},disabled:!!i||!t',
+     'const available=ue.find(model=>model.id===s)?.resolutions,r=available?.length?available:$e(s);X({imageModelId:s,resolution:r.includes(selection.resolution)?selection.resolution:r[0]||"2K"})},disabled:!!i||!ue.length'),
+    ('platformGroup:t.chatGroup,modelId:D.id', 'platformGroup:selection.chatGroup,modelId:D.id'),
+    ('platformGroup:t.imageGroup,modelId:I.id', 'platformGroup:selection.imageGroup,modelId:I.id'),
+    ('uiResolution:t.resolution', 'uiResolution:selection.resolution'),
+    ('e.jsx(ve,{scopeId:"local-edit",dropdownType:"resolution",', 'canSetSize&&e.jsx(ve,{scopeId:"local-edit",dropdownType:"resolution",'),
+    ('dropdownType:"resolution",value:t?.resolution||"2K"', 'dropdownType:"resolution",value:selection.resolution||"2K"'),
+    ('onSelect:s=>X({resolution:s}),disabled:!!i||!t', 'onSelect:s=>X({resolution:s}),disabled:!!i||!I'),
 ]
 
 # Three workspaces use the same extraction API but build independent selectors.

@@ -9,7 +9,7 @@ import { channelValidationError, isChannelReady } from "./channel-settings-pane"
 import { isModelCatalogKeyPreset } from "./settings-model-catalog-config";
 
 const AccountSettingsModal = lazy(() => import("@/components/account-settings/account-settings-modal").then(({ AccountSettingsModal }) => ({ default: AccountSettingsModal })));
-const configSections = ["general", "channels", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "audio", "canvas-features", "network"] as const;
+const configSections = ["general", "channels", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "soundEffect", "speech", "canvas-features", "network"] as const;
 type ConfigSectionKey = typeof configSections[number];
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {
@@ -22,7 +22,7 @@ export default function SettingsPage() {
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const [invalidChannelId, setInvalidChannelId] = useState<string>();
-    const requestedSection = searchParams.get("section");
+    const requestedSection = searchParams.get("section") === "audio" ? "speech" : searchParams.get("section");
     const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
     const activeSection = isConfigSection(requestedSection) ? requestedSection : "channels";
     const config = useConfigStore((state) => state.config);

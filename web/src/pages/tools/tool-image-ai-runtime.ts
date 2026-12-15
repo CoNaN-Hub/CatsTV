@@ -60,6 +60,23 @@ export async function runToolImageEdit({ source, references = [], prompt, config
     const referenceError = !maskDataUrl && toolImageReferenceError(instruction, references.length + 1);
     if (referenceError) throw new Error(referenceError);
 
+    if (config.imageModel?.startsWith("tool-local:")) {
+        if (maskDataUrl) throw new Error("请选择支持蒙版编辑的模型");
+        const { submitAtelierGeneration, readAtelierGeneration } = await import("./atelier-ai/bridge");
+        const toolId = taskSource === "tool-product-composite" ? "product-composite" : "instruction-edit";
+        const options = { projectId: originCanvasId, signal, toolId };
+        report("正在提交改图任务…");
+        const task = await submitAtelierGeneration({
+            toolId, mode: "image", prompt: instruction, model: config.imageModel, images: [source, ...references],
+        }, options);
+        report("正在修改图片…");
+        const result = await readAtelierGeneration(task.id, options);
+        return result.images.map(({ blob, resourceId }) => {
+            if (!blob) throw new Error("无法读取渠道返回的图片");
+            const ext = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/webp" ? "webp" : "png";
+            return { kind: "image" as const, resourceId, file: new File([blob], `改图.${ext}`, { type: blob.type }) };
+        });
+    }
     const orderedImages = [toolImageReference(source, sourceNodeId), ...references.map((reference) => toolImageReference(reference))];
     const mask: ReferenceImage | undefined = maskDataUrl ? {
         id: createClientId(), name: "mask.png", type: "image/png", dataUrl: maskDataUrl,

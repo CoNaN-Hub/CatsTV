@@ -59,11 +59,30 @@ func TestBuiltInAgentPreparesPrivateDraftButCannotUploadOrSubmit(t *testing.T) {
 	if string(replayRaw) != string(raw) {
 		t.Fatal("retry duplicated private draft")
 	}
+	draftArgs["instruction"] = "# Method\nSee references/plan.md"
+	draftArgs["refs"] = []skills.DraftReference{{Path: "references/plan.md", Body: "See absent.md"}}
+	if _, err := run("skill.draft", "broken", draftArgs); err == nil {
+		t.Fatal("missing reference accepted")
+	}
+	draftArgs["refs"] = []skills.DraftReference{{Path: "references/plan.md", Body: "Scene checklist"}}
+	multi, err := run("skill.draft", "multi", draftArgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(multi.Result)
+	var saved skills.SkillItem
+	if json.Unmarshal(b, &saved) != nil || !saved.IsPrivate {
+		t.Fatal(string(b))
+	}
+	bundle, err := env.service.SkillsDomain().SkillPackageBundle(owner.ID, saved.SkillID)
+	if err != nil || len(bundle.Files) != 2 {
+		t.Fatal(bundle, err)
+	}
 	prepared, e := run("skill.publish.prepare", "prepare-1", map[string]any{"canvasId": env.canvasID, "skillId": draft.SkillID, "publicationTarget": "new", "metadata": map[string]any{"license": "CC0-1.0", "requirements": []string{}}})
 	if e != nil {
 		t.Fatal(e)
 	}
-	b, _ := json.Marshal(prepared.Result)
+	b, _ = json.Marshal(prepared.Result)
 	var envelope struct {
 		Plan skills.PublishPlan `json:"plan"`
 	}

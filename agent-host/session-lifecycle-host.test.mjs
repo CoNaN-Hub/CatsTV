@@ -486,7 +486,9 @@ test('真实宿主：本机媒体偏好只为当轮模型提供类型，历史�
       expect(JSON.stringify(payload)).not.toContain('private-');
       return payload.messages.filter(item => ['system', 'developer'].includes(item.role)).map(item => item.content).join('\n');
     };
-    const first = await turn('native1', '做一张海报并生成配音', { image, audio });
+    const mixed = { image, audio, music: { model: 'local-google-flow::private-music' }, soundEffect: { model: 'local-libtv::private-effect' }, speech: audio };
+    const first = await turn('native1', '做一张海报并生成配音、配乐、音效', mixed);
+    expect(first).toContain('【背景音乐】【音效】【配音】');
     expect(first).toContain('本轮本机媒体类型为 image、audio');
     expect(first).toContain('只用 canvas_nodes_create');
     const second = await turn('native2', '视频文案怎么写？只讨论', { video });
@@ -495,7 +497,7 @@ test('真实宿主：本机媒体偏好只为当轮模型提供类型，历史�
     expect(await turn('native3', '改一下文案')).not.toContain('本轮本机媒体类型为');
     await restart();
     const history = (await api(`/history?canvasId=${canvasId}`)).payload;
-    expect(history.turns.map(item => item.nativeMedia)).toEqual([{ image, audio }, { video }, undefined]);
+    expect(history.turns.map(item => item.nativeMedia)).toEqual([mixed, { video }, undefined]);
   }, {}, { canvasId, slowFirstModel: false });
 }, 30000);
 

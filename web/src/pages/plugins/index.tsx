@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { applicationSearch } from "@/pages/applications/navigation";
-import { formatCatalogCopy } from "@/lib/product-brand";
+import { formatCatalogCopy, pluginGuide } from "@/lib/product-brand";
 import { createMarketView } from "../../../../plugin-packages/beeftv-plugin-market/client/index.js";
 import { installedPlugins } from "./installed-plugins";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -49,6 +49,7 @@ const surfaceLabels: Record<string, string> = {
 const marketId = "beeftv-plugin-market";
 type MarketView = React.ComponentType<PluginCenterSectionProps & {
     formatCatalogCopy?: typeof formatCatalogCopy;
+    pluginGuide?: typeof pluginGuide;
     actions?: React.ReactNode;
     onManagePlugin?: (id: string) => void;
 }> & { marketCatalogVersion?: number };
@@ -249,7 +250,7 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
         : extraSections.find(entry => sectionKey(entry) === selectedSection);
     const sectionView: MarketView | undefined = activeSection?.payload.component;
     // 仅对已激活的旧市场使用随包视图。新版热更新和第三方扩展仍由各自的插件渲染。
-    const SectionView = mode === "plugins" && sectionView && (sectionView.marketCatalogVersion ?? 0) < 3
+    const SectionView = mode === "plugins" && sectionView && (sectionView.marketCatalogVersion ?? 0) < 4
         ? bundledMarket : sectionView;
     const managePlugin = (id: string) => {
         setSelectedSection("all");
@@ -307,7 +308,7 @@ export default function PluginsCatalog({ mode = "builtin", query = "", clearSear
                         RegistrySelect={Select}
                         Card={PluginCard}
                         Button={Button}
-                        {...(mode === "plugins" ? { search: { value: query, onClear: clearSearch }, actions: addPlugin, onManagePlugin: managePlugin, formatCatalogCopy } : {})}
+                        {...(mode === "plugins" ? { search: { value: query, onClear: clearSearch }, actions: addPlugin, onManagePlugin: managePlugin, formatCatalogCopy, pluginGuide } : {})}
                         installedPlugins={registeredPlugins}
                         pluginStates={pluginStates}
                         reloadPlugins={reloadBackendPlugins}

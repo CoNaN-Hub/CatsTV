@@ -399,8 +399,12 @@
         flex: 0 0 auto;
     }
 
-    .canvas-resource-inline-at {
-        opacity: 0.9;
+    .canvas-resource-inline-mention:where(:not(.is-skill, .is-node, .is-invalid)) {
+        color: #075fd1;
+    }
+
+    html.dark .canvas-resource-inline-mention:where(:not(.is-skill, .is-node, .is-invalid)) {
+        color: #58b5ff;
     }
 
     .canvas-resource-inline-mention.is-skill {

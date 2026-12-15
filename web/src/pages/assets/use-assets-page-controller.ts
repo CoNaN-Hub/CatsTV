@@ -52,7 +52,8 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     const folderApi = usesWorkspaceAssetFolderApi();
     const [keyword, setKeyword] = useState("");
     const [kindFilter, setKindFilter] = useState<AssetKind | "all">("all");
-    const categoryFilter = "all";
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
+    const categoryFilter = favoritesOnly ? "favorites" : "all";
     const [folderFilter, setFolderFilter] = useState<AssetFolderFilter>("all");
     const [projectFilter, setProjectFilter] = useState("all");
     const [page, setPage] = useState(1);
@@ -130,6 +131,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     const filteredAssets = useMemo(() => {
         const query = keyword.trim().toLowerCase();
         return validAssets.filter((asset) => {
+            if (favoritesOnly && !asset.metadata?.favorite) return false;
             if (projectFilter !== "all" && workspaceAssetProjectLabel(asset) !== projectFilter) return false;
             if (kindFilter !== "all" && asset.kind !== kindFilter) return false;
             if (folderFilter.startsWith("builtin:") && (asset.folderId || asset.category !== folderFilter.slice(8))) return false;
@@ -138,7 +140,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
             if (!query) return true;
             return assetSearchText(asset).includes(query);
         });
-    }, [validAssets, keyword, kindFilter, folderFilter, projectFilter]);
+    }, [validAssets, keyword, kindFilter, folderFilter, projectFilter, favoritesOnly]);
 
     const assetPageQuery = useQuery({
         queryKey: assetLibraryQueryKey(page, pageSize, "library", kindFilter, categoryFilter, folderFilter, projectFilter, debouncedKeyword),
@@ -147,6 +149,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
             pageSize,
             status: "active",
             personal: true,
+            favorite: favoritesOnly || undefined,
             kind: kindFilter === "all" ? undefined : kindFilter,
             category: folderFilter.startsWith("builtin:") ? folderFilter.slice(8) as AssetCategory : undefined,
             folderId: folderFilter !== "all" && folderFilter !== "uncategorized" && !folderFilter.startsWith("builtin:") ? folderFilter : undefined,
@@ -161,7 +164,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     const builtinCountsQuery = useQuery({
         queryKey: [...assetFolderQueryKey(), "builtin-folder-counts"],
         queryFn: async ({ signal }) => {
-            const counts = await Promise.all((["character", "environment", "prop"] as const).map(async (category) => {
+            const counts = await Promise.all((["character", "environment", "prop", "other"] as const).map(async (category) => {
                 const result = await loadAssetLibraryPage({ page: 1, pageSize: 1, status: "active", personal: true, category, uncategorized: true, signal });
                 return [category, result.total] as const;
             }));
@@ -171,7 +174,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     });
     const builtinFolderCounts = canonicalReads
         ? builtinCountsQuery.data || {}
-        : Object.fromEntries((["character", "environment", "prop"] as const).map((category) => [category, validAssets.filter((asset) => !asset.folderId && asset.category === category).length]));
+        : Object.fromEntries((["character", "environment", "prop", "other"] as const).map((category) => [category, validAssets.filter((asset) => !asset.folderId && asset.category === category).length]));
 
     const historyQuery = useQuery({
         queryKey: assetLibraryQueryKey("history", historyPage, historyKind, debouncedHistoryKeyword),
@@ -244,7 +247,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const totalAssets = canonicalReads && assetPageQuery.isError ? 0 : remoteReady ? Math.max(0, assetPageQuery.data?.total ?? 0) : filteredAssets.length;
-    const hasNarrowingFilters = kindFilter !== "all" || folderFilter !== "all" || Boolean(debouncedKeyword) || projectFilter !== "all";
+    const hasNarrowingFilters = favoritesOnly || kindFilter !== "all" || folderFilter !== "all" || Boolean(debouncedKeyword) || projectFilter !== "all";
     const libraryEmpty = remoteReady
         ? totalAssets === 0 && visibleAssets.length === 0 && !hasNarrowingFilters
         : validAssets.length === 0 && totalAssets === 0;
@@ -283,7 +286,9 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
 
     const folderSelectOptions = useMemo(() => [
         { label: "不指定分类", value: "" },
-        ...ASSET_CATEGORY_OPTIONS.filter((item) => ["character", "environment", "prop"].includes(item.value)).map((item) => ({ label: item.label, value: `builtin:${item.value}` })),
+        ...ASSET_CATEGORY_OPTIONS.filter((item) => ["character", "environment", "prop", "other"].includes(item.value)).map((item) => ({ label: item.label, value: `builtin:${item.value}` })),
+        ...["主体", "AI角色库", "风格"].filter(name => !folders.some(folder => folder.name === name))
+            .map(name => ({ label: name, value: "preset:" + name })),
         ...folders.map((folder) => ({ label: folder.name, value: folder.id })),
     ], [folders]);
 
@@ -317,10 +322,21 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
         ]);
     };
 
+    async function resolveFolder(value: string) {
+        if (!value.startsWith("preset:")) return value;
+        const name = value.slice(7);
+        const existing = (await listWorkspaceAssetFolders()).find(folder => folder.name === name);
+        const folder = existing ?? await createWorkspaceAssetFolder(name);
+        if (!folderApi) setLocalFolders(await listWorkspaceAssetFolders());
+        else await foldersQuery.refetch();
+        setFolderFilter(current => current === value ? folder.id : current);
+        return folder.id;
+    }
+
     const uploadFiles = async (files: File[], folderId: string) => {
         const hideLoading = message.loading(assetUploadLoadingCopy(), 0);
         try {
-            const result = await uploadWorkspaceAssetFiles(files, folderId);
+            const result = await uploadWorkspaceAssetFiles(files, await resolveFolder(folderId));
             if (result.persistenceError) message.warning(localSavedRemotePendingMessage("部分素材已保存在本地", result.persistenceError));
             else if (result.completed) message.success(`已上传 ${result.completed} 个素材`);
             if (result.failed) message.error(`${result.failed} 个素材上传失败`);
@@ -415,6 +431,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
     const moveSelectedAssetsToFolder = async (assetIds: string[], folderId: string) => {
         if (!assetIds.length) return;
         try {
+            folderId = await resolveFolder(folderId);
             if (folderId.startsWith("builtin:")) {
                 for (const id of assetIds) {
                     const asset = validAssets.find((item) => item.id === id);
@@ -441,6 +458,15 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
         } catch (error) {
             message.error(error instanceof Error ? error.message : "移动素材失败");
         }
+    };
+
+    const toggleFavorite = async (asset: LibraryAsset) => {
+        const metadata = { ...asset.metadata, favorite: !asset.metadata?.favorite };
+        try {
+            updateAsset(asset.id, { metadata });
+            await persistWorkspaceAssetLink({ asset: { ...asset, metadata } as Asset });
+            await invalidateAssetLibrary();
+        } catch { message.error("收藏状态保存失败"); }
     };
 
     const renameAsset = async (asset: LibraryAsset, nextTitle: string) => {
@@ -548,6 +574,10 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
 
     return {
         sourceTab,
+        favoritesOnly,
+        setFavoritesOnly,
+        toggleFavorite,
+        favoriteCount: remoteReady ? assetPageQuery.data?.favoriteTotal : validAssets.filter(a => a.metadata?.favorite).length,
         assetUploadInputRef,
         modelUploadInputRef,
         assetArchiveInputRef,

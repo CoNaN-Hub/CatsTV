@@ -1,4 +1,4 @@
-import { formatCatalogCopy, PRODUCT_NAME } from "@/lib/product-brand";
+import { formatCatalogCopy, pluginGuide, PRODUCT_NAME } from "@/lib/product-brand";
 import { Modal, Upload } from "antd";
 import { AlertTriangle, CloudUpload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -87,7 +87,7 @@ export function UploadPluginModal({ open, onClose, onUpload }: UploadPluginModal
                         >
                             <CloudUpload className="plugin-upload-dropzone-icon" />
                             <p className="ant-upload-text">{isDraggingPlugin ? "释放文件以上传插件" : "点击选择插件文件，也可拖拽到此处"}</p>
-                            <p className="ant-upload-hint">支持 .beeftv-plugin 包或 npm 打出的 .tgz 包 · 大小不超过 48 MiB</p>
+                            <p className="ant-upload-hint">支持本地插件包或 npm 打出的 .tgz 包 · 大小不超过 48 MiB</p>
                         </Upload.Dragger>
                     </div>
                     <div className="plugin-upload-notice">
@@ -143,7 +143,7 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }
                     <div className="plugin-details-sections">
                     <details>
                         <summary>使用说明</summary>
-                        <PluginMarkdown className="plugin-details-document" source={getPluginDocumentation(plugin.manifest)} />
+                        <PluginMarkdown className="plugin-details-document" source={pluginGuide(plugin.manifest.id, getPluginDocumentation(plugin.manifest))} />
                     </details>
                     <details>
                         <summary>权限与能力</summary>
@@ -156,7 +156,7 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }
                     <details>
                         <summary>插件与高级信息</summary>
                         <dl>
-                            <div><dt>插件 ID</dt><dd>{plugin.manifest.id}</dd></div>
+                            {!/^beeftv-/i.test(plugin.manifest.id) && <div><dt>插件 ID</dt><dd>{plugin.manifest.id}</dd></div>}
                             <div><dt>功能类型</dt><dd>{capabilities.join("、") || "应用扩展"}</dd></div>
                             {management ? <div><dt>启停范围</dt><dd>{management.activationScope === "user" ? "当前用户" : "整个工作区"}</dd></div> : null}
                             <div><dt>信任依据</dt><dd>{plugin.manifest.trusted

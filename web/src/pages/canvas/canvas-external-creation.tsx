@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, InputNumber, Tabs } from "antd";
+import { Button, Checkbox, Input, Tabs } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createClientId } from "@/lib/client-id";
@@ -12,6 +12,7 @@ import type { CanvasWebProvider } from "./canvas-web-provider-handoff";
 import type { CanvasCreationSettings } from "@/types/canvas";
 import { localCreationConnected, localCreationModelLabel, localCreationModels, externalProviderLabel, flowTemplateProjectUrl, geminiFlowShotExplorer, isLocalMediaCLI, type ExternalCreationProvider } from "@/lib/creation-channels";
 import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
+import { ChannelModelOptions } from "./canvas-native-generation-settings";
 import { CanvasDreaminaGenerationOptions } from "./canvas-dreamina-generation-options";
 import "./canvas-external-creation.css";
 
@@ -260,7 +261,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
                 {kinds[provider].map(kind => <option key={kind} value={kind}>{kindLabel[kind]}</option>)}
             </select></label>
             {Boolean(models?.length) &&
-                <label>模型<select value={selectedModel} onChange={event => persistOptions({ ...options, model: event.target.value, resolution: undefined, durationSeconds: undefined })}>
+                <label>模型<select value={selectedModel} onChange={event => persistOptions({ ...options, model: event.target.value, modelParams: undefined, ratio: undefined, resolution: undefined, durationSeconds: undefined })}>
                     {provider !== "libtv" && <option value="">渠道默认模型</option>}{models.map(model => <option key={model} value={model}>{localCreationModelLabel(model, status)}</option>)}
                 </select></label>}
             {provider === "libtv" && options.kind === "audio" && <label>音色 ID<input aria-label="LibTV 音色 ID" maxLength={128}
@@ -269,10 +270,9 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
                 使用「{target?.title}」作首帧
             </Checkbox>}
             {flowTemplate && <p>{referenceNodeId ? `参考图 · ${target?.title}` : "请先在画布中选中一张已保存的参考图片。"}</p>}
-            {provider === "lovart" && options.kind === "video" && <label>时长（秒）
-                <InputNumber aria-label="Lovart 视频时长" precision={0} min={1} max={60} placeholder="模型默认"
-                    value={options.durationSeconds ?? null} onChange={value => persistOptions({ ...options, durationSeconds: value ?? undefined })} />
-            </label>}
+            {(provider === "lovart" || provider === "libtv") && (options.kind === "video" || options.kind === "image") &&
+                <ChannelModelOptions kind={options.kind} provider={provider} settings={{ ...options, model: selectedModel }}
+                    onChange={value => persistOptions({ ...options, ...value })} />}
             {provider === "dreamina" && (options.kind === "image" || options.kind === "video") &&
                 <CanvasDreaminaGenerationOptions kind={options.kind} settings={{ ...options, model: selectedModel }} onChange={value => persistOptions({ ...options, ...value })} />}
             {options.kind !== "text" && (provider === "codex" || (provider === "google-flow" && options.kind === "video")) && (

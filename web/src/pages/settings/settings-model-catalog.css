@@ -203,3 +203,15 @@
 .settings-external-model-list small {
     color: var(--muted-foreground);
 }
+
+.settings-chat-default {
+    display: flex;
+    gap: 8px 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+}
+.settings-chat-default small { color: var(--muted-foreground); }
+.settings-external-model-list li > span { flex: 1; min-width: 90px; }
+.settings-external-model-list li > button { margin-left: auto; }

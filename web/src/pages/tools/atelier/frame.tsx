@@ -1,3 +1,4 @@
+import { useToolChannelSignature } from "../atelier-ai/tool-channels";
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { useEffect, useRef, useState } from "react";
 import { Button, Select } from "antd";
@@ -77,8 +78,9 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
     const toolId = `atelier:${tool.id}`;
     const localModels = toolLocalModels(toolId);
     const config = useEffectiveToolConfig();
+    const channels = useToolChannelSignature();
     const connection = useRef<{ close(): void; refreshModels(): void; sendSource(source: ToolSource): Promise<void> }>(undefined);
-    useEffect(() => { connection.current?.refreshModels(); }, [config]);
+    useEffect(() => { connection.current?.refreshModels(); }, [config, channels]);
     useEffect(() => () => connection.current?.close(), []);
 
     const connect = async (frame: HTMLIFrameElement) => {

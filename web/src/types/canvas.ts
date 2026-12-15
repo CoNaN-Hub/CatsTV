@@ -240,8 +240,10 @@ export type CanvasImageHistoryItem = {
 };
 
 export type CanvasCreationSettings = {
+    modelParams?: Record<string, string>;
     firstFrame?: { jobId: string; resourceId: string };
     referenceNodeId?: string;
+    referenceResourceId?: string;
     flowProjectUrl?: string;
     model?: string;
     ratio?: string;

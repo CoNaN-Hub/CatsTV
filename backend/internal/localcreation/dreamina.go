@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,22 @@ func DreaminaStatus(ctx context.Context) (ProviderStatus, error) {
 		return status, nil
 	}
 	status.Available = true
+	var checks sync.WaitGroup
+	read := func(kind string, dst *[]string) {
+		help, err := dreaminaHelp(ctx, binary, "text2"+kind)
+		if err == nil {
+			*dst = dreaminaModels(help)
+		}
+	}
+	checks.Go(func() { read("image", &status.ImageModels) })
+	checks.Go(func() { read("video", &status.VideoModels) })
+	checks.Go(func() {
+		if help, err := dreaminaHelp(ctx, binary, "image2image"); err == nil && strings.Contains(help, "--images") {
+			status.ImageEditModels = dreaminaModels(help)
+		}
+	})
+	checks.Wait()
+	status.CatalogReady = len(status.ImageModels) > 0 && len(status.VideoModels) > 0
 	if _, err := dreaminaHelp(ctx, binary, "user_credit"); err != nil {
 		status.Detail = "当前即梦 CLI 无法查询登录状态。请更新到官方版本。"
 		return status, nil
@@ -53,11 +70,8 @@ func DreaminaStatus(ctx context.Context) (ProviderStatus, error) {
 	}
 	status.Credits, status.VIP = response.credit, response.vip
 	status.Detail = "即梦 CLI 已登录，可使用当前账号的文生图和文生视频。"
-	if help, err := dreaminaHelp(ctx, binary, "text2image"); err == nil {
-		status.ImageModels = dreaminaModels(help)
-	}
-	if help, err := dreaminaHelp(ctx, binary, "text2video"); err == nil {
-		status.VideoModels = dreaminaModels(help)
+	if len(status.ImageModels) == 0 || len(status.VideoModels) == 0 {
+		status.Detail = "即梦 CLI 已登录，部分模型目录未返回，请稍后刷新。"
 	}
 	status.Models = slices.Clone(status.ImageModels)
 	for _, model := range status.VideoModels {
@@ -77,6 +91,9 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 	switch req.Kind {
 	case "image":
 		command, resolutionFlag, defaultResolution = "text2image", "resolution_type", "2k"
+		if req.AssistantImages != nil {
+			command = "image2image"
+		}
 	case "video":
 		command, resolutionFlag, defaultResolution = "text2video", "video_resolution", "720p"
 	default:
@@ -98,6 +115,19 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 		return result, errors.New("无法读取当前即梦生成命令，请在终端检查即梦 CLI 版本")
 	}
 	args := []string{command, "--prompt=" + prompt}
+	if req.AssistantImages != nil {
+		if command != "image2image" || !strings.Contains(help, "--images") || len(req.AssistantImages.Parts) == 0 {
+			return result, ErrInvalidRequest
+		}
+		for i, img := range req.AssistantImages.Parts {
+			path := filepath.Join(workDir, "reference-"+strconv.Itoa(i)+filepath.Ext(img.Name))
+			if err := os.WriteFile(path, img.Data, 0600); err != nil {
+				return result, err
+			}
+			defer os.Remove(path)
+			args = append(args, "--images="+path)
+		}
+	}
 	settings := req.settings()
 	if strings.Contains(help, "--poll") {
 		args = append(args, "--poll=0")
@@ -113,7 +143,11 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 	} else if match := dreaminaDefaultModel.FindStringSubmatch(help); len(match) == 2 {
 		settings.Model = match[1]
 	}
+	fields := dreaminaFields(help, settings.Model)
 	if ratio := strings.TrimSpace(req.Ratio); ratio != "" {
+		if len(fields.Ratios) > 0 && !slices.Contains(fields.Ratios, ratio) {
+			return result, errors.New("即梦模型不支持所选画幅，请重新选择")
+		}
 		if !dreaminaRatio.MatchString(ratio) || !strings.Contains(help, "--ratio") {
 			return result, errors.New("当前即梦命令不支持此画幅参数")
 		}
@@ -123,12 +157,18 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 	if resolution == "" {
 		resolution = defaultResolution
 	}
+	if len(fields.Resolutions) > 0 && !slices.ContainsFunc(fields.Resolutions, func(v string) bool { return strings.EqualFold(v, resolution) }) {
+		return result, errors.New("即梦模型不支持所选分辨率，请重新选择")
+	}
 	if !dreaminaResolution.MatchString(resolution) || !strings.Contains(help, "--"+resolutionFlag) {
 		return result, errors.New("当前即梦命令不支持此分辨率参数")
 	}
 	args = append(args, "--"+resolutionFlag+"="+resolution)
 	settings.Resolution = resolution
 	if req.DurationSeconds > 0 {
+		if len(fields.Durations) > 0 && !slices.Contains(fields.Durations, req.DurationSeconds) {
+			return result, errors.New("即梦模型不支持所选时长，请重新选择")
+		}
 		if req.Kind != "video" || !strings.Contains(help, "--duration") {
 			return result, errors.New("当前即梦命令不支持指定时长")
 		}

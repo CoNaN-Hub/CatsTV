@@ -25,7 +25,7 @@ const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_
 function nativeMediaReceipt(input) {
   if (input.agentMode !== 'super' || !input.nativeMedia) return;
   const receipt = {};
-  for (const kind of ['image', 'video', 'audio']) {
+  for (const kind of ['image', 'video', 'audio', 'music', 'soundEffect', 'speech']) {
     const item = input.nativeMedia[kind];
     if (typeof item?.model !== 'string' || !item.model.trim()) continue;
     const preference = { model: item.model };
@@ -33,6 +33,7 @@ function nativeMediaReceipt(input) {
       if (typeof item[key] === 'string' && item[key]) preference[key] = item[key];
     }
     if (Number.isSafeInteger(item.durationSeconds) && item.durationSeconds > 0) preference.durationSeconds = item.durationSeconds;
+    if (item.model.startsWith('local-lovart::') && item.modelParams) preference.modelParams = item.modelParams;
     receipt[kind] = preference;
   }
   if (Object.keys(receipt).length) return receipt;

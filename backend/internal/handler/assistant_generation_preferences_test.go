@@ -32,7 +32,8 @@ func TestSuperAgentConversationPreferencesReachFrozenGenerationOrders(t *testing
 				t.Error("raw model preferences were passed to the host")
 			}
 			if body.Message == "native" {
-				if len(body.NativeMedia) != 1 || body.NativeMedia["audio"].Model != "local-libtv::speech" || body.NativeMedia["audio"].Voice != "abc" {
+				if len(body.NativeMedia) != 3 || body.NativeMedia["music"].Model != "local-google-flow::Lyria" ||
+					body.NativeMedia["soundEffect"].Model != "local-libtv::effects" || body.NativeMedia["speech"].Model != "local-libtv::speech" || body.NativeMedia["speech"].Voice != "abc" {
 					t.Errorf("incorrect native selection: %+v", body.NativeMedia)
 				}
 				request := harborJSON(t, map[string]any{"params": map[string]any{"canvasId": body.CanvasID, "nodeIds": []string{"audio"}, "kind": "audio"}})
@@ -129,7 +130,10 @@ func TestSuperAgentConversationPreferencesReachFrozenGenerationOrders(t *testing
 			t.Fatalf("chat %s: %d %s", kind, got.Code, got.Body)
 		}
 	}
-	prefs.Audio = model.AssistantMediaPreference{Model: "local-libtv::speech", Voice: "abc"}
+	prefs.Audio = model.AssistantMediaPreference{}
+	prefs.Music = model.AssistantMediaPreference{Model: "local-google-flow::Lyria"}
+	prefs.SoundEffect = model.AssistantMediaPreference{Model: "local-libtv::effects"}
+	prefs.Speech = model.AssistantMediaPreference{Model: "local-libtv::speech", Voice: "abc"}
 	req := harborJSON(t, map[string]any{"agentMode": "super", "canvasId": env.canvasID, "message": "native", "generationPreferences": prefs, "nativeMedia": map[string]any{"image": prefs.Image}})
 	if got := env.call(t, http.MethodPost, "/assistant/chat", string(req)); got.Code != http.StatusOK {
 		t.Fatalf("native chat: %d %s", got.Code, got.Body)

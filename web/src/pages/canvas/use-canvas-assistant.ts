@@ -110,8 +110,8 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
     namespaceRef.current = namespace;
     const runsRef = useRef<Map<string, CanvasRun>>(new Map());
     const observedInterruptions = useRef(new Set<string>());
-    const observing = open || observeHistory;
-    const [status, setStatus] = useAssistantHostStatus(observing);
+    const observing = Boolean(canvasId) && (open || observeHistory);
+    const [status, setStatus] = useAssistantHostStatus(open || observeHistory);
     const openRef = useRef(observing);
     openRef.current = observing;
     const activeCanvasRef = useRef(canvasId);
@@ -310,7 +310,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         // 发送时冻结归属：此后即使用户切到别的画布，结果也只写回这条记录。
         const originNamespace = namespaceRef.current;
         const targetCanvas = activeCanvasRef.current;
-        if (guard?.canvasId && guard.canvasId !== targetCanvas) return false;
+        if (!targetCanvas || (guard?.canvasId && guard.canvasId !== targetCanvas)) return false;
         const selectedSnapshot = [...selectedNodeIds];
         const referenceSnapshot = references.map((reference) => ({ ...reference }));
         const attachments = (input.attachments || []).map(item => ({ ...item }));
@@ -747,7 +747,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         turns: run.turns,
         plan: run.plan,
         observingHistory: observing,
-        historyLoaded: run.historyLoaded,
+        historyLoaded: !canvasId || run.historyLoaded,
         refreshGoalHistory,
         historyError: (status === null || status.reason === "host_starting" || isAssistantProviderUnreadyReason(status.reason)) && run.historyHostUnavailable && !run.turns.length && !run.pendingUserText && !run.pendingAttachments.length && !run.streamed && !run.reasoning.length ? null : run.historyError,
         sessionBusy: run.sessionBusy || run.undoBusy,

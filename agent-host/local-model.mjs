@@ -99,7 +99,9 @@ export async function dispatchLocalModel({ body, ops, runtime, model, thinkingLe
   } catch (error) {
     return fail('local_model_input_unsupported', error.message);
   }
-  if (Buffer.byteLength(prompt) > 100000) {
+  // Codex accepts larger tool histories (including skill files). Keep the 100 KB limit for Antigravity.
+  const promptLimit = runtime === "codex" ? 256 * 1024 : 100000;
+  if (Buffer.byteLength(prompt) > promptLimit) {
     return fail('local_model_context_limit', '本机渠道的当前对话过长。请新建对话，或切换可处理更长上下文的模型。');
   }
   try {

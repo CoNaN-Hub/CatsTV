@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getModelOptions } from "@/services/api/local-creation";
 import { Popover } from "antd";
 import { Settings2 } from "lucide-react";
 
@@ -29,6 +31,7 @@ export function settingsForNativeModel(provider: LocalCreationProvider, kind: Lo
     previous: CanvasCreationSettings, metadata?: CanvasNodeMetadata, supportsVoice = false): CanvasCreationSettings {
     if (model && previous.model === model) return previous;
     if (provider === "libtv" && kind === "audio") return { model, voice: supportsVoice ? previous.voice : undefined };
+    if ((kind === "video" || kind === "image") && (provider === "libtv" || provider === "lovart" || provider === "dreamina") && previous.model && previous.model !== model) return { model };
     const fields = mediaFields(provider, kind);
     if (!fields) return { model };
     const dreamina = provider === "dreamina" && (kind === "image" || kind === "video") ? dreaminaGenerationFields(kind, model) : undefined;
@@ -54,12 +57,82 @@ type Props = {
     onChange: (settings: CanvasCreationSettings) => void;
 };
 
+function optionText(key: string, value: string) {
+    if (key === "mode" && value === "normal") return "标准";
+    if (key === "mode" && value === "draft") return "草稿";
+    if (key === "render_speed" && value === "fast") return "快速";
+    if (key === "render_speed" && value === "turbo") return "极速";
+    return value === "true" ? "开启" : value === "false" ? "关闭" : value;
+}
+
+export function ChannelModelOptions({ provider, kind, settings, onChange }: Pick<Props, "settings" | "onChange"> & { provider: "libtv" | "lovart"; kind: "image" | "video" }) {
+    const model = settings.model || "";
+    const query = useQuery({
+        queryKey: ["model-options", provider, kind, model],
+        enabled: !!model, staleTime: 300_000, retry: 1,
+        queryFn: ({ signal }) => getModelOptions(provider, kind, model, signal),
+    });
+    const { ratios, resolutions, durations } = query.data || {};
+    const select = (label: string, key: "ratio" | "resolution" | "durationSeconds", values: (number | string)[]) => {
+        const selected = settings[key];
+        return <label>{label}<select aria-label={label} value={selected ?? ""} onChange={e => onChange({
+            ...settings, [key]: !e.target.value ? undefined : key === "durationSeconds" ? Number(e.target.value) : e.target.value,
+        })}>
+            <option value="">渠道默认</option>
+            {selected && !values.includes(selected) && <option disabled value={selected}>{selected}（请重新选择）</option>}
+            {values.map(value => <option key={value} value={value}>{value}{key === "durationSeconds" && " 秒"}</option>)}
+        </select></label>;
+    };
+    if (!model) return <p>请先选择模型，使用渠道默认模型时由渠道决定规格。</p>;
+    if (!query.data && query.isFetching) return <p role="status">正在读取模型规格…</p>;
+    const fields = query.data?.extra ?? [];
+    const choices = (field: typeof fields[number], params: Record<string, string> = {}) => {
+        const current = (key: string) => params[key] ?? fields.find(item => item.key === key)?.default ?? "";
+        if (Object.entries(field.hiddenWhen ?? {}).some(([key, values]) => values.includes(current(key)))) return [];
+        const allowed = field.byVersion?.[current("model")];
+        return allowed ? field.values.filter(value => allowed.includes(value)) : field.values;
+    };
+    function changeOption(key: string, value: string) {
+        const modelParams = { ...settings.modelParams };
+        if (value) modelParams[key] = value;
+        else delete modelParams[key];
+        for (const field of fields) {
+            if (field.byVersion && !choices(field, modelParams).includes(modelParams[field.key])) delete modelParams[field.key];
+        }
+        for (const field of fields) {
+            if (!choices(field, modelParams).length) delete modelParams[field.key];
+        }
+        onChange({ ...settings, modelParams: Object.keys(modelParams).length ? modelParams : undefined });
+    }
+    const missing = !ratios?.length && !resolutions?.length && !durations?.length && !query.data?.extra?.length;
+    return <>
+        {Boolean(ratios?.length) && select("画幅", "ratio", ratios!)}
+        {Boolean(resolutions?.length) && select("分辨率", "resolution", resolutions!)}
+        {kind === "video" && Boolean(durations?.length) && select("时长（秒）", "durationSeconds", durations!)}
+        {fields.map(field => {
+            const values = choices(field, settings.modelParams);
+            if (!values.length) return null;
+            return <label key={field.key}>{field.label}
+                <select aria-label={field.label} value={settings.modelParams?.[field.key] ?? field.default ?? ""}
+                    onChange={event => changeOption(field.key, event.target.value)}>
+                    {!field.default && <option value="">渠道默认</option>}
+                    {values.map(value => <option key={value} value={value}>{optionText(field.key, value)}{field.default === value && "（默认）"}</option>)}
+                </select>
+            </label>;
+        })}
+        {query.isFetching ? <p role="status">正在读取模型规格…</p> :
+            (missing || query.isError) &&
+            <p className="canvas-native-settings-note">{query.isError ? "规格读取失败。" : "模型未提供可选规格，使用渠道默认。"}
+                {model && <button type="button" onClick={() => void query.refetch()}>重新读取</button>}</p>}
+    </>;
+}
+
 export function CanvasNativeGenerationSettings({ provider, kind, settings, allowVoice, onChange }: Props) {
     if (kind === "text") return null;
     const fields = mediaFields(provider, kind);
     const flowImage = provider === "google-flow" && kind === "image";
     const summary = [
-        settings.ratio, settings.resolution?.toUpperCase(), settings.durationSeconds ? `${settings.durationSeconds} 秒` : undefined,
+        settings.ratio, settings.resolution?.toUpperCase(), ...Object.entries(settings.modelParams || {}).map(([key, value]) => key === "hd" ? (value === "true" ? "高清" : "普通清晰度") : optionText(key, value)), settings.durationSeconds ? `${settings.durationSeconds} 秒` : undefined,
         settings.thinking ? ({ low: "低", medium: "中", high: "高" } as Record<string, string>)[settings.thinking] : undefined,
         allowVoice && settings.voice ? "已指定音色" : undefined,
     ].filter(Boolean).join(" · ") || "渠道默认";
@@ -72,6 +145,8 @@ export function CanvasNativeGenerationSettings({ provider, kind, settings, allow
         </select></label>;
     const controls = provider === "dreamina" && (kind === "image" || kind === "video") ? (
         <CanvasDreaminaGenerationOptions kind={kind} settings={settings} onChange={onChange} />
+    ) : (provider === "libtv" || provider === "lovart") && (kind === "video" || kind === "image") ? (
+        <ChannelModelOptions kind={kind} provider={provider} settings={settings} onChange={onChange} />
     ) : fields ? <>
         {select("画幅", "ratio", fields.ratios)}
         {select("分辨率", "resolution", fields.resolutions)}

@@ -133,6 +133,9 @@ func (s *Jobs) Submit(owner, canvas, id, provider string, request Request) (Job,
 	template := request.Model == GeminiFlowShotExplorer
 	validRecovery := (provider == "google-flow" && (request.Kind == "image" || request.Kind == "audio")) ||
 		(provider == "gemini-web" && (request.Kind == "text" || request.Kind == "video" || (template && request.Kind == "image")))
+	attached := request.ReferenceResourceID != ""
+	validAttachment := request.Kind == "image" && request.BrowserReference != nil && request.ReferenceNodeID == "" && !request.ExistingMedia && request.ImageEdit == "" &&
+		((provider == "codex" && (request.Model == "" || request.Model == "image_gen")) || (provider == "gemini-web" && request.Model == "Nano Banana 3"))
 	editing := request.ImageEdit != ""
 	validEdit := request.Kind == "image" && request.ReferenceNodeID != "" && request.BrowserReference != nil &&
 		!request.ExistingMedia && request.Ratio == "" && request.Resolution == "" &&
@@ -140,9 +143,9 @@ func (s *Jobs) Submit(owner, canvas, id, provider string, request Request) (Job,
 			(provider == "codex" && request.Model == "image_gen" && request.ImageEdit == "motion"))
 	validTemplate := provider == "gemini-web" && request.Kind == "image" && request.ReferenceNodeID != "" &&
 		(request.ExistingMedia || request.BrowserReference != nil) && request.Ratio == "" && request.Resolution == ""
-	if runner == nil || !validKind || (request.ExistingVideo && (provider != "google-flow" || request.Kind != "video")) ||
+	if runner == nil || (len(request.ModelParams) > 0 && (provider != "lovart" || request.Model == "")) || !validKind || (request.ExistingVideo && (provider != "google-flow" || request.Kind != "video")) ||
 		(request.ExistingMedia && !validRecovery) ||
-		(template && !validTemplate) || (editing && !validEdit) || (!editing && !template && (request.ReferenceNodeID != "" || request.BrowserReference != nil)) ||
+		(template && !validTemplate) || (editing && !validEdit) || (attached && !validAttachment) || (!attached && !editing && !template && (request.ReferenceNodeID != "" || request.BrowserReference != nil)) ||
 		(request.FirstFrame != nil && (provider != "lovart" || request.Kind != "video")) ||
 		(request.Voice != "" && (provider != "libtv" || request.Kind != "audio")) ||
 		request.Prompt == "" || len(request.Prompt) > 25_000 ||
@@ -286,6 +289,10 @@ func (s *Jobs) execute(owner, dir, workDir string, job Job, request Request, run
 		}
 		if job.Settings != nil && job.Settings.ReferenceNodeID != "" {
 			result.Settings.ReferenceNodeID = job.Settings.ReferenceNodeID
+		}
+		if job.Settings != nil {
+			result.Settings.ModelParams = job.Settings.ModelParams
+			result.Settings.ReferenceResourceID = job.Settings.ReferenceResourceID
 		}
 		job.Settings = result.Settings
 	}

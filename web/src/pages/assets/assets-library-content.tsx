@@ -109,6 +109,7 @@ export function AssetsLibraryResults({ controller: c, compact = false }: { contr
                                     deletePending={c.deletePending}
                                     onSelect={(selected) => c.setSelectedIds((current) => (selected ? [...new Set([...current, asset.id])] : current.filter((id) => id !== asset.id)))}
                                     onOpen={() => c.setPreviewAsset(asset)}
+                                    onFavorite={() => void c.toggleFavorite(asset)}
                                     onRename={(title) => c.renameAsset(asset, title)}
                                     onCopy={c.copyAssetText}
                                     onDownload={c.downloadImage}

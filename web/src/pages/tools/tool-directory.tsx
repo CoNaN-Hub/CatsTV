@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Dropdown, Input } from "antd";
-import { ChevronDown, Cpu, Search, Star, type LucideIcon } from "lucide-react";
+import { Button, Dropdown, Input, Popover } from "antd";
+import { ChevronDown, Cpu, Plug, Search, Star, type LucideIcon } from "lucide-react";
 
+import { externalProviderLabel } from "@/lib/creation-channels";
+import { channelOptions, useToolChannelStatus } from "./atelier-ai/tool-channels";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { atelierGroups as groups } from "./atelier/catalog";
 import { groupTools } from "./tool-groups";
@@ -77,6 +79,32 @@ function ToolCard({ item, open, toggle }: { item: Item; open: (id: string) => vo
     </article>;
 }
 
+function ToolChannelStatus() {
+    const channels = useToolChannelStatus();
+    return <div className="tools-channel-status">
+        <div><strong>工具模型渠道</strong>
+            <Button type="text" size="small" onClick={() => channels.forEach(({ query }) => void query.refetch())}>重新检测</Button>
+        </div>
+        <small>各工具只列出已连接、支持当前输入和操作的模型。</small>
+        {channels.map(({ provider, query }) => {
+            const status = query.data;
+            const text = channelOptions(provider, "text", status);
+            const image = channelOptions(provider, "image", status);
+            const video = channelOptions(provider, "video", status);
+            const counts = [
+                text.length && `文本 ${text.length}`, text.some(item => item.maxImages) && "可看图",
+                image.length && `绘图 ${image.length}`, image.some(item => item.maxImages) && "可改图",
+                video.length && `视频 ${video.length}`,
+            ].filter(Boolean).join(" · ");
+            return <section key={provider}>
+                <div><strong>{externalProviderLabel[provider]}</strong>
+                    {query.isError ? "检测失败" : status?.connected ? "已连接" : query.isFetching ? "检测中…" : "未连接"}</div>
+                <small>{query.isError ? "暂时无法确认连接，请重新检测" : counts || status?.detail}</small>
+            </section>;
+        })}
+    </div>;
+}
+
 export function ToolDirectory({ entries, source, open, category, setCategory, query, setQuery }: {
     entries: Entry[]; source?: ToolSource; open: (id: string) => void;
     category: string; setCategory: (category: string) => void; query: string; setQuery: (query: string) => void;
@@ -107,7 +135,12 @@ export function ToolDirectory({ entries, source, open, category, setCategory, qu
                     {title}<span className="tools-group-count">{count}</span>
                 </button>)}
             </div>
-            <Input allowClear prefix={<Search aria-hidden="true" />} aria-label="搜索工具" placeholder="搜索工具或模型" value={query} onChange={event => setQuery(event.target.value)} />
+            <div className="tools-directory-actions">
+                <Popover trigger="click" placement="bottomRight" destroyOnHidden content={<ToolChannelStatus />}>
+                    <Button type="text" icon={<Plug size={16} />}>模型渠道</Button>
+                </Popover>
+                <Input allowClear prefix={<Search aria-hidden="true" />} aria-label="搜索工具" placeholder="搜索工具或模型" value={query} onChange={event => setQuery(event.target.value)} />
+            </div>
         </div>
         {source ? <p className="tools-input-context">来自画布 <span>{source.name}</span></p> : null}
         {visible.map(({ id, title, matches }) => <section className="tools-atelier-group" data-tool-group={id} key={id} aria-label={title}>

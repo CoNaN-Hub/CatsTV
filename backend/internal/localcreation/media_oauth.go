@@ -58,7 +58,7 @@ func (p *MediaProviders) AuthorizeLibTV(ctx context.Context, owner string) (stri
 }
 
 func (p *MediaProviders) AuthorizeLovart(ctx context.Context, owner string) (string, error) {
-	if !p.lovartOAuthAvailable() {
+	if p.boundLovartClient(owner) == "" {
 		return "", errLovartClientRegistration
 	}
 	return p.authorizeMedia(ctx, owner, lovartOAuth)
@@ -79,7 +79,10 @@ func (p *MediaProviders) authorizeMedia(ctx context.Context, owner string, provi
 		return "", errors.New("无法启动 Cat‘s TV 本机授权回调")
 	}
 	redirect := "http://" + listener.Addr().String() + "/callback"
-	account := mediaOAuthAccount{ClientID: p.lovartClientID, RedirectURL: redirect}
+	account := mediaOAuthAccount{RedirectURL: redirect}
+	if provider.id == lovartOAuth.id {
+		account.ClientID = p.boundLovartClient(owner)
+	}
 	if provider.id == libTVOAuth.id {
 		account, err = p.registerLibTV(ctx, redirect)
 	}
@@ -196,7 +199,7 @@ func (p *MediaProviders) mediaToken(ctx context.Context, owner string, provider 
 		}
 		return nil, errors.New("无法读取本机 " + provider.label + " 授权，请重新连接")
 	}
-	if provider.id == lovartOAuth.id && account.ClientID != p.lovartClientID {
+	if provider.id == lovartOAuth.id && (account.ClientID == "" || (p.lovartClientID != "" && account.ClientID != p.lovartClientID)) {
 		return nil, errors.New("请重新授权 Lovart 账号")
 	}
 	if account.Token.Valid() {

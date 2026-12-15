@@ -24,7 +24,8 @@
 
 .workspace-project-tree-heading button,
 .workspace-project-tree-heading a,
-.workspace-project-tree-add {
+.workspace-project-tree-add,
+.workspace-project-tree-delete {
     display: inline-grid;
     width: 28px;
     height: 28px;
@@ -78,7 +79,8 @@
     white-space: nowrap;
 }
 
-.workspace-project-tree-add { margin-inline-end: 2px; }
+.workspace-project-tree-delete { margin-inline-end: 2px; }
+.workspace-project-tree-delete:hover { color: var(--ant-color-error, #e65c5c); }
 
 .workspace-project-tree-canvases {
     margin-block-start: var(--space-1);
@@ -140,7 +142,7 @@
 
 @media (hover: hover) {
     .workspace-project-tree-canvas-row:not(:hover, :focus-within) .workspace-project-tree-more[aria-expanded="false"],
-    .workspace-project-tree-row:not(:hover, :focus-within) .workspace-project-tree-add {
+    .workspace-project-tree-row:not(:hover, :focus-within) :is(.workspace-project-tree-add, .workspace-project-tree-delete) {
         opacity: 0;
     }
 }

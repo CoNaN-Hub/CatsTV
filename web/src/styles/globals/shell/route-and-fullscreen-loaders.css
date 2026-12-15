@@ -130,6 +130,8 @@
         background: linear-gradient(to top, var(--workspace-sidebar), transparent);
     }
 
+    .workspace-state .workspace-signal-icon { filter: none; }
+
     .workspace-signal-icon {
         filter: drop-shadow(0 7px 16px color-mix(in srgb, var(--workspace-accent) 14%, transparent));
     }

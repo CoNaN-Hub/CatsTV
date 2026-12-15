@@ -1,5 +1,8 @@
 import { canvasGoalTaskAvatar } from "./canvas-agent-motion";
 import type { AssistantGoalTask } from "@/services/api/agent-assistant";
+import superAvatar from "@/assets/agent-avatars/super.png";
+import layoutAvatar from "@/assets/agent-avatars/layout.png";
+import generalistAvatar from "@/assets/agent-avatars/generalist.png";
 import writerAvatar from "@/assets/agent-avatars/writer.png";
 import directorAvatar from "@/assets/agent-avatars/director.png";
 import visualAvatar from "@/assets/agent-avatars/visual.png";
@@ -9,21 +12,25 @@ import reviewerAvatar from "@/assets/agent-avatars/reviewer.png";
 import type { GoalTaskRole, GoalTaskStatus } from "@/services/api/assistant-goal-team";
 import "./canvas-agent-avatar.css";
 
-const AVATARS = {
-    writer: writerAvatar, director: directorAvatar, visual: visualAvatar, editor: editorAvatar,
-    sound: soundAvatar, reviewer: reviewerAvatar, layout: visualAvatar, generalist: writerAvatar,
-} satisfies Record<GoalTaskRole, string>;
+type AvatarRole = GoalTaskRole | "super";
 
-export function AgentAvatar({ role, state, live, sourceTaskId, sourceProjectId }: {
-    role: GoalTaskRole; state: GoalTaskStatus | "idle"; live?: boolean;
+const AVATARS = {
+    super: superAvatar, layout: layoutAvatar, generalist: generalistAvatar,
+    writer: writerAvatar, director: directorAvatar, visual: visualAvatar, editor: editorAvatar,
+    sound: soundAvatar, reviewer: reviewerAvatar,
+} satisfies Record<AvatarRole, string>;
+
+export function AgentAvatar({ role, state, live, size, sourceTaskId, sourceProjectId }: {
+    role: AvatarRole; state: GoalTaskStatus | "idle"; live?: boolean; size?: number;
     sourceTaskId?: string; sourceProjectId?: string;
 }) {
-    return <span className="canvas-team-avatar" data-role={role} data-state={state}
+    return <span className={role === "super" ? "canvas-team-avatar super-agent-face" : "canvas-team-avatar"}
+        style={size ? { width: size, height: size } : undefined} data-role={role} data-state={state}
         data-live={live || undefined} data-agent-source-id={sourceTaskId}
         data-agent-source-project-id={sourceProjectId} aria-hidden="true">
         <span className="canvas-team-pose">
             <span className="canvas-team-frame">
-                <img src={AVATARS[role] ?? writerAvatar} width={64} height={16} alt="" draggable={false} />
+                <img src={AVATARS[role] ?? generalistAvatar} width={512} height={64} alt="" draggable={false} />
             </span>
         </span>
     </span>;

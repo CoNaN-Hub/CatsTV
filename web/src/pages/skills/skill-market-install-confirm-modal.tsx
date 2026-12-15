@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from "@/lib/product-brand";
+import { formatCatalogCopy, PRODUCT_NAME } from "@/lib/product-brand";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Modal, Tag } from "antd";
@@ -49,7 +49,7 @@ export function SkillMarketInstallConfirmModal({
     const canConfirm = Boolean(request && riskAccepted);
     const metaParts = [
         request?.versionLabel ? `版本 ${request.versionLabel}` : "",
-        request?.sourceRepo ? `仓库 ${request.sourceRepo}` : `作者 ${request?.author || "未提供"}`,
+        request?.sourceRepo ? `仓库 ${request.sourceRepo}` : `作者 ${formatCatalogCopy(request?.author || "未提供", "author")}`,
     ].filter(Boolean);
 
     return (
@@ -77,7 +77,7 @@ export function SkillMarketInstallConfirmModal({
                             <Tag>{request.sourceLabel || "Skill 市场"}</Tag>
                         </div>
                         {request.description ? (
-                            <p className="mt-2 text-xs leading-relaxed text-foreground/75">{request.description}</p>
+                            <p className="mt-2 text-xs leading-relaxed text-foreground/75">{formatCatalogCopy(request.description)}</p>
                         ) : null}
                     </div>
 

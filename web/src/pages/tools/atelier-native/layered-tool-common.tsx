@@ -1,3 +1,4 @@
+import { useToolModels } from "../atelier-ai/tool-channels";
 import { Button } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -9,8 +10,10 @@ import type { ToolSource } from "../tools-ai-contract";
 export function useLayeredModel(mode: "text" | "image", withReference: boolean) {
     const config = useEffectiveToolConfig();
     const [selected, setSelected] = useState("");
-    const models = useMemo(() => atelierModelOptions(config, mode).filter((item) =>
+    const channels = useToolModels(mode, withReference ? 1 : 0);
+    const apiModels = useMemo(() => atelierModelOptions(config, mode).filter(item =>
         !withReference || item.supportsImageReference !== false), [config, mode, withReference]);
+    const models = [...apiModels, ...channels.models];
     const model = models.find((item) => item.id === selected) ?? models.find((item) => item.preferred) ?? models[0];
     const label = mode === "text" ? (withReference ? "识图规划" : "规划") : (withReference ? "改图" : "绘制");
     return {
@@ -19,7 +22,8 @@ export function useLayeredModel(mode: "text" | "image", withReference: boolean) 
             value: model?.id,
             options: models.map((item) => ({ value: item.id, label: item.label })),
             onChange: setSelected,
-            placeholder: `暂无可用的${label}模型`,
+            loading: channels.loading && !model,
+            placeholder: channels.loading ? "正在检测模型…" : `暂无可用的${label}模型`,
         },
     };
 }

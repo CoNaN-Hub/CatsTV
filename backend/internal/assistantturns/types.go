@@ -154,7 +154,7 @@ func (r Record) effectiveState() string {
 
 func (r Record) sameBeginScope(userID, canvasID string, input Input) bool {
 	return r.UserID == userID && r.CanvasID == canvasID &&
-		r.GenerationPreferences == input.GenerationPreferences &&
+		reflect.DeepEqual(r.GenerationPreferences, input.GenerationPreferences) &&
 		Mode(r.PermissionMode) == Mode(input.PermissionMode) &&
 		r.HandoffNodeID == input.HandoffNodeID &&
 		equalStringLists(r.SelectedNodeIDs, uniqueSorted(input.SelectedNodeIDs)) &&

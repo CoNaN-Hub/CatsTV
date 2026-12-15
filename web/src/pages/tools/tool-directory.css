@@ -183,3 +183,23 @@
 @media (max-width: 375px) {
     .tools-categories .tools-group-count { display: none; }
 }
+
+.tools-directory-actions, .tools-channel-status div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.tools-directory-actions { max-width: 100%; }
+.tools-channel-status {
+    width: min(320px, 76vw);
+    max-height: 65vh;
+    overflow: auto;
+    font-size: 13px;
+}
+.tools-channel-status section {
+    border-top: 1px solid var(--user-border);
+    margin-top: 10px;
+    padding-top: 8px;
+}
+.tools-channel-status small { color: var(--user-ink-muted); font-size: 12px; }
