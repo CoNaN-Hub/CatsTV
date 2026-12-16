@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { AnimationClip, AnimationMixer, Bone, Box3, Group, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from "three";
+import { AnimationClip, AnimationMixer, Bone, Box3, Group, Quaternion, QuaternionKeyframeTrack, SkinnedMesh, Vector3, VectorKeyframeTrack } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { readFileSync } from "node:fs";
 
 import { applyDirectorBoneTracks, inferDirectorRig, resolveDirectorActorPoseDeltas, resolveDirectorActorVisualUrl } from "../src/components/canvas/director/director-viewport";
 import { restoreDirectorPoseRigRest } from "../src/lib/canvas/director/director-pose-rig";
+import { bindDirectorPerformanceLook } from "../src/lib/canvas/director/director-performance-look";
 import { createDirectorActor } from "../src/lib/canvas/director/director-scene";
 import type { DirectorHumanoidBone, DirectorObject, DirectorPose } from "../src/types/director";
 import { DIRECTOR_QUATERNIUS_FEMALE_URL, DIRECTOR_QUATERNIUS_MALE_URL } from "../src/lib/canvas/director/director-actor-assets";
@@ -94,6 +95,61 @@ async function loadPoseActor(body: "male" | "female") {
 
 const repairedPoses: DirectorPose[] = ["run", "squat", "kneel_single", "kneel_double", "bow", "think", "fight", "kick", "reach", "arms_crossed", "phone"];
 for (const body of ["male", "female"] as const) {
+    test(`实际 ${body} 对话动作可回放，手势离开脸部，保留手动轨迹和原始外观`, async () => {
+        const { apply, model, point, bone } = await loadPoseActor(body);
+        const layers: Partial<DirectorObject> = {
+            id: "performer", actorPreset: `standard_${body}`,
+            performance: { beats: [
+                { time: 0, action: "listen", expression: "neutral" },
+                { time: 1, action: "gesture", expression: "smile", intensity: 1 },
+                { time: 3, action: "nod", expression: "concern" },
+            ] },
+        };
+        const eyes = model.getObjectByName("Eyes") as SkinnedMesh;
+        const original = eyes.geometry;
+        const look = bindDirectorPerformanceLook(model, body === "female", "#d7785e")!;
+        const hand = body === "female" ? "rightHand" : "leftHand";
+        const listen = apply("think", 0, layers)!;
+        const resting = point(hand);
+        const ankle = point("leftFoot");
+        apply("think", 1.55, { ...layers, performance: { beats: [
+            { time: 0, action: "listen", expression: "neutral" },
+            { time: 1, action: "gesture", expression: "concern", intensity: 0.26 },
+        ] } });
+        expect(point(hand).y - resting.y).toBeGreaterThan(0.2);
+        const small = point(hand);
+        const speaking = apply("think", 1.55, layers)!;
+        const raised = point(hand);
+        expect(raised.y - small.y).toBeGreaterThan(0.05);
+        expect(listen.jaw).toBe(0);
+        expect(speaking.smile).toBeGreaterThan(0.8);
+        const before = bone("head").quaternion.clone();
+        let jaw = 0;
+        for (let i = 0; i < 80; i++) {
+            const sample = apply("think", i / 20, layers)!;
+            jaw = Math.max(jaw, sample.jaw);
+            expect(point("leftFoot").distanceTo(ankle)).toBeLessThan(0.015);
+            for (const finger of ["leftIndex3", "rightIndex3"] as const) {
+                expect(point(finger).distanceTo(point("head"))).toBeGreaterThan(0.28);
+            }
+        }
+        expect(jaw).toBeGreaterThan(0.5);
+        apply("think", 3.31, layers);
+        expect(bone("head").quaternion.angleTo(before)).toBeGreaterThan(0.1);
+        expect(apply("think", 1.55, layers)).toEqual(speaking);
+        expect(point(hand).distanceTo(raised)).toBeLessThan(1e-5);
+        apply("think", 1.55, { ...layers, boneTracks: [{ bone: hand, keyframes: [{ id: "gesture", time: 1, rotation: [0, 0, 0, 1] }] }] });
+        expect(bone(hand).quaternion.toArray()).toEqual([0, 0, 0, 1]);
+        look.sample({ ...listen, eyeOpen: 1 });
+        const opened = eyes.getVertexPosition(0, new Vector3());
+        look.sample({ ...listen, eyeOpen: 0 });
+        expect(eyes.getVertexPosition(0, new Vector3()).distanceTo(opened)).toBeGreaterThan(0.005);
+        look.dispose();
+        expect(eyes.geometry).toBe(original);
+        apply("think");
+        expect(point("rightHand").distanceTo(point("head"))).toBeLessThan(0.35);
+    });
+
     test(`实际 ${body} 蹲跪姿势沿角色竖直方向降低骨盆，膝盖和支撑脚接地`, async () => {
         const { point, apply } = await loadPoseActor(body);
         apply("stand");

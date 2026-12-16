@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "entry": "workflow/index.mjs",
+  "skills": [
+    {
+      "id": "trumanmap-director",
+      "label": "白模预演导演",
+      "step": "plan",
+      "entry": "trumanmap-director/SKILL.md",
+      "schema": "trumanmap-director/references/plan.schema.json",
+      "example": "trumanmap-director/references/example.json",
+      "inputs": [
+        "script",
+        "format?",
+        "duration?",
+        "stages?"
+      ],
+      "output": "plan"
+    },
+    {
+      "id": "scene-designer",
+      "label": "场景设计",
+      "step": "stage",
+      "entry": "scene-designer/SKILL.md",
+      "schema": "scene-designer/references/output.schema.json",
+      "example": "scene-designer/references/example.json",
+      "inputs": [
+        "plan",
+        "stages"
+      ],
+      "output": "scene"
+    },
+    {
+      "id": "acting-director",
+      "label": "表演导演",
+      "step": "acting",
+      "entry": "acting-director/SKILL.md",
+      "schema": "acting-director/references/output.schema.json",
+      "example": "acting-director/references/example.json",
+      "inputs": [
+        "plan",
+        "scene",
+        "props",
+        "lockedShots"
+      ],
+      "output": "acting"
+    },
+    {
+      "id": "cinematography",
+      "label": "摄影指导",
+      "step": "camera",
+      "entry": "cinematography/SKILL.md",
+      "schema": "cinematography/references/output.schema.json",
+      "example": "cinematography/references/example.json",
+      "inputs": [
+        "plan",
+        "scene",
+        "acting",
+        "lockedShots"
+      ],
+      "output": "cinematography"
+    },
+    {
+      "id": "previs-reviewer",
+      "label": "预演复核",
+      "step": "review",
+      "entry": "previs-reviewer/SKILL.md",
+      "schema": "previs-reviewer/references/output.schema.json",
+      "example": "previs-reviewer/references/example.json",
+      "inputs": [
+        "plan",
+        "fps",
+        "frames",
+        "evidence",
+        "notes",
+        "attachments?"
+      ],
+      "output": "review"
+    },
+    {
+      "id": "video-director",
+      "label": "正式视频分镜草稿",
+      "step": "draft",
+      "entry": "video-director/SKILL.md",
+      "schema": "video-director/references/output.schema.json",
+      "example": "video-director/references/example.json",
+      "inputs": [
+        "plan",
+        "review",
+        "assets",
+        "style?",
+        "scene?",
+        "acting?",
+        "cinematography?"
+      ],
+      "output": "video"
+    }
+  ]
+}

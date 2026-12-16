@@ -20,6 +20,7 @@ import {
     WandSparkles,
 } from "lucide-react";
 import { CanvasNodeGraphContext } from "./canvas-node-graph-context";
+import { CanvasDocumentCopy } from "./canvas-document-copy";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { AudioWorkbench } from "./canvas-audio-player";
 import { CanvasMediaWorkbench, type WorkbenchProps } from "./canvas-media-workbench";
@@ -242,7 +243,7 @@ export function CanvasNodeToolbar({
         };
     }, [anchor === null, containerRef, node, viewport.k, viewport.x, viewport.y]);
 
-    if (!node || !anchor || node.type === CanvasNodeType.Director || node.metadata?.directorSceneId) return null;
+    if (!node || !anchor || node.type === CanvasNodeType.Director || node.type === CanvasNodeType.Previs || node.metadata?.directorSceneId) return null;
 
     const isImage = node.type === CanvasNodeType.Image;
     const isVideo = node.type === CanvasNodeType.Video;
@@ -458,6 +459,7 @@ export function CanvasNodeToolbar({
                 className="flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl"
                 style={{ ...dockStyle, border: 0 }}
             >
+                {isText && <CanvasDocumentCopy className="aceternity-dock-command" getDocument={() => node.metadata ?? {}} />}
                 {isText && (
                     <Popover
                         trigger="click"

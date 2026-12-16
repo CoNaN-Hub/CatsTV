@@ -94,7 +94,7 @@ type mediaEvidenceRequest struct {
 	Checks  bool     `json:"checks"`
 }
 
-const mediaEvidenceSchema = `{"type":"object","description":"一次读取15秒内区间的证据","properties":{"startMs":{"type":"integer"},"endMs":{"type":"integer"},"modes":{"type":"array","items":{"type":"string","enum":["frames","video","audio"]}},"checks":{"type":"boolean"}},"required":["startMs","endMs","modes"]}`
+const mediaEvidenceSchema = `{"type":"object","properties":{"startMs":{"type":"integer"},"endMs":{"type":"integer"},"modes":{"type":"array","items":{"type":"string","enum":["frames","video","audio"]}},"checks":{"type":"boolean"}},"required":["startMs","endMs","modes"]}`
 
 // ValidateMediaReference shares the owned-node/asset linkage checks with chat
 // admission. Client-supplied resource IDs never grant access on their own.
@@ -115,9 +115,9 @@ func ValidateMediaReference(domain Domain, userID, canvasID, nodeID, assetID, re
 func registerMediaOps(r *Registry) {
 	registerMediaReview(r)
 	summaries := map[string]string{
-		"media.overview": "获取媒体版本、时长与概览（可选15秒内 evidence）；概览不能替代连续影音审查",
-		"media.inspect":  "读取媒体片段（每次最多 15 秒；图片可用 imageCrop 分区查看）",
-		"media.check":    "客观测量黑屏、音量与静音停顿；不能判断声音内容，不能替代实际听看",
+		"media.overview": "版本、时长、概览及可选15秒内evidence，不能替代连续审查",
+		"media.inspect":  "读取≤15 秒片段，imageCrop按0~1比例原像素裁图",
+		"media.check":    "测黑屏、音量、静音停顿，不能判断声音内容或替代听看",
 	}
 	for _, id := range []string{"media.overview", "media.inspect", "media.check"} {
 		operation := id
@@ -132,7 +132,7 @@ func registerMediaOps(r *Registry) {
 			properties = `,"imageCrop":` + mediaImageCropSchema
 		}
 		r.Register(Op{AssistantCanvas: true, ID: operation, Summary: summaries[operation], ReadOnly: true, Scope: ScopeCanvas,
-			Params:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"canvasId":{"type":"string"},"nodeId":{"type":"string"},"assetId":{"type":"string"},"resourceId":{"type":"string"},"expectedVersion":{"type":"string","minLength":1},"startMs":{"type":"integer"},"endMs":{"type":"integer"},"mode":{"type":"string","description":"frames静态截图（不能判断连续运动或声音）；video连续；audio声音","enum":["frames","video","audio"]}%s},"required":%s}`, properties, required)),
+			Params:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"canvasId":{"type":"string"},"nodeId":{"type":"string"},"assetId":{"type":"string"},"resourceId":{"type":"string"},"expectedVersion":{"type":"string","minLength":1},"startMs":{"type":"integer"},"endMs":{"type":"integer"},"mode":{"type":"string","description":"frames静态，不能判断连续运动或声音；video连续，audio声音","enum":["frames","video","audio"]}%s},"required":%s}`, properties, required)),
 			Handler: func(ctx *Context, raw json.RawMessage) (any, error) { return runMedia(ctx, operation, raw) }})
 	}
 }

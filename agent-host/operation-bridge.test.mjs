@@ -101,12 +101,7 @@ describe('操作桥', () => {
         res.end(JSON.stringify({
           code: 0,
           data: {
-            ops: [{
-              id: 'canvas.nodes.create',
-              summary: 'Create node',
-              assistantModes: ['canvas', 'full-access'], replay: 'safe', readOnly: false,
-              params: { type: 'object', properties: { canvasId: { type: 'string' }, nodes: { type: 'array' } }, required: ['canvasId', 'nodes'] },
-            }],
+            ops: descriptors.filter(item => item.id === 'canvas.nodes.create'),
           },
         }));
         return;
@@ -130,13 +125,24 @@ describe('操作桥', () => {
       const tools = bridge.buildTools('canvas-1', log, generation, turn, 'sess-A');
       expect(tools[0].parameters.properties.canvasId).toBeUndefined();
       const budget = createTurnBudget({ maxToolSteps: 4 });
-      const result = await turnBudgetContext.run(budget, () => tools[0].execute('call-7', { nodes: [{ title: '镜头' }] }, undefined));
+      expect(tools[0].parameters.properties.nodes.items.properties.directorPlan.description).toContain('standard_female');
+      expect(tools[0].parameters.properties.nodes.items.properties.directorPlan.description).toContain('cameras');
+      const nodes = [{ title: '镜头', type: 'director', directorPlan: {
+        objects: [{ name: '演员', kind: 'standard_female', position: [0, 0, 0], pose: 'wave' }],
+        camera: { position: [0, 2, 5], target: [0, 1, 0] },
+        cameras: [
+          { name: '侧面', position: [2, 1, 2], target: [0, 1, 0] },
+          { name: '挥手特写', position: [0, 2, 3], target: [0, 1.6, 0], focalLength: 85 },
+        ],
+      } }];
+      const result = await turnBudgetContext.run(budget, () => tools[0].execute('call-7', { nodes, expectedRevision: 1 }, undefined));
       expect(JSON.parse(result.content[0].text).result.created[0].id).toBe('n1');
       const write = seen.find((item) => item.url === '/ops/canvas.nodes.create');
       expect(write.token).toBe('host-secret');
       expect(write.turn).toBe('turn-9');
       expect(write.body.opId).toBe('sess-A:call-7');
       expect(write.body.params.canvasId).toBe('canvas-1');
+      expect(write.body.params.nodes).toEqual(nodes);
       expect(write.body.params.operationId).toBeUndefined();
     } finally {
       opsServer.closeAllConnections();

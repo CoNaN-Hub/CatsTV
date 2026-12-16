@@ -28,7 +28,7 @@ async function read(response) {
   catch(error) {return {text:Buffer.concat(chunks).toString(),error};}
 }
 test('95s production default; partial then comment and empty delta cannot extend body idle',async t=>{
-  assert.equal(DEFAULT_MODEL_STREAM_IDLE_MS,95000);
+  assert.equal(DEFAULT_MODEL_STREAM_IDLE_MS,15 * 60_000);
   const prefix=event({choices:[{delta:{content:'partial'}}]});
   const f=await fixture(t,res=>{res.write(prefix);const timer=setInterval(()=>res.write(': ping\n\n'+event({choices:[{delta:{content:''}}]})),15);res.on('close',()=>clearInterval(timer));});
   const caller=new AbortController();const req=request(undefined,undefined,caller.signal);

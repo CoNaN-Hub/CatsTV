@@ -101,7 +101,6 @@ export function useDirectorWorkbenchMedia({
     generatePanorama?: typeof generateDirectorPanorama;
 }) {
     const {
-        draft,
         draftRef,
         openRef,
         sessionRef,
@@ -184,13 +183,14 @@ export function useDirectorWorkbenchMedia({
         setRecording(false);
     }, [open, sceneId, projectId, onboardingScope]);
 
+    const showCameraPreview = Boolean(open && captureReady && (mode === "camera" || viewMode === "camera") && cameraInspectorTab === "properties" && activeCamera);
     useEffect(() => {
         const revokePreview = () => {
             if (!cameraPreviewUrlRef.current) return;
             URL.revokeObjectURL(cameraPreviewUrlRef.current);
             cameraPreviewUrlRef.current = null;
         };
-        if (!open || !captureReady || (mode !== "camera" && viewMode !== "camera") || cameraInspectorTab !== "properties" || !activeCamera) {
+        if (!showCameraPreview) {
             revokePreview();
             setCameraPreviewUrl(null);
             return;
@@ -198,6 +198,16 @@ export function useDirectorWorkbenchMedia({
 
         let cancelled = false;
         let captureInFlight = false;
+        let pendingRefresh = false;
+        let refreshTimer: number | undefined;
+        // 等 R3F 提交后再更新机位预览，保留上一帧直到新图就绪。
+        const schedulePreview = () => {
+            window.clearTimeout(refreshTimer);
+            refreshTimer = window.setTimeout(() => {
+                if (captureInFlight) pendingRefresh = true;
+                else void refreshPreview();
+            }, 100);
+        };
         const refreshPreview = async () => {
             if (cancelled || captureInFlight) return;
             captureInFlight = true;
@@ -212,17 +222,24 @@ export function useDirectorWorkbenchMedia({
                 if (!cancelled) console.warn("摄影机预览生成失败", error);
             } finally {
                 captureInFlight = false;
+                if (pendingRefresh && !cancelled) {
+                    pendingRefresh = false;
+                    schedulePreview();
+                }
             }
         };
-        void refreshPreview();
+        schedulePreview();
+        const unsubscribe = playing ? undefined : viewportRef.current?.subscribeCameraPreview?.(schedulePreview);
         const interval = playing ? window.setInterval(() => void refreshPreview(), 500) : null;
         return () => {
             cancelled = true;
+            unsubscribe?.();
+            window.clearTimeout(refreshTimer);
             if (interval !== null) window.clearInterval(interval);
             revokePreview();
             setCameraPreviewUrl(null);
         };
-    }, [activeCamera, cameraInspectorTab, captureReady, draft, mode, open, playing, playing ? null : playhead, viewMode, viewportRef]);
+    }, [playing, showCameraPreview, viewportRef]);
 
     const setPanorama = (url: string, storageKey?: string, name?: string) => {
         commit((current) => ({ ...current, panorama: { url, storageKey, name, rotation: current.panorama?.rotation ?? 0 } }));

@@ -3,6 +3,7 @@
 // 纯函数、无 IO、结果确定（同一画布状态永远得到同一段文字），便于提示词缓存与测试。
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai/utils/transcript';
 
+import { storyboardInputs } from './storyboard-links.mjs';
 import { isProjectNote, projectNotePreview, historyPreview } from './project-memory.mjs';
 
 const TYPE_LABEL = {
@@ -366,16 +367,29 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, memoryQuery, recent
   }
 
   const rowBound = new Set();
+  const inputs = storyboardInputs(nodes, connections);
   for (const board of nodes.filter((node) => node.type === 'script')) {
     const rows = storyboardRows(board);
     lines.push(`分镜板「${clip(board.title, 24)}」id=${board.id}，共 ${rows.length} 镜：`);
+    const clips = new Map();
+    rows.forEach(({ videoNodeId, shotNumber }, index) => {
+      if (!videoNodeId) return;
+      if (!clips.has(videoNodeId)) clips.set(videoNodeId, []);
+      clips.get(videoNodeId).push(shotNumber ?? index + 1);
+    });
+    for (const [id, shots] of clips) {
+      if (shots.length > 1) lines.push(`  镜${shots.join('、')} 共用视频 ${id}，提案、生成和顺剪只列一次。单镜改词不会覆盖整段草稿。`);
+    }
     rows.forEach((row, index) => {
+      const refs = [...inputs.get(board.id).get(row.id)];
+      for (const id of refs) rowBound.add(id);
+      const sources = refs.length ? `参考 ${refs.map(id => id + '「' + clip(byId.get(id)?.title || '缺失', 12) + '」').join('、')}｜` : '';
       if (row.imageNodeId) rowBound.add(row.imageNodeId);
       if (row.videoNodeId) rowBound.add(row.videoNodeId);
       const image = row.imageNodeId ? formatMediaStatus(byId.get(row.imageNodeId)) : '未建';
       const video = row.videoNodeId ? formatMediaStatus(byId.get(row.videoNodeId)) : '未建';
       const prompts = `${row.imageGenerationPrompt ? '图词✓' : '图词✗'} ${row.videoMotionPrompt ? '视词✓' : '视词✗'}`;
-      lines.push(`  镜${row.shotNumber ?? index + 1} ${row.durationSeconds ?? '?'}s｜行id=${row.id}｜首帧 ${row.imageNodeId || '—'} ${image}｜视频 ${row.videoNodeId || '—'} ${video}｜${prompts}｜${clip(row.plotDescription, 18)}`);
+      lines.push(`  镜${row.shotNumber ?? index + 1} ${row.durationSeconds ?? '?'}s｜行id=${row.id}｜${sources}首帧 ${row.imageNodeId || '—'} ${image}｜视频 ${row.videoNodeId || '—'} ${video}｜${prompts}｜${clip(row.plotDescription, 18)}`);
     });
   }
 

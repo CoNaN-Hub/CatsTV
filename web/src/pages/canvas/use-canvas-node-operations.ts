@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { getCanvasStarterSize, NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, packNodesIntoCollapsedFolder } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
+import { disconnectCanvasConnection } from "@/lib/canvas/canvas-connection-policy";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { createCanvasNode, isHiddenBatchChild, removeCanvasNodes } from "@/lib/canvas/canvas-project-domain";
 import { CANVAS_NODES_CLIPBOARD_PREFIX, CANVAS_NODES_JSON_CLIPBOARD_PREFIX } from "@/lib/canvas/canvas-clipboard";
@@ -196,6 +197,7 @@ export function useCanvasNodeOperations({
         if (useCanvasBehaviorStore.getState().settings.followNewNodes) focusCreatedNode?.(node.id);
         const { setDialogNodeId } = pageUi.getState();
         setDialogNodeId(canAutoOpenCanvasNodePromptPanel(node) ? node.id : null, "automatic");
+        return node;
     }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, focusCreatedNode, getCanvasCenter, message, nodesRef, projectId, selectNodes, viewportScale]);
 
     const createFolder = useCallback((position?: Position, linked?: { id: string; projectId: string; title: string; style: CanvasFolderStyle; theme: CanvasFolderTheme; createdAt: string }) => {
@@ -481,8 +483,8 @@ export function useCanvasNodeOperations({
     const deleteConnection = useCallback((connectionId: string) => {
         const previousNodes = nodesRef.current;
         const previousConnections = connectionsRef.current;
-        const nextConnections = previousConnections.filter((item) => item.id !== connectionId);
-        const nextNodes = applyCanvasConnectionPromptSync(previousNodes, previousConnections, previousNodes, nextConnections);
+        const { nodes, connections: nextConnections } = disconnectCanvasConnection(previousNodes, previousConnections, connectionId);
+        const nextNodes = applyCanvasConnectionPromptSync(previousNodes, previousConnections, nodes, nextConnections);
         if (nextNodes !== previousNodes) commitNodes(nextNodes);
         commitConnections(nextConnections);
         const ui = pageUi.getState();

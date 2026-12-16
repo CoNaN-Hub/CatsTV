@@ -15,7 +15,7 @@ Cat’s TV 保留现有 FFmpeg 媒体能力。根目录 `LICENSE` 中的新源�
 
 ## 已实现的交付
 
-- 应用版本号 → 更新日志 → **第三方许可与源码**，可查看项目许可、第三方清单和 GPL/LGPL 全文。
+- Web 构建的 `/licenses/index.html` 列出项目许可、第三方清单和 GPL/LGPL 全文的链接。
 - Web 构建将这些文件写入 `/licenses/`；桌面包同时放在 `agent-host/licenses/`，macOS 位于应用的 `Contents/Resources/` 下，可离线读取。
 - `sources.json` 记录本次构建的平台、组件版本、许可和二进制/WASM 文件哈希。`upstream` 是上游项目入口；`source` 仅记录本流水线实际生成的源码包，缺失时为 `null`，页面不生成不存在的下载链接。
 - macOS 构建 `ffmpeg` 与 `ffprobe` 时同时生成 `CatsTV-vX.Y.Z-ffmpeg-darwin-{arm64,amd64}-sources.tar.gz`，包含未经修改的源码、许可证、实际构建脚本、参数以及两个可执行文件的哈希。正式桌面流水线将它与安装包一同上传到同版本 GitHub Release。

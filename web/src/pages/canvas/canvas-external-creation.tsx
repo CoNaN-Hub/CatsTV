@@ -5,7 +5,7 @@ import { createClientId } from "@/lib/client-id";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { ApiError } from "@/services/api/request";
 import {
-    confirmLocalCreation, getLocalCreation, retrieveLocalCreation, submitLocalCreation,
+    confirmLocalCreation, stopLocalCreation, getLocalCreation, retrieveLocalCreation, submitLocalCreation,
     type LocalCreationJob, type LocalCreationKind, type LocalCreationOptions, type LocalCreationProvider,
 } from "@/services/api/local-creation";
 import type { CanvasWebProvider } from "./canvas-web-provider-handoff";
@@ -302,6 +302,10 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
                 : job.state === "pending" ? "已受理，等待渠道交付"
                     : job.state === "completed" ? (autoDeliver ? (isDelivered?.(job.id) ? (jobTarget ? "已回填原节点" : "已添加到画布") : "结果已返回，正在同步画布") : "结果可导入")
                         : awaiting ? "Lovart 等待确认费用" : "任务需要处理"}</strong>
+            {job.state === "running" && <Button onClick={() => {
+                void stopLocalCreation(canvasId, job.id).then(() => setPolling(true))
+                    .catch(() => setError("未能停止等待，请检查原任务状态。"));
+            }}>停止本机等待</Button>}
             {job.detail && <p>{job.detail}</p>}
             {templateProject && <a href={templateProject} target="_blank" rel="noreferrer">镜头探索 · Google Flow 项目</a>}
             {job.providerJobId && <p>渠道任务编号 {job.providerJobId}</p>}

@@ -2,6 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from "react";
 
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import { hasCanvasKeyboardHost, hasDeleteOverlay } from "@/lib/canvas/canvas-keyboard-scope";
+import { getCanvasCreateCommand, type CanvasCreateShortcut } from "@/lib/canvas/canvas-shortcuts";
 import { ownsCanvasClipboard } from "@/lib/canvas/canvas-clipboard";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -41,6 +42,7 @@ type UseCanvasKeyboardOptions = {
     toggleFocusMode: () => void;
     onOpenSearch: () => void;
     onToggleAssistant?: () => void;
+    onCreateShortcut?: (command: CanvasCreateShortcut) => void;
     beginBatchConnection: () => void;
 };
 
@@ -103,6 +105,7 @@ export function useCanvasKeyboard({
     toggleFocusMode,
     onOpenSearch,
     onToggleAssistant,
+    onCreateShortcut,
     beginBatchConnection,
 }: UseCanvasKeyboardOptions) {
     useEffect(() => {
@@ -166,6 +169,16 @@ export function useCanvasKeyboard({
             // 画布控件上的普通快捷键交给控件自己；但复制/粘贴属于画布，不能因为
             // 焦点停在控件按钮上就被吞掉。
             if (!isClipboardShortcut && target?.closest("[data-canvas-no-zoom]")) return;
+            const createCommand = getCanvasCreateCommand(event);
+            if (createCommand && onCreateShortcut) {
+                const controls = "input, button, a, [data-canvas-no-zoom], [role='menu'], [role='listbox'], [role='switch'], [role='slider']";
+                if (target?.closest(controls) || document.activeElement?.closest(controls)
+                    || hasDeleteOverlay() || hasCanvasTextSelection(window.getSelection())) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onCreateShortcut(createCommand);
+                return;
+            }
             if (event.altKey && event.shiftKey && !isModifierShortcut && key === "f") {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
@@ -247,6 +260,7 @@ export function useCanvasKeyboard({
                 return;
             }
             if (event.key === "Escape") {
+                if (document.querySelector("[data-canvas-quick-menu]")) return;
                 // 沉浸专注：无选中且无弹窗/下拉/右键菜单时，Esc 退出专注；否则保留原有取消选择行为。
                 const hasFocusOverlay = Boolean(document.querySelector(".ant-modal-wrap, .ant-dropdown, .ant-select-dropdown, .ant-popover, [data-canvas-context-menu]"));
                 if (focusMode && !selectedNodeIdsRef.current.size && !hasFocusOverlay) {
@@ -281,5 +295,5 @@ export function useCanvasKeyboard({
             window.removeEventListener("keydown", handleKeyDown, true);
             window.removeEventListener("paste", handlePaste, true);
         };
-    }, [pageUi, projectId, enabled, autoArrangeCanvasNodes, beginBatchConnection, cancelSelectionBox, copySelectedNodes, deleteConnection, deleteNodes, deselectCanvas, exitFocusMode, fitCanvasContent, fitCanvasSelection, focusMode, nodesRef, onOpenSearch, onToggleAssistant, pasteCopiedNodes, pasteSystemClipboard, redoCanvas, restoreCopiedNodesFromText, saveCanvasProject, selectedConnectionId, selectedNodeIdsRef, setAnnotationNodeId, setCropNodeId, setInfoNodeId, setMaskEditNodeId, setShortcutRequestNonce, shouldPreferCopiedNodes, toggleFocusMode, undoCanvas, zoomCanvasIn, zoomCanvasOut, zoomToActualSize]);
+    }, [pageUi, projectId, enabled, autoArrangeCanvasNodes, beginBatchConnection, cancelSelectionBox, copySelectedNodes, deleteConnection, deleteNodes, deselectCanvas, exitFocusMode, fitCanvasContent, fitCanvasSelection, focusMode, nodesRef, onCreateShortcut, onOpenSearch, onToggleAssistant, pasteCopiedNodes, pasteSystemClipboard, redoCanvas, restoreCopiedNodesFromText, saveCanvasProject, selectedConnectionId, selectedNodeIdsRef, setAnnotationNodeId, setCropNodeId, setInfoNodeId, setMaskEditNodeId, setShortcutRequestNonce, shouldPreferCopiedNodes, toggleFocusMode, undoCanvas, zoomCanvasIn, zoomCanvasOut, zoomToActualSize]);
 }

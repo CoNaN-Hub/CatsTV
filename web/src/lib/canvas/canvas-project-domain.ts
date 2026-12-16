@@ -1,6 +1,6 @@
 import { NODE_DEFAULT_SIZE, getNodeSpec } from "@/constant/canvas";
 import { PromptTemplateOperation } from "@/lib/prompts";
-import { STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
+import { connectionHandleY } from "@/lib/canvas/canvas-connection-anchors";
 import { normalizeStoryboardAssetBindings } from "@/lib/canvas/canvas-storyboard-assets";
 import { bindingForConnectedNode, storyboardComposerContent, storyboardRowReferenceNodeIds } from "@/lib/canvas/canvas-storyboard-materializer";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
@@ -13,7 +13,6 @@ import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { canvasNodeMentionToken, canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
 import { normalizeCanvasMediaNodeSemantics } from "@/lib/canvas/canvas-node-semantics";
-import { batchReferenceHandleY } from "@/lib/canvas/canvas-batch-table";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { GenerationTask } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId, type ConnectionHandle, type Position, type StoryboardColumn, type StoryboardRow } from "@/types/canvas";
@@ -209,39 +208,11 @@ function resetGenerationParamsOnModelSwitch(node: CanvasNodeData, patch: Partial
     return { ...reset, ...patch };
 }
 
-/**
- * 连线落到目标节点上的吸附点。单端口一侧取边的正中——与 connectionHandleY 保持同一个
- * 口径，否则吸附点和实际画出来的线会对不上（这两处是同一规则的两份实现，改一处必错）。
- */
-export function getConnectionTargetAnchor(node: CanvasNodeData, current: ConnectionHandle, handleId?: string, scrollTop = 0) {
+export function getConnectionTargetAnchor(node: CanvasNodeData, current: ConnectionHandle, handleId?: string) {
     return {
         x: current.handleType === "source" ? node.position.x : node.position.x + node.width,
-        y: batchReferenceHandleY(node, handleId) ?? storyboardHandleY(node, handleId, scrollTop) ?? node.position.y + node.height / 2,
+        y: connectionHandleY(node, handleId),
     };
-}
-
-export function storyboardHandleAtY(node: CanvasNodeData, worldY: number, scrollTop = 0) {
-    const rows = node.metadata?.storyboard?.rows || [];
-    const localY = worldY - node.position.y - STORYBOARD_HEADER_HEIGHT;
-    const tableHeight = storyboardTableHeight(node.height, node.metadata?.storyboardComposerHeight);
-    if (rows.length && localY >= 0 && localY <= tableHeight) {
-        const index = Math.max(0, Math.min(rows.length - 1, Math.floor((localY + scrollTop) / STORYBOARD_ROW_HEIGHT)));
-        return `row:${rows[index].id}`;
-    }
-    const composerTop = node.height - (node.metadata?.storyboardComposerHeight || 104);
-    if (worldY >= node.position.y + composerTop && worldY <= node.position.y + node.height) return "storyboard:context";
-    return undefined;
-}
-
-function storyboardHandleY(node: CanvasNodeData, handleId?: string, scrollTop = 0) {
-    if (node.type !== CanvasNodeType.Script) return undefined;
-    if (handleId === "storyboard:context") return node.position.y + node.height - (node.metadata?.storyboardComposerHeight || 104) / 2;
-    if (!handleId?.startsWith("row:")) return undefined;
-    const rowId = handleId.slice(4);
-    const index = (node.metadata?.storyboard?.rows || []).findIndex((row) => row.id === rowId);
-    if (index < 0) return undefined;
-    const tableHeight = storyboardTableHeight(node.height, node.metadata?.storyboardComposerHeight);
-    return node.position.y + STORYBOARD_HEADER_HEIGHT + clamp(index * STORYBOARD_ROW_HEIGHT + STORYBOARD_ROW_HEIGHT / 2 - scrollTop, 4, tableHeight - 4);
 }
 
 export function normalizeConnection(firstNodeId: string, secondNodeId: string, nodes: CanvasNodeData[], firstHandleType: "source" | "target") {
@@ -273,6 +244,7 @@ export function attachNodeToStoryboardRow(nodes: CanvasNodeData[], connection: P
 
     return nodes.map((node) => {
         if (row && node.id === linkedNode.id && scriptNodeId === connection.fromNodeId && node.type === CanvasNodeType.Video) {
+            if ((node.metadata?.storyboardRowIds?.length || 0) > 1 || scriptNode.metadata?.storyboard?.rows.some((item) => item.id !== row.id && item.videoNodeId === node.id)) return node;
             return { ...node, title: `镜头 ${row.shotNumber} · 视频`, metadata: { ...node.metadata, prompt: videoPrompt, composerContent: videoComposerContent, ...storyboardPromptTemplateMetadata(row, "video"), workflowKind: "shot" as const, workflowTitle: `镜头 ${row.shotNumber} 视频`, shotIndex: row.shotNumber, generationMode: "video" as const, videoEditOperation: node.metadata?.videoEditOperation || "text_to_video", seconds: String(row.durationSeconds) } };
         }
         if (node.id !== scriptNodeId || node.type !== CanvasNodeType.Script) return node;
@@ -283,6 +255,7 @@ export function attachNodeToStoryboardRow(nodes: CanvasNodeData[], connection: P
             metadata: {
                 ...node.metadata,
                 storyboard: {
+                    ...storyboard,
                     rows: (storyboard?.rows || []).map((item) => item.id !== rowId ? item : scriptNodeId === connection.fromNodeId
                         ? { ...item, imageNodeId: linkedNode.type === CanvasNodeType.Image ? linkedNode.id : item.imageNodeId, videoNodeId: linkedNode.type === CanvasNodeType.Video ? linkedNode.id : item.videoNodeId }
                         : binding && !(item.assetBindings || []).some((candidate) => candidate.nodeId === linkedNode.id)
@@ -388,72 +361,93 @@ export function getInputSummary(inputs: NodeGenerationInput[]) {
     };
 }
 
-function clamp(value: number, min: number, max: number) {
-    return Math.min(Math.max(value, min), max);
-}
+type AlignmentAnchor = { value: number; order: number };
 
 export type NodeAlignmentContext = {
     movingBounds: { left: number; top: number; right: number; bottom: number };
-    targets: Array<{ x: number[]; y: number[] }>;
+    x: AlignmentAnchor[][];
+    y: AlignmentAnchor[][];
 };
 
 export function createNodeAlignmentContext(nodes: CanvasNodeData[], initialPositions: Array<{ id: string; x: number; y: number }>): NodeAlignmentContext | null {
-    const movingIds = new Set(initialPositions.map((item) => item.id));
-    const initialById = new Map(initialPositions.map((item) => [item.id, item]));
-    const movingNodes = nodes.filter((node) => movingIds.has(node.id));
-    if (!movingNodes.length) return null;
-    const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    const left = Math.min(...movingNodes.map((node) => initialById.get(node.id)?.x ?? node.position.x));
-    const top = Math.min(...movingNodes.map((node) => initialById.get(node.id)?.y ?? node.position.y));
-    const right = Math.max(...movingNodes.map((node) => (initialById.get(node.id)?.x ?? node.position.x) + node.width));
-    const bottom = Math.max(...movingNodes.map((node) => (initialById.get(node.id)?.y ?? node.position.y) + node.height));
-    const targets = nodes.flatMap((node) => {
-        if (movingIds.has(node.id)) return [];
-        const batchRoot = node.metadata?.batchRootId ? nodeById.get(node.metadata.batchRootId) : null;
-        if (batchRoot && !batchRoot.metadata?.imageBatchExpanded) return [];
+    const moving = new Map(initialPositions.map(item => [item.id, item]));
+    if (!moving.size) return null;
+    const nodeById = new Map(nodes.map(node => [node.id, node]));
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    const x: AlignmentAnchor[][] = [[], [], []];
+    const y: AlignmentAnchor[][] = [[], [], []];
+    nodes.forEach((node, index) => {
+        const initial = moving.get(node.id);
+        if (initial) {
+            left = Math.min(left, initial.x);
+            top = Math.min(top, initial.y);
+            right = Math.max(right, initial.x + node.width);
+            bottom = Math.max(bottom, initial.y + node.height);
+            return;
+        }
+        const root = node.metadata?.batchRootId ? nodeById.get(node.metadata.batchRootId) : null;
+        if (root && !root.metadata?.imageBatchExpanded) return;
         const parent = node.parentId ? nodeById.get(node.parentId) : null;
-        if (parent && isFrameNode(parent) && parent.metadata?.frame?.collapsed) return [];
-        return [{
-            x: [node.position.x, node.position.x + node.width / 2, node.position.x + node.width],
-            y: [node.position.y, node.position.y + node.height / 2, node.position.y + node.height],
-        }];
+        if (parent && isFrameNode(parent) && parent.metadata?.frame?.collapsed) return;
+        for (let i = 0; i < 3; i++) {
+            const order = index * 3 + i;
+            x[i].push({ value: node.position.x + node.width * i / 2, order });
+            y[i].push({ value: node.position.y + node.height * i / 2, order });
+        }
     });
-    return { movingBounds: { left, top, right, bottom }, targets };
+    if (left === Infinity) return null;
+    for (const axis of [...x, ...y]) {
+        axis.sort((a, b) => a.value - b.value);
+        // Equal coordinates in a grid use the first node in document order.
+        let count = 0;
+        for (const item of axis) {
+            if (!count || axis[count - 1].value !== item.value) axis[count++] = item;
+        }
+        axis.length = count;
+    }
+    return { movingBounds: { left, top, right, bottom }, x, y };
+}
+
+// Compare only the two neighbours of each moving edge/centre, even when
+// thousands of other cards share a row. Preserve document order on ties.
+function nearestGuide(axis: AlignmentAnchor[][], start: number, end: number, offset: number, threshold: number) {
+    let guide: number | undefined;
+    let delta = 0;
+    let order = Infinity;
+    const anchors = [start, (start + end) / 2, end];
+    for (let i = 0; i < 3; i++) {
+        const value = anchors[i] + offset;
+        const list = axis[i];
+        let low = 0, high = list.length;
+        while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (list[mid].value < value) low = mid + 1;
+            else high = mid;
+        }
+        for (let j = Math.max(0, low - 1); j <= low && j < list.length; j++) {
+            const target = list[j];
+            const distance = Math.abs(target.value - value);
+            if (distance < threshold || (distance === threshold && target.order < order)) {
+                threshold = distance;
+                order = target.order;
+                guide = target.value;
+                delta = target.value - value;
+            }
+        }
+    }
+    return { guide, delta };
 }
 
 export function calculateNodeAlignment(context: NodeAlignmentContext | null, rawOffset: Position, threshold: number) {
     if (!context) return { offset: rawOffset, guides: {} as { vertical?: number; horizontal?: number } };
     const { left, top, right, bottom } = context.movingBounds;
-    const movingX = [left + rawOffset.x, (left + right) / 2 + rawOffset.x, right + rawOffset.x];
-    const movingY = [top + rawOffset.y, (top + bottom) / 2 + rawOffset.y, bottom + rawOffset.y];
-    let bestXDelta: number | undefined;
-    let bestXGuide: number | undefined;
-    let bestYDelta: number | undefined;
-    let bestYGuide: number | undefined;
-    context.targets.forEach(({ x: targetsX, y: targetsY }) => {
-        movingX.forEach((value, anchorIndex) => {
-            const target = targetsX[anchorIndex];
-            const delta = target - value;
-            if (Math.abs(delta) <= threshold && (bestXDelta === undefined || Math.abs(delta) < Math.abs(bestXDelta))) {
-                bestXDelta = delta;
-                bestXGuide = target;
-            }
-        });
-        movingY.forEach((value, anchorIndex) => {
-            const target = targetsY[anchorIndex];
-            const delta = target - value;
-            if (Math.abs(delta) <= threshold && (bestYDelta === undefined || Math.abs(delta) < Math.abs(bestYDelta))) {
-                bestYDelta = delta;
-                bestYGuide = target;
-            }
-        });
-    });
+    const x = nearestGuide(context.x, left, right, rawOffset.x, threshold);
+    const y = nearestGuide(context.y, top, bottom, rawOffset.y, threshold);
     return {
-        offset: { x: rawOffset.x + (bestXDelta || 0), y: rawOffset.y + (bestYDelta || 0) },
-        guides: { vertical: bestXGuide, horizontal: bestYGuide },
+        offset: { x: rawOffset.x + x.delta, y: rawOffset.y + y.delta },
+        guides: { vertical: x.guide, horizontal: y.guide },
     };
 }
-
 
 export function isHiddenBatchChild(node: CanvasNodeData, nodes: CanvasNodeData[], collapsingBatchIds?: Set<string>) {
     const rootId = node.metadata?.batchRootId;

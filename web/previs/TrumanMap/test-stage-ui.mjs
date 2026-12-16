@@ -1,0 +1,37 @@
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+const out=process.argv[2];
+const b=await chromium.launch({channel:"chrome",args:["--enable-unsafe-swiftshader"]});
+try{
+ const p=await b.newPage({viewport:{width:1440,height:960}});
+ p.setDefaultTimeout(9500);
+ const errors=[];
+ p.on("pageerror",e=>{console.log(e.message);errors.push(e.message)});
+ await p.goto("http://127.0.0.1:5209/?rehearsal");
+ await p.waitForFunction(()=>window.trumanLive);
+ const run=async(op,args={})=>p.evaluate(async r=>(await window.trumanLive.run(r)).result,{op,args});
+ const {added:[a,d]}=await run("editorAddAssets",{items:[{asset:"riggedPerson",position:{x:0,z:0}},{asset:"p1Door",position:{x:1.4,z:0}}]});
+ const click=s=>p.locator(".live-dock").getByRole("button",{name:s,exact:true}).last().click();
+ const snap=async n=>{if(out)await p.screenshot({path:out+"/"+n+".png"})};
+ await click("P1 · 表演");
+ await click("构件");await p.locator(".sheet select").first().selectOption(d.id);
+ await p.locator(".rig-editor summary").click();
+ const svg=p.locator(".rig-editor svg");
+ await svg.scrollIntoViewIfNeeded();await snap("构件校准");
+ await click("保存到当前物件");
+ await p.waitForFunction(()=>document.body.innerText.includes("构件已保存"));
+ assert.ok((await run("inspect")).objects.find(o=>o.id===d.id).asset.model.rig.length);
+ await click("表演");await p.locator(".sheet select").first().selectOption(a.id);
+ await p.locator(".sheet select").nth(2).selectOption("library");
+ await click("添加表演层");await p.getByText("添加动作库片段 · 完成",{exact:true}).waitFor();
+ await click("曲线");await click("缓入缓出");await click("应用并定位");
+ await p.waitForFunction(()=>document.body.innerText.includes("已应用，已定位"));await snap("动作曲线");
+ assert.deepEqual((await run("inspect")).stage.acts[0].curve,[.42,0,.58,1]);
+ await click("摄影");await click("推荐构图");await p.locator(".sheet .row").first().waitFor();
+ await snap("推荐构图");
+ await click("审片");await click("生成六帧对照");
+ await p.locator(".contact img").last().waitFor();await snap("多帧复核");
+ assert.equal(await p.locator(".contact img").count(),6);
+ assert.deepEqual(errors,[]);
+ console.log("UI OK");
+} catch(e){console.log((await b.contexts()[0].pages()[0].locator(".sheet").innerText()).slice(-550));throw e}finally{await b.close()}

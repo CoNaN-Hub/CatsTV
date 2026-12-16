@@ -1,0 +1,56 @@
+/* Shared by the live document, its offscreen sizing probe and the large preview. */
+.canvas-text-body[data-rich-text] {
+    --document-rule: color-mix(in srgb, currentColor 16%, transparent);
+    --document-tint: color-mix(in srgb, currentColor 6%, transparent);
+    line-height: 1.75;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.canvas-text-body[data-rich-text] :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.1em 0 .45em;
+    font-weight: 650;
+    line-height: 1.4;
+    text-wrap: pretty;
+}
+.canvas-text-body[data-rich-text] :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.canvas-text-body[data-rich-text] p { margin: .55em 0; }
+.canvas-text-body[data-rich-text] :is(p, ul, ol, blockquote, [data-document-table]):first-child { margin-top: 0; }
+.canvas-text-body[data-rich-text] :is(p, ul, ol, blockquote, [data-document-table]):last-child { margin-bottom: 0; }
+.canvas-text-body[data-rich-text] :is(ul, ol) { padding-inline-start: 1.6em; }
+.canvas-text-body[data-rich-text] li + li { margin-top: .2em; }
+.canvas-text-body[data-rich-text] li > :is(ul, ol) { margin: .2em 0; }
+.canvas-text-body[data-rich-text] blockquote {
+    border-inline-start: .2em solid var(--document-rule);
+    padding-inline-start: .9em;
+    color: color-mix(in srgb, currentColor 80%, transparent);
+}
+.canvas-text-body[data-rich-text] :not(pre) > code {
+    background: var(--document-tint);
+    padding: .12em .28em;
+    border-radius: var(--r-sm);
+    font-size: .9em;
+}
+.canvas-text-body[data-rich-text] [data-document-table] {
+    margin-block: .9em;
+    overflow-x: auto;
+    max-width: 100%;
+    border: 1px solid var(--document-rule);
+    border-radius: var(--r-md);
+    scrollbar-width: thin;
+}
+.canvas-text-body[data-rich-text] table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .9em;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+}
+.canvas-text-body[data-rich-text] :is(td, th) {
+    padding: .55em .75em;
+    min-width: 4em;
+    vertical-align: top;
+}
+.canvas-text-body[data-rich-text] th { background: var(--document-tint); font-weight: 600; }
+.canvas-text-body[data-rich-text] th:not([align]) { text-align: start; }
+.canvas-text-body[data-rich-text] :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--document-rule); }
+.canvas-text-body[data-rich-text] td { border-block-start: 1px solid var(--document-rule); }

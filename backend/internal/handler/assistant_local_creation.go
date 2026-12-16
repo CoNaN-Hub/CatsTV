@@ -61,7 +61,9 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	}
 	registerBrowserCreationBridge(r, browser, allowUI)
 	registerToolCreation(r, local, jobs, browser, allowUI, owned)
-	registerSkillRebuild(r, allowUI, localcreation.RunCodex, localcreation.RunAntigravity)
+	waitRoot := filepath.Join(svc.DataDir(), "local-creation")
+	registerLocalWait(r, allowUI, waitRoot)
+	registerSkillRebuild(r, allowUI, waitRoot, localcreation.RunCodex, localcreation.RunAntigravity)
 
 	r.GET("/assistant/local-creation/providers/:provider/video-options", func(c *gin.Context) {
 		if !allowUI(c) {
@@ -241,6 +243,7 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			}
 			input.BrowserReference = ref
 		}
+		input.CanvasText = input.Kind == "text" && !input.ExistingMedia
 		job, err := jobs.Submit(owner, input.CanvasID, input.ID, input.Provider, input.Request)
 		respondLocalCreation(c, job, err)
 	})
@@ -294,6 +297,14 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			return
 		}
 		ok(c, settings)
+	})
+	r.POST("/assistant/local-creation/jobs/:id/stop", func(c *gin.Context) {
+		canvas := c.Query("canvasId")
+		if !allow(c, canvas) {
+			return
+		}
+		job, err := jobs.Stop(c.GetString("agentUserId"), canvas, c.Param("id"))
+		respondLocalCreation(c, job, err)
 	})
 	r.POST("/assistant/local-creation/jobs/:id/retrieve", func(c *gin.Context) {
 		canvasID := c.Query("canvasId")

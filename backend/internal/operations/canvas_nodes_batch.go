@@ -14,8 +14,7 @@ const (
 )
 
 func registerCanvasNodesBatchOps(r *Registry) {
-	patch := map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false,
-		"properties": canvasNodeConfigurePatchProperties()}
+	patch := canvasNodeConfigurePatchSchema()
 	configureParams, _ := json.Marshal(map[string]any{"type": "object", "additionalProperties": false,
 		"properties": map[string]any{
 			"canvasId":         map[string]any{"type": "string"},

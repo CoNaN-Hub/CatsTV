@@ -63,6 +63,7 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
     }
     // 提交标记绑定原任务和节点；副本携带它会被普通保存当作未确认生成结果过滤。
     delete metadata.generationEffectKeys;
+    delete metadata.previsOrigin;
     delete metadata.generationBatches;
     delete metadata.batchRootId;
     delete metadata.batchChildIds;

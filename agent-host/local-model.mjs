@@ -112,6 +112,7 @@ export async function dispatchLocalModel({ body, ops, runtime, model, thinkingLe
     return completion(result.text, model, tools);
   } catch (error) {
     if (signal?.aborted) throw error;
+    if (error.name === 'TimeoutError') return fail('turn_timeout', '本机模型响应超时。', 504);
     return fail(error.reason || 'local_model_failed', error.message, 502);
   }
 }

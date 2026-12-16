@@ -201,7 +201,9 @@ export function applyCanvasNodeDragPreview(container: HTMLDivElement | null, pre
             });
             state.selectionBounds = container.querySelector<HTMLElement>("[data-canvas-selection-bounds]");
         }
-        for (const nodeId of preview.nodeIds) {
+        const ids = preview.nodeIds.size > state.elementsById.size ? state.elementsById.keys() : preview.nodeIds;
+        for (const nodeId of ids) {
+            if (!preview.nodeIds.has(nodeId)) continue;
             const element = state.elementsById.get(nodeId);
             if (!element || !element.isConnected) continue;
             if (preview.compact?.nodeId === nodeId) {

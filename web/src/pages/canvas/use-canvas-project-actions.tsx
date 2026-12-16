@@ -126,7 +126,7 @@ export function useCanvasProjectActions({
     mediaSelection,
     message,
 }: ProjectActionsParams) {
-    const { containerRef, viewport } = viewportState;
+    const { containerRef } = viewportState;
     const { fitCanvasContent, fitCanvasSelection, focusCanvasImageNode, focusCanvasNode, focusNodesInView, screenToCanvas, zoomCanvasIn, zoomCanvasOut, zoomToActualSize } = viewportController;
     const { nodes, nodesRef, connections, connectionsRef, setNodes, setConnections } = document;
     const {
@@ -227,25 +227,16 @@ export function useCanvasProjectActions({
 
     const {
         activateStep: activateShortDramaStep,
-        createPipeline: createShortDramaPipeline,
         guideCollapsed: shortDramaGuideCollapsed,
         openStoryInput,
         progress: shortDramaProgress,
         setGuideCollapsed: setShortDramaGuideCollapsed,
         skipGuide: skipShortDramaGuide,
     } = useCanvasShortDrama({
-        pageUi,
-        projectId,
         nodes,
         connections,
         nodesRef,
-        connectionsRef,
-        selectedNodeIdsRef,
-        getCanvasCenter: viewportController.getCanvasCenter,
-        setNodes,
-        setConnections,
         setStylePickerOpen,
-        fitCanvasSelection,
         focusCanvasNode,
         openTextEditor: openTextNodeEditor,
     });
@@ -275,6 +266,10 @@ export function useCanvasProjectActions({
         pageUi,
         projectId,
         enabled: canvasKeyboardEnabled({ projectLoaded, previewActive: Boolean(versions.preview), directorNodeId, folderBrowserNodeId: nodeEditor.folderBrowserNodeId }),
+        onCreateShortcut: readOnly ? undefined : (command) => {
+            if (command === "upload") handleUploadRequest();
+            else createNode(command);
+        },
         onToggleAssistant: focusMode || !internalAssistantEnabled ? undefined : toggleAssistant,
         nodesRef,
         selectedNodeIdsRef,
@@ -376,7 +371,6 @@ export function useCanvasProjectActions({
             projectId={projectId}
             readOnly={readOnly}
             theme={theme}
-            viewportScale={viewport.k}
             document={document}
             dialogs={dialogs}
             renderModel={renderModelRef.current}
@@ -394,7 +388,7 @@ export function useCanvasProjectActions({
             onOpenStory={openStoryInput}
             onNodeMouseDown={handleNodeMouseDown}
         />
-    ), [projectId, readOnly, theme, viewport.k, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, workflowInstances, pageUi, nodeDropTargetId, currentProject?.directorScenes, focusCanvasImageNode, openDirectorWorkbench, openStoryInput, handleNodeMouseDown]);
+    ), [projectId, readOnly, theme, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, workflowInstances, pageUi, nodeDropTargetId, currentProject?.directorScenes, focusCanvasImageNode, openDirectorWorkbench, openStoryInput, handleNodeMouseDown]);
 
     const retryCanvasNode = useCallback(
         (node: CanvasNodeData) => {
@@ -526,7 +520,6 @@ export function useCanvasProjectActions({
             onAddImage: () => createNode(CanvasNodeType.Image),
             onAddVideo: () => createNode(CanvasNodeType.Video),
             onAddAudio: () => createNode(CanvasNodeType.Audio),
-            onAddScript: () => createNode(CanvasNodeType.Script),
             onAddFolder: createFolder,
             onAddDrawing: () => createNode(CanvasNodeType.Drawing),
             onAddWorkflow: () => createNode(CanvasNodeType.Config),
@@ -543,7 +536,7 @@ export function useCanvasProjectActions({
         nodeCount: nodes.length,
         shortDramaEnabled,
         isProjectLinked: Boolean(currentProject?.projectId),
-        starterMode: currentProject?.starterMode,
+        starterMode: internalAssistantEnabled ? currentProject?.starterMode : "freeform",
     });
     const emptyCanvasState =
         emptyStateKind === "freeform" ? (
@@ -561,11 +554,10 @@ export function useCanvasProjectActions({
             />
         ) : emptyStateKind === "guided" ? (
             <CanvasShortDramaEmptyState
-                onCreatePipeline={createShortDramaPipeline}
+                onOpenAssistant={openAssistant}
                 onStartFreeform={() => updateProject(projectId, { starterMode: "freeform" })}
                 onUpload={() => handleUploadRequest()}
                 onAddText={() => createNode(CanvasNodeType.Text)}
-                onAddScript={() => createNode(CanvasNodeType.Script)}
             />
         ) : null;
 

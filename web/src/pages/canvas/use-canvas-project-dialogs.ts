@@ -12,6 +12,7 @@ export type CanvasProjectDialogIds = {
     previewNodeId: string | null;
     scriptEditorNodeId: string | null;
     directorNodeId: string | null;
+    previsNodeId: string | null;
     versionCompareRootId: string | null;
 };
 
@@ -24,6 +25,7 @@ export const CANVAS_DELETE_DIALOG_ID_KEYS = [
     "previewNodeId",
     "scriptEditorNodeId",
     "directorNodeId",
+    "previsNodeId",
     "versionCompareRootId",
 ] as const satisfies readonly (keyof CanvasProjectDialogIds)[];
 
@@ -57,6 +59,9 @@ export function useCanvasProjectDialogs(pageUi: CanvasPageUiStoreHook) {
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
     const [scriptEditorNodeId, setScriptEditorNodeId] = useState<string | null>(null);
     const [directorNodeId, setDirectorNodeId] = useState<string | null>(null);
+    const [previsProgress, setPrevisProgress] = useState("");
+    const [previsRequest, setPrevisRequest] = useState<import("@/components/canvas/previs/agent").Request>();
+    const [previsNodeId, setPrevisNodeId] = useState<string | null>(null);
     const [versionCompareRootId, setVersionCompareRootId] = useState<string | null>(null);
 
     const openTextNodeEditor = useCallback((node: CanvasNodeData) => {
@@ -93,6 +98,8 @@ export function useCanvasProjectDialogs(pageUi: CanvasPageUiStoreHook) {
         setPreviewNodeId(clearDeletedId);
         setScriptEditorNodeId(clearDeletedId);
         setDirectorNodeId(clearDeletedId);
+        setPrevisNodeId(clearDeletedId);
+        setPrevisRequest(r => r && removedIds.has(r.node) ? undefined : r);
         setVersionCompareRootId(clearDeletedId);
     }, []);
 
@@ -102,6 +109,8 @@ export function useCanvasProjectDialogs(pageUi: CanvasPageUiStoreHook) {
         setInfoNodeId(null);
         setSubtitleNodeId(null);
         setPreviewNodeId(null);
+        setPrevisNodeId(null);
+        setPrevisRequest(undefined);
         setClearConfirmOpen(false);
     }, []);
 
@@ -136,7 +145,9 @@ export function useCanvasProjectDialogs(pageUi: CanvasPageUiStoreHook) {
         scriptEditorNodeId,
         setScriptEditorNodeId,
         directorNodeId,
+        previsNodeId, previsRequest, setPrevisRequest, previsProgress, setPrevisProgress,
         setDirectorNodeId,
+        setPrevisNodeId,
         versionCompareRootId,
         setVersionCompareRootId,
         clearDeletedNodeIds,

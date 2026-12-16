@@ -8,6 +8,7 @@ export function usesCanvasCustomNodeContent(node: CanvasNodeData, isEditingConte
         || node.type === CanvasNodeType.Script
         || node.type === CanvasNodeType.BatchTable
         || node.type === CanvasNodeType.Director
+        || node.type === CanvasNodeType.Previs
         || Boolean(node.metadata?.directorSceneId)
         || (node.metadata?.workflowKind === "character" && Boolean(node.metadata.characterAssetId))
         || (node.metadata?.workflowKind === "story_input" && !isEditingContent)

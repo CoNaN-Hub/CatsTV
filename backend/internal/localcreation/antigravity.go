@@ -130,8 +130,6 @@ func RunAntigravity(ctx context.Context, req Request, _ string) (Result, error) 
 		return Result{}, errors.New("无法创建 Antigravity 对话目录")
 	}
 	defer os.RemoveAll(dir)
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
 	return runAntigravity(ctx, dir, req, antigravityCommand(command))
 }
 

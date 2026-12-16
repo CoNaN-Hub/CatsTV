@@ -36,7 +36,6 @@ export type ToolbarHandlers = {
     onAddImage: () => void;
     onAddVideo: () => void;
     onAddAudio: () => void;
-    onAddScript: () => void;
     onAddFolder: () => void;
     onAddDrawing: () => void;
     onAddWorkflow: () => void;
@@ -149,7 +148,6 @@ export type AddNodeMenuContext = {
         | "onAddImage"
         | "onAddVideo"
         | "onAddAudio"
-        | "onAddScript"
         | "onAddFolder"
         | "onAddDrawing"
         | "onAddWorkflow"

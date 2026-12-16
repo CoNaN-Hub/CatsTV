@@ -77,6 +77,17 @@ export type DirectorMotionClip = {
     loop: boolean;
 };
 
+export type DirectorPerformanceBeat = {
+    /** Segment start in seconds, on the scene playhead. */
+    time: number;
+    action: "listen" | "speak" | "nod" | "gesture" | "pause";
+    expression: "neutral" | "smile" | "concern" | "surprise" | "thoughtful";
+    intensity?: number;
+};
+
+export type DirectorVoiceCurve = { start: number; duration: number; levels: number[] };
+export type DirectorPerformance = { beats: DirectorPerformanceBeat[]; voice?: DirectorVoiceCurve };
+
 export type DirectorObject = {
     id: string;
     /** Optional logical scene-list group membership. */
@@ -94,6 +105,7 @@ export type DirectorObject = {
     castShadow: boolean;
     receiveShadow: boolean;
     pose?: DirectorPose;
+    performance?: DirectorPerformance;
     /** Local, lightweight procedural actor silhouette preset. */
     actorPreset?: DirectorActorPresetId;
     rig?: DirectorRig;
@@ -116,6 +128,7 @@ export type DirectorObject = {
 export type DirectorCamera = {
     id: string;
     name: string;
+    agentMotionHash?: string;
     /** 编辑器机位辅助图形；旧场景缺省显示，不影响该机位取景。 */
     visible?: boolean;
     /** 场景列表锁定；保留机位选择和属性查看。 */

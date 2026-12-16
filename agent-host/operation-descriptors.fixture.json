@@ -605,7 +605,7 @@
   },
   {
     "id": "canvas.node.configure",
-    "summary": "设置媒体节点的提示词草稿与生成参数；不启动生成",
+    "summary": "设置媒体草稿参数，不生成",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -635,38 +635,31 @@
         },
         "patch": {
           "additionalProperties": false,
+          "description": "图片size尺寸、count数量。model 取 model.catalog 完整键 channelId::modelKey。视频从 capabilityConfig.video 选size比例(ratios，如16:9)、vquality分辨率(resolutions，如720p)、seconds秒字符串(duration)",
           "minProperties": 1,
           "properties": {
             "audioFormat": {
-              "description": "草稿参数",
               "type": "string"
             },
             "audioInstructions": {
-              "description": "草稿参数",
               "type": "string"
             },
             "audioPitch": {
-              "description": "草稿参数",
               "type": "string"
             },
             "audioSpeed": {
-              "description": "草稿参数",
               "type": "string"
             },
             "audioVoice": {
-              "description": "草稿参数",
               "type": "string"
             },
             "audioVolume": {
-              "description": "草稿参数",
               "type": "string"
             },
             "count": {
-              "description": "图片生成数量",
               "type": "integer"
             },
             "generateAudio": {
-              "description": "草稿参数",
               "enum": [
                 "true",
                 "false"
@@ -674,7 +667,6 @@
               "type": "string"
             },
             "model": {
-              "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",
               "type": "string"
             },
             "prompt": {
@@ -682,19 +674,15 @@
               "type": "string"
             },
             "quality": {
-              "description": "草稿参数",
               "type": "string"
             },
             "seconds": {
-              "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
               "type": "string"
             },
             "size": {
-              "description": "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality",
               "type": "string"
             },
             "transparentBackground": {
-              "description": "草稿参数",
               "enum": [
                 "true",
                 "false"
@@ -702,15 +690,12 @@
               "type": "string"
             },
             "videoEditOperation": {
-              "description": "草稿参数",
               "type": "string"
             },
             "vquality": {
-              "description": "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p",
               "type": "string"
             },
             "watermark": {
-              "description": "草稿参数",
               "enum": [
                 "true",
                 "false"
@@ -825,7 +810,7 @@
   },
   {
     "id": "canvas.node.update",
-    "summary": "局部修改节点（省略的字段保持原样）",
+    "summary": "局部改节点，省略不变",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -907,38 +892,31 @@
               },
               "patch": {
                 "additionalProperties": false,
+                "description": "图片size尺寸、count数量。model 取 model.catalog 完整键 channelId::modelKey。视频从 capabilityConfig.video 选size比例(ratios，如16:9)、vquality分辨率(resolutions，如720p)、seconds秒字符串(duration)",
                 "minProperties": 1,
                 "properties": {
                   "audioFormat": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "audioInstructions": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "audioPitch": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "audioSpeed": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "audioVoice": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "audioVolume": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "count": {
-                    "description": "图片生成数量",
                     "type": "integer"
                   },
                   "generateAudio": {
-                    "description": "草稿参数",
                     "enum": [
                       "true",
                       "false"
@@ -946,7 +924,6 @@
                     "type": "string"
                   },
                   "model": {
-                    "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",
                     "type": "string"
                   },
                   "prompt": {
@@ -954,19 +931,15 @@
                     "type": "string"
                   },
                   "quality": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "seconds": {
-                    "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
                     "type": "string"
                   },
                   "size": {
-                    "description": "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality",
                     "type": "string"
                   },
                   "transparentBackground": {
-                    "description": "草稿参数",
                     "enum": [
                       "true",
                       "false"
@@ -974,15 +947,12 @@
                     "type": "string"
                   },
                   "videoEditOperation": {
-                    "description": "草稿参数",
                     "type": "string"
                   },
                   "vquality": {
-                    "description": "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p",
                     "type": "string"
                   },
                   "watermark": {
-                    "description": "草稿参数",
                     "enum": [
                       "true",
                       "false"
@@ -1022,7 +992,7 @@
   },
   {
     "id": "canvas.nodes.create",
-    "summary": "批量创建画布节点",
+    "summary": "批量建节点。type=director 搭建多机位3D场景，首开导演台可编辑。",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -1036,6 +1006,10 @@
         "nodes": {
           "items": {
             "properties": {
+              "directorPlan": {
+                "description": "仅director须填，至少1个物体/灯/相机。坐标[x,y,z]±100，Y向上，色#RRGGBB，name非空≤80字。objects≤48[{kind:standard_male|standard_female|geometric|box|sphere|cylinder|cone|pyramid|torus,name,position,yaw?(度),scale?([x,y,z]各0.01~50),color?,pose?(仅前三种演员):stand|walk|run|sit|wave|think|arms_crossed|reach|lean|bow|squat|hands_hips}],lights≤8[{name,type:directional|point|ambient|spot,position,intensity(0~100),color?}],主机位camera?{position,target(异于机位),focalLength?(10~200)},附加机位cameras≤6[{name,position,target,focalLength?}]，多机位用同一节点，对话可布置双人主镜和正反打。background?(颜色),aspectRatio?:16:9|9:16|1:1|21:9|4:3|3:4",
+                "type": "object"
+              },
               "prompt": {
                 "type": "string"
               },
@@ -1136,7 +1110,7 @@
   },
   {
     "id": "canvas.script.prepare",
-    "summary": "准备分镜脚本与可选首帧/视频草稿（不开始生成）",
+    "summary": "script 建表，或 nodeId + rowIds 复用分镜。可选 image/video 草稿，自动绑定，不提交生成。combineVideo=true 可多镜共用一个视频草稿。草稿 title 须含镜号 {n}。",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -1144,6 +1118,10 @@
       "properties": {
         "canvasId": {
           "type": "string"
+        },
+        "combineVideo": {
+          "description": "将 2–8 个连续镜头按表序写入同一个视频草稿，共用一个 videoNodeId。总时长须符合模型要求。API 传 video，本机省略 video。只做分镜时不要设置。",
+          "type": "boolean"
         },
         "expectedRevision": {
           "minimum": 1,
@@ -1158,7 +1136,6 @@
               "type": "string"
             },
             "title": {
-              "description": "标题模板，{n} 为镜号，如「镜 {n} 首帧」；省略默认「镜头 {n} · 首帧」",
               "maxLength": 40,
               "type": "string"
             }
@@ -1176,6 +1153,7 @@
           "type": "string"
         },
         "referenceNodeIds": {
+          "description": "本批各镜共用的画布图片，与每镜 imageRefs 合计最多 4 张",
           "items": {
             "type": "string"
           },
@@ -1192,12 +1170,13 @@
         },
         "script": {
           "additionalProperties": false,
-          "description": "新建分镜（省略 image/video 只建分镜）",
           "properties": {
             "rows": {
               "items": {
-                "description": "行ID与镜号由服务端分配",
                 "properties": {
+                  "camera": {
+                    "type": "string"
+                  },
                   "dialogue": {
                     "type": "string"
                   },
@@ -1207,7 +1186,41 @@
                   "imageGenerationPrompt": {
                     "type": "string"
                   },
+                  "imageRefs": {
+                    "description": "本镜追加的画布参考图",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "nodeId": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "character",
+                            "environment",
+                            "prop",
+                            "wardrobe",
+                            "style"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "nodeId",
+                        "role"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 4,
+                    "type": "array"
+                  },
+                  "motion": {
+                    "type": "string"
+                  },
                   "plotDescription": {
+                    "type": "string"
+                  },
+                  "shotSize": {
                     "type": "string"
                   },
                   "videoMotionPrompt": {
@@ -1247,7 +1260,6 @@
               "type": "string"
             },
             "title": {
-              "description": "标题模板，{n} 为镜号，如「镜 {n} 视频」；省略默认「镜头 {n} · 视频」",
               "maxLength": 40,
               "type": "string"
             }
@@ -1316,7 +1328,7 @@
   },
   {
     "id": "canvas.script.row.update",
-    "summary": "按行 ID 局部更新分镜行（自动同步已绑定且未单独手改的首帧/视频节点草稿）",
+    "summary": "按行ID局部改分镜，同步已绑定且未单独手改的首帧/视频草稿。节点ID空串解绑",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -1337,6 +1349,9 @@
         "patches": {
           "items": {
             "properties": {
+              "camera": {
+                "type": "string"
+              },
               "dialogue": {
                 "type": "string"
               },
@@ -1347,7 +1362,37 @@
                 "type": "string"
               },
               "imageNodeId": {
-                "description": "绑定图片节点；空串解绑",
+                "type": "string"
+              },
+              "imageRefs": {
+                "description": "本镜追加的画布参考图",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "nodeId": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "enum": [
+                        "character",
+                        "environment",
+                        "prop",
+                        "wardrobe",
+                        "style"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nodeId",
+                    "role"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              "motion": {
                 "type": "string"
               },
               "plotDescription": {
@@ -1356,11 +1401,13 @@
               "rowId": {
                 "type": "string"
               },
+              "shotSize": {
+                "type": "string"
+              },
               "videoMotionPrompt": {
                 "type": "string"
               },
               "videoNodeId": {
-                "description": "绑定视频节点；空串解绑",
                 "type": "string"
               }
             },
@@ -1389,7 +1436,7 @@
   },
   {
     "id": "canvas.script.rows.append",
-    "summary": "向分镜脚本追加分镜行",
+    "summary": "追加分镜，自动分配行ID和镜号",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -1409,8 +1456,10 @@
         },
         "rows": {
           "items": {
-            "description": "行ID与镜号由服务端分配",
             "properties": {
+              "camera": {
+                "type": "string"
+              },
               "dialogue": {
                 "type": "string"
               },
@@ -1420,7 +1469,41 @@
               "imageGenerationPrompt": {
                 "type": "string"
               },
+              "imageRefs": {
+                "description": "本镜追加的画布参考图",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "nodeId": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "enum": [
+                        "character",
+                        "environment",
+                        "prop",
+                        "wardrobe",
+                        "style"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nodeId",
+                    "role"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              "motion": {
+                "type": "string"
+              },
               "plotDescription": {
+                "type": "string"
+              },
+              "shotSize": {
                 "type": "string"
               },
               "videoMotionPrompt": {
@@ -1556,7 +1639,7 @@
           "type": "object"
         },
         "refreshNodeIds": {
-          "description": "仅刷新指定节点素材引用（与 timeline 二选一）",
+          "description": "仅刷新指定节点素材引用",
           "items": {
             "type": "string"
           },
@@ -1758,11 +1841,11 @@
   },
   {
     "id": "canvas.timeline.update",
-    "summary": "修改画布时间线或用 refreshNodeIds 局部刷新节点素材",
+    "summary": "改时间线或局部更新素材",
     "readOnly": false,
     "scope": "canvas",
     "params": {
-      "description": "timeline 与 refreshNodeIds 必须且只能提供一个；服务端校验互斥条件。",
+      "description": "timeline 与 refreshNodeIds 必须且只能提供一个",
       "properties": {
         "canvasId": {
           "type": "string"
@@ -1775,7 +1858,7 @@
           "type": "string"
         },
         "refreshNodeIds": {
-          "description": "仅刷新指定节点素材引用（与 timeline 二选一）",
+          "description": "仅刷新指定节点素材引用",
           "items": {
             "type": "string"
           },
@@ -2021,7 +2104,7 @@
   },
   {
     "id": "media.check",
-    "summary": "客观测量黑屏、音量与静音停顿；不能判断声音内容，不能替代实际听看",
+    "summary": "测黑屏、音量、静音停顿，不能判断声音内容或替代听看",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -2051,7 +2134,7 @@
         },
         "mode": {
           "type": "string",
-          "description": "frames静态截图（不能判断连续运动或声音）；video连续；audio声音",
+          "description": "frames静态，不能判断连续运动或声音；video连续，audio声音",
           "enum": [
             "frames",
             "video",
@@ -2073,7 +2156,7 @@
   },
   {
     "id": "media.inspect",
-    "summary": "读取媒体片段（每次最多 15 秒；图片可用 imageCrop 分区查看）",
+    "summary": "读取≤15 秒片段，imageCrop按0~1比例原像素裁图",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -2103,7 +2186,7 @@
         },
         "mode": {
           "type": "string",
-          "description": "frames静态截图（不能判断连续运动或声音）；video连续；audio声音",
+          "description": "frames静态，不能判断连续运动或声音；video连续，audio声音",
           "enum": [
             "frames",
             "video",
@@ -2112,7 +2195,6 @@
         },
         "imageCrop": {
           "type": "object",
-          "description": "图片局部原像素裁剪（0~1比例）",
           "properties": {
             "x": {
               "type": "number"
@@ -2149,7 +2231,7 @@
   },
   {
     "id": "media.overview",
-    "summary": "获取媒体版本、时长与概览（可选15秒内 evidence）；概览不能替代连续影音审查",
+    "summary": "版本、时长、概览及可选15秒内evidence，不能替代连续审查",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -2179,7 +2261,7 @@
         },
         "mode": {
           "type": "string",
-          "description": "frames静态截图（不能判断连续运动或声音）；video连续；audio声音",
+          "description": "frames静态，不能判断连续运动或声音；video连续，audio声音",
           "enum": [
             "frames",
             "video",
@@ -2188,7 +2270,6 @@
         },
         "evidence": {
           "type": "object",
-          "description": "一次读取15秒内区间的证据",
           "properties": {
             "startMs": {
               "type": "integer"

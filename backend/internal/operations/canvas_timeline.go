@@ -11,10 +11,10 @@ import (
 // accepts a whole timeline reuses it so validation cannot drift.
 const timelineProjectSchema = `{"type":"object","description":"时间线 v2（毫秒）；可见 video/image 不可重叠","properties":{"version":{"type":"integer","enum":[2]},"durationMs":{"type":"integer"},"tracks":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["video","audio","subtitle","text","image"]},"visible":{"type":"boolean"},"muted":{"type":"boolean"}},"required":["id","kind"]}},"clips":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["video","image","audio","subtitle"]},"nodeId":{"type":"string"},"trackId":{"type":"string"},"startMs":{"type":"integer"},"durationMs":{"type":"integer"},"sourceStartMs":{"type":"integer"},"volume":{"type":"number"},"fadeInMs":{"type":"integer"},"fadeOutMs":{"type":"integer"},"text":{"type":"string"}},"required":["id","kind","trackId","startMs","durationMs"]}},"output":{"type":["object","null"],"properties":{"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"burnSubtitles":{"type":"boolean"}}}},"required":["version","tracks","clips","durationMs"]}`
 
-const timelineRefreshNodeIDsSchema = `{"type":"array","items":{"type":"string"},"description":"仅刷新指定节点素材引用（与 timeline 二选一）"}`
+const timelineRefreshNodeIDsSchema = `{"type":"array","items":{"type":"string"},"description":"仅刷新指定节点素材引用"}`
 
 func registerCanvasTimelineOps(r *Registry) {
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.timeline.update", Summary: "修改画布时间线或用 refreshNodeIds 局部刷新节点素材", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.timeline.update", Summary: "改时间线或局部更新素材", Scope: ScopeCanvas,
 		Params: timelineUpdateSchema(), Handler: opCanvasTimelineUpdate})
 }
 
@@ -30,7 +30,7 @@ func timelineUpdateSchema() json.RawMessage {
 		"required": []string{"canvasId", "expectedRevision"},
 		// 根级 oneOf 会让部分严格校验的工具端点拒绝整份工具清单。互斥条件由服务端校验，
 		// 模型需要的约束放在参数描述里。
-		"description": "timeline 与 refreshNodeIds 必须且只能提供一个；服务端校验互斥条件。",
+		"description": "timeline 与 refreshNodeIds 必须且只能提供一个",
 	}
 	encoded, _ := json.Marshal(schema)
 	return encoded

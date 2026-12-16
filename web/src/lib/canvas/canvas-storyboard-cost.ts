@@ -1,5 +1,6 @@
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
 import { storyboardRowReferenceNodeIds } from "@/lib/canvas/canvas-storyboard-materializer";
+import { sharedStoryboardVideoIds, uniqueStoryboardVideoRows } from "@/lib/canvas/canvas-storyboard-videos";
 import type { CostEstimateTarget } from "@/services/api/cost-estimate";
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type StoryboardRow } from "@/types/canvas";
@@ -29,15 +30,17 @@ export function storyboardCostTargets(
 ): CostEstimateTarget[] {
     const kind = flow === "image" || flow === "action_board" ? "image" : "video";
     const byId = new Map(nodes.map((node) => [node.id, node]));
-    return rows.map((row) => {
+    const sharedIds = kind === "video" ? sharedStoryboardVideoIds(scriptNode, connections, nodes, rows) : undefined;
+    return (kind === "video" ? uniqueStoryboardVideoRows(rows) : rows).map((row) => {
         const existing = submittedNode(flow, row, nodes);
-        const node = kind === "video"
+        const shared = existing && sharedIds?.has(existing.id);
+        const node = kind === "video" && !shared
             ? { ...existing, type: CanvasNodeType.Video, metadata: { ...existing?.metadata, model: videoModel, seconds: String(row.durationSeconds) } } as CanvasNodeData
             : existing;
         const generation = buildGenerationConfig(config, node, kind);
-        // 动作板只从分镜脚本连入，不带镜头参考；其余路径按提交前写回的参考连线计。
-        const references = flow === "action_board"
-            ? connections.filter((connection) => existing && connection.toNodeId === existing.id).map((connection) => connection.fromNodeId)
+        // 合拍视频和动作板沿用节点实际连线，单镜按提交时写回的参考计。
+        const references = flow === "action_board" || shared
+            ? [...new Set(connections.filter((connection) => existing && connection.toNodeId === existing.id).map((connection) => connection.fromNodeId))]
             : storyboardRowReferenceNodeIds(scriptNode, row, nodes, connections, flow === "image_to_video", existing?.id);
         const types = references.map((id) => byId.get(id)?.type);
         const parameters = kind === "image"

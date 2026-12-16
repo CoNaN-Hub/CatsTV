@@ -139,6 +139,20 @@ describe("shot/camera 解析回落", () => {
 });
 
 describe("CAM 取景解算", () => {
+    test("审片使用指定的独立机位，缺失时不拍摄活动镜头，且不改写镜头选择", () => {
+        const scene = createDirectorScene();
+        const camera = createDirectorCamera("反打");
+        camera.transform.position = [2, 1.4, 3];
+        scene.cameras.push(camera);
+        const original = resolveDirectorActiveCamera(scene);
+        expect(resolveDirectorViewFraming({ scene, mode: "camera", playhead: 0, cameraId: camera.id })).toMatchObject({
+            cameraId: camera.id,
+            position: camera.transform.position,
+        });
+        expect(resolveDirectorViewFraming({ scene, mode: "camera", playhead: 0, cameraId: "missing" })).toBeNull();
+        expect(resolveDirectorActiveCamera(scene)).toBe(original);
+    });
+
     test("新导演台的默认机位正对演员并采用参考页的取景参数", () => {
         const scene = createDirectorScene();
         const framing = resolveDirectorViewFraming({ scene, mode: "camera", playhead: 0 });

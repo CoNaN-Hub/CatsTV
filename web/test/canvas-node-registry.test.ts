@@ -38,9 +38,9 @@ describe("节点注册表——覆盖完整性", () => {
         expect(getNodeDefinition(CanvasNodeType.MediaConversion)).toBeUndefined();
     });
 
-    test("技能、生成配置、工作流容器和超分节点不进创建菜单", () => {
+    test("分镜脚本、技能、生成配置、工作流容器和超分节点不进创建菜单", () => {
         const hidden = BUILTIN_TYPES.filter((type) => !listCreatableNodeDefinitions().some((def) => def.type === type));
-        expect(hidden.sort()).toEqual([CanvasNodeType.Config, CanvasNodeType.Skill, CanvasNodeType.Workflow, CanvasNodeType.WorkflowControl, CanvasNodeType.Upscale].sort());
+        expect(hidden.sort()).toEqual([CanvasNodeType.Script, CanvasNodeType.Config, CanvasNodeType.Skill, CanvasNodeType.Workflow, CanvasNodeType.WorkflowControl, CanvasNodeType.Upscale].sort());
     });
 });
 

@@ -9,6 +9,13 @@ import { getCanvasLodThumbnail } from "../../src/lib/canvas/canvas-lod-thumbnail
 const node: CanvasNodeData = { id: "image", type: CanvasNodeType.Image, title: "Image", position: { x: 400, y: 400 }, width: 400, height: 400, metadata: { content: "" } };
 const noop = () => {};
 
+const dense = new URLSearchParams(location.search).has("dense");
+const red = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="red"/></svg>');
+const nodes = dense ? Array.from({ length: 320 }, (_, i) => ({
+    ...node, id: String(i), position: { x: (i % 20) * 144, y: Math.floor(i / 20) * 144 },
+    width: 128, height: 128, metadata: { content: red + "#" + i },
+})) : [node];
+
 function Harness() {
     const containerRef = useRef<HTMLDivElement>(null);
     const [viewport, setViewport] = useState({ x: 0, y: 0, k: .25 });
@@ -25,7 +32,7 @@ function Harness() {
         Object.assign(window, { lodHarnessReady: true, lodReadOnlyReady: readOnly });
     }, [readOnly]);
     return <InfiniteCanvas interactive={!readOnly} boxSelectEnabled containerRef={containerRef} viewport={viewport} onViewportChange={setViewport}
-        graphicsLayer={<CanvasLodLayer {...{ interactive: !readOnly }} containerRef={containerRef} active viewport={viewport} nodes={[node]} nodeStackOrder={[]} selectedNodeIds={new Set(selected ? [node.id] : [])} theme={canvasThemes.light}
+        graphicsLayer={<CanvasLodLayer {...{ interactive: !readOnly }} containerRef={containerRef} active viewport={viewport} nodes={nodes} nodeStackOrder={[]} selectedNodeIds={new Set(selected ? [node.id] : [])} theme={canvasThemes.light}
             onNodePointerDown={select} onNodeContextMenu={noop} onNodeDoubleClick={open} onHoverNodeChange={noop} />}>
         {selected && <div data-node-id={node.id} data-canvas-node-type={node.type} style={{ position: "absolute", left: 400, top: 400, width: 400, height: 400, background: "#f00" }} onMouseDown={select} onDoubleClick={open} />}
     </InfiniteCanvas>;

@@ -1,0 +1,4 @@
+interface:
+  display_name: "白模预演导演"
+  short_description: "将剧本编排为可校验的演员调度和分镜计划，供三维白模编辑器执行"
+  default_prompt: "用 $trumanmap-director 把这场戏拆成演员走位、对白和机位计划，并检查时间轴。"

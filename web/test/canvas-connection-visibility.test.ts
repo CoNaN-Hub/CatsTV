@@ -6,7 +6,7 @@ import { CanvasAppearanceControls } from "@/components/canvas/canvas-appearance-
 import { ConnectionPath } from "@/components/canvas/canvas-connections";
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { resolveRenderedCanvasConnections } from "@/lib/canvas/canvas-connection-policy";
+import { disconnectCanvasConnection, resolveRenderedCanvasConnections } from "@/lib/canvas/canvas-connection-policy";
 import { CanvasNodeType, type CanvasDisplayConnection, type CanvasNodeData } from "@/types/canvas";
 
 function makeNode(id: string, x: number): CanvasNodeData {
@@ -25,6 +25,24 @@ const displayConnections: CanvasDisplayConnection[] = [
 ];
 
 describe("canvas connection visibility and spotlight", () => {
+    test("分镜连线按实际节点对合并，保留选中边和不同目标，断开整表输入不串到其他节点", () => {
+        const sheet = { ...nodeB, type: CanvasNodeType.Script, metadata: { storyboard: { rows: [], visibleColumns: [], referenceNodeIds: ["a", "c"] } } };
+        const incoming = ["row:1", "row:2", "storyboard:context"].map(toHandleId => ({
+            connection: { fromNodeId: "a", toNodeId: "b", id: toHandleId, toHandleId }, from: nodeA, to: sheet,
+        }));
+        const outgoing = ["row:1", "row:2", undefined].map((fromHandleId, index) => ({
+            connection: { fromNodeId: "b", toNodeId: "c", id: "video-" + index, fromHandleId }, from: sheet, to: nodeC,
+        }));
+        const edges = [...incoming, ...outgoing, { connection: { fromNodeId: "b", toNodeId: "a", id: "other" }, from: sheet, to: nodeA }];
+        const shown = resolveRenderedCanvasConnections(edges, true, new Set(), "video-1");
+        expect(shown.map(edge => edge.connection.id)).toEqual(["row:1", "video-1", "other"]);
+        expect(edges).toHaveLength(7);
+        const removed = disconnectCanvasConnection([nodeA, sheet, nodeC], edges.map(edge => edge.connection), "row:1");
+        expect(removed.nodes[1].metadata?.storyboard?.referenceNodeIds).toEqual(["c"]);
+        expect(removed.connections).toHaveLength(4);
+        expect(sheet.metadata.storyboard.referenceNodeIds).toEqual(["a", "c"]);
+    });
+
     test("显示连线开启时渲染全部连线", () => {
         expect(resolveRenderedCanvasConnections(displayConnections, true, new Set(), null)).toEqual(displayConnections);
     });

@@ -12,17 +12,17 @@ import (
 )
 
 func registerCanvasNodeConfigureOps(r *Registry) {
-	properties := canvasNodeConfigurePatchProperties()
+	patch := canvasNodeConfigurePatchSchema()
 	params, _ := json.Marshal(map[string]any{"type": "object", "additionalProperties": false,
 		"properties": map[string]any{"canvasId": map[string]any{"type": "string"}, "nodeId": map[string]any{"type": "string"},
 			"kind": map[string]any{"type": "string", "enum": []string{"image", "video", "audio"}}, "expectedRevision": map[string]any{"type": "integer", "minimum": 1},
-			"patch": map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false, "properties": properties}},
+			"patch": patch},
 		"required": []string{"canvasId", "nodeId", "kind", "expectedRevision", "patch"}})
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.node.configure", Summary: "设置媒体节点的提示词草稿与生成参数；不启动生成", Scope: ScopeCanvas, Params: params, Handler: opCanvasNodeConfigure})
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.node.configure", Summary: "设置媒体草稿参数，不生成", Scope: ScopeCanvas, Params: params, Handler: opCanvasNodeConfigure})
 }
 
-// canvasNodeConfigurePatchProperties 是单节点与批量配置共用的可写字段表。
-func canvasNodeConfigurePatchProperties() map[string]any {
+// canvasNodeConfigurePatchSchema 是单节点与批量配置共用的可写字段表。
+func canvasNodeConfigurePatchSchema() map[string]any {
 	properties := map[string]any{}
 	for _, kind := range []string{"image", "video", "audio"} {
 		descriptor, _ := capability.BuiltinRegistry().Resolve(kind)
@@ -30,26 +30,22 @@ func canvasNodeConfigurePatchProperties() map[string]any {
 			if name == "title" || name == "content" {
 				continue
 			}
-			property := map[string]any{"type": "string", "description": field.Description}
+			property := map[string]any{"type": "string"}
+			// 整组参数都是草稿。字段级只保留独有提示，模型目录映射在 patch 中统一说明。
+			if field.Description != "" && field.Description != "草稿参数" {
+				property["description"] = field.Description
+			}
 			switch name {
 			case "count":
 				property["type"] = "integer"
-				property["description"] = "图片生成数量"
 			case "generateAudio", "watermark", "transparentBackground":
 				property["enum"] = []string{"true", "false"}
-			case "model":
-				property["description"] = "从 model.catalog 选择的完整模型键 channelId::modelKey"
-			case "size":
-				property["description"] = "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality"
-			case "vquality":
-				property["description"] = "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p"
-			case "seconds":
-				property["description"] = "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入"
 			}
 			properties[name] = property
 		}
 	}
-	return properties
+	return map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false, "properties": properties,
+		"description": "图片size尺寸、count数量。model 取 model.catalog 完整键 channelId::modelKey。视频从 capabilityConfig.video 选size比例(ratios，如16:9)、vquality分辨率(resolutions，如720p)、seconds秒字符串(duration)"}
 }
 
 func opCanvasNodeConfigure(ctx *Context, raw json.RawMessage) (any, error) {

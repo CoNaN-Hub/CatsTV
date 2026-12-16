@@ -118,9 +118,13 @@
 
 :is(.canvas-workbench-utilities, .canvas-workbench-zoom) button:hover,
 .canvas-workbench-utilities button[aria-pressed="true"],
-.canvas-workbench-add:hover,
-.canvas-workbench-add[aria-expanded="true"] {
+.canvas-workbench-add:hover {
     background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.canvas-workbench-add[aria-expanded="true"] {
+    background: var(--launcher-shell, var(--surface));
     color: var(--foreground);
 }
 
@@ -131,14 +135,7 @@
 }
 
 .canvas-workbench-view-controls .canvas-zoom-menu { pointer-events: auto; }
-.canvas-workbench-toolbar .canvas-add-node-menu { max-width: 100%; }
-.canvas-workbench-toolbar:has(.canvas-assistant-launcher) .canvas-add-node-menu {
-    --canvas-dock-popover-offset: 64px;
-}
 
 @container workbench-canvas (max-width: 984px) {
     .canvas-workbench-toolbar .canvas-workbench-create { margin-block-end: 45px; }
-    .canvas-workbench-toolbar:has(.canvas-assistant-launcher) .canvas-add-node-menu {
-        --canvas-dock-popover-offset: 109px;
-    }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
@@ -10,6 +10,10 @@ import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { directorClayVideoMetadata } from "@/lib/canvas/director/director-clay-output";
 import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
+import { resolveAssistantModel } from "@/lib/assistant-model";
+import { applyDirectorPlan } from "@/lib/canvas/director/director-agent-plan";
+import type { DirectorAgentRequest } from "@/lib/canvas/director/director-visual-review";
 import { createDirectorSceneFromTemplate } from "@/lib/canvas/director/director-templates";
 import { directorCoverMetadata, shouldCaptureDirectorCover, shouldCommitDirectorCover } from "@/lib/canvas/director/director-cover-write";
 import { isDirectorOutputTargetCurrent, mergeDirectorOutputPreview, upsertDirectorSceneById } from "@/lib/canvas/director/director-session";
@@ -19,6 +23,7 @@ import { uploadImage } from "@/services/image-storage";
 import { uploadMediaFile } from "@/services/file-storage";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { useConfigStore } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type Position } from "@/types/canvas";
 import type { DirectorScene, DirectorSceneOutput } from "@/types/director";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -39,6 +44,15 @@ type UseCanvasDirectorOptions = {
 };
 
 const NODE_STATUS_IDLE = "idle" as const;
+
+// An explicit selection always wins. Count locked and busy directors too when checking ambiguity.
+export function directorAgentTarget(nodes: CanvasNodeData[], selected: ReadonlySet<string>) {
+    if (selected.size > 1) return;
+    const matches = nodes.filter(node => node.type === CanvasNodeType.Director && (!selected.size || selected.has(node.id)));
+    if (matches.length !== 1) return;
+    const node = matches[0];
+    if (node.metadata?.workflowKind === "shot" && !node.metadata.locked && !isCanvasNodeGenerating(node)) return node;
+}
 
 /**
  * 项目真实内存权威在 useCanvasStore.getState().projects；
@@ -63,6 +77,16 @@ export function useCanvasDirector({
     updateProject,
 }: UseCanvasDirectorOptions) {
     const { message } = App.useApp();
+    const [pendingAgent, setPendingAgent] = useState<{ projectId: string; request: DirectorAgentRequest } | null>(null);
+    const openingAgent = useRef(false);
+    const agentRequest = pendingAgent?.projectId === projectId && pendingAgent.request.nodeId === directorNodeId ? pendingAgent.request : null;
+    const consumeAgentRequest = useCallback(() => {
+        openingAgent.current = false;
+        setPendingAgent(null);
+    }, []);
+    useEffect(() => {
+        if (pendingAgent && !agentRequest) consumeAgentRequest();
+    }, [pendingAgent, agentRequest, consumeAgentRequest]);
     const projectIdRef = useRef<string | null>(projectId);
     const coverRequestIdRef = useRef<string | null>(null);
     projectIdRef.current = projectId;
@@ -138,19 +162,48 @@ export function useCanvasDirector({
         let scene = currentDirectorScenes(projectId, directorScenes).find((item) => item.id === node.metadata?.directorSceneId);
         let sceneNeedsPersistence = false;
         if (!scene) {
-            // 孤儿节点修复路径：节点存在但场景丢了。这不是「新建」，不弹模板选择，
-            // 用空场景兜底 —— 绝不在用户没选过的情况下塞演员进去。
+            // 首次打开助手搭建的导演台时创建本地对象 ID。旧孤儿节点仍恢复为空场景。
             scene = createDirectorSceneFromTemplate("empty", node.metadata?.workflowTitle || node.title || "镜头场景");
             const shot = scene.shots[0];
-            scene = { ...scene, shots: [{ ...shot, name: node.metadata?.workflowTitle || node.title || shot.name, prompt: node.metadata?.workflowDescription || "" }] };
+            scene.shots[0] = { ...shot, name: node.metadata?.workflowTitle || node.title || shot.name, prompt: node.metadata?.workflowDescription || "" };
+            if (node.metadata.directorPlan !== undefined) {
+                try {
+                    scene = applyDirectorPlan(scene, node.metadata.directorPlan);
+                } catch (error) {
+                    message.error(error instanceof Error ? error.message : "无法加载搭景方案");
+                    return;
+                }
+            }
             const directorSceneId = scene.id;
-            const directorShotId = shot.id;
-            setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, metadata: { ...item.metadata, directorSceneId, directorShotId } } : item));
+            const directorShotId = scene.activeShotId;
+            setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, metadata: { ...item.metadata, directorPlan: undefined, directorSceneId, directorShotId } } : item));
             sceneNeedsPersistence = true;
         }
         if (sceneNeedsPersistence) updateProject(projectId, { directorScenes: upsertDirectorSceneById(currentDirectorScenes(projectId, directorScenes), scene) });
         setDirectorNodeId(nodeId);
-    }, [directorScenes, nodesRef, projectId, setDirectorNodeId, setNodes, updateProject]);
+        return scene.id;
+    }, [directorScenes, message, nodesRef, projectId, setDirectorNodeId, setNodes, updateProject]);
+
+    const openDirectorAgent = useCallback((target: CanvasNodeData, text: string) => {
+        if (openingAgent.current || directorNodeId || projectIdRef.current !== projectId) return false;
+        const { selectedNodeIds, selectedConnectionId } = pageUi.getState();
+        const live = directorAgentTarget(nodesRef.current, selectedNodeIds);
+        if (selectedConnectionId || live?.id !== target.id || live.metadata?.directorSceneId !== target.metadata?.directorSceneId) {
+            message.warning("画布中的目标已改变，请重新选择导演台。");
+            return false;
+        }
+        const model = resolveAssistantModel(useConfigStore.getState().config);
+        if (!model) {
+            message.warning("请先选择支持看图的助手模型。");
+            return false;
+        }
+        const sceneId = openDirectorWorkbench(live.id);
+        if (!sceneId) return false;
+        const instruction = text.trim() || "请查看当前机位画面，检查演员站位、构图、遮挡和光线，有动画时对比表演和运镜连续性，按需调整并复检，保留原有场景意图。";
+        openingAgent.current = true;
+        setPendingAgent({ projectId, request: { nodeId: live.id, sceneId, instruction, model } });
+        return true;
+    }, [directorNodeId, message, nodesRef, openDirectorWorkbench, pageUi, projectId]);
 
     /** 每次保存都基于 store 中最新 directorScenes upsert，避免旧闭包数组覆盖并发保存。 */
     const saveDirectorScene = useCallback((scene: DirectorScene) => {
@@ -310,5 +363,6 @@ export function useCanvasDirector({
         return { confirmed };
     }, [connectionsRef, directorNodeId, domainProjectId, nodesRef, projectId, saveDirectorScene, setConnections, setNodes]);
 
-    return { addDirectorReferenceToCanvas, applyDirectorOutput, captureDirectorCover, createDirectorShot, openDirectorWorkbench, saveDirectorScene, shouldCaptureCover };
+    return { addDirectorReferenceToCanvas, applyDirectorOutput, captureDirectorCover, createDirectorShot, openDirectorWorkbench, saveDirectorScene, shouldCaptureCover,
+        openDirectorAgent, agentRequest, consumeAgentRequest };
 }

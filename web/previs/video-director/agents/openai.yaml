@@ -1,0 +1,4 @@
+interface:
+  display_name: "正式视频导演"
+  short_description: "把白模分镜、表演和参考素材转换为可编辑的视频提示词与对白轨"
+  default_prompt: "用 $video-director 将这场白模预演逐镜写成正式视频提示词，保留原始切点、对白和人物关系。"

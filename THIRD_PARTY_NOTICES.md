@@ -53,8 +53,8 @@ no longer bundled. Historical packages containing Gyan or imageio-ffmpeg
 binaries retain their own corresponding-source obligations.
 
 The [media source delivery procedure](docs/media-source-distribution.md)
-describes the delivered notices, source packets and Windows source receipt. The application
-provides a “第三方许可与源码” entry from its changelog dialog. License texts are
+describes the delivered notices, source packets and Windows source receipt. The web
+build includes the license and source index at `/licenses/index.html`. License texts are
 also available offline in the distributed files. These delivery mechanisms
 do not resolve the separate question of combination compatibility.
 

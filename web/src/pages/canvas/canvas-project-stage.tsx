@@ -111,7 +111,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     const setActiveMediaNodeId = pageUi((state) => state.setActiveMediaNodeId);
     const contextMenu = pageUi((state) => state.contextMenu);
     const setContextMenu = pageUi((state) => state.setContextMenu);
-    const scriptScrollTopById = pageUi((state) => state.scriptScrollTopById);
     const {
         applyCanvasAppearance,
         backgroundMode,
@@ -286,8 +285,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                             <>
                                 <CanvasLodLayer
                                     containerRef={containerRef}
-                                    active={lodActive}
-                                    interactive={!versions.preview && !readOnly}
+                                    active={lodActive || lodNodes.length > 0}
+                                    interactive={lodActive && !versions.preview && !readOnly}
                                     viewport={viewport}
                                     nodes={lodNodes}
                                     nodeStackOrder={document.nodeStackOrder}
@@ -303,7 +302,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     containerRef={containerRef}
                                     viewport={viewport}
                                     theme={theme}
-                                    scriptScrollTopById={scriptScrollTopById}
                                     connectingParams={connectingParams}
                                     batchConnectionPreview={batchConnectionPreview}
                                     mouseWorld={mouseWorld}
@@ -340,7 +338,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     spotlightConnections={!showConnections}
                                     selectedConnectionId={selectedConnectionId}
                                     relatedConnectionIds={relatedHighlight.connectionIds}
-                                    scriptScrollTopById={scriptScrollTopById}
                                     connectingParams={connectingParams}
                                     mouseWorld={mouseWorld}
                                     connectionTargetNodeId={connectionTargetNodeId}
@@ -466,7 +463,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                             onAddAudio={() => createNode(CanvasNodeType.Audio)}
                             onAddText={() => createNode(CanvasNodeType.Text)}
                             onChooseStyle={() => setStylePickerOpen(true)}
-                            onAddScript={() => createNode(CanvasNodeType.Script)}
                             onAddFolder={createFolder}
                             onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
                             onAddExtensionNode={(type) => createNode(type)}
@@ -527,7 +523,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 menu={contextMenu}
                 node={contextMenuNode}
                 workspaceMode={workspaceMode}
-                isProjectLinked={Boolean(currentProject?.projectId)}
                 canUndo={historyState.canUndo}
                 canRedo={historyState.canRedo}
                 canPaste={hasCopiedNodes || Boolean(navigator.clipboard)}
@@ -537,13 +532,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 screenToCanvas={screenToCanvas}
                 onClose={() => setContextMenu(null)}
                 onAddNode={(type, position) => createNode(type, position)}
-                onAddFolder={createFolder}
-                onChooseStyle={() => setStylePickerOpen(true)}
                 onOpenDirector={(position) => createDirectorShot(position)}
                 onUpload={(nodeId, position) => uploads.handleUploadRequest(nodeId, position)}
-                onOpenAssets={timelineAssetInsert.openCanvasAssetLibrary}
-                onOpenProjectCharacters={(position) => timelineAssetInsert.openProjectAssets("character", position)}
-                onOpenGenerationHistory={() => setGenerationHistoryOpen(true)}
                 onUndo={undoCanvas}
                 onRedo={redoCanvas}
                 onPaste={pasteAtPosition}

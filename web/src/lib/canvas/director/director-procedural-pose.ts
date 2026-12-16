@@ -4,6 +4,7 @@ import { resolveDirectorBoneRotation } from "@/lib/canvas/director/director-anim
 import { directorPoseBoneDeltas } from "@/lib/canvas/director/director-scene";
 import { hasDirectorSolvedPose } from "@/lib/canvas/director/director-pose-solving";
 import { applyDirectorRigPose, prepareDirectorPoseRig } from "@/lib/canvas/director/director-pose-rig";
+import { dialoguePose, type PerformanceSample } from "@/lib/canvas/director/director-performance";
 import type { DirectorActorShape } from "@/lib/canvas/director/director-actor-presets";
 import type { DirectorHumanoidBone, DirectorObject, DirectorPose, DirectorQuat, DirectorRig, DirectorVec3 } from "@/types/director";
 
@@ -37,8 +38,8 @@ export const DIRECTOR_PROCEDURAL_ACTOR_BONES = JOINTS.map(({ bone }) => bone);
 export const DIRECTOR_PROCEDURAL_ACTOR_SKELETON_EDGES = JOINTS.flatMap(({ bone, parent }) => parent ? [[parent, bone] as const] : []);
 
 /** Evaluate the lightweight local mannequin from the same pose and bone-override data as imported rigs. */
-export function resolveDirectorProceduralActorPose(pose: DirectorPose, overrides: Partial<Record<DirectorHumanoidBone, DirectorQuat>> = {}, shape?: DirectorActorShape, timeSeconds = 0, tracks: DirectorObject["boneTracks"] = []) {
-    const poseDeltas = { ...directorPoseBoneDeltas(hasDirectorSolvedPose(pose) ? "stand" : pose) };
+export function resolveDirectorProceduralActorPose(pose: DirectorPose, overrides: Partial<Record<DirectorHumanoidBone, DirectorQuat>> = {}, shape?: DirectorActorShape, timeSeconds = 0, tracks: DirectorObject["boneTracks"] = [], performance?: PerformanceSample | null) {
+    const poseDeltas = { ...directorPoseBoneDeltas(hasDirectorSolvedPose(pose) || performance && dialoguePose(pose) ? "stand" : pose) };
     // This mannequin already rests with hanging arms; imported rigs rest in T pose.
     const soldierStand = directorPoseBoneDeltas("stand");
     for (const bone of ["leftUpperArm", "rightUpperArm"] as const) {
@@ -78,7 +79,7 @@ export function resolveDirectorProceduralActorPose(pose: DirectorPose, overrides
     for (const { bone } of JOINTS) {
         if (poseDeltas[bone]) bones[bone].quaternion.fromArray(poseDeltas[bone]!);
     }
-    applyDirectorRigPose(model, rig, pose, timeSeconds);
+    applyDirectorRigPose(model, rig, pose, timeSeconds, performance);
     for (const { bone } of JOINTS) {
         const rotation = resolveDirectorBoneRotation({ override: overrides[bone], keyframes: tracks?.find((track) => track.bone === bone)?.keyframes, time: timeSeconds });
         if (rotation) bones[bone].quaternion.fromArray(rotation);

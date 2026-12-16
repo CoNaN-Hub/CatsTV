@@ -16,7 +16,7 @@
     background: var(--user-page-bg);
 }
 
-.app-changelog-modal .ant-modal-body { padding: 0 !important; }
+.app-changelog-modal .ant-modal-body { min-height: 0; display: flex; flex-direction: column; }
 
 .app-changelog-heading {
     display: flex;
@@ -61,21 +61,26 @@
 
 .app-changelog-list {
     display: grid;
-    gap: 10px;
+    gap: 16px;
     margin: 0;
-    padding: 0 28px 18px 0;
+    padding: 0 0 8px;
     list-style: none;
 }
 .app-changelog-list li {
     color: var(--user-ink-muted);
-    font-size: 13px;
-    line-height: 1.65;
+    font-size: 14px;
+    line-height: 22px;
+}
+.app-changelog-list strong {
+    display: block;
+    color: var(--user-ink);
+    font-weight: 500;
+    margin-bottom: 2px;
 }
 
 @media (max-width: 620px) {
     .app-changelog-modal .ant-modal-header { padding: 20px 20px 10px; }
     .app-changelog-scroll { padding: 4px 20px 20px; }
-    .app-changelog-list { padding-right: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

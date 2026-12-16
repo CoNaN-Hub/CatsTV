@@ -1,11 +1,11 @@
-import { motion, useReducedMotion } from "motion/react";
-import { type CSSProperties, type ReactNode } from "react";
+import { Box, Boxes, Clipboard, Plus, Radio, Redo2, Undo2, Upload, Video } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-import { aceternityMotion } from "@/lib/aceternity-motion";
-import { canvasThemes } from "@/lib/canvas-theme";
-import { cn } from "@/lib/utils";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
+import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
+import { CANVAS_CREATE_SHORTCUTS, getCanvasCreateCommand } from "@/lib/canvas/canvas-shortcuts";
 import { CanvasNodeType } from "@/types/canvas";
+import "./canvas-create-menu.css";
 
 export type CanvasCreateCommand = {
     id: string;
@@ -17,135 +17,135 @@ export type CanvasCreateCommand = {
     onClick: () => void;
 };
 
-const advancedNodeIds = new Set<string>([CanvasNodeType.Drawing, "folder", CanvasNodeType.BatchTable]);
-
-export function CanvasCreateMenu({ commands, layout = "grid", title, showSectionTitles = true, showResources = true }: { commands: CanvasCreateCommand[]; layout?: "grid" | "list"; title?: string; showSectionTitles?: boolean; showResources?: boolean }) {
-    const theme = canvasThemes[useActiveTheme()];
-    const heading = title ?? (layout === "grid" ? "添加节点" : undefined);
-    const projectCommands = commands.filter((command) => command.section === "project");
-    const nodeCommands = commands.filter((command) =>
-        command.section === "node" && (layout !== "list" || !advancedNodeIds.has(command.id)),
-    );
-    const workflowCommands = commands.filter((command) => command.section === "workflow");
-    const resourceCommands = commands.filter((command) => command.section === "resource");
-
+function TextIcon() {
     return (
-        <div>
-            {heading && <header className="flex min-h-7 items-center justify-between gap-2 border-b pb-2" style={{ borderColor: theme.toolbar.border }}>
-                <h2 className="font-semibold leading-none" style={{ fontSize: "var(--fs-caption)" }}>{heading}</h2>
-                {layout !== "list" && projectCommands.map((command) => (
-                    <button
-                        key={command.id}
-                        type="button"
-                        data-onboarding={command.label === "图片" ? "image-option" : undefined}
-                        className="inline-flex h-6 min-w-0 items-center gap-1 rounded-[var(--dock-item-radius)] px-1.5 font-medium outline-none transition-colors hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8 [&_svg]:size-3"
-                        style={{ color: theme.node.muted, fontSize: "var(--fs-tiny)", "--tw-ring-color": theme.node.muted } as CSSProperties}
-                        title={command.label}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={command.onClick}
-                    >
-                        {command.icon}
-                        <span className="whitespace-nowrap">{command.label}</span>
-                    </button>
-                ))}
-            </header>}
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+            <path d="M3 3Q1.5 3.5 1.5 6H3V5.5M7.5 3Q6 3.5 6 6H7.5V5.5M10 4H15M10 7H15M4 10H15M4 13H15" />
+        </svg>
+    );
+}
 
-            {showSectionTitles ? <MenuSection title="创作节点" color={theme.node.muted} /> : null}
-            {layout === "list" ? <CanvasCreateCommandList commands={nodeCommands} /> : <CanvasCreateCommandGrid commands={nodeCommands} variant="node" />}
+function ImageIcon() {
+    return (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="2.5" />
+            <path d="M1.5 10.5 5 7a1 1 0 0 1 1.5 0l4.5 4.5m-2-2 1.3-1.3a1 1 0 0 1 1.4 0l3 3" />
+            <circle cx="10.75" cy="4.75" r=".8" stroke="none" fill="currentColor" />
+        </svg>
+    );
+}
 
-            {layout !== "list" && workflowCommands.length ? (
-                <>
-                    <MenuSection title="工作流" color={theme.node.muted} spaced />
-                    <CanvasCreateCommandGrid commands={workflowCommands} variant="workflow" />
-                </>
-            ) : null}
+function SequenceIcon() {
+    return (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+            <rect x="1.25" y="2.5" width="13.5" height="11" rx="2.5" />
+            <path d="M1.5 6h13M6 2.5 4.5 6m5-3.5L8 6m5-3.5L11.5 6" />
+        </svg>
+    );
+}
 
-            {showResources ? <>
-                <MenuSection title="导入资源" color={theme.node.muted} spaced />
-                {layout === "list" ? <CanvasCreateCommandList commands={resourceCommands} /> : <CanvasCreateCommandGrid commands={resourceCommands} variant="compact" />}
-            </> : null}
+// 右键与加号共用同一份顺序，连线菜单单独遵守端口的输入限制。
+const nodeItems = [
+    { id: CanvasNodeType.Text, label: "文本", icon: <TextIcon />, hint: "剧本、文案、提示词", shortcut: CANVAS_CREATE_SHORTCUTS.text },
+    { id: CanvasNodeType.Image, label: "图片", icon: <ImageIcon />, hint: "宣传图、海报、封面", shortcut: CANVAS_CREATE_SHORTCUTS.image },
+    { id: CanvasNodeType.Video, label: "视频", icon: <Video />, hint: "短片、广告、动态镜头", shortcut: CANVAS_CREATE_SHORTCUTS.video },
+    { id: CanvasNodeType.Audio, label: "音频", icon: <Radio />, hint: "配乐、音效、配音" },
+    { id: CanvasNodeType.Sequence, label: "序列", icon: <SequenceIcon />, hint: "编排图片、视频和音频" },
+    { id: CanvasNodeType.Director, label: "3D 导演台", icon: <Box />, hint: "场景、演员、机位" },
+    { id: CanvasNodeType.Previs, label: "AI 白模预演", icon: <Boxes />, hint: "P1 · 表演、摄影与复核" },
+] as const;
+const uploadItem = { id: "upload", label: "上传", icon: <Upload />, shortcut: CANVAS_CREATE_SHORTCUTS.upload } as const;
+
+type CreateId = typeof nodeItems[number]["id"] | "upload";
+type MenuProps = {
+    onChoose: (id: CreateId) => void;
+    canvas?: {
+        onAdd: () => void;
+        onUndo: () => void;
+        onRedo: () => void;
+        onPaste: () => void;
+        canUndo: boolean;
+        canRedo: boolean;
+        canPaste: boolean;
+    };
+    withUpload?: boolean;
+};
+
+export function CanvasCreateMenu({ onChoose, canvas, withUpload }: MenuProps) {
+    const list = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+                isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement) || hasCanvasKeyboardHost()) return;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                const rows = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []);
+                if (!rows.length) return;
+                event.preventDefault();
+                const index = rows.findIndex(row => row === document.activeElement);
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                const next = index < 0 ? (step > 0 ? 0 : rows.length - 1) : (index + step + rows.length) % rows.length;
+                rows[next].focus();
+                return;
+            }
+            const id = getCanvasCreateCommand(event);
+            if (!id) return;
+            event.preventDefault();
+            onChoose(id);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [onChoose]);
+
+    if (canvas) {
+        const mac = typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform);
+        return (
+            <div ref={list} className="canvas-quick-list" role="group" aria-label="画布操作" data-variant="actions">
+                <CanvasMenuRow {...uploadItem} onClick={() => onChoose("upload")} />
+                <CanvasMenuRow label="添加节点" icon={<Plus />} onClick={canvas.onAdd} />
+                <hr />
+                <CanvasMenuRow label="撤销" icon={<Undo2 />} shortcut={mac ? "⌘Z" : "Ctrl+Z"} disabled={!canvas.canUndo} onClick={canvas.onUndo} />
+                <CanvasMenuRow label="重做" icon={<Redo2 />} shortcut={mac ? "⇧⌘Z" : "Ctrl+Shift+Z"} disabled={!canvas.canRedo} onClick={canvas.onRedo} />
+                <hr />
+                <CanvasMenuRow label="粘贴" icon={<Clipboard />} shortcut={mac ? "⌘V" : "Ctrl+V"} disabled={!canvas.canPaste} onClick={canvas.onPaste} />
+            </div>
+        );
+    }
+
+    const title = withUpload ? "添加节点" : "添加";
+    return (
+        <div ref={list} className="canvas-quick-list" role="group" aria-label={title}>
+            <header>{title}</header>
+            {nodeItems.map(item => <CanvasMenuRow key={item.id} {...item} onClick={() => onChoose(item.id)} />)}
+            {withUpload && <CanvasMenuRow {...uploadItem} onClick={() => onChoose("upload")} />}
         </div>
     );
 }
 
-function CanvasCreateCommandList({ commands }: { commands: CanvasCreateCommand[] }) {
-    const theme = canvasThemes[useActiveTheme()];
+export function CanvasMenuRow({ id, label, icon, hint, shortcut, disabled, disabledReason, onClick }: {
+    id?: string;
+    label: string;
+    icon: ReactNode;
+    hint?: string;
+    shortcut?: string;
+    disabled?: boolean;
+    disabledReason?: string;
+    onClick: () => void;
+}) {
     return (
-        <div className="grid gap-0.5">
-            {commands.map((command) => (
-                    <button
-                        key={command.id}
-                        data-onboarding={command.label === "图片" ? "image-option" : undefined}
-                        type="button"
-                        disabled={Boolean(command.disabledReason)}
-                        aria-disabled={Boolean(command.disabledReason)}
-                        aria-description={command.disabledReason}
-                        className={cn("group flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left outline-none transition-colors focus-visible:ring-2", command.disabledReason ? "cursor-not-allowed opacity-40 grayscale" : "hover:bg-white/[.08]")}
-                        style={{ color: theme.node.text, "--tw-ring-color": theme.toolbar.border } as CSSProperties}
-                        title={command.disabledReason ? `${command.label}：${command.disabledReason}` : command.label}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={() => { if (!command.disabledReason) command.onClick(); }}
-                >
-                    <span className="grid size-5 shrink-0 place-items-center opacity-80 [&_svg]:size-4">{command.icon}</span>
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium">{command.label}</span>
-                    {command.badge ? <span className="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold opacity-70">{command.badge}</span> : null}
-                </button>
-            ))}
-        </div>
+        <button
+            type="button"
+            data-onboarding={id === CanvasNodeType.Image ? "image-option" : undefined}
+            className="canvas-quick-row"
+            disabled={disabled || Boolean(disabledReason)}
+            aria-label={label}
+            aria-description={disabledReason ?? hint}
+            title={disabledReason || undefined}
+            onClick={onClick}
+        >
+            <span className="canvas-quick-icon" aria-hidden>{icon}</span>
+            <span className="canvas-quick-label">{label}{hint && <small>{hint}</small>}</span>
+            {id === CanvasNodeType.Previs && <span aria-hidden>P1</span>}
+            {shortcut && <kbd aria-hidden>{shortcut}</kbd>}
+        </button>
     );
-}
-
-function CanvasCreateCommandGrid({ commands, variant }: { commands: CanvasCreateCommand[]; variant: "node" | "compact" | "workflow" }) {
-    const theme = canvasThemes[useActiveTheme()];
-    const reducedMotion = useReducedMotion();
-
-    return (
-        <div className={cn("grid gap-1", variant === "node" ? "grid-cols-4" : variant === "workflow" ? "grid-cols-1" : "grid-cols-2")}>
-            {commands.map((command) => (
-                <motion.button
-                    data-onboarding={command.label === "图片" ? "image-option" : undefined}
-                    key={command.id}
-                    type="button"
-                    disabled={Boolean(command.disabledReason)}
-                    aria-disabled={Boolean(command.disabledReason)}
-                    aria-description={command.disabledReason}
-                    whileHover={reducedMotion ? undefined : { y: -1 }}
-                    whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-                    transition={aceternityMotion.spring.dock}
-                    className={cn(
-                        "group min-w-0 overflow-hidden border border-black/10 bg-white/70 outline-none transition-colors focus-visible:ring-2 dark:border-white/10 dark:bg-white/[.04]",
-                        command.disabledReason ? "cursor-not-allowed opacity-40 grayscale" : "hover:border-black/20 hover:bg-black/5 dark:hover:border-white/20 dark:hover:bg-white/8",
-                        variant === "node"
-                            ? "flex h-[var(--canvas-create-node-height)] flex-col items-start justify-between rounded-[var(--dock-item-radius)] px-2 py-2 text-left"
-                            : variant === "workflow"
-                                ? "flex h-[var(--canvas-create-resource-height)] items-center justify-start gap-2 rounded-[var(--dock-item-radius)] px-2 text-left"
-                                : "flex h-[var(--canvas-create-resource-height)] items-center justify-center gap-1.5 rounded-[var(--dock-item-radius)] px-2 text-center",
-                    )}
-                    style={{ color: theme.node.text, "--tw-ring-color": theme.toolbar.border } as CSSProperties}
-                    title={command.disabledReason ? `${command.label}：${command.disabledReason}` : command.label}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onClick={() => { if (!command.disabledReason) command.onClick(); }}
-                >
-                    {variant === "node" ? (
-                        <>
-                            <span className="flex w-full min-w-0 items-center justify-between gap-1">
-                                <span className="grid size-6 shrink-0 place-items-center opacity-65 transition-opacity group-hover:opacity-100 [&_svg]:size-5">{command.icon}</span>
-                                {command.badge ? <span className="shrink-0 font-medium leading-none" style={{ color: theme.node.muted, fontSize: "var(--fs-tiny)" }}>{command.badge}</span> : null}
-                            </span>
-                            <span className="block w-full overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-none" style={{ fontSize: "var(--fs-label)" }}>{command.label}</span>
-                        </>
-                    ) : (
-                        <>
-                            <span className="grid size-4 shrink-0 place-items-center opacity-65 transition-opacity group-hover:opacity-100 [&_svg]:size-3.5">{command.icon}</span>
-                            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-none" style={{ fontSize: "var(--fs-label)" }}>{command.label}</span>
-                        </>
-                    )}
-                </motion.button>
-            ))}
-        </div>
-    );
-}
-
-function MenuSection({ title, color, spaced = false }: { title: string; color: string; spaced?: boolean }) {
-    return <h3 className="mb-1 mt-2 px-1 font-medium leading-none" style={{ color, fontSize: "var(--fs-tiny)", marginTop: spaced ? "var(--space-4)" : "var(--space-2)" }}>{title}</h3>;
 }

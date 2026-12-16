@@ -1,9 +1,11 @@
 import { MediaComposerContext } from "./media-editor-shell";
+import { CanvasDocumentCopy } from "./canvas-document-copy";
+import "./canvas-document-view.css";
 import "./text-document.css";
 import { App, Button, ColorPicker, Dropdown, Input, Popover } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { useContext, useRef, useEffect, useState, type ReactNode } from "react";
+import { useContext, useRef, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { Editor, JSONContent } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -38,6 +40,7 @@ import {
 } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasDocumentHTML } from "@/lib/canvas/canvas-text-document";
 import { isSafeCanvasRichTextLink } from "@/lib/canvas/canvas-rich-text";
 import { createCanvasRichTextExtensions } from "@/lib/canvas/canvas-rich-text-extensions";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -47,7 +50,7 @@ type CanvasTextEditorModalProps = {
     node: CanvasNodeData | null;
     open: boolean;
     onClose: () => void;
-    onSave: (nodeId: string, title: string, content: string, richText: Record<string, unknown>) => Promise<void> | void;
+    onSave: (nodeId: string, title: string, content: string, richText?: Record<string, unknown>) => Promise<void> | void;
 };
 
 export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTextEditorModalProps) {
@@ -58,16 +61,28 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
     const [tab, show] = useState<"find" | "history">();
     const [query, search] = useState("");
     const [size, resize] = useState(15);
-    const [, tick] = useState(0);
+    const [revision, tick] = useState(0);
     const [hit, index] = useState(-1);
     const [title, setTitle] = useState("");
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Keep generated Markdown as source. Converting it to a Tiptap document
+    // on save would discard GFM tables and the original whitespace.
+    const [markdown, setMarkdown] = useState(() => !node?.metadata?.richText && !!canvasDocumentHTML(node?.metadata));
+    const [preview, setPreview] = useState(markdown);
     const editor = useEditor({
         immediatelyRender: false,
         extensions: createCanvasRichTextExtensions("输入文本内容…"),
+        enableInputRules: !markdown,
+        enablePasteRules: !markdown,
         content: emptyTextDocument(),
         editorProps: {
+            handlePaste: (view, event): boolean => {
+                const text = markdown && event.clipboardData?.getData("text/plain");
+                if (!text || !view.editable) return false;
+                view.dispatch(view.state.tr.insertText(text.replace(/\r\n?/g, "\n")).scrollIntoView());
+                return true;
+            },
             attributes: {
                 class: "min-h-full px-8 py-7 text-[var(--fs-body-lg)] leading-7 outline-none sm:px-12 lg:px-16",
                 "aria-label": "文本节点富文本编辑区",
@@ -93,9 +108,20 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
         setSaving(false);
         resize(node.metadata?.fontSize || 15);
         tick((n) => n + 1);
+        if (markdown) return;
         const timeout = window.setTimeout(() => editor.commands.focus("start"), 0);
         return () => window.clearTimeout(timeout);
     }, [editor, node?.id, open]);
+
+    const getDocument = () => ({
+        content: editor?.getText({ blockSeparator: "\n" }) ?? node?.metadata?.content ?? "",
+        richText: markdown ? undefined : editor?.getJSON(),
+    });
+    const rendered = useMemo(() => {
+        if (!preview) return null;
+        const doc = dirty ? getDocument() : node?.metadata;
+        return { html: canvasDocumentHTML(doc), text: doc?.content };
+    }, [preview, editor, revision, node?.metadata, dirty]);
 
     const hits: number[] = [];
     if (query && tab === "find")
@@ -130,7 +156,8 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
         if (!node || !editor || saving || !dirty || node.metadata?.locked) return;
         setSaving(true);
         try {
-            await onSave(node.id, title.trim() || "文本", editor.getText({ blockSeparator: "\n" }).trimEnd(), editor.getJSON() as Record<string, unknown>);
+            const doc = getDocument();
+            await onSave(node.id, title.trim() || "文本", doc.content, doc.richText);
             setDirty(false);
             message.success("文本节点已保存");
         } catch (error) {
@@ -144,7 +171,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
         if (!dirty || saving) return onClose();
         modal.confirm({
             title: "放弃未保存的修改？",
-            content: "关闭后，本次富文本编辑不会写回画布节点。",
+            content: "关闭后，本次修改不会写回画布节点。",
             okText: "放弃修改",
             cancelText: "继续编辑",
             onOk: onClose,
@@ -156,6 +183,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
         const handleKeyDown = (event: KeyboardEvent) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
                 event.preventDefault();
+                setPreview(false);
                 show("find");
                 return;
             }
@@ -196,19 +224,26 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
                         aria-label="文本节点标题"
                     />
                     <div className="doc-commands">
-                        <button aria-label="格式" aria-pressed={tools} onClick={() => format(!tools)}>
+                        {markdown ? <button className="doc-view-mode" onClick={() => {
+                            show(undefined);
+                            setPreview(!preview);
+                            if (preview) editor?.commands.focus();
+                        }}>
+                            {preview ? (node?.metadata?.locked ? "查看原文" : "编辑原文") : "排版预览"}
+                        </button> : <button aria-label="格式" aria-pressed={tools} onClick={() => format(!tools)}>
                             <Type />
-                        </button>
-                        <button title="查找" aria-label="查找" onClick={() => show(tab === "find" ? undefined : "find")}>
+                        </button>}
+                        <CanvasDocumentCopy getDocument={getDocument} />
+                        <button title="查找" aria-label="查找" onClick={() => { setPreview(false); show(tab === "find" ? undefined : "find"); }}>
                             <Search />
                         </button>
                         <button title="历史记录" aria-label="历史记录" onClick={() => show(tab === "history" ? undefined : "history")}>
                             <History />
                         </button>
-                        <button aria-label="撤销" disabled={!!node?.metadata?.locked || !editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}>
+                        <button aria-label="撤销" disabled={!!node?.metadata?.locked || !editor?.can().undo()} onClick={() => editor?.chain().undo().run()}>
                             <Undo2 />
                         </button>
-                        <button aria-label="重做" disabled={!!node?.metadata?.locked || !editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}>
+                        <button aria-label="重做" disabled={!!node?.metadata?.locked || !editor?.can().redo()} onClick={() => editor?.chain().redo().run()}>
                             <Redo2 />
                         </button>
                         <button aria-label="下载文本" title="下载" onClick={download}>
@@ -258,6 +293,9 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
                                 key={entry.savedAt + i}
                                 title="恢复到编辑区，保存后生效"
                                 onClick={() => {
+                                    const isMarkdown = !entry.richText && !!canvasDocumentHTML(entry);
+                                    setMarkdown(isMarkdown);
+                                    setPreview(isMarkdown);
                                     editor?.commands.setContent((entry.richText as JSONContent) || plainTextDocument(entry.content));
                                     setTitle(entry.title);
                                     setDirty(true);
@@ -270,10 +308,15 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
                         ))}
                     </aside>
                 )}
-                {tools && !node?.metadata?.locked && <TextEditorToolbar editor={editor} />}
+                {tools && !markdown && !node?.metadata?.locked && <TextEditorToolbar editor={editor} />}
                 <div className="doc-page thin-scrollbar" data-canvas-wheel-scroll>
                     <div className="mx-auto min-h-full w-full max-w-[920px] [&_.ProseMirror]:min-h-[calc(min(88dvh,840px)-126px)] [&_.ProseMirror_a]:text-blue-600 [&_.ProseMirror_a]:underline [&_.ProseMirror_blockquote]:my-4 [&_.ProseMirror_blockquote]:border-l-2 [&_.ProseMirror_blockquote]:pl-4 [&_.ProseMirror_blockquote]:opacity-70 [&_.ProseMirror_code]:rounded [&_.ProseMirror_code]:bg-black/6 [&_.ProseMirror_code]:px-1 [&_.ProseMirror_code]:py-0.5 dark:[&_.ProseMirror_code]:bg-white/8 [&_.ProseMirror_h1]:mb-4 [&_.ProseMirror_h1]:mt-6 [&_.ProseMirror_h1]:text-3xl [&_.ProseMirror_h1]:font-semibold [&_.ProseMirror_h2]:mb-3 [&_.ProseMirror_h2]:mt-5 [&_.ProseMirror_h2]:text-2xl [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h3]:mb-2 [&_.ProseMirror_h3]:mt-4 [&_.ProseMirror_h3]:text-xl [&_.ProseMirror_h3]:font-semibold [&_.ProseMirror_hr]:my-6 [&_.ProseMirror_li]:my-1 [&_.ProseMirror_ol]:my-3 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-6 [&_.ProseMirror_p]:my-2 [&_.ProseMirror_pre]:my-4 [&_.ProseMirror_pre]:overflow-x-auto [&_.ProseMirror_pre]:rounded-md [&_.ProseMirror_pre]:bg-black/90 [&_.ProseMirror_pre]:p-4 [&_.ProseMirror_pre]:text-white [&_.ProseMirror_ul]:my-3 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-6 [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-foreground/35 [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]">
-                        <EditorContent editor={editor} />
+                        {rendered && (
+                            <article className="canvas-text-body doc-preview" aria-label="文档预览" data-rich-text={rendered.html ? "" : undefined}>
+                                {rendered.html ? <div dangerouslySetInnerHTML={{ __html: rendered.html }} /> : rendered.text}
+                            </article>
+                        )}
+                        <EditorContent editor={editor} hidden={preview} data-source={markdown || undefined} />
                     </div>
                 </div>
 

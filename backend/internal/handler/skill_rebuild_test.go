@@ -28,7 +28,7 @@ func TestSkillRebuildLocalChannels(t *testing.T) {
 			return false
 		}
 		return true
-	}, fake("C"), fake("A"))
+	}, t.TempDir(), fake("C"), fake("A"))
 	for _, tc := range []struct {
 		provider, ui, images string
 		status               int

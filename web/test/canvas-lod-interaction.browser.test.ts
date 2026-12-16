@@ -82,3 +82,31 @@ test("远景缩略图一次临时解码失败后可以重新加载", async () =>
         expect(result.attempts).toBe(2);
     } finally { await p.close(); }
 }, 15000);
+
+test("远景显示超出固定缓存容量的不同图片，全部画完后不再反复解码", async () => {
+    const p = await browser.newPage();
+    try {
+        await p.addInitScript(() => {
+            const decode = HTMLImageElement.prototype.decode;
+            (window as any).decodes = 0;
+            HTMLImageElement.prototype.decode = function () {
+                (window as any).decodes++;
+                return decode.call(this);
+            };
+        });
+        await p.goto(server.url.toString() + "?dense");
+        await p.waitForFunction(() => {
+            if ((window as any).decodes < 320) return false;
+            const canvas = document.querySelector<HTMLCanvasElement>("[data-canvas-lod-layer]")!;
+            const { data } = canvas.getContext("2d")!.getImageData(0, 0, 720, 576);
+            for (let y = 16; y < 576; y += 36) {
+                for (let x = 16; x < 720; x += 36) {
+                    const index = (y * 720 + x) * 4;
+                    if (data[index] !== 255 || data[index + 1] !== 0 || data[index + 2] !== 0) return false;
+                }
+            }
+            return true;
+        }, null, { timeout: 8000 });
+        expect(await p.evaluate(() => (window as any).decodes)).toBe(320);
+    } finally { await p.close(); }
+}, 15000);

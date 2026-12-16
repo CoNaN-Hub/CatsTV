@@ -38,13 +38,19 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 	pngURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(first.Bytes())
 	jpegURL := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(second.Bytes())
 	calls := 0
-	var workDir string
-	run := func(_ context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {
+	var workDir, response string
+	run := func(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {
+		if _, ok := ctx.Deadline(); ok {
+			t.Fatal("ordinary Codex turns must not have a fixed deadline")
+		}
 		calls++
 		workDir = dir
 		if req.AssistantImages == nil || len(req.AssistantImages.Parts) != 2 ||
 			!bytes.Equal(req.AssistantImages.Parts[0].Data, first.Bytes()) || !bytes.Equal(req.AssistantImages.Parts[1].Data, second.Bytes()) {
 			t.Fatal("lost or reordered authorized images")
+		}
+		if calls == 2 {
+			return localcreation.Result{}, context.DeadlineExceeded
 		}
 		return localcreation.Result{Text: "done"}, nil
 	}
@@ -66,6 +72,7 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 		if strings.Contains(rec.Body.String(), "base64") {
 			t.Fatal("image bytes in response")
 		}
+		response = rec.Body.String()
 		return rec.Code
 	}
 	post := func(provider string, images []string) int { return send(provider, images, turnID, "") }
@@ -90,5 +97,8 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 	}
 	if post("antigravity", []string{pngURL}) != http.StatusBadRequest || calls != 1 {
 		t.Fatal("an invalid batch or unsupported provider reached the local executor")
+	}
+	if post("codex", []string{pngURL, jpegURL}) != http.StatusBadGateway || !strings.Contains(response, "turn_timeout") {
+		t.Fatal("model deadline must be reported as a resumable timeout")
 	}
 }

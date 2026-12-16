@@ -2,10 +2,13 @@ package operations
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"infinite-canvas/backend/internal/canvas"
+	"infinite-canvas/backend/internal/modelcatalog"
 )
 
 // storyboardTitleTemplateMaxRunes 与 schema 的 maxLength 一致；入口不执行 JSON Schema，长度在这里校验。
@@ -16,17 +19,18 @@ func registerStoryboardPreparation(r *Registry) {
 		"canvasId": map[string]any{"type": "string"}, "nodeId": map[string]any{"type": "string"},
 		"expectedRevision": map[string]any{"type": "integer", "minimum": 1},
 		"rowIds":           map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": map[string]any{"type": "string"}},
+		"combineVideo":     map[string]any{"type": "boolean", "description": "将 2–8 个连续镜头按表序写入同一个视频草稿，共用一个 videoNodeId。总时长须符合模型要求。API 传 video，本机省略 video。只做分镜时不要设置。"},
 		"script": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"title", "rows"}, "properties": map[string]any{
 			"title": map[string]any{"type": "string", "minLength": 1},
-			"rows":  map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": map[string]any{"type": "object", "description": "行ID与镜号由服务端分配", "properties": storyboardRowFieldSchemas}},
-		}, "description": "新建分镜（省略 image/video 只建分镜）"},
-		"referenceNodeIds": map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string"}},
-		"image":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes, "description": "标题模板，{n} 为镜号，如「镜 {n} 首帧」；省略默认「镜头 {n} · 首帧」"}}, "required": []string{"model"}},
-		"video":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "generateAudio": map[string]any{"type": "string", "enum": []string{"true", "false"}}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes, "description": "标题模板，{n} 为镜号，如「镜 {n} 视频」；省略默认「镜头 {n} · 视频」"}}, "required": []string{"model", "generateAudio"}},
+			"rows":  map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": map[string]any{"type": "object", "properties": storyboardRowFieldSchemas}},
+		}},
+		"referenceNodeIds": map[string]any{"type": "array", "description": "本批各镜共用的画布图片，与每镜 imageRefs 合计最多 4 张", "maxItems": 4, "items": map[string]any{"type": "string"}},
+		"image":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes}}, "required": []string{"model"}},
+		"video":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "generateAudio": map[string]any{"type": "string", "enum": []string{"true", "false"}}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes}}, "required": []string{"model", "generateAudio"}},
 	}
 	params, _ := json.Marshal(map[string]any{"type": "object", "additionalProperties": false, "properties": properties,
 		"required": []string{"canvasId", "expectedRevision"}})
-	r.Register(Op{ID: "canvas.script.prepare", Summary: "准备分镜脚本与可选首帧/视频草稿（不开始生成）", Scope: ScopeCanvas, ReplaySafe: true, AssistantCanvas: true, Params: params, Handler: opStoryboardPrepare})
+	r.Register(Op{ID: "canvas.script.prepare", Summary: "script 建表，或 nodeId + rowIds 复用分镜。可选 image/video 草稿，自动绑定，不提交生成。combineVideo=true 可多镜共用一个视频草稿。草稿 title 须含镜号 {n}。", Scope: ScopeCanvas, ReplaySafe: true, AssistantCanvas: true, Params: params, Handler: opStoryboardPrepare})
 }
 
 func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
@@ -35,6 +39,7 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 		NodeID           string                     `json:"nodeId"`
 		ExpectedRevision int64                      `json:"expectedRevision"`
 		RowIDs           []string                   `json:"rowIds"`
+		CombineVideo     bool                       `json:"combineVideo"`
 		ReferenceNodeIDs []string                   `json:"referenceNodeIds"`
 		Image            map[string]json.RawMessage `json:"image"`
 		Video            map[string]json.RawMessage `json:"video"`
@@ -49,7 +54,7 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 	if args.Script != nil && (args.NodeID != "" || len(args.RowIDs) > 0 || strings.TrimSpace(args.Script.Title) == "" || len(args.Script.Rows) < 1 || len(args.Script.Rows) > 8) {
 		return nil, InvalidArg("invalid_params", "新分镜需要名称和1至8行正文，不能同时指定已有分镜")
 	}
-	input := canvas.StoryboardPreparation{Script: args.Script, RowIDs: args.RowIDs, ReferenceNodeIDs: args.ReferenceNodeIDs}
+	input := canvas.StoryboardPreparation{Script: args.Script, RowIDs: args.RowIDs, ReferenceNodeIDs: args.ReferenceNodeIDs, CombineVideo: args.CombineVideo}
 	for _, item := range []struct {
 		kind   string
 		raw    map[string]json.RawMessage
@@ -98,6 +103,10 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 		}
 		*item.target = patch
 	}
+	if input.CombineVideo {
+		model, _ := input.Video["model"].(string)
+		input.ValidateClipDuration = clipDurationValidator(ctx.Domain, model)
+	}
 	_, prepared, err := ctx.Domain.PrepareUserCanvasStoryboard(ctx.UserID, args.CanvasID, args.NodeID, input, args.ExpectedRevision)
 	if err != nil {
 		return nil, mapDomainError(err)
@@ -108,4 +117,36 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 	return canvasWriteResult(ctx, args.CanvasID, func(map[string]any) map[string]any {
 		return map[string]any{"canvasId": args.CanvasID, "nodeId": args.NodeID, "created": prepared.Created, "createdEdgeIds": prepared.CreatedEdgeIDs, "shots": prepared.Shots}
 	})
+}
+
+// Resolve before entering the canvas write. Native requests use integer seconds,
+// while API models may expose fractional ranges or a discrete duration list.
+func clipDurationValidator(domain Domain, modelKey string) func(string) error {
+	if modelKey == "" {
+		return func(s string) error {
+			if n, err := strconv.Atoi(s); err != nil || n < 1 || n > 60 {
+				return fmt.Errorf("本机视频需要整秒时长且最多 60 秒，所选镜头总计 %s 秒，请调整分组", s)
+			}
+			return nil
+		}
+	}
+	reader, ok := domain.(ModelCatalogReader)
+	if !ok {
+		return nil
+	}
+	catalog, err := reader.AgentModelCatalog()
+	if err != nil || catalog == nil {
+		return nil
+	}
+	_, model, ok := findEstimateModel(catalog, modelKey)
+	if !ok {
+		return nil
+	}
+	cfg := estimateCapability(model.CapabilityConfig)
+	if cfg == nil || cfg.Video == nil || (cfg.Video.Duration.Max == 0 && len(cfg.Video.Duration.Values) == 0) {
+		return nil
+	}
+	return func(s string) error {
+		return modelcatalog.ValidateVideoSeconds(cfg.Video, s)
+	}
 }

@@ -90,6 +90,29 @@ beforeEach(() => {
     manifests = [];
 });
 
+test("director-only edits require a backend receipt and retry with the latest acting and camera tracks", async () => {
+    release();
+    const page = await browser.newPage();
+    const scene = {
+        id: "cafe",
+        objects: [{ id: "actor", performance: { beats: [{ time: 0, action: "listen", expression: "smile" }] } }],
+        cameras: [{ id: "camera", keyframes: [{ time: 0 }, { time: 10 }] }],
+    };
+    try {
+        await page.goto(server.url.toString());
+        await page.waitForFunction(() => document.querySelector('[data-testid="graph"]')?.textContent === "true:10:6");
+        await page.route("**/api/ops/canvas.document.patch", route => route.fulfill({ status: 400, json: { code: 400, msg: "Rejected" } }), { times: 1 });
+        const save = () => page.evaluate(value => (window as any).__lifecycle.saveDirector(value), scene);
+        await expect(save()).rejects.toThrow();
+        expect(backend.directorScenes).toEqual([]);
+        scene.cameras[0].keyframes[1].time = 8;
+        await save();
+        expect(backend.directorScenes).toEqual([scene]);
+        expect(commits).toHaveLength(1);
+        expect(await page.evaluate(() => (window as any).__lifecycle.dirty())).toBe(false);
+    } finally { await page.close(); }
+}, 30_000);
+
 test("opening and receiving text fits the editor without writing back derived geometry", async () => {
     const textNode = {
         ...backend.nodes[0], id: "text-opened", type: "text", height: 240,

@@ -126,11 +126,12 @@ describe("旧内置 Agent 页面入口退场", () => {
         expect(projectsPage).not.toContain("短剧 Agent");
     });
 
-    test("短剧起步引导不再提供「交给 Agent」路径", () => {
+    test("旧版短剧引导打开当前助手，保留自由画布入口", () => {
         const markup = renderToStaticMarkup(
-            <CanvasShortDramaEmptyState onCreatePipeline={() => {}} onStartFreeform={() => {}} onUpload={() => {}} onAddText={() => {}} onAddScript={() => {}} />,
+            <CanvasShortDramaEmptyState onOpenAssistant={() => {}} onStartFreeform={() => {}} onUpload={() => {}} onAddText={() => {}} />,
         );
-        expect(markup).toContain("自己创作");
+        expect(markup).toContain("打开 SuperAgent");
+        expect(markup).not.toContain("创建短剧流水线");
         expect(markup).toContain("自由空白画布");
         expect(markup).not.toContain("交给 Agent");
         expect(markup).not.toContain("一句话生成影视项目");

@@ -20,7 +20,7 @@ import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import type { LocalCreationOptions, LocalCreationProvider } from "@/services/api/local-creation";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
-import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
@@ -36,6 +36,9 @@ import { CanvasProviderBalances } from "./canvas-provider-balances";
 import { useCanvasExternalCreation } from "./use-canvas-external-creation";
 import type { CanvasCreationTarget } from "./canvas-external-creation";
 import { CanvasAssistantSidebar, type GoalAdjustmentTarget } from "./canvas-assistant-sidebar";
+import { direct, wantsPrevis } from "@/components/canvas/previs/agent";
+import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
+import { directorAgentTarget } from "./use-canvas-director";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { MediaComposerContext } from "@/components/canvas/media-editor-shell";
 import { MediaComposer } from "./canvas-workbench-assistant";
@@ -223,7 +226,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
         [cleanupAssetImages, getHistoryCleanupContext],
     );
 
-    const { loadError, retryLoad, addedSkills, clearCanvasFiles, createAndOpenCanvas, currentProject, deleteCurrentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, forceSaveCanvasProject, updateProject } = useCanvasProjectLifecycle({
+    const { loadError, retryLoad, addedSkills, clearCanvasFiles, createAndOpenCanvas, currentProject, deleteCurrentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, forceSaveCanvasProject, flushDirectorScene, updateProject } = useCanvasProjectLifecycle({
         adoptNodes,
         projectId,
         projectLoaded,
@@ -300,6 +303,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     const assistant = useCanvasAssistant({
         canvasId: projectId,
         initialOpen: false,
+        onPrevis: readOnly || chat || dispatchRoute ? undefined : openPrevisTool,
         observeHistory: Boolean(conversationRoute),
         onCanvasChanged: (canvasId, changedNodeIds) => {
             if (canvasId !== projectId) return;
@@ -308,7 +312,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     });
     const onGoalTextSaved = useCanvasGoalTextEdit(projectId, assistant, projectLoaded && !readOnly && internalAssistantEnabled && isLocalWorkspaceMode(), nodesRef);
     const canvasMainRef = useRef<HTMLElement>(null);
-    const assistantDockable = useCanvasAssistantDockable(canvasMainRef);
+    const assistantDockable = useCanvasAssistantDockable(canvasMainRef) || !!dialogs.previsNodeId;
     const { assistantVisible, dispatchVisible, navigateDispatch, openDispatchTask,
         openVersions, toggleVersions, openAssistant, toggleAssistant } = useCanvasWorkbenchPanels({
         projectId, conversationRoute, focusMode, exitFocusMode, setSearchParams, versions, workflowsRef, setVersionCompareRootId,
@@ -353,6 +357,10 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
         setExternalCreation({ canvasId: projectId, sessionId: externalSessionId, prompt, provider, target });
     };
     const assistantLauncherEnabled = !chat && internalAssistantEnabled && !readOnly && !versions.preview;
+    const dockPrevis = assistantLauncherEnabled && !!dialogs.previsNodeId;
+    useEffect(() => {
+        if (dockPrevis && !assistantVisible) openAssistant();
+    }, [dockPrevis, assistantVisible, openAssistant]);
     const assistantLauncherVisible = assistantLauncherEnabled && !assistantVisible && !dispatchVisible && !focusMode;
     const [launcherDictationReady, setLauncherDictationReady] = useState(false);
     const assistantLaunch = useCanvasAssistantLauncher(canvasMainRef, assistantLauncherEnabled, openAssistant, projectId, selectedNodeIds);
@@ -645,6 +653,41 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
     // Keep delivery updates active without showing the internal team on the canvas.
     useCanvasAgentMotion(projectId, projectLoaded && assistantLauncherEnabled && isLocalWorkspaceMode(), goalData.projects, nodeById);
     const { activateShortDramaStep, shortDramaGuide, skipShortDramaGuide, clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
+    function openPrevisTool(text: string, ids: string[]): boolean | undefined {
+        const selected = nodesRef.current.filter(n => ids.includes(n.id) || selectedNodeIds.has(n.id));
+        const followUp = !selected.length && /白模|预演|^第.+镜/.test(text) && direct(text, true);
+        const active = nodesRef.current.find(n => n.id === dialogs.previsNodeId && n.type === CanvasNodeType.Previs);
+        if (dialogs.previsRequest?.canvas === projectId) {
+            void message.info("正在处理白模指令，请稍候");
+            return false;
+        }
+        const targets = active ? [active] : (followUp && followUp.op !== "local" ? nodesRef.current : selected).filter(n => n.type === CanvasNodeType.Previs);
+        if (!active && !wantsPrevis(text, targets.length > 0)) return undefined;
+        if (targets.length > 1 || targets[0]?.metadata?.locked) {
+            void message.info("请选中一个未锁定的白模节点");
+            return false;
+        }
+        const target = targets[0] ?? nodeOperations.createNode(CanvasNodeType.Previs);
+        if (!target) return false;
+        if (!targets.length && selected.length) {
+            const edges = [...connectionsRef.current];
+            for (const n of selected) {
+                const edge = { id: crypto.randomUUID(), fromNodeId: n.id, toNodeId: target.id };
+                if (!canvasConnectionError(effectiveConfig, nodesRef.current, edges, edge)) edges.push(edge);
+            }
+            setConnections(edges);
+        }
+        dialogs.setPrevisProgress("正在打开白模工作台…");
+        dialogs.setPrevisRequest({ canvas: projectId, node: target.id, text, id: crypto.randomUUID(),
+            session: assistant.sessionId ?? "", after: assistant.turns.at(-1)?.turnId ?? "", time: Date.now() });
+        dialogs.setPrevisNodeId(target.id);
+        return true;
+    }
+    const directorReview = useMemo(() => {
+        if (!assistantLauncherEnabled || !assistantVisible || workspaceView !== "workflow" || selectedConnectionId || dialogs.directorNodeId) return;
+        const target = directorAgentTarget(nodes, selectedNodeIds);
+        return target && { title: target.title || target.metadata?.workflowTitle || "3D 导演台", open: (text: string) => director.openDirectorAgent(target, text) };
+    }, [assistantLauncherEnabled, assistantVisible, workspaceView, selectedConnectionId, dialogs.directorNodeId, nodes, selectedNodeIds, director.openDirectorAgent]);
 
     useEffect(() => { setChatCanvas(undefined); }, [projectId]);
     useEffect(() => {
@@ -727,7 +770,13 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                         runningProposalIds={runningProposalIds}
                         continuation={assistantContinuation}
                         nodes={nodes}
+                        connections={connections}
                         selectedNodeIds={assistantSelectedNodeIds}
+                        directorReview={directorReview}
+                        previsRequest={dialogs.previsRequest}
+                        previsProgress={dialogs.previsProgress}
+                        previsActive={dockPrevis}
+                        openPrevisNode={readOnly || chat ? undefined : dialogs.setPrevisNodeId}
                         references={assistantMentionReferences}
                         onLocateNodes={chat ? ids => openChatCanvas(ids) : locateAssistantNodes}
                         onRunProposal={runAssistantProposal}
@@ -786,7 +835,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                                                 setScriptEditorNodeId(script.id);
                                                 focusCanvasNode(script.id);
                                             } else {
-                                                message.info("当前画布还没有脚本节点，请先从添加节点中创建脚本");
+                                                message.info("当前画布没有可打开的脚本");
                                             }
                                         } else {
                                             setWorkspaceView(view);
@@ -899,11 +948,10 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                             <CanvasUploadModal open={uploads.uploadModalOpen} onClose={uploads.closeUploadModal} onUpload={uploads.handleUploadFiles} onImportUrl={uploads.handleImportUrl} />
                             <input ref={uploads.imageInputRef} type="file" accept="image/*,video/*,.mp4,.mov,.m4v,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav,.txt,.md,.markdown" multiple className="hidden" onChange={uploads.handleImageInputChange} />
 
-                            <CanvasProjectEditorDialogs
-                                projectId={projectId}
+                            <CanvasProjectEditorDialogs dockPrevis={dockPrevis}
+                                projectId={projectId} domainProjectId={currentProject?.projectId}
                                 onTextSaved={onGoalTextSaved}
-                                readOnly={readOnly}
-                                theme={theme}
+                                readOnly={readOnly} theme={theme}
                                 config={effectiveConfig}
                                 document={document}
                                 dialogs={dialogs}
@@ -949,7 +997,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
                                 directorOnboardingScope={directorOnboardingScope}
                                 onDeleteNodes={deleteNodes}
                                 onAddDirectorImage={addDirectorReferenceToCanvas}
-                                onFlush={flushCanvasStorePersistence}
+                                onFlush={flushDirectorScene}
                                 onClearCanvas={clearCanvas}
                                 onSetPrimaryVersion={setPrimaryVersion}
                                 assets={{

@@ -9,8 +9,8 @@
     display: flex;
     flex-direction: column;
     position: relative;
-    background: radial-gradient(ellipse at 45% -55%, #292929, transparent 68%), #101010;
-    color: #eee;
+    background: var(--background);
+    color: var(--foreground);
     overflow: hidden;
 }
 .canvas-document > header {
@@ -34,12 +34,16 @@
 .doc-commands {
     margin-left: auto;
     border-radius: 24px;
-    background: #ffffff0a;
-    border: 1px solid #ffffff14;
+    background: var(--muted);
+    border: 1px solid var(--border);
     display: flex;
+    min-width: 0;
+    overflow-x: auto;
     padding: 2px;
     align-items: center;
 }
+.doc-commands > button { flex-shrink: 0; white-space: nowrap; }
+.canvas-document .doc-view-mode { padding-inline: 14px; font-size: 13px; }
 .canvas-document > header button,
 .doc-search button,
 .canvas-document aside button {
@@ -53,7 +57,7 @@
 .canvas-document > header button:hover,
 .canvas-document aside button:hover,
 .doc-search button:hover {
-    background: #ffffff14;
+    background: var(--accent);
 }
 .canvas-document > header button:disabled {
     opacity: 0.4;
@@ -65,7 +69,7 @@
 }
 .canvas-document > header .doc-save {
     font-size: 12px;
-    color: #aaa;
+    color: var(--foreground);
     white-space: nowrap;
 }
 .doc-search,
@@ -79,9 +83,9 @@
     gap: 6px;
     align-items: center;
     max-width: 95%;
-    background: #252525;
+    background: var(--muted);
     border-radius: 16px;
-    color: #eee;
+    color: var(--foreground);
     font-size: 13px;
     box-shadow: 0 6px 24px #0005;
 }
@@ -111,17 +115,25 @@
     overflow: hidden;
 }
 .canvas-document aside small {
-    color: #aaa;
+    color: var(--muted-foreground);
 }
 .canvas-document .ProseMirror {
     font-size: var(--doc-size);
     line-height: 1.9;
     min-height: 72vh;
-    caret-color: white;
+    caret-color: currentColor;
 }
-.canvas-document .ProseMirror ::selection {
-    background: #4b6388;
+.canvas-document [data-source] .ProseMirror p {
+    margin-block: 0;
 }
+.canvas-document .doc-preview {
+    color: inherit;
+    font-size: var(--doc-size);
+    padding: 1.75rem clamp(1rem, 5vw, 4rem);
+    white-space: pre-wrap;
+    user-select: text;
+}
+.canvas-document .doc-preview[data-rich-text] { white-space: normal; }
 .canvas-document .doc-page {
     min-height: 0;
     flex: 1;
@@ -142,8 +154,8 @@
     position: absolute;
     bottom: 20px;
     right: 24px;
-    color: #ccc;
-    background: #1e1e1e;
+    color: var(--foreground);
+    background: var(--muted);
     border-radius: 24px;
     padding: 8px 12px;
     cursor: pointer;

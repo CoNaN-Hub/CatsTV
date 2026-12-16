@@ -1,0 +1,12 @@
+.card { position:relative; height:100%; display:flex; flex-direction:column; background:#17191d; color:#f8f9fb; border-radius:inherit; overflow:hidden }
+.card img { flex:1; min-height:0; width:100%; object-fit:contain; background:#101115 }
+.empty { display:grid; flex:1; place-content:center; justify-items:center; gap:8px; min-height:0; background:radial-gradient(ellipse at 50% 25%, #303842, transparent 75%), linear-gradient(165deg,#212328,#141518); }
+.empty svg { color:#bdcbdd; margin-bottom:4px }
+.empty strong { font-size:18px; font-weight:600 }
+.empty span,.bar { font-size:13px; color:#b7bdc6 }
+.bar,.bar button { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.bar { padding:12px 16px; border-top:1px solid #ffffff12 }
+.bar button { cursor:pointer; background:#edf1f7; color:#15181b; font-weight:600; padding:7px 13px; border-radius:9px; border:0 }
+.bar button:hover { background:#fff }
+.bar button:disabled { opacity:.55; cursor:default }
+.badge { position:absolute; right:12px; top:12px; background:#141619df; color:#f5f7fb; padding:4px 9px; border-radius:8px; font-size:12px }

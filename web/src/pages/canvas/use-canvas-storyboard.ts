@@ -23,8 +23,10 @@ import { buildNodeMentionReferences } from "@/lib/canvas/canvas-resource-referen
 import { buildStoryboardAssetCatalog } from "@/lib/canvas/canvas-storyboard-assets";
 import { resolveStoryboardGenerationContext } from "@/lib/canvas/canvas-storyboard-context";
 import { storyboardCostTargets } from "@/lib/canvas/canvas-storyboard-cost";
+import { isSharedVideoOutput, sharedStoryboardVideoIds, uniqueStoryboardVideoRows } from "@/lib/canvas/canvas-storyboard-videos";
 import { reconcileStoryboardTargetConnections, storyboardComposerContent, storyboardRowReferenceNodeIds, syncBoundStoryboardNodesForRows } from "@/lib/canvas/canvas-storyboard-materializer";
 import { generationErrorMessage } from "@/lib/generation-error";
+import { isNodeRegenerateBlocked, nodeRequiresRegenerateConfirmation } from "@/lib/task-outcome";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { estimateGenerationCost, type CostEstimateTarget } from "@/services/api/cost-estimate";
 import type { Skill } from "@/services/api/skills";
@@ -85,15 +87,16 @@ export function useCanvasStoryboard({
         return () => controller.abort();
     }, [projectId]);
 
-    const confirmGenerationSubmission = useCallback(async (count: number, model: string, taskLabel: string, costTargets: CostEstimateTarget[] = []) => {
+    const confirmGenerationSubmission = useCallback(async (count: number, model: string, taskLabel: string, costTargets: CostEstimateTarget[] = [], note = "") => {
         if (!count) return false;
+        const models = [...new Set(costTargets.length ? costTargets.map((target) => target.modelKey) : [model])];
         const cost = costTargets.length
             ? await estimateGenerationCost(costTargets, storyboardLifetime.current.signal).then((estimate) => estimate.summary.text, () => "预计费用：暂时算不出，按所选渠道实际计费")
             : "";
         return new Promise<boolean>((resolve) => {
             modal.confirm({
                 title: `确认提交 ${count} 个${taskLabel}任务`,
-                content: [`任务数：${count}；模型：${modelDisplayName(effectiveConfig, model)}`, cost, localMode ? "确认后将提交到本地任务队列" : `将提交 ${count} 个外部模型任务`].filter(Boolean).join("。") + "。",
+                content: [`任务数：${count}；模型：${models.map((key) => modelDisplayName(effectiveConfig, key)).join("、")}`, note, cost, localMode ? "确认后将提交到本地任务队列" : `将提交 ${count} 个外部模型任务`].filter(Boolean).join("。") + "。",
                 okText: "确认生成",
                 cancelText: "取消",
                 centered: true,
@@ -118,7 +121,10 @@ export function useCanvasStoryboard({
         const storyboardRowIds = new Set(rows.map((row) => row.id));
         const previousRows = new Map((nodesRef.current.find((node) => node.id === nodeId)?.metadata?.storyboard?.rows || []).map((row) => [row.id, row]));
         const nextRows = rows.map((row) => invalidateEditedPromptVariables(previousRows.get(row.id), row));
+        const removedVideoIds = new Set([...previousRows.values()].map((row) => row.videoNodeId));
+        nextRows.forEach((row) => removedVideoIds.delete(row.videoNodeId));
         setConnections((current) => current
+            .filter((connection) => !isSharedVideoOutput(connection, nodeId) || !removedVideoIds.has(connection.toNodeId))
             .filter((connection) => connection.fromNodeId !== nodeId && connection.toNodeId !== nodeId || !connection.storyboardRowId || storyboardRowIds.has(connection.storyboardRowId))
             .filter((connection) => connection.fromNodeId !== nodeId || !connection.fromHandleId?.startsWith("row:") || rowIds.has(connection.fromHandleId))
             .filter((connection) => connection.toNodeId !== nodeId || !connection.toHandleId?.startsWith("row:") || rowIds.has(connection.toHandleId)));
@@ -130,8 +136,13 @@ export function useCanvasStoryboard({
     }, [updateScriptRows]);
 
     const updateScriptRow = useCallback((nodeId: string, rowId: string, patch: Partial<StoryboardRow>) => {
+        if ("videoNodeId" in patch) {
+            const rows = nodesRef.current.find((node) => node.id === nodeId)?.metadata?.storyboard?.rows;
+            if (rows) replaceScriptRows(nodeId, rows.map((row) => row.id === rowId ? { ...row, ...patch } : row));
+            return;
+        }
         updateScriptRows(nodeId, (rows) => rows.map((row) => row.id === rowId ? invalidateEditedPromptVariables(row, { ...row, ...patch }) : row));
-    }, [updateScriptRows]);
+    }, [nodesRef, replaceScriptRows, updateScriptRows]);
 
     const removeScriptRow = useCallback((nodeId: string, rowId: string) => {
         const node = nodesRef.current.find((item) => item.id === nodeId);
@@ -381,105 +392,147 @@ export function useCanvasStoryboard({
         if (enqueueGenerationBatch(nodeId, "storyboard_image", targets.map((target) => ({ rowId: target.row.id, nodeId: target.node.id })))) message.success("分镜图已加入生成队列");
     }, [connectionsRef, effectiveConfig, enqueueGenerationBatch, ensureScriptImageNodes, confirmGenerationSubmission, isAiConfigReady, message, nodesRef]);
 
-    const createScriptVideoNodes = useCallback((nodeId: string, silent = false, rowIds?: string[]) => {
-        const scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
-        const allRows = scriptNode?.metadata?.storyboard?.rows || [];
-        const rows = rowIds?.length ? allRows.filter((row) => rowIds.includes(row.id)) : allRows;
-        if (!scriptNode || !rows.length) return;
+    const materializeVideoNodes = useCallback((scriptNode: CanvasNodeData, rows: StoryboardRow[], mode?: "text_to_video" | "image_to_video") => {
         const videoSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
         const startLeft = scriptNode.position.x + scriptNode.width + 120;
         const videoModel = buildGenerationConfig(effectiveConfig, undefined, "video").model;
+        const sharedIds = sharedStoryboardVideoIds(scriptNode, connectionsRef.current, nodesRef.current);
         const nextNodes = [...nodesRef.current];
-        let nextConnections = [...connectionsRef.current];
+        const videoIndex = new Map<string, number>();
+        nextNodes.forEach((node, index) => { if (node.type === CanvasNodeType.Video) videoIndex.set(node.id, index); });
+        let nextConnections = connectionsRef.current;
         const videoNodeByRowId = new Map<string, string>();
         let createdCount = 0;
+        let updatedCount = 0;
         rows.forEach((row, index) => {
-            const prompt = (row.videoMotionPrompt || row.plotDescription).trim();
-            const existingIndex = row.videoNodeId ? nextNodes.findIndex((node) => node.id === row.videoNodeId && node.type === CanvasNodeType.Video) : -1;
-            const existing = existingIndex >= 0 ? nextNodes[existingIndex] : undefined;
-            const referenceIds = storyboardRowReferenceNodeIds(scriptNode, row, nextNodes, nextConnections, false, existing?.id);
-            const composerContent = storyboardComposerContent(prompt, referenceIds, nextNodes);
-            if (existingIndex >= 0) {
-                const existing = nextNodes[existingIndex];
-                const existingMetadata = existing.metadata?.content ? existing.metadata : resetGenerationTaskMetadata(existing.metadata);
-                nextNodes[existingIndex] = { ...existing, metadata: { ...existingMetadata, prompt, composerContent, model: videoModel, ...storyboardPromptTemplateMetadata(row, "video"), seconds: String(row.durationSeconds), shotIndex: row.shotNumber, workflowKind: "shot", workflowTitle: `镜头 ${row.shotNumber} 视频`, generationMode: "video", videoEditOperation: existing.metadata?.videoEditOperation || "text_to_video" } };
-                nextConnections = reconcileStoryboardTargetConnections(nextConnections, scriptNode, row, existing.id, referenceIds);
+            const existingIndex = row.videoNodeId ? videoIndex.get(row.videoNodeId) ?? -1 : -1;
+            const existing = nextNodes[existingIndex];
+            if (row.videoNodeId && sharedIds.has(row.videoNodeId)) {
+                if (!existing) return;
+                // The row only identifies the queue item. The whole clip, including
+                // timecodes, generation mode and references, belongs to its node.
+                if (mode && (existing.metadata?.status === NODE_STATUS_ERROR || existing.metadata?.taskId)) {
+                    nextNodes[existingIndex] = { ...existing, metadata: resetGenerationTaskMetadata(existing.metadata) };
+                    updatedCount += 1;
+                }
                 videoNodeByRowId.set(row.id, existing.id);
                 return;
             }
-            const videoNode = createCanvasNode(CanvasNodeType.Video, { x: startLeft + videoSpec.width / 2, y: scriptNode.position.y + index * (videoSpec.height + 36) + videoSpec.height / 2 }, { prompt, composerContent, model: videoModel, ...storyboardPromptTemplateMetadata(row, "video"), workflowKind: "shot", workflowTitle: `镜头 ${row.shotNumber} 视频`, shotIndex: row.shotNumber, generationMode: "video", videoEditOperation: "text_to_video", status: NODE_STATUS_IDLE, seconds: String(row.durationSeconds) });
-            videoNode.title = `镜头 ${row.shotNumber} · 视频`;
-            nextNodes.push(videoNode);
-            nextConnections = reconcileStoryboardTargetConnections(nextConnections, scriptNode, row, videoNode.id, referenceIds);
-            videoNodeByRowId.set(row.id, videoNode.id);
-            createdCount += 1;
-        });
-        const scriptIndex = nextNodes.findIndex((node) => node.id === scriptNode.id);
-        nextNodes[scriptIndex] = {
-            ...scriptNode,
-            metadata: {
-                ...scriptNode.metadata,
-                storyboard: {
-                    rows: allRows.map((row) => ({ ...row, videoNodeId: videoNodeByRowId.get(row.id) || row.videoNodeId })),
-                    visibleColumns: scriptNode.metadata?.storyboard?.visibleColumns || ["shotNumber", "durationSeconds", "videoMotionPrompt", "dialogue", "assets"],
-                    referenceNodeIds: scriptNode.metadata?.storyboard?.referenceNodeIds || [],
+            const prompt = (row.videoMotionPrompt || row.plotDescription).trim();
+            const operation = mode || existing?.metadata?.videoEditOperation || "text_to_video";
+            const referenceIds = storyboardRowReferenceNodeIds(scriptNode, row, nextNodes, nextConnections, operation === "image_to_video", existing?.id);
+            const composerContent = storyboardComposerContent(prompt, referenceIds, nextNodes);
+            const videoNode = existing || createCanvasNode(CanvasNodeType.Video, {
+                x: startLeft + videoSpec.width / 2,
+                y: scriptNode.position.y + index * (videoSpec.height + 36) + videoSpec.height / 2,
+            });
+            const metadata = videoNode.metadata?.content ? videoNode.metadata : resetGenerationTaskMetadata(videoNode.metadata);
+            const output: CanvasNodeData = {
+                ...videoNode,
+                title: existing?.title || `镜头 ${row.shotNumber} · 视频`,
+                metadata: {
+                    ...metadata, prompt, composerContent, model: videoModel, ...storyboardPromptTemplateMetadata(row, "video"),
+                    workflowKind: "shot", workflowTitle: `镜头 ${row.shotNumber} 视频`, shotIndex: row.shotNumber,
+                    generationMode: "video", videoEditOperation: operation, seconds: String(row.durationSeconds),
+                    ...(mode ? { videoStartFrameNodeId: mode === "image_to_video" ? row.imageNodeId : undefined } : {}),
                 },
-            },
-        };
-        nodesRef.current = nextNodes;
-        connectionsRef.current = nextConnections;
-        setNodes(nextNodes);
-        setConnections(nextConnections);
-        if (!silent) message.success(createdCount ? `已创建 ${createdCount} 个视频节点` : "已同步现有视频节点的提示词");
-    }, [connectionsRef, effectiveConfig, message, nodesRef, setConnections, setNodes]);
+            };
+            if (existing) {
+                nextNodes[existingIndex] = output;
+                updatedCount += 1;
+            } else {
+                nextNodes.push(output);
+                createdCount += 1;
+            }
+            nextConnections = reconcileStoryboardTargetConnections(nextConnections, scriptNode, row, output.id, referenceIds);
+            videoNodeByRowId.set(row.id, output.id);
+        });
+        const storyboard = scriptNode.metadata?.storyboard;
+        if (createdCount && storyboard) {
+            const scriptIndex = nextNodes.findIndex((node) => node.id === scriptNode.id);
+            const updatedRows = storyboard.rows.map((row) => videoNodeByRowId.has(row.id) ? { ...row, videoNodeId: videoNodeByRowId.get(row.id) } : row);
+            nextNodes[scriptIndex] = { ...scriptNode, metadata: { ...scriptNode.metadata, storyboard: { ...storyboard, rows: updatedRows } } };
+        }
+        if (createdCount || updatedCount) {
+            nodesRef.current = nextNodes;
+            setNodes(nextNodes);
+        }
+        if (nextConnections !== connectionsRef.current) {
+            connectionsRef.current = nextConnections;
+            setConnections(nextConnections);
+        }
+        const targets = Array.from(videoNodeByRowId, ([rowId, nodeId]) => ({ rowId, nodeId }));
+        return { targets, createdCount, updatedCount };
+    }, [connectionsRef, effectiveConfig, nodesRef, setConnections, setNodes]);
 
-    const createAndGenerateScriptVideos = useCallback(async (nodeId: string, rowIds?: string[]) => {
+    const createScriptVideoNodes = useCallback((nodeId: string, silent = false, rowIds?: string[]) => {
+        const script = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
+        const rows = script?.metadata?.storyboard?.rows || [];
+        if (!script || !rows.length) return;
+        const active = activeGenerationBatchNodeIds(script, "storyboard_video");
+        const byId = new Map(nodesRef.current.map((node) => [node.id, node]));
+        const selected = rows.filter((row) => (!rowIds?.length || rowIds.includes(row.id))
+            && (!row.videoNodeId || (!active.has(row.videoNodeId) && !videoAlreadySubmitted(byId.get(row.videoNodeId)))));
+        if (!selected.length) return;
+        const { createdCount, updatedCount } = materializeVideoNodes(script, uniqueStoryboardVideoRows(selected));
+        if (!silent) message.success(createdCount ? `已创建 ${createdCount} 个视频节点` : updatedCount ? "已同步现有视频节点的提示词" : "已保留合拍视频的设置");
+    }, [materializeVideoNodes, message, nodesRef]);
+
+    const submitScriptVideos = useCallback(async (nodeId: string, rowIds: string[] | undefined, mode: "text_to_video" | "image_to_video") => {
+        const script = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
+        const rows = script?.metadata?.storyboard?.rows || [];
+        if (!script || !rows.length) return;
+        const selected = uniqueStoryboardVideoRows(rows.filter((row) => !rowIds || rowIds.includes(row.id)));
+        if (!selected.length) return;
+        const sharedIds = sharedStoryboardVideoIds(script, connectionsRef.current, nodesRef.current);
+        const active = activeGenerationBatchNodeIds(script, "storyboard_video");
+        const byId = new Map(nodesRef.current.map((node) => [node.id, node]));
+        const pending = selected.filter((row) => !row.videoNodeId || (!active.has(row.videoNodeId) && !videoAlreadySubmitted(byId.get(row.videoNodeId))));
+        if (!pending.length) return message.info("所选镜头视频已生成或正在生成");
+        const shared = pending.filter((row) => row.videoNodeId && sharedIds.has(row.videoNodeId));
+        const sharedNodes = shared.map((row) => byId.get(row.videoNodeId!));
+        if (sharedNodes.some((node) => node?.type !== CanvasNodeType.Video || !(node.metadata?.composerContent || node.metadata?.prompt || "").trim())) {
+            return message.warning("请先检查合拍视频节点和完整提示词");
+        }
+        const targetRows = pending.filter((row) => (row.videoNodeId && sharedIds.has(row.videoNodeId)) || mode === "image_to_video" || Boolean((row.videoMotionPrompt || row.plotDescription).trim()));
+        if (!targetRows.length) return message.warning("请先补充镜头画面描述");
+        const missingFrames = targetRows.filter((row) => {
+            const sharedNode = row.videoNodeId && sharedIds.has(row.videoNodeId) ? byId.get(row.videoNodeId) : undefined;
+            if ((sharedNode ? sharedNode.metadata?.videoEditOperation : mode) !== "image_to_video") return false;
+            const frameId = sharedNode ? sharedNode.metadata?.videoStartFrameNodeId : row.imageNodeId;
+            const frame = frameId ? byId.get(frameId) : undefined;
+            return frame?.type !== CanvasNodeType.Image || !(frame.metadata?.content || frame.metadata?.storageKey);
+        });
+        if (missingFrames.length) return message.warning(`${missingFrames.length} 个视频还没有可用首帧，请检查后再确认`);
         const videoModel = buildGenerationConfig(effectiveConfig, undefined, "video").model;
-        if (!isAiConfigReady(effectiveConfig, videoModel)) {
+        const costTargets = storyboardCostTargets(effectiveConfig, mode, script, targetRows, nodesRef.current, connectionsRef.current, videoModel);
+        if (costTargets.some(({ modelKey }) => !isAiConfigReady(effectiveConfig, modelKey))) {
             navigateToSettings({ continueCreation: true });
             return;
         }
-        let scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
-        const allRows = scriptNode?.metadata?.storyboard?.rows || [];
-        const rows = rowIds?.length ? allRows.filter((row) => rowIds.includes(row.id)) : allRows;
-        const describedRows = rows.filter((row) => Boolean((row.videoMotionPrompt || row.plotDescription).trim()));
-        const activeNodeIds = scriptNode ? activeGenerationBatchNodeIds(scriptNode, "storyboard_video") : new Set<string>();
-        const targetRows = describedRows.filter((row) => {
-            const videoNode = row.videoNodeId ? nodesRef.current.find((node) => node.id === row.videoNodeId && node.type === CanvasNodeType.Video) : undefined;
-            return !videoNode?.metadata?.content && (!videoNode || !activeNodeIds.has(videoNode.id));
-        });
-        if (!targetRows.length) {
-            if (describedRows.some((row) => row.videoNodeId && nodesRef.current.some((node) => node.id === row.videoNodeId && Boolean(node.metadata?.content)))) message.info("镜头视频已存在");
-            else message.warning("请先补充镜头画面描述");
-            return;
+        const signal = storyboardLifetime.current.signal;
+        const sharedTargets = new Set(shared.map((row) => row.videoNodeId));
+        const inputs = () => connectionsRef.current.filter((edge) => sharedTargets.has(edge.toNodeId));
+        const sharedInputs = inputs();
+        const note = shared.length ? `其中 ${shared.length} 个合拍视频将按视频节点的完整分镜、时长和参考素材生成` : "";
+        if (!await confirmGenerationSubmission(costTargets.length, videoModel, "视频生成", costTargets, note) || signal.aborted) return;
+        const current = nodesRef.current.find((node) => node.id === nodeId);
+        if (!current || !equalSerializedValue(current.metadata?.storyboard, script.metadata?.storyboard)) return message.info("分镜有变化，请重新确认生成");
+        const activeNow = activeGenerationBatchNodeIds(current, "storyboard_video");
+        const liveNodes = new Map(nodesRef.current.map((node) => [node.id, node]));
+        if (targetRows.some(({ videoNodeId }) => videoNodeId && (activeNow.has(videoNodeId) || videoAlreadySubmitted(liveNodes.get(videoNodeId))))) {
+            return message.info("已有视频提交生成，请检查最新进度");
         }
-        const costTargets = scriptNode ? storyboardCostTargets(effectiveConfig, "text_to_video", scriptNode, targetRows, nodesRef.current, connectionsRef.current, videoModel) : [];
-        if (!await confirmGenerationSubmission(targetRows.length, videoModel, "视频生成", costTargets)) return;
-        createScriptVideoNodes(nodeId, true, targetRows.map((row) => row.id));
-        scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
-        const targetRowIds = new Set(targetRows.map((row) => row.id));
-        const targets = rows.flatMap((row) => {
-            if (!targetRowIds.has(row.id)) return [];
-            const currentRow = scriptNode?.metadata?.storyboard?.rows.find((item) => item.id === row.id) || row;
-            const videoNode = currentRow.videoNodeId ? nodesRef.current.find((node) => node.id === currentRow.videoNodeId && node.type === CanvasNodeType.Video) : undefined;
-            if (!videoNode || videoNode.metadata?.content) return [];
-            const prompt = (currentRow.videoMotionPrompt || currentRow.plotDescription).trim();
-            if (!prompt) return [];
-            return [{ row: currentRow, videoNode, prompt }];
-        });
-        const targetById = new Map(targets.map((target) => [target.videoNode.id, target]));
-        const nextNodes = nodesRef.current.map((node) => {
-            const target = targetById.get(node.id);
-            return target ? { ...node, metadata: { ...node.metadata, prompt: target.prompt, composerContent: target.videoNode.metadata?.composerContent || target.prompt, model: videoModel, ...storyboardPromptTemplateMetadata(target.row, "video"), generationMode: "video" as const, videoEditOperation: "text_to_video" as const, videoStartFrameNodeId: undefined } } : node;
-        });
-        const nextConnections = connectionsRef.current;
-        nodesRef.current = nextNodes;
-        connectionsRef.current = nextConnections;
-        setNodes(nextNodes);
-        setConnections(nextConnections);
-        pageUi.getState().setSelectedNodeIds(new Set(targets.map((target) => target.videoNode.id)));
-        if (enqueueGenerationBatch(nodeId, "storyboard_video", targets.map((target) => ({ rowId: target.row.id, nodeId: target.videoNode.id })))) message.success("镜头视频已加入生成队列");
-    }, [pageUi, projectId, connectionsRef, confirmGenerationSubmission, createScriptVideoNodes, effectiveConfig, enqueueGenerationBatch, isAiConfigReady, message, nodesRef, setConnections, setNodes]);
+        if (!equalSerializedValue(sharedInputs, inputs()) || sharedNodes.some((node) => node && !equalSerializedValue(node.metadata, liveNodes.get(node.id)?.metadata))) {
+            return message.info("合拍视频有变化，请重新确认生成");
+        }
+        const { targets } = materializeVideoNodes(current, targetRows, mode);
+        if (mode === "text_to_video") pageUi.getState().setSelectedNodeIds(new Set(targets.map((target) => target.nodeId)));
+        if (enqueueGenerationBatch(nodeId, "storyboard_video", targets)) message.success("镜头视频已加入生成队列");
+    }, [connectionsRef, confirmGenerationSubmission, effectiveConfig, enqueueGenerationBatch, isAiConfigReady, materializeVideoNodes, message, nodesRef, pageUi]);
+
+    const createAndGenerateScriptVideos = useCallback((nodeId: string, rowIds?: string[]) => submitScriptVideos(nodeId, rowIds, "text_to_video"), [submitScriptVideos]);
+    const generateScriptVideos = useCallback((nodeId: string, rowIds: string[]) => submitScriptVideos(nodeId, rowIds, "image_to_video"), [submitScriptVideos]);
 
     const createScriptActionBoards = useCallback(async (nodeId: string) => {
         const scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
@@ -528,61 +581,6 @@ export function useCanvasStoryboard({
         if (enqueueGenerationBatch(nodeId, "action_board", targets.map((target) => ({ rowId: target.row.id, nodeId: target.node.id })))) message.success("动作拆分板已加入生成队列");
     }, [connectionsRef, confirmGenerationSubmission, effectiveConfig, enqueueGenerationBatch, isAiConfigReady, message, nodesRef, setConnections, setNodes]);
 
-    const generateScriptVideos = useCallback(async (nodeId: string, rowIds: string[]) => {
-        let scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
-        const rows = (scriptNode?.metadata?.storyboard?.rows || []).filter((row) => rowIds.includes(row.id));
-        if (!scriptNode || !rows.length) return;
-        const readyRows = rows.filter((row) => row.imageNodeId && nodesRef.current.some((node) => node.id === row.imageNodeId && node.type === CanvasNodeType.Image && node.metadata?.content));
-        if (!readyRows.length) return message.warning("请先生成并检查选中镜头的首帧");
-        if (readyRows.length !== rows.length) return message.warning(`${rows.length - readyRows.length} 个选中镜头还没有可用首帧，请全部生成并检查后再确认`);
-        const videoModel = buildGenerationConfig(effectiveConfig, undefined, "video").model;
-        if (!isAiConfigReady(effectiveConfig, videoModel)) {
-            navigateToSettings({ continueCreation: true });
-            return;
-        }
-        const activeNodeIds = activeGenerationBatchNodeIds(scriptNode, "storyboard_video");
-        const targetRows = readyRows.filter((row) => {
-            const videoNode = row.videoNodeId ? nodesRef.current.find((node) => node.id === row.videoNodeId && node.type === CanvasNodeType.Video) : undefined;
-            return !videoNode?.metadata?.content && (!videoNode || !activeNodeIds.has(videoNode.id));
-        });
-        if (!targetRows.length) return message.info("所选镜头视频已生成或正在生成");
-        if (!await confirmGenerationSubmission(targetRows.length, videoModel, "视频生成", storyboardCostTargets(effectiveConfig, "image_to_video", scriptNode, targetRows, nodesRef.current, connectionsRef.current, videoModel))) return;
-        createScriptVideoNodes(nodeId, true, targetRows.map((row) => row.id));
-        scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);
-        if (!scriptNode) return;
-        const currentScriptNode = scriptNode;
-        const videoSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
-        const currentRows = targetRows.map((row) => currentScriptNode.metadata?.storyboard?.rows.find((item) => item.id === row.id) || row);
-        const startX = Math.max(...currentRows.map((row) => nodesRef.current.find((node) => node.id === row.imageNodeId)?.position.x || currentScriptNode.position.x + currentScriptNode.width)) + videoSpec.width + 120;
-        const nextNodes = [...nodesRef.current];
-        let nextConnections = [...connectionsRef.current];
-        const targets: Array<{ row: StoryboardRow; node: CanvasNodeData; prompt: string }> = [];
-        currentRows.forEach((row, index) => {
-            const prompt = (row.videoMotionPrompt || row.plotDescription).trim();
-            const existing = row.videoNodeId ? nextNodes.find((node) => node.id === row.videoNodeId && node.type === CanvasNodeType.Video) : undefined;
-            const referenceIds = storyboardRowReferenceNodeIds(currentScriptNode, row, nextNodes, nextConnections, true, existing?.id);
-            const composerContent = storyboardComposerContent(prompt, referenceIds, nextNodes);
-            const existingMetadata = existing?.metadata?.content ? existing.metadata : resetGenerationTaskMetadata(existing?.metadata);
-            const videoNode = existing
-                ? { ...existing, metadata: { ...existingMetadata, prompt, composerContent, model: videoModel, ...storyboardPromptTemplateMetadata(row, "video"), workflowKind: "shot" as const, workflowTitle: `镜头 ${row.shotNumber} 视频`, shotIndex: row.shotNumber, generationMode: "video" as const, videoEditOperation: "image_to_video" as const, videoStartFrameNodeId: row.imageNodeId, seconds: String(row.durationSeconds) } }
-                : createCanvasNode(CanvasNodeType.Video, { x: startX, y: currentScriptNode.position.y + index * (videoSpec.height + 36) + videoSpec.height / 2 }, { prompt, composerContent, model: videoModel, ...storyboardPromptTemplateMetadata(row, "video"), workflowKind: "shot", workflowTitle: `镜头 ${row.shotNumber} 视频`, shotIndex: row.shotNumber, generationMode: "video", videoEditOperation: "image_to_video", videoStartFrameNodeId: row.imageNodeId, status: NODE_STATUS_IDLE, seconds: String(row.durationSeconds) });
-            if (!existing) {
-                videoNode.title = `镜头 ${row.shotNumber} · 视频`;
-                nextNodes.push(videoNode);
-            } else {
-                const existingIndex = nextNodes.findIndex((node) => node.id === existing.id);
-                nextNodes[existingIndex] = videoNode;
-            }
-            nextConnections = reconcileStoryboardTargetConnections(nextConnections, currentScriptNode, row, videoNode.id, referenceIds);
-            targets.push({ row, node: videoNode, prompt });
-        });
-        nodesRef.current = nextNodes;
-        connectionsRef.current = nextConnections;
-        setNodes(nextNodes);
-        setConnections(nextConnections);
-        if (enqueueGenerationBatch(nodeId, "storyboard_video", targets.map((target) => ({ rowId: target.row.id, nodeId: target.node.id })))) message.success("镜头视频已加入生成队列");
-    }, [connectionsRef, confirmGenerationSubmission, createScriptVideoNodes, effectiveConfig, enqueueGenerationBatch, isAiConfigReady, message, nodesRef, setConnections, setNodes]);
-
     return {
         addScriptRow,
         createAndGenerateScriptVideos,
@@ -614,4 +612,12 @@ function activeGenerationBatchNodeIds(node: CanvasNodeData, mode: CanvasGenerati
         .flatMap((batch) => batch.items
             .filter((item) => item.status === "waiting" || item.status === "submitting" || item.status === "queued" || item.status === "running")
             .map((item) => item.nodeId)));
+}
+
+function videoAlreadySubmitted(node?: CanvasNodeData) {
+    const metadata = node?.metadata;
+    return Boolean(metadata?.content || metadata?.storageKey) || metadata?.status === NODE_STATUS_LOADING
+        || metadata?.generationSubmissionState === "unknown" || metadata?.generationSubmissionState === "submitting"
+        || Boolean(metadata?.taskId && metadata.taskStatus !== "failed" && metadata.taskStatus !== "cancelled")
+        || isNodeRegenerateBlocked(metadata) || nodeRequiresRegenerateConfirmation(metadata);
 }

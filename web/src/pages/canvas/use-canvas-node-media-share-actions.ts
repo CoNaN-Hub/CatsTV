@@ -3,6 +3,7 @@ import copyToClipboard from "copy-to-clipboard";
 import { useCallback, useRef, useState } from "react";
 
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
+import { copyCanvasDocument } from "@/lib/canvas/canvas-text-document";
 import { resourceFileUrl, resourceIdFromStorageKey, syncResourceToArkPrivateAsset } from "@/services/api/resources";
 import { uploadImage } from "@/services/image-storage";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
@@ -63,9 +64,14 @@ export function useCanvasNodeMediaShareActions({
                     }
                 }
 
+                if (node.type === CanvasNodeType.Text) {
+                    const result = await copyCanvasDocument(node.metadata ?? { content });
+                    message.success(result === "formatted" ? "已复制排版后的文档" : "已复制纯文本");
+                    return;
+                }
                 if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(copySource);
-                else if (!copyToClipboard(copySource)) throw new Error("当前浏览器不支持写入剪贴板");
-                message.success(node.type === CanvasNodeType.Text ? "文本已复制" : "内容链接已复制");
+                else if (!(await copyToClipboard(copySource))) throw new Error("当前浏览器不支持写入剪贴板");
+                message.success("内容链接已复制");
             } catch (error) {
                 message.error(error instanceof Error ? error.message : "复制失败，请检查浏览器剪贴板权限");
             } finally {

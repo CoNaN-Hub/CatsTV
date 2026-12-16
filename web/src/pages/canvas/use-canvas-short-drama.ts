@@ -1,55 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
-import { createShortDramaPipeline, deriveShortDramaProgress, persistShortDramaGuideDismissed, readShortDramaGuideDismissed, type CanvasShortDramaStepId } from "@/lib/canvas/canvas-short-drama";
-import type { CanvasConnection, CanvasNodeData, Position } from "@/types/canvas";
-import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { deriveShortDramaProgress, persistShortDramaGuideDismissed, readShortDramaGuideDismissed, type CanvasShortDramaStepId } from "@/lib/canvas/canvas-short-drama";
+import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 
 type UseCanvasShortDramaOptions = {
-    pageUi: CanvasPageUiStoreHook;
-    projectId: string;
     nodes: CanvasNodeData[];
     connections: CanvasConnection[];
     nodesRef: { current: CanvasNodeData[] };
-    connectionsRef: { current: CanvasConnection[] };
-    selectedNodeIdsRef: { current: Set<string> };
-    getCanvasCenter: () => Position;
-    setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
-    setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setStylePickerOpen: Dispatch<SetStateAction<boolean>>;
-    fitCanvasSelection: () => boolean;
     focusCanvasNode: (nodeId: string) => void;
     openTextEditor: (node: CanvasNodeData) => void;
 };
 
-export function useCanvasShortDrama({pageUi,  projectId, nodes, connections, nodesRef, connectionsRef, selectedNodeIdsRef, getCanvasCenter, setNodes, setConnections, setStylePickerOpen, fitCanvasSelection, focusCanvasNode, openTextEditor }: UseCanvasShortDramaOptions) {
-    const { message } = App.useApp();
-    const dismissedRef = useRef(readShortDramaGuideDismissed());
-    const [guideCollapsed, setGuideCollapsed] = useState(dismissedRef.current);
+export function useCanvasShortDrama({ nodes, connections, nodesRef, setStylePickerOpen, focusCanvasNode, openTextEditor }: UseCanvasShortDramaOptions) {
+    const [guideCollapsed, setGuideCollapsed] = useState(readShortDramaGuideDismissed);
     const progress = useMemo(() => deriveShortDramaProgress(nodes, connections), [connections, nodes]);
-
-    const selectNodes = useCallback((ids: string[]) => {
-        const selection = new Set(ids);
-        selectedNodeIdsRef.current = selection;
-        pageUi.getState().setSelectedNodeIds(selection);
-        pageUi.getState().setSelectedConnectionId(null);
-    }, [pageUi, projectId, selectedNodeIdsRef]);
-
-    const createPipeline = useCallback(() => {
-        if (nodesRef.current.length) return message.info("当前画布已有内容，请在新画布创建短剧流水线");
-        const pipeline = createShortDramaPipeline(getCanvasCenter());
-        nodesRef.current = pipeline.nodes;
-        connectionsRef.current = pipeline.connections;
-        setNodes(pipeline.nodes);
-        setConnections(pipeline.connections);
-        selectNodes(pipeline.nodes.map((node) => node.id));
-        if (!dismissedRef.current) setGuideCollapsed(false);
-        queueMicrotask(() => {
-            fitCanvasSelection();
-            setStylePickerOpen(true);
-        });
-        message.success("短剧流水线已创建");
-    }, [connectionsRef, fitCanvasSelection, getCanvasCenter, message, nodesRef, selectNodes, setConnections, setNodes, setStylePickerOpen]);
 
     const openStoryInput = useCallback((nodeId?: string) => {
         const storyNode = (nodeId ? nodesRef.current.find((node) => node.id === nodeId) : undefined)
@@ -75,27 +40,16 @@ export function useCanvasShortDrama({pageUi,  projectId, nodes, connections, nod
     }, [focusCanvasNode, openStoryInput, progress.steps, setStylePickerOpen]);
 
     const skipGuide = useCallback(() => {
-        dismissedRef.current = true;
         persistShortDramaGuideDismissed();
         setGuideCollapsed(true);
     }, []);
 
     useEffect(() => {
-        const dismissed = readShortDramaGuideDismissed();
-        dismissedRef.current = dismissed;
-        setGuideCollapsed(dismissed);
-    }, []);
-
-    useEffect(() => {
-        if (!progress.completed) return;
-        dismissedRef.current = true;
-        persistShortDramaGuideDismissed();
-        setGuideCollapsed(true);
-    }, [progress.completed]);
+        if (progress.completed) skipGuide();
+    }, [progress.completed, skipGuide]);
 
     return {
         activateStep,
-        createPipeline,
         guideCollapsed,
         openStoryInput,
         progress,

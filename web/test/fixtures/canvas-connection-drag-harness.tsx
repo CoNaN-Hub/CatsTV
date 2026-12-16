@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { CanvasProjectWorldLayers } from "../../src/pages/canvas/canvas-project-world-layers";
 import { applyCanvasNodeDragPreview } from "../../src/lib/canvas/canvas-live-viewport";
+import { useCanvasBehaviorStore } from "../../src/stores/canvas/use-canvas-behavior-store";
 import { CanvasNodeType, type CanvasDisplayConnection, type CanvasNodeData } from "../../src/types/canvas";
 
 export function mountConnectionDragHarness(element: HTMLElement) {
@@ -20,7 +21,7 @@ export function mountConnectionDragHarness(element: HTMLElement) {
     ];
     const frame = node("frame", 0, 200);
     displays.push({ connection: { id: "collapsed", fromNodeId: "hidden-child", toNodeId: "to" }, from: frame, to });
-    const script = { ...node("script", 0, 400), height: 400, metadata: { storyboard: { rows: [{ id: "r0" }, { id: "r1" }] } } } as CanvasNodeData;
+    const script = { ...node("script", 0, 400), type: CanvasNodeType.Script, height: 400, metadata: { storyboard: { rows: Array.from({ length: 8 }, (_, i) => ({ id: "r" + i })) } } } as CanvasNodeData;
     displays.push({ connection: { id: "row", fromNodeId: "script", toNodeId: "to", fromHandleId: "row:r1" }, from: script, to });
     const edgeCount = Math.min(5000, Math.max(0, Number(new URL(location.href).searchParams.get("edges") || 1000)));
     for (let i = 0; i < edgeCount; i++) {
@@ -33,7 +34,8 @@ export function mountConnectionDragHarness(element: HTMLElement) {
         containerRef: { current: container }, projectId: "drag-test", viewportScale: 1,
         connectionLayerBounds: { left: -100, top: -100, width: 2400, height: 600 },
         displayConnections: displays, selectedConnectionId: null, relatedConnectionIds: new Set(),
-        scriptScrollTopById: { script: 20 }, visibleNodes: [], nodeById: new Map(), nodeStackOrder: {},
+        reduceMediaEffects: new URL(location.href).searchParams.has("performance"),
+        visibleNodes: [], nodeById: new Map(), nodeStackOrder: {},
         selectedNodeIds: new Set(), batchSourceNodeIds: [], batchChildCountById: new Map(),
         collapsingBatchIds: new Set(), openingBatchIds: new Set(), batchMotionById: new Map(),
         frameChildrenById: new Map(), linkedFolderPreviewNodesById: new Map(),
@@ -43,13 +45,16 @@ export function mountConnectionDragHarness(element: HTMLElement) {
     const root = createRoot(container);
     root.render(<CanvasProjectWorldLayers {...props} />);
     Object.assign(window, { connectionDrag: {
+        changeStyle() {
+            useCanvasBehaviorStore.getState().update({ wireColor: "#11cc22", wireWidth: 3, wireHitWidth: 24 });
+        },
         move(nodeIds: string[] | null, x = 0, y = 0, compact?: { nodeId: string; x: number; y: number; scale: number }) {
             unrelatedReads = 0;
             applyCanvasNodeDragPreview(container, nodeIds ? { nodeIds: new Set(nodeIds), x, y, compact } : null);
             return unrelatedReads;
         },
         refresh() {
-            root.render(<CanvasProjectWorldLayers {...props} scriptScrollTopById={{ script: 20 }} />);
+            root.render(<CanvasProjectWorldLayers {...props} displayConnections={[...displays]} />);
         },
         highlight() {
             root.render(<CanvasProjectWorldLayers {...props} selectedConnectionId="main" />);

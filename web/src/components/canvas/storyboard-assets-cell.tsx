@@ -1,7 +1,7 @@
 import { Modal, Popover } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { Check, Image as ImageIcon, Music2, Play, UserRound, X } from "lucide-react";
+import { Check, Image as ImageIcon, Music2, Play, Plus, UserRound, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";
@@ -31,6 +31,7 @@ export type StoryboardAssetsCellProps = {
     nodes: CanvasNodeData[];
     selectedCanvasNodeIds?: Iterable<string>;
     limit?: number;
+    compact?: boolean;
     onChange?: (bindings: StoryboardAssetBinding[]) => void;
 };
 
@@ -39,10 +40,10 @@ export function StoryboardAssetsCell({
     nodes,
     selectedCanvasNodeIds,
     limit,
+    compact = false,
     onChange,
 }: StoryboardAssetsCellProps) {
     const [previewNode, setPreviewNode] = useState<CanvasNodeData | null>(null);
-    const [pickerOpen, setPickerOpen] = useState(false);
     const { pageUi } = useCanvasNodeActions();
     const storeSelectedIds = useStore(pageUi ?? FALLBACK_PAGE_UI_STORE, (state) => state.selectedNodeIds);
     const effectiveSelectedIds = selectedCanvasNodeIds ?? storeSelectedIds;
@@ -62,14 +63,15 @@ export function StoryboardAssetsCell({
 
     return (
         <>
-            <div className="flex min-w-0 items-center gap-1.5" aria-label={assets.length ? `已关联 ${assets.length} 个资产` : "未关联资产"}>
-                {visible.map(({ binding, node }) => (
+            <div className={compact ? "flex min-w-0 items-center" : "flex min-w-0 items-center gap-1.5"} aria-label={assets.length ? `已关联 ${assets.length} 个资产` : "未关联资产"}>
+                {visible.map(({ binding, node }, index) => (
                     <Tooltip key={binding.nodeId} title={`${node?.title || "资产已失效"} · ${STORYBOARD_ASSET_ROLE_LABELS[binding.role]}`}>
                         <button
                             type="button"
                             disabled={!node}
                             data-canvas-no-zoom
                             className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border border-foreground/10 bg-foreground/[0.035] text-foreground/45 outline-none transition enabled:hover:border-foreground/30 enabled:hover:text-foreground/70 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed"
+                            style={compact ? { width: 30, height: 30, marginInlineStart: index ? -6 : 0 } : undefined}
                             aria-label={`预览${node?.title || "失效资产"}`}
                             onMouseDown={(event) => event.stopPropagation()}
                             onPointerDown={(event) => event.stopPropagation()}
@@ -85,11 +87,9 @@ export function StoryboardAssetsCell({
                         </button>
                     </Tooltip>
                 ))}
-                {hiddenCount ? <span className="shrink-0 text-[var(--fs-caption)] font-medium tabular-nums text-foreground/45">+{hiddenCount}</span> : null}
+                {hiddenCount ? <span className="shrink-0 text-xs px-1 font-medium tabular-nums text-[var(--user-ink-muted)]">+{hiddenCount}</span> : null}
                 {onChange ? (
                     <Popover
-                        open={pickerOpen}
-                        onOpenChange={setPickerOpen}
                         trigger="click"
                         placement="bottomRight"
                         destroyOnHidden
@@ -106,15 +106,13 @@ export function StoryboardAssetsCell({
                             type="button"
                             data-canvas-no-zoom
                             aria-label="关联画布资产"
-                            className="inline-flex h-7 shrink-0 items-center rounded-md border border-dashed border-foreground/20 px-2 text-[var(--fs-caption)] font-medium text-[var(--user-ink-muted)] outline-none transition hover:border-foreground/40 hover:bg-foreground/[0.04] hover:text-[var(--user-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                            title="关联画布资产"
+                            className={compact ? "inline-flex h-7 min-w-6 shrink-0 items-center justify-center gap-1 rounded-md text-xs text-[var(--user-ink-muted)] hover:bg-foreground/10" : "inline-flex h-7 shrink-0 items-center rounded-md border border-dashed border-foreground/20 px-2 text-[var(--fs-caption)] font-medium text-[var(--user-ink-muted)] outline-none transition hover:border-foreground/40 hover:bg-foreground/[0.04] hover:text-[var(--user-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"}
                             onMouseDown={(event) => event.stopPropagation()}
                             onPointerDown={(event) => event.stopPropagation()}
-                            onClick={(event) => {
-                                event.stopPropagation();
-                                setPickerOpen((current) => !current);
-                            }}
+                            onClick={(event) => event.stopPropagation()}
                         >
-                            + 关联
+                            {compact ? <><Plus size={14} />{!visible.length && "关联"}</> : "+ 关联"}
                         </button>
                     </Popover>
                 ) : null}

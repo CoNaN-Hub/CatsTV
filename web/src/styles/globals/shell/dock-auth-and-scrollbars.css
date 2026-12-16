@@ -438,13 +438,6 @@
         font-weight: 600;
     }
 
-    .script-column-picker {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px 12px;
-        font-size: 12px;
-    }
-
     /* Blink/WebKit 的非 auto 标准属性会让系统轨道盖过圆角滑块。 */
     @supports selector(::-webkit-scrollbar) {
         ::-webkit-scrollbar {
@@ -476,8 +469,7 @@
             height: 6px;
         }
 
-        .hover-scrollbar:not(:hover)::-webkit-scrollbar-thumb,
-        .storyboard-header-gutter::-webkit-scrollbar-thumb {
+        .hover-scrollbar:not(:hover)::-webkit-scrollbar-thumb {
             background: transparent;
         }
     }
@@ -488,22 +480,9 @@
             scrollbar-color: var(--scrollbar-thumb) transparent;
         }
 
-        .hover-scrollbar:not(:hover),
-        .storyboard-header-gutter {
+        .hover-scrollbar:not(:hover) {
             scrollbar-color: transparent transparent;
         }
-    }
-
-    .storyboard-scrollbar {
-        overscroll-behavior: contain;
-        scrollbar-gutter: stable;
-    }
-
-    /* 表头保留与滚动行区同宽的空位。 */
-    .storyboard-header-gutter {
-        overflow-x: hidden;
-        overflow-y: scroll;
-        scrollbar-gutter: stable;
     }
 
     .hover-scrollbar-hint {

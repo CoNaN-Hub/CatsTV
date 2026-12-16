@@ -28,6 +28,31 @@
 .assistant-message-box:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent); }
 .assistant-message-box > .assistant-reference-strip { padding: 5px 6px 5px 4px; }
 .assistant-message-box > .canvas-assistant-chip { justify-self: start; }
+.assistant-director-review {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+.assistant-director-review button {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 9px;
+    border-radius: 8px;
+    color: var(--user-ink);
+    background: var(--muted);
+    font-weight: 550;
+    line-height: 20px;
+    cursor: pointer;
+}
+.assistant-director-review button:hover { background: var(--surface-hover); }
+.assistant-director-review button .truncate { color: var(--user-ink-muted); font-weight: 400; }
 .assistant-write-row, .canvas-assistant-composer-footer, .canvas-assistant-composer-actions {
     display: flex; align-items: center; gap: 6px; min-width: 0;
 }

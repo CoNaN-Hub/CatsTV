@@ -1,4 +1,4 @@
-import { ChartColumn, Clapperboard, Code, Columns2, FileText, Globe, Image as ImageIcon, Music2, PanelTop, Palette, Pencil, Settings2, Shapes, Sparkles, Table2, Type, Video, WandSparkles } from "lucide-react";
+import { Boxes, ChartColumn, Clapperboard, Code, Columns2, FileText, Globe, Image as ImageIcon, Music2, PanelTop, Palette, Pencil, Settings2, Shapes, Sparkles, Table2, Type, Video, WandSparkles } from "lucide-react";
 
 import { CANVAS_TEXT_MIN_HEIGHT, NODE_SPECS } from "@/constant/canvas";
 import { MEDIA_NODE_MIN_SIZE } from "@/lib/canvas/canvas-node-size";
@@ -52,9 +52,8 @@ const BUILTIN_NODE_TRAITS = {
     [CanvasNodeType.Script]: {
         label: "分镜脚本",
         icon: <Clapperboard />,
-        // 分镜脚本的表格布局需要更宽的下限；高度仍由内容动态撑开（见 canvas-node.tsx）。
-        minSize: { width: 800, height: DEFAULT_MIN_SIZE.height },
-        showInCreateMenu: true,
+        minSize: { width: 800, height: NODE_SPECS[CanvasNodeType.Script].height },
+        showInCreateMenu: false,
         generationMode: () => "text",
         inputKind: "text",
     },
@@ -165,6 +164,7 @@ const BUILTIN_NODE_TRAITS = {
         inputKind: "text",
     },
     [CanvasNodeType.BatchTable]: { label: "批量创作表", icon: <Table2 />, minSize: { width: 1080, height: 420 }, showInCreateMenu: true, acceptsInputKind: "image", inputKind: "text", resourceKind: () => null },
+    [CanvasNodeType.Previs]: { label: "AI 白模预演", icon: <Boxes />, minSize: { width: 320, height: 246 }, showInCreateMenu: true, resourceKind: () => null, acceptsInputKind: ["image", "text", "video"], inputKind: "text" },
     [CanvasNodeType.Director]: { label: "导演台", icon: <Clapperboard />, minSize: { width: 320, height: 320 }, showInCreateMenu: true, resourceKind: () => null },
     [CanvasNodeType.Upscale]: { label: "AI超分", icon: <WandSparkles />, minSize: { width: 360, height: 240 }, showInCreateMenu: false, resourceKind: () => null, acceptsInputKind: ["image", "video"] },
     [CanvasNodeType.ColorGrade]: {

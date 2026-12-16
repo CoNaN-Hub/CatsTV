@@ -64,7 +64,7 @@ export function DirectorCameraProperties({ scene, camera, cameras, shot, objects
     const followValue = objects.some((item) => item.id === camera.followObjectId) ? camera.followObjectId : "";
     return <div className="space-y-4 px-3 py-4">
         <div aria-label="摄影机预览" className="relative mb-4 aspect-video overflow-hidden rounded-xl border bg-[#090a0c]" style={{ borderColor: "var(--director-sequencer-border)" }}>
-            {previewUrl ? <img src={previewUrl} alt="" className="absolute inset-0 size-full object-cover" draggable={false} /> : <div className="absolute inset-0 grid place-items-center text-xs text-white/45"><span className="flex items-center gap-2"><CameraIcon className="size-4" />正在生成机位预览</span></div>}
+            {previewUrl ? <img src={previewUrl} alt="" className="absolute inset-0 size-full object-contain" draggable={false} /> : <div className="absolute inset-0 grid place-items-center text-xs text-white/45"><span className="flex items-center gap-2"><CameraIcon className="size-4" />正在生成机位预览</span></div>}
             <span className="absolute left-3 top-3 rounded bg-black/45 px-2 py-1 text-xs text-white/80">FOV {Math.round(renderedOptics.fov)}°</span>
             <button type="button" aria-label="放大摄影机预览" title="放大预览" disabled={!previewUrl} onClick={() => setPreviewOpen(true)} className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-lg bg-black/45 text-white/80 transition hover:bg-black/65 hover:text-white disabled:opacity-35"><Expand className="size-4" /></button>
         </div>

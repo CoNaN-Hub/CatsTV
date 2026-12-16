@@ -10,20 +10,26 @@ import { pendingStoryboardBindings, requireBoundStoryboards, storyboardPrerequis
 import { createGoalTeamTool, goalRevisionSource, goalCoordinatorPrompt, GOAL_TEAM_TOOL, scopedTextTeamTool } from './goal-team-tool.mjs';
 import { textTaskReviewPaused } from './goal-text-review.mjs';
 import { GOAL_WORKER_ROLES } from './goal-workers.mjs';
-import { SYSTEM_PROMPT } from './system-prompt.mjs';
+import { SYSTEM_PROMPT, TEXT_DOCUMENT_FORMAT } from './system-prompt.mjs';
 
-const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat’s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
+const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat’s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${TEXT_DOCUMENT_FORMAT}${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
 
 function nativeMediaInstruction(kinds) {
+  const combined = kinds.includes('video')
+    ? '多镜合并生成时，每组只用一次 canvas_script_prepare，传 combineVideo:true，省略 video。每组合计须为整数秒且不超过 60 秒。共享视频自动绑定，勿逐镜另建。其余'
+    : '';
   return `本轮本机媒体类型为 ${kinds.join('、')}。以下规则优先于常规媒体和立项流程。
 结合这轮要求、引用和前文判断实际交付。偏好只决定渠道，不能根据关键词直接触发生成。日常交流、只写文案或提示词时，直接在对话中答复。
-用户确实要生成上述类型时，只用 canvas_nodes_create 在当前画布为每件作品创建新草稿。每个 nodes 项填写 type、title、prompt，提示词可直接执行，配音保留原台词。无需查询本机模型或写入渠道参数。不要对这些类型调用 goal_project_start、goal_team_run、canvas_generation_propose 或提交 API 订单。核对回执后提示在 Chat 卡片确认，由客户端执行。草稿不代表已生成。
+分镜用 canvas_script_prepare 建表或复用，按镜写 imageRefs，省略本机的 image/video。仅要求分镜时不要合生或创建媒体。
+用户确实要生成上述类型时，${combined}本机作品只用 canvas_nodes_create 在当前画布为每件作品创建新草稿。每个 nodes 项填写 type、title、prompt，提示词可直接执行，配音保留原台词。若属分镜，用 canvas_script_row_update 把未绑定的首帧和视频分别绑回对应行。按实际依赖用 canvas_edge_create 补连参考图到首帧、首帧到视频，不把素材当产出。
+无需查询本机模型或写入渠道参数。不要对这些类型调用 goal_project_start、goal_team_run、canvas_generation_propose 或提交 API 订单。核对回执后提示在 Chat 卡片确认，由客户端执行。草稿不代表已生成。
 一次可交付多种内容。先保存独立的本机草稿，再为其他媒体类型按常规 API 流程处理。依赖前序实际成品时等素材就绪。`;
 }
 
 function requireApiMedia(nativeMedia, kind) {
   if (nativeMedia && Object.hasOwn(nativeMedia, kind)) {
-    throw new Error(`本轮 ${kind} 由本机渠道生成。请将它从 API 任务中移除，用 canvas_nodes_create 创建包含 type、title 和 prompt 的新草稿，交由用户在 Chat 卡片确认。`);
+    const grouped = kind === 'video' ? '多镜合并生成请复用已有共享视频，缺少时用 canvas_script_prepare 传 combineVideo:true 并省略 video。' : '';
+    throw new Error(`本轮 ${kind} 由本机渠道生成。请将它从 API 任务中移除。${grouped}单件用 canvas_nodes_create 创建包含 type、title 和 prompt 的新草稿，交由用户在 Chat 卡片确认。`);
   }
 }
 
@@ -31,6 +37,9 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels, runWithBudget }) {
   async function beforeCanvasWrite(operation, args, signal, specialist) {
     const native = entry.input?.nativeMedia;
+    if (operation === 'canvas.script.prepare' && args?.combineVideo && native?.video && args.video) {
+      throw new Error('本机多镜合并生成时传 combineVideo:true，请省略 video 参数。');
+    }
     if (operation === 'canvas.nodes.create' && (native?.music || native?.soundEffect || native?.speech)) {
       for (const node of args.nodes || []) {
         if (node.type === 'audio' && !/^【(背景音乐|音效|配音)】/.test(node.title?.trim() || '')) {

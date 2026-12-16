@@ -56,6 +56,7 @@ type Props = {
     capacity?: number;
     applications?: MenuProps["items"];
     inputContent?: React.ReactNode;
+    directorControl?: React.ReactNode;
     caretRequest?: { key: number; offset: number };
     chatControls?: React.ReactNode;
 };
@@ -82,7 +83,7 @@ export function CanvasAssistantComposer({
     skillsOpen,
     onManageModels,
     onOpenReferences,
-    inputContent, chatControls, caretRequest, welcome, capacity = 8, applications,
+    inputContent, directorControl, chatControls, caretRequest, welcome, capacity = 8, applications,
 }: Props) {
     const textOnly = useConfigStore(state => resolveAssistantModel(state.config).startsWith("local-gemini-web::"));
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
@@ -104,6 +105,7 @@ export function CanvasAssistantComposer({
             {welcome && <div className="assistant-greeting"><SuperAgentAvatar size={32}/>想做什么，跟我说就行</div>}
             <div className="assistant-message-box">
                 {textOnly && <p className="canvas-assistant-meta">Gemini 网页仅接收当前文字。要使用画布素材或生成作品，请切换到 Codex 或支持工具调用的模型。</p>}
+                {!textOnly && voice.state === "idle" && !capture.busy && directorControl}
                 {inputContent}
                 {capture.busy && <div className="assistant-capture" role="status">
                     {capture.recording ? <>正在录屏<button type="button" onClick={capture.stopRecording}><Square size={12} fill="currentColor"/>停止录屏</button></> : "正在准备屏幕素材…"}

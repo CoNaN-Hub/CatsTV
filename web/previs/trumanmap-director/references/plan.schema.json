@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TrumanMap director plan v1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "setting": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1500,
+      "pattern": "\\S"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16",
+        "2.39:1",
+        "1.85:1",
+        "4:3"
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 0.3,
+      "maximum": 3600
+    },
+    "cast": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "do": {
+            "type": "string",
+            "enum": [
+              "走到",
+              "跑到",
+              "离开",
+              "看向",
+              "站着",
+              "停下",
+              "说话",
+              "坐下",
+              "起身",
+              "蹲下",
+              "抱臂",
+              "伸手"
+            ]
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 3600
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "face": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "who",
+          "do",
+          "at",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "shots": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "大全景",
+              "全景",
+              "中景",
+              "近景",
+              "特写"
+            ]
+          },
+          "angle": {
+            "type": "string",
+            "enum": [
+              "平视",
+              "俯拍",
+              "仰拍",
+              "顶拍",
+              "倾斜"
+            ]
+          },
+          "move": {
+            "type": "string",
+            "enum": [
+              "固定",
+              "推",
+              "拉",
+              "跟拍",
+              "左移",
+              "右移",
+              "升",
+              "降",
+              "左摇",
+              "右摇",
+              "环绕",
+              "手持",
+              "变焦"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 3600
+          },
+          "side": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "size",
+          "angle",
+          "move",
+          "start",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "title",
+    "setting",
+    "format",
+    "duration",
+    "cast",
+    "actions",
+    "shots"
+  ],
+  "additionalProperties": false
+}

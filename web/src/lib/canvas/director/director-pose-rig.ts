@@ -1,6 +1,7 @@
 import { Box3, Euler, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
 import { directorPoseChainBones, hasDirectorSolvedPose, resolveDirectorPoseTargets, resolveDirectorTwoBoneJoint } from "@/lib/canvas/director/director-pose-solving";
+import { dialoguePose, performanceTargets, type PerformanceSample } from "./director-performance";
 import type { DirectorHumanoidBone, DirectorPose, DirectorRig, DirectorVec3 } from "@/types/director";
 
 type EndBone = "leftHand" | "rightHand" | "leftFoot" | "rightFoot";
@@ -119,10 +120,13 @@ function basisRotation(from: HandBasis, to: HandBasis) {
 }
 
 /** Shared solver for imported rigs and the offline mannequin; user layers run afterwards. */
-export function applyDirectorRigPose(model: Object3D, rig: DirectorRig, pose: DirectorPose, timeSeconds: number) {
-    if (!hasDirectorSolvedPose(pose)) return;
+export function applyDirectorRigPose(model: Object3D, rig: DirectorRig, pose: DirectorPose, timeSeconds: number, performance?: PerformanceSample | null) {
+    const solved = hasDirectorSolvedPose(pose);
+    if (!solved && !performance) return;
     const profile = profiles.get(model) || prepareDirectorPoseRig(model, rig);
-    const targets = resolveDirectorPoseTargets(pose, timeSeconds);
+    const base = resolveDirectorPoseTargets(pose, timeSeconds);
+    const targets = performance ? performanceTargets(base, pose, performance) : base;
+    const dialogue = performance && dialoguePose(pose) ? performance : null;
     const scale = profile.height / 1.8;
     const point = (value: DirectorVec3) => vector(value).multiply(new Vector3(profile.mirrorX * scale, scale, scale));
     const direction = (value: DirectorVec3) => vector(value).multiply(new Vector3(profile.mirrorX, 1, 1)).normalize();
@@ -189,6 +193,7 @@ export function applyDirectorRigPose(model: Object3D, rig: DirectorRig, pose: Di
         aimBone(model, middle, terminal, target);
     };
 
+    if (!solved && !dialogue) return;
     for (const side of ["left", "right"] as const) {
         const end = `${side}Foot` as const;
         const rest = profile.positions[end];
@@ -219,12 +224,16 @@ export function applyDirectorRigPose(model: Object3D, rig: DirectorRig, pose: Di
         const restBasis = profile.hands[end];
         if (!hand || !restRotation || !restBasis) continue;
         const style = targets.handStyle;
-        const fingers = style === "relaxed" ? direction([0, -1, 0]) : style === "crossed" ? direction([side === "left" ? 1 : -1, 0.1, -0.8])
-            : style === "reach" ? direction([0, 0, 1]) : direction([0, 1, 0]);
-        const palm = style === "relaxed" ? direction([side === "left" ? 1 : -1, 0, 0]) : style === "reach" ? direction([0, -1, 0]) : direction([0, 0, -1]);
+        const inward = side === "left" ? 1 : -1;
+        const lift = dialogue ? side === dialogue.lead ? dialogue.hand : dialogue.speech * 0.4 : 0;
+        const fingers = dialogue ? direction([inward * (0.09 + lift * 0.42), -0.96 + 1.54 * lift, 0.18 + 0.74 * lift])
+            : style === "relaxed" ? direction([0, -1, 0]) : style === "crossed" ? direction([inward, 0.1, -0.8])
+                : style === "reach" ? direction([0, 0, 1]) : direction([0, 1, 0]);
+        const palm = dialogue ? direction([inward * (1 - 0.68 * lift), lift, -0.18 - 0.24 * lift])
+            : style === "relaxed" ? direction([inward, 0, 0]) : style === "reach" ? direction([0, -1, 0]) : direction([0, 0, -1]);
         const handDelta = basisRotation(restBasis, { fingers, palm });
         setActorRotation(model, hand, handDelta.clone().multiply(restRotation));
-        const curl = style === "guard" ? 1.15 : style === "chin" ? 0.45 : style === "phone" ? 0.3 : style === "crossed" ? 0.45 : style === "relaxed" ? 0.1 : 0;
+        const curl = dialogue ? 0.35 - 0.22 * lift : style === "guard" ? 1.15 : style === "chin" ? 0.45 : style === "phone" ? 0.3 : style === "crossed" ? 0.45 : style === "relaxed" ? 0.1 : 0;
         const across = fingers.clone().cross(palm).normalize();
         for (const finger of ["Thumb", "Index", "Middle", "Ring", "Pinky"] as const) {
             for (const segment of [1, 2, 3] as const) {

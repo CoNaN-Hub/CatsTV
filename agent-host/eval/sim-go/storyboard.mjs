@@ -4,6 +4,7 @@ import { clone, invalidArg, notFound, conflict } from './common.mjs';
 import { NODE_CAPABILITIES, STORYBOARD_ROW_FIELDS } from './fixtures.mjs';
 import { ensureCanvas, saveCanvas, buildDefaultMetadata } from './canvas-store.mjs';
 import { resolveGenerationModel } from './generation.mjs';
+import { storyboardInputs } from '../../storyboard-links.mjs';
 
 function buildStoryboardRow(state, shotNumber, draft = {}) {
   state.seq.row += 1;
@@ -38,6 +39,9 @@ function buildStoryboardRow(state, shotNumber, draft = {}) {
 }
 
 function applyStoryboardDraft(row, draft = {}) {
+  for (const ref of draft.imageRefs || []) {
+    if (!row.assetBindings.some(item => item.nodeId === ref.nodeId)) row.assetBindings.push({ ...ref });
+  }
   for (const key of STORYBOARD_ROW_FIELDS) {
     if (draft[key] === undefined || draft[key] === null) continue;
     if (key === 'durationSeconds') {
@@ -55,12 +59,70 @@ function applyStoryboardDraft(row, draft = {}) {
   }
 }
 
+function clipRows(rows, rowIds) {
+  const selected = rows.filter(row => rowIds.includes(row.id));
+  if (rowIds.length < 2 || selected.length !== rowIds.length || rows.indexOf(selected.at(-1)) - rows.indexOf(selected[0]) !== rowIds.length - 1) {
+    throw invalidArg('invalid_params', '请选择 2 至 8 个连续且不重复的镜头');
+  }
+  for (const row of selected) {
+    if (row.videoNodeId) throw invalidArg('already_bound', '分镜已有视频节点');
+    if (!row.videoMotionPrompt?.trim() && !row.plotDescription?.trim()) throw invalidArg('missing_prompt', '分镜缺少视频提示词或画面描述');
+  }
+  return selected;
+}
+
+function clipMetadata(state, rows, inputs, video) {
+  const refs = new Map();
+  let elapsed = 0;
+  const lines = rows.map(row => {
+    const start = elapsed;
+    elapsed += Math.round(row.durationSeconds * 1000);
+    const parts = [`[${start / 1000}–${elapsed / 1000} 秒] 镜头 ${row.shotNumber}`];
+    for (const ref of row.imageNodeId ? [row.imageNodeId] : inputs.get(row.id)) {
+      if (!refs.has(ref)) refs.set(ref, refs.size + 1);
+      if (video) parts.push(`参考图${refs.get(ref)}`);
+    }
+    for (const [field, label = ''] of [['shotSize'], ['plotDescription'], ['videoMotionPrompt'], ['camera', '机位 '],
+      ['motion', '运镜 '], ['performanceBlocking', '表演 '], ['dialogue', '台词 '], ['audioEffects', '声音 '], ['continuityOut', '衔接 ']]) {
+      const text = row[field]?.trim();
+      if (text && !parts.includes(text)) parts.push(label + text);
+    }
+    return parts.join(' · ');
+  });
+  const seconds = String(elapsed / 1000);
+  const prompt = `按以下时间顺序生成一段 ${seconds} 秒的视频，保持人物、场景和动作衔接连贯。\n${lines.join('\n')}`;
+  const metadata = { ...buildDefaultMetadata('video', prompt), workflowKind: 'shot', shotIndex: rows[0].shotNumber,
+    seconds, storyboardRowIds: rows.map(row => row.id), videoEditOperation: refs.size ? 'reference_to_video' : 'text_to_video' };
+  if (refs.size === 1 && refs.has(rows[0].imageNodeId)) {
+    metadata.videoEditOperation = 'image_to_video';
+    metadata.videoStartFrameNodeId = rows[0].imageNodeId;
+  }
+  if (video) {
+    const { title, model, ...settings } = video;
+    const choice = resolveGenerationModel(state, 'video', model);
+    if (!model || !choice.modelKey || choice.kindMismatch || settings.generateAudio === undefined || 'seconds' in settings || 'prompt' in settings) {
+      throw invalidArg('invalid_parameter', '请指定视频模型与声音选项，提示词和时长从分镜行读取');
+    }
+    const durations = state.models.find(item => item.modelKey === choice.modelKey)?.capabilities?.durations;
+    if (durations?.length && !durations.map(String).includes(seconds)) throw invalidArg('invalid_parameter', '合计时长不符合模型要求');
+    Object.assign(metadata, settings, { model: choice.modelKey });
+  } else if (elapsed % 1000 || elapsed > 60000) {
+    throw invalidArg('invalid_parameter', '本机视频需要整秒时长且最多 60 秒');
+  }
+  return { metadata, refs: refs.keys() };
+}
+
 function isStoryboardRowOutput(edge, scriptId, rowId) {
   if (!edge || edge.fromNodeId !== scriptId) return false;
   return edge.fromHandleId === `row:${rowId}` || (edge.relation === 'storyboard-output' && edge.storyboardRowId === rowId);
 }
 
+function isSharedOutput(edge, scriptId) {
+  return edge.fromNodeId === scriptId && edge.relation === 'storyboard-output' && !edge.storyboardRowId && !edge.fromHandleId;
+}
+
 function bindStoryboardRowOutput(state, doc, scriptId, row, field, kind, targetId) {
+  const previous = row[field];
   if (targetId !== '') {
     const target = (doc.nodes || []).find((n) => n.id === targetId);
     if (!target) {
@@ -80,6 +142,13 @@ function bindStoryboardRowOutput(state, doc, scriptId, row, field, kind, targetI
   const deleted = [];
   let linked = false;
   for (const edge of connections) {
+    if (kind === 'video' && isSharedOutput(edge, scriptId)) {
+      if (edge.toNodeId === targetId) linked = true;
+      else if (edge.toNodeId === previous && !doc.nodes.find(node => node.id === scriptId).metadata.storyboard.rows.some(item => item.videoNodeId === previous)) {
+        deleted.push(edge.id);
+        continue;
+      }
+    }
     if (isStoryboardRowOutput(edge, scriptId, rowId)) {
       const toNode = (doc.nodes || []).find((n) => n.id === edge.toNodeId);
       if (targetId !== '' && edge.toNodeId === targetId && !linked) {
@@ -230,6 +299,10 @@ export const STORYBOARD_OPS = {
         const target = (doc.nodes || []).find((n) => n.id === boundId && n.type === spec.kind);
         if (!target) continue;
         target.metadata ||= {};
+        if (spec.kind === 'video' && target.metadata.storyboardRowIds) {
+          if (!skippedNodeIds.includes(boundId)) skippedNodeIds.push(boundId);
+          continue;
+        }
         const currentDraft = String(target.metadata.composerContent || target.metadata.prompt || '');
         const trimmedCurrent = currentDraft.trim();
         let refPrefix = '';
@@ -321,7 +394,8 @@ export const STORYBOARD_OPS = {
     const deletedEdgeIds = [];
     doc.connections = (doc.connections || []).filter((edge) => {
       const isRemovedRowEdge = [...removeSet].some((rowId) => isStoryboardRowOutput(edge, nodeId, rowId) || edge.storyboardRowId === rowId);
-      if (isRemovedRowEdge) {
+      const lastOwnerRemoved = isSharedOutput(edge, nodeId) && !kept.some(row => row.videoNodeId === edge.toNodeId);
+      if (isRemovedRowEdge || lastOwnerRemoved) {
         deletedEdgeIds.push(edge.id);
         return false;
       }
@@ -339,6 +413,7 @@ export const STORYBOARD_OPS = {
     const referenceNodeIds = Array.isArray(rawParams.referenceNodeIds) ? rawParams.referenceNodeIds.map(String) : [];
     const imageCfg = rawParams.image && typeof rawParams.image === 'object' ? rawParams.image : null;
     const videoCfg = rawParams.video && typeof rawParams.video === 'object' ? rawParams.video : null;
+    const combineVideo = rawParams.combineVideo === true;
     const scriptDraft = rawParams.script && typeof rawParams.script === 'object' ? rawParams.script : null;
     if (!canvasId || !Number.isSafeInteger(expectedRevision) || expectedRevision <= 0 || (!scriptDraft && !nodeId)) {
       throw invalidArg('invalid_params', '需要画布、分镜节点和当前版本');
@@ -346,10 +421,10 @@ export const STORYBOARD_OPS = {
     if (scriptDraft && (nodeId || rowIds.length > 0 || !String(scriptDraft.title || '').trim() || !Array.isArray(scriptDraft.rows) || scriptDraft.rows.length < 1 || scriptDraft.rows.length > 8)) {
       throw invalidArg('invalid_params', '新分镜需要名称和1至8行正文，不能同时指定已有分镜');
     }
-    if ((!scriptDraft && rowIds.length < 1) || rowIds.length > 8 || referenceNodeIds.length > 4 || (!scriptDraft && !imageCfg && !videoCfg)) {
+    if ((!scriptDraft && rowIds.length < 1) || rowIds.length > 8 || referenceNodeIds.length > 4 || (!scriptDraft && !imageCfg && !videoCfg && !combineVideo)) {
       throw invalidArg('invalid_params', '请选择 1..8 个分镜及图片或视频参数，参考图片最多 4 张');
     }
-    if (!imageCfg && referenceNodeIds.length > 0) {
+    if (videoCfg && !combineVideo && !imageCfg && referenceNodeIds.length > 0) {
       throw invalidArg('invalid_params', '角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧');
     }
     const titleTemplates = {};
@@ -418,15 +493,25 @@ export const STORYBOARD_OPS = {
       if (!scriptNode) throw notFound('node_not_found', `目标节点不存在: ${nodeId}`);
     }
     const rows = scriptNode.metadata?.storyboard?.rows || [];
+    const group = combineVideo ? clipRows(rows, rowIds) : null;
+    if (group) rowIds = group.map(row => row.id);
+    const clipTitle = group && (titleTemplates.video || '镜头 {n} · 视频').replaceAll('{n}', `${group[0].shotNumber}–${group.at(-1).shotNumber}`);
+    for (const row of rows) {
+      if (rowIds.includes(row.id)) applyStoryboardDraft(row, { imageRefs: referenceNodeIds.map(nodeId => ({ nodeId, role: 'environment' })) });
+    }
+    const inputs = storyboardInputs(doc.nodes, doc.connections).get(nodeId);
+    if (referenceNodeIds.length) {
+      for (const id of rowIds) inputs.set(id, new Set([...referenceNodeIds, ...(inputs.get(id) || [])]));
+    }
     // 与后端一致：建节点前比较本批全部最终标题，模板标题不能与本批任何标题（含默认标题）
     // 或画布已有标题重复；不带模板的批次保持原行为。
     if (titleTemplates.image || titleTemplates.video) {
-      const batch = [];
+      const batch = group ? [{ title: clipTitle, templated: Boolean(titleTemplates.video) }] : [];
       for (const rId of rowIds) {
         const row = rows.find((r) => r.id === rId);
         if (!row) continue;
         for (const [kind, cfg, label] of [['image', imageCfg, '首帧'], ['video', videoCfg, '视频']]) {
-          if (!cfg) continue;
+          if (!cfg || (group && kind === 'video')) continue;
           const template = titleTemplates[kind];
           const title = (template ? template.replaceAll('{n}', String(row.shotNumber)) : `镜头 ${row.shotNumber} · ${label}`).trim();
           batch.push({ title, templated: Boolean(template) });
@@ -449,11 +534,16 @@ export const STORYBOARD_OPS = {
       const rId = rowIds[idx];
       const row = rows.find((r) => r.id === rId);
       if (!row) throw invalidArg('row_not_found', `分镜不存在或重复: ${rId}`);
+      for (const ref of inputs.get(rId)) {
+        if (ref === row.imageNodeId || !doc.nodes.some(node => node.id === ref && node.type === 'image')) {
+          throw invalidArg('invalid_params', '请引用当前画布的图片，不能用本镜首帧作自身参考');
+        }
+      }
       const shot = { rowId: rId };
       if (row.imageNodeId) shot.imageNodeId = row.imageNodeId;
       for (const [kind, cfg, promptField, label] of [
         ['image', imageCfg, 'imageGenerationPrompt', '首帧'],
-        ['video', videoCfg, 'videoMotionPrompt', '视频'],
+        ['video', group ? null : videoCfg, 'videoMotionPrompt', '视频'],
       ]) {
         if (!cfg) continue;
         if (row[`${kind}NodeId`]) {
@@ -501,7 +591,7 @@ export const STORYBOARD_OPS = {
         createdEdgeIds.push(...bound.created);
         if (kind === 'image') {
           shot.imageNodeId = mId;
-          for (const refId of referenceNodeIds) {
+          for (const refId of inputs.get(rId)) {
             state.seq.edge += 1;
             const eId = `edge-${state.seq.edge}`;
             doc.connections.push({ id: eId, fromNodeId: refId, toNodeId: mId, relation: 'storyboard-asset-reference', storyboardRowId: rId });
@@ -518,6 +608,23 @@ export const STORYBOARD_OPS = {
         }
       }
       shots.push(shot);
+    }
+    if (group) {
+      const { metadata, refs } = clipMetadata(state, group, inputs, videoCfg);
+      const id = `node-${++state.seq.node}`;
+      const clip = { id, title: clipTitle, type: 'video' };
+      doc.nodes.push({ ...clip, position: { x: imageCfg ? x + 800 : x, y: 160 }, width: 720, height: 405, metadata });
+      created.push(clip);
+      group.forEach((row, index) => {
+        row.videoNodeId = id;
+        shots[index].videoNodeId = id;
+      });
+      for (const fromNodeId of [nodeId, ...refs]) {
+        const edgeId = `edge-${++state.seq.edge}`;
+        doc.connections.push({ id: edgeId, fromNodeId, toNodeId: id,
+          relation: fromNodeId === nodeId ? 'storyboard-output' : 'storyboard-asset-reference' });
+        createdEdgeIds.push(edgeId);
+      }
     }
     const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.script.prepare', turnId);
     return { canvasId, nodeId, revision: saved.revision, created, createdEdgeIds, shots };

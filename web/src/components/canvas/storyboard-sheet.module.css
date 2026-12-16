@@ -1,0 +1,170 @@
+.sheet {
+    --sheet-line: color-mix(in srgb, var(--sheet-text) 10%, transparent);
+    --sheet-hover: color-mix(in srgb, var(--sheet-text) 5%, transparent);
+    --sheet-muted: color-mix(in srgb, var(--sheet-subtle) 86%, var(--sheet-text));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    color: var(--sheet-text);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    border-radius: inherit;
+}
+.toolbar, .actions, .summary, .tool, .sheet .column, .duration, .empty button, .editorTools, .editorTitle {
+    display: flex;
+    align-items: center;
+}
+.toolbar {
+    flex: none;
+    box-sizing: border-box;
+    height: var(--sheet-toolbar);
+    padding: 0 14px 0 20px;
+    gap: 8px;
+    border-bottom: 1px solid var(--sheet-line);
+}
+.toolbar strong { font-weight: 550; white-space: nowrap; }
+.summary, .progress, .item {
+    color: var(--sheet-muted);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+}
+.summary { padding-left: 12px; margin-left: 4px; border-left: 1px solid var(--sheet-line); }
+.progress, .item { overflow: hidden; text-overflow: ellipsis; }
+.progress { margin-left: 8px; }
+.progress:enabled:hover { text-decoration: underline; }
+.actions { margin-left: auto; gap: 4px; }
+.tool {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    justify-content: center;
+    color: var(--sheet-muted, var(--user-ink-muted));
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+.tool:enabled:hover, .shot:hover, .shot:focus-visible, .empty button:hover {
+    color: var(--sheet-text, var(--user-ink));
+    background-color: var(--sheet-line, var(--control-selected-bg));
+}
+.tool:disabled { cursor: default; opacity: .45; }
+.tool:focus-visible, .sheet :is(button, select, .viewport):focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+}
+.viewport {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 0 0 var(--node-radius) var(--node-radius);
+}
+.viewport table, .viewport thead, .viewport tbody { display: block; width: 100%; }
+.viewport thead { position: sticky; top: 0; z-index: 1; background: var(--sheet-panel); }
+.viewport tr { display: grid; grid-template-columns: var(--sheet-grid); box-sizing: border-box; }
+.viewport th, .viewport td {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+}
+.viewport th {
+    height: var(--sheet-labels);
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--sheet-muted);
+    padding: 0 12px;
+    text-align: left;
+}
+.viewport th:nth-child(-n+2), .viewport td:nth-child(-n+2) { justify-content: center; }
+.viewport :is(td, th) + :is(td, th) { border-left: 1px solid var(--sheet-line); }
+.viewport tbody tr {
+    height: var(--sheet-row);
+    grid-template-rows: minmax(0, 1fr);
+}
+.viewport tbody tr + tr { border-top: 1px solid var(--sheet-line); }
+.viewport tbody tr:is(:hover,:focus-within) { background: var(--sheet-hover); }
+.viewport td { position: relative; overflow: hidden; }
+.viewport td:nth-child(1) { color: var(--sheet-muted); flex-direction: column; }
+.shot {
+    width: 32px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    border-radius: var(--radius-md);
+}
+.shot svg, .shot:is(:hover, :focus-visible) span { display: none; }
+.shot:is(:hover, :focus-visible) svg { display: block; }
+.item { max-width: 90%; }
+.column { position: relative; gap: 4px; }
+.column select {
+    appearance: none;
+    cursor: pointer;
+    background: transparent;
+    color: inherit;
+    padding: 2px 18px 2px 0;
+    field-sizing: content;
+}
+.column option { background: var(--sheet-panel); color: var(--sheet-text); }
+.column svg { position: absolute; right: 0; pointer-events: none; }
+.field, .duration {
+    font: inherit;
+    font-size: 14px;
+    line-height: 21px;
+    color: inherit;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    user-select: text;
+    cursor: text;
+}
+.textCell { display: flex; align-items: center; width: 100%; height: 100%; cursor: text; }
+.field {
+    display: block;
+    border: 0;
+    resize: none;
+    padding: var(--sheet-inset) 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: none;
+    outline: none;
+}
+@supports (field-sizing: content) {
+    .field { field-sizing: content; height: auto; max-height: 100%; min-width: 0; }
+}
+.field::placeholder { color: var(--sheet-muted); }
+.field:focus { scrollbar-width: thin; overscroll-behavior: contain; }
+.textCell:focus-within, .duration:focus-within {
+    background: var(--sheet-hover);
+    box-shadow: inset 0 0 0 1px var(--sheet-muted);
+}
+.duration { gap: 3px; justify-content: center; }
+.duration input {
+    min-width: 0;
+    width: 4ch;
+    text-align: center;
+    appearance: textfield;
+    background: transparent;
+    outline: none;
+}
+.duration input::-webkit-inner-spin-button, .duration input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.duration span { font-size: 12px; color: var(--sheet-muted); }
+.assets { padding-inline: 10px; }
+.empty { display: grid; place-items: center; height: calc(100% - var(--sheet-labels)); color: var(--sheet-muted); }
+.empty button { gap: 6px; padding: 8px 12px; border-radius: var(--radius-md); }
+.editorTitle { gap: 12px; padding: 16px 54px 4px 20px; }
+.editorTitle strong { font-size: 16px; line-height: 22px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.editorTitle span { font-size: 12px; font-weight: 400; color: var(--user-ink-muted); white-space: nowrap; }
+.editorTools { flex-wrap: wrap; padding: 10px 20px 16px; gap: 8px; }
+.editorTools :global(.ant-input-affix-wrapper) { max-width: 260px; }
+.editor { padding: 0 20px 20px; }
+.editor :global(.ant-table-cell) { vertical-align: middle; }
+.editor textarea { line-height: 22px; }
+.columnPicker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; max-height: 55vh; overflow-y: auto; padding: 4px; font-size: 13px; }

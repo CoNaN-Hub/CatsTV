@@ -1,3 +1,4 @@
+import { AssistantWaitNotice } from "./assistant-wait-notice";
 import { Tooltip } from "antd";
 import { ChevronDown, Clapperboard, Clock3, FileImage, FileText, Music2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -49,6 +50,7 @@ export function ThinkingStatusTicker({ activity, turn, segments, open, onOpenCha
                 onClick={() => onOpenChange(!open)}>{caption}</button> :
                 <div className="canvas-assistant-thinking-status">{caption}</div>}
         </div>
+        {!turn && activity && <AssistantWaitNotice key={activity.startedAt} activity={activity} />}
         {open && expandable ? <div className="canvas-assistant-thinking-details">
             {steps.length ? <ol aria-label="处理记录">
                 {steps.map(({ label, elapsedMs }, index) => {

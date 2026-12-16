@@ -11,7 +11,7 @@
 //   Durable 路径不会安装它；即便安装，undici bodyTimeout 按「每收到一段 body 就重置」，
 //   SSE 心跳（`: ping`）同样算一段，识别不出「只有心跳、没有内容」。
 // 因此保留本实现：只有实际文本/工具进展才重置计时（Durable 路径经 globalThis.fetch 包装生效）。
-export const DEFAULT_MODEL_STREAM_IDLE_MS = 95000;
+export const DEFAULT_MODEL_STREAM_IDLE_MS = 15 * 60_000;
 const sseSeparator = new TextEncoder().encode('\n\n');
 
 function protocolFor(input, options) {

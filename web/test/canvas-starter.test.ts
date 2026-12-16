@@ -48,7 +48,7 @@ test("new square and landscape starters keep their editor footprints after reope
 
 test("opening older ordinary starters clears collisions without resizing content or custom cards", () => {
     const text = createCanvasNode(CanvasNodeType.Text, { x: 175, y: 80 });
-    const audio = createCanvasNode(CanvasNodeType.Audio, { x: 160, y: 360 });
+    const audio = createCanvasNode(CanvasNodeType.Audio, { x: 160, y: 360 }, undefined, { width: 320, height: 320 });
     const image = createCanvasNode(CanvasNodeType.Image, { x: 570, y: 420 });
     const edited = createCanvasNode(CanvasNodeType.Image, { x: 950, y: 20 }, { manualSize: true });
     const result = createCanvasNode(CanvasNodeType.Image, { x: 660, y: 520 }, { content: "result.png", status: "success" });

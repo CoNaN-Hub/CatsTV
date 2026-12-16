@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 
+import { connectionInputHandle } from "@/lib/canvas/canvas-connection-anchors";
 import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
 import { normalizeConnection } from "@/lib/canvas/canvas-project-domain";
 import { canNodeAcceptInputConnection } from "@/lib/canvas/node-registry";
@@ -75,6 +76,8 @@ export function planBatchConnections({ sourceNodeIds, targetNodeId, targetHandle
     const nextConnections: CanvasConnection[] = [];
     const workingConnections = [...connections];
     const seenSourceIds = new Set<string>();
+    const target = nodes.find((node) => node.id === targetNodeId);
+    const inputHandle = targetHandleId ?? (target && connectionInputHandle(target));
 
     sourceNodeIds.forEach((sourceNodeId) => {
         if (seenSourceIds.has(sourceNodeId)) return;
@@ -102,7 +105,7 @@ export function planBatchConnections({ sourceNodeIds, targetNodeId, targetHandle
         }
 
         const fromHandleId = normalized.fromNodeId === source.id ? undefined : targetHandleId;
-        const toHandleId = normalized.toNodeId === targetNodeId ? targetHandleId : undefined;
+        const toHandleId = normalized.toNodeId === targetNodeId ? inputHandle : undefined;
         const duplicate = workingConnections.some((connection) => connection.fromNodeId === normalized.fromNodeId
             && connection.toNodeId === normalized.toNodeId
             && connection.fromHandleId === fromHandleId
@@ -136,7 +139,6 @@ export function planBatchConnections({ sourceNodeIds, targetNodeId, targetHandle
 
 export function batchSourceRestriction(node: CanvasNodeData) {
     if (node.type === CanvasNodeType.Frame) return "背板不能作为连接源";
-    if (node.type === CanvasNodeType.Script) return "分镜脚本需要按行连接";
     if (node.type === CanvasNodeType.Config) return "生成配置不能作为聚合连接源";
     return "";
 }

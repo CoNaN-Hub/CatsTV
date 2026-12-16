@@ -1,3 +1,4 @@
+import { ModelWaitSetting } from "./model-wait-setting";
 import { Button, Switch } from "antd";
 import { Bug, Globe2, Grid2X2, HardDrive, Plug, Settings2, TextCursorInput } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -102,6 +103,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
                 {open && active === "canvas-features" && <CanvasFeatureSettings config={config} manageChannels={manageChannels} onClose={onClose} initialProvider={catalogProvider ?? initialProvider} />}
                 {open && active === "network" && <NetworkSettings />}
                 {active === "general" ? <>
+                    <ModelWaitSetting />
                     <div className="account-setting-row">
                         <div><h3>任务完成提示音</h3><p>画布或创作任务生成完成后播放轻柔提示音</p></div>
                         <Switch
@@ -115,7 +117,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
                         />
                     </div>
                     {open && <SkillScriptSetting />}
-                    <div className="account-setting-row"><div><h3>版本与更新日志</h3><p>{installedVersion ? `当前版本 ${installedVersion}，查看版本记录与第三方许可` : "查看版本记录与第三方许可"}</p></div><AppChangelogButton appearance="button" version={installedVersion} label="查看" /></div>
+                    <div className="account-setting-row"><div><h3>版本与更新日志</h3><p>{installedVersion ? `当前版本 ${installedVersion}` : "查看最近的功能更新"}</p></div><AppChangelogButton appearance="button" version={installedVersion} label="查看" /></div>
                     <div className="account-setting-row"><h3>提示词与反推指令</h3><Button icon={<TextCursorInput size={16} aria-hidden />} onClick={() => setActive("prompts")}>编辑</Button></div>
                 </> : null}
                 <Suspense fallback={<p role="status">正在读取设置…</p>}>

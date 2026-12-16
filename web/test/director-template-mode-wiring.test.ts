@@ -112,7 +112,6 @@ describe("新建场景直达空导演台与入口接线", () => {
                     setActiveMediaNodeId: () => undefined,
                     contextMenu: null,
                     setContextMenu: () => undefined,
-                    scriptScrollTopById: {},
                     nodeImageSettingsOpen: false,
                     setDialogNodeId: () => undefined,
                 }),

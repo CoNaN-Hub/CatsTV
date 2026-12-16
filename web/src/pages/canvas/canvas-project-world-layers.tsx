@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Link2 } from "lucide-react";
 
-import { ConnectionPath, canvasConnectionPath } from "@/components/canvas/canvas-connections";
+import { CanvasConnectionPaths, canvasConnectionPath } from "@/components/canvas/canvas-connections";
 import { canvasNodeDragGeometry, subscribeCanvasNodeDragPreview, type CanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
 import { CanvasNode } from "@/components/canvas/canvas-node";
@@ -28,7 +28,6 @@ type CanvasProjectWorldLayersProps = {
     spotlightConnections?: boolean;
     selectedConnectionId: string | null;
     relatedConnectionIds: Set<string>;
-    scriptScrollTopById: Record<string, number>;
     connectingParams: ConnectionHandle | null;
     mouseWorld: Position;
     connectionTargetNodeId: string | null;
@@ -149,7 +148,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                 if (!group) continue;
                 const movedFrom = canvasNodeDragGeometry(from, preview);
                 const movedTo = canvasNodeDragGeometry(to, preview);
-                const { pathD, startX, startY, endX, endY } = canvasConnectionPath(connection, movedFrom, movedTo, props.scriptScrollTopById[from.id] || 0, props.scriptScrollTopById[to.id] || 0);
+                const { pathD, startX, startY, endX, endY } = canvasConnectionPath(connection, movedFrom, movedTo);
                 group.querySelectorAll<SVGPathElement>("path[d]").forEach((path) => path.setAttribute("d", pathD));
                 const endpoints = group.querySelectorAll<SVGCircleElement>("circle");
                 endpoints[0]?.setAttribute("cx", String(startX));
@@ -185,7 +184,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
             unsubscribe();
             observer.disconnect();
         };
-    }, [props.containerRef, props.displayConnections, props.projectId, props.scriptScrollTopById]);
+    }, [props.containerRef, props.displayConnections, props.projectId]);
     const { activeMediaNodeId, onActiveMediaNodeChange: setActiveMediaNodeId } = props;
     useEffect(() => {
         if (activeMediaNodeId && !props.nodeById.has(activeMediaNodeId)) setActiveMediaNodeId(null);
@@ -218,21 +217,15 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                 height={1}
                 style={{ left: 0, top: 0, pointerEvents: "none", zIndex: 0 }}
             >
-                {props.displayConnections.map(({ connection, from, to }) => (
-                    <ConnectionPath
-                        key={connection.id}
-                        connection={connection}
-                        from={from}
-                        to={to}
-                        fromScrollTop={props.scriptScrollTopById[from.id] || 0}
-                        toScrollTop={props.scriptScrollTopById[to.id] || 0}
-                        active={props.selectedConnectionId === connection.id || props.relatedConnectionIds.has(connection.id)}
-                        spotlight={Boolean(props.spotlightConnections && props.selectedConnectionId !== connection.id)}
-                        visualMode="full"
-                        onSelect={props.onConnectionSelect}
-                        onContextMenu={props.onConnectionContextMenu}
-                    />
-                ))}
+                <CanvasConnectionPaths
+                    displayConnections={props.displayConnections}
+                    selectedConnectionId={props.selectedConnectionId}
+                    relatedConnectionIds={props.relatedConnectionIds}
+                    spotlightConnections={props.spotlightConnections}
+                    reduceMediaEffects={props.reduceMediaEffects}
+                    onSelect={props.onConnectionSelect}
+                    onContextMenu={props.onConnectionContextMenu}
+                />
             </svg> : null}
 
             {orderedVisibleNodes.map((node) =>

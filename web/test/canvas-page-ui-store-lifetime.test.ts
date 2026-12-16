@@ -15,7 +15,6 @@ function fill(store: ReturnType<typeof createCanvasPageUiStore>) {
     state.setActiveMediaNodeId("node-a");
     state.setHoveredNodeId("node-a");
     state.setToolbarNodeId("node-a");
-    state.setScriptScrollTopById({ "node-a": 40 });
 }
 
 describe("canvas page ui store lifetime", () => {
@@ -54,7 +53,6 @@ describe("canvas page ui store lifetime", () => {
         expect(state.activeMediaNodeId).toBe("node-a");
         expect(state.hoveredNodeId).toBe("node-a");
         expect(state.toolbarNodeId).toBe("node-a");
-        expect(state.scriptScrollTopById).toEqual({ "node-a": 40 });
 
         const project = readFileSync(resolve(import.meta.dir, "../src/pages/canvas/project.tsx"), "utf8");
         const effect = project.slice(project.indexOf("pageUi.getState().resetForProject()"), project.indexOf("pageUi.getState().resetForProject()") + 180);

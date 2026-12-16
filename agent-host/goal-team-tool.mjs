@@ -11,6 +11,7 @@ import { reviewGoalDraft } from './goal-draft-review.mjs';
 import { pendingStoryboardBindings } from './goal-storyboard.mjs';
 import { GOAL_TEAM_LIMITS, GOAL_WORKER_ROLES, goalWorkerError, resolveGoalTeamLimits, runGoalTeam } from './goal-workers.mjs';
 import { isTextGoalNode } from './goal-node-scope.mjs';
+import { TEXT_DOCUMENT_FORMAT } from './system-prompt.mjs';
 import { isTextReviewTask, locationEvidence, reviewTextDraft, sourceLocationChecks, sourceTextChecks, textOverallCheck, textTaskReviewPaused, textSentences } from './goal-text-review.mjs';
 
 export const GOAL_TEAM_TOOL = 'goal_team_run';
@@ -19,11 +20,12 @@ export const goalCoordinatorPrompt = (persistent = false, nativeMedia = false) =
 ${persistent ? '分析目标的独立交付物和依赖。多项互不依赖的创作交给 goal_project_start 并行处理，只有确需上游结果才填 dependsOn，禁止并发改同一卡。需要核对画面时安排依赖对应媒体的 analysis 专员逐项检查。简单问题直接回答。' : ''}
 根据用户意图决定交付位置、格式和数量。授权范围内连续准备、执行、核对和交付，避免要求用户重述已明确的目标、手动关联节点或自行复制提示词。当前画布可写时就在当前画布做，不要求工作区完全访问。只读或硬性授权确实阻塞时，先完成能做的部分并说明最小的必要操作。已有生成确认卡时只使用卡上的操作，不再请求第二次口头确认。
 ${persistent ? '明确要求独立质检时，将稿件作为任务交给独立专员验收，画布交付以真实回执为准。' : '用户明确要求派工或独立质检时，先调用 goal_team_run 并等待放行，再写入验收稿。直接创建节点、自己检查或口头说“已审核”都不满足独立质检。无此要求的简单目标可直接交付。'}
-${nativeMedia ? '常规媒体流程、立项和 API 生成单仅适用于本轮未选本机渠道的类型。' : persistent ? '新增的图片、视频、音频目标工程用 goal_project_start。仅在接续已有同步媒体交接或递交本地剪辑成片时使用 goal_team_run。' : '用户要求审核分镜后准备媒体生成时，首次派工把分镜稿和依赖它的媒体节点列在同一个 goal_team_run 计划中。先等独立审核，按回执保存分镜，再继续原媒体任务。保存和提案都以真实工具回执为准。'}
+${nativeMedia ? '常规媒体流程、立项和 API 生成单仅适用于本轮未选本机渠道的类型。' : persistent ? '多镜合生、接续已有同步媒体交接或递交本地剪辑成片时使用 goal_team_run。其他新增的图片、视频、音频目标工程用 goal_project_start。' : '用户要求审核分镜后准备媒体生成时，首次派工把分镜稿和依赖它的媒体节点列在同一个 goal_team_run 计划中。先等独立审核，按回执保存分镜，再继续原媒体任务。保存和提案都以真实工具回执为准。'}
 能直接完成的目标由你完成并核对。只要求回答时，在对话里给出答案；只要求读取时，不写画布。要求把正文放进画布时，按用户指定的类型和数量写入。新建文本或 Markdown 可用 canvas_nodes_create，在一个 nodes 项中指定 type（text 或 markdown）、title 和 prompt（完整正文），已有节点用 canvas_node_update 的 patch.content。核对工具回执，必要时读回实际内容，不重复创建。工具或关键输入缺失时说明具体阻塞。
 ${persistent ? '每项任务用清楚的交付名称，任务说明写明相关事实、实际依赖和目标卡片，验收只写用户明确要求。已有同步目标的修订使用 previousGoalTurnId。' : '有多个独立步骤、依赖或独立审核要求时，按需用 goal_team_run 真实分工。先定义这次的交付，再用具体任务名称作为 title，例如「客服工单跟进整理」或「港口夜雾图片提示词」。把相关事实写入 context。acceptance 只填用户要求的条件，省略未指定的字段和数量。分镜的逐镜秒数填 storyboard.shotDurations。画面用 plotDescription，摄影机用 camera，只把用户要求每镜填写的字段放进 requiredFields；exactDialogue 只复制用户指定逐字保留的原句。需参考画布时声明 readCanvas: true。派工后的稿件先经过规则预检，再由独立质检评审。说明未核实项和缺少的依据。有缺口可继续派工或用 reviseTaskIds 定向返工。调整历史成果时，使用 previousGoalTurnId 关联该目标。'}
 同步派工的 role 是内部工具权限。执行移动或对齐时使用 layout，其余新任务省略 role，由宿主按实际交付范围分配工具。只写提示词或分析素材时省略 media。派工前将依赖与需要处理的节点写清楚。
 ${persistent ? '目标工程在验收通过后自动交付画布，主对话随后汇总。同步媒体流程的分镜仍按工具回执保存并绑定；手工复检保留用户原文。' : '文字或分镜稿需要画布交付时，设置 deliveryKind 和交付名称 title。首次交付 1 至 8 镜的已验收分镜（deliveryKind 为 script），调用 goal_delivery_save_script，传 taskId 和任务 version（填 revision），工具会保存原稿并绑定节点。超过 8 镜或更新原分镜时，使用分镜工具分批写入，再用 goal_delivery_bind 绑定。文字稿写入画布后也用 goal_delivery_bind 绑定。已有满足要求的交付先读回核对，复用当前有效稿次。历史手工稿应保留用户原文。'}
+多镜合生直接用 canvas_script_prepare，合生组不拆给 goal_project_start。API 合生走 goal_team_run 同步媒体流程，先审核、绑定分镜，每个共享 videoNodeId 只派一个视频任务，验收整组，提案仅列一次。已有素材拼接走剪辑。
 同步媒体任务用 media 声明类型和真实目标节点，客观条件写入 acceptance.media，依赖写在 dependsOn。goal_team_run 返回 awaitingStoryboard 时，先绑定 nextAction 列出的验收稿，再调用 goal_team_run({}) 继续原媒体任务。协调一个视觉、声音或剪辑专员提交涵盖相关目标的生成单，按 productionNodeIds 指定生成顺序所需的全部节点并用真实节点连线声明媒体依赖。确认后续跑先调用 goal_media_sync。需要本地成片时为剪辑专员声明 media {kind:"video",final:true}，输入均通过后调用 canvas_timeline_deliver，再调用 goal_media_sync 核对真实回填。
 生成结果就绪后，主动用现有工具按要求检查并交付。检查能力不足时如实说明未核实的部分并交付可用结果；用户没有要求亲自审稿时，不能把例行检查设为等用户反馈的待办。最终回复只给用户请求的成品、可用交付入口或确实需要用户决定的问题。用户要求一句定稿时，逐字交付已放行的正文。主对话不复述工具调用、逐项质检、返工判断、内部 ID 或画布版本。持久工程立项前可以自然交代一两句分工和成果的去处。用户明确要求的一份报告本身就是交付物，按要求完整提供。缺少明确且必要的用户输入时，能使用 clarify_questions 就先用结构化澄清卡。当前没有这项工具时，把问题放在 <user_action> 与 </user_action> 之间。已有确认卡时由卡片提供操作。`;
 
@@ -470,13 +472,18 @@ export function createGoalTeamTool({ entry, getModels, state, update, authorizat
       };
       const started = Date.now();
       const previousTasks = scopedRevision ? reviseTiming(previous?.tasks, reviseTaskIds, active.userText) : previous?.tasks;
+      const outputInstruction = task => {
+        if (task.media?.nodeId) return '使用简报中的 media.kind 与 media.nodeId 调用 canvas_generation_propose，nodeIds 传真实节点 ID；宿主会冻结任务中的验收要求。核对返回的生成单和报价。';
+        if (['text', 'markdown'].includes(task.deliveryKind) && !plainText.sentenceCount) return TEXT_DOCUMENT_FORMAT;
+        return textHandoff ? '用普通正文交付，无须添加字段名或分镜格式。' : '分镜时间码每镜独占一行，写明起点和终点。';
+      };
       const team = await runGoalTeam({
         goal, tasks, reviseTaskIds, suppliedDrafts, previousTasks, signal, onProgress: save, limits,
         resumePending: previous?.pendingAfterMedia === true, resumeStoryboard, nodeBindings: previous?.nodeBindings, stoppedDrafts,
         runWorker: args => ask({ ...args, model, phase: 'work',
           prompt: `你是本次任务的执行 Agent。围绕 deliverable.title 和 deliverable.instruction 完成交付，依照 acceptance 和 upstreamRefs 工作，只使用简报所列的工具。${textHandoff ? textTaskScope : ''}${args.task.id === exactTask && exactQuote ? `本任务核对的完整原句是 ${JSON.stringify(exactQuote)}。output 只放这句原文。` : ''}${textHandoff && args.task.deliveryKind === active.goalNodeScope.kind && plainText.sentenceCount ? `正文须为 ${plainText.sentenceCount} 句，用句末标点分句。` : ''}指定字段名逐字独占一行或使用「字段名：正文」，不附加翻译。若有 deliverable.revisionDraft，只修改反馈和最新要求涉及的字段，其他内容逐字保留。${args.task.deliveryKind === 'script'
             ? `${SCRIPT_DRAFT_INSTRUCTIONS} 直接返回 JSON {"rows":[…]}。除 durationSeconds 和 plotDescription 外，仅写用户或简报明确要求的字段。逐字复制固定对白，保留标点。只输出已填好的 JSON。`
-            : `${args.task.media?.nodeId ? '使用简报中的 media.kind 与 media.nodeId 调用 canvas_generation_propose，nodeIds 传真实节点 ID；宿主会冻结任务中的验收要求。核对返回的生成单和报价。' : textHandoff ? '用普通正文交付，无须添加字段名或分镜格式。' : '分镜时间码每镜独占一行，写明起点和终点。'}最终仅返回一个 JSON 对象 {"output":"交付正文","artifactRefs":[{"kind":"node 或 proposal","id":"已核实的 ID"}],"selfCheck":["实际自检记录"]}。没有引用或自检时返回空列表。${textHandoff ? '' : '生成工具只提交待确认单，不能声称媒体已生成。'}`}` }),
+            : `${outputInstruction(args.task)}最终仅返回一个 JSON 对象 {"output":"交付正文","artifactRefs":[{"kind":"node 或 proposal","id":"已核实的 ID"}],"selfCheck":["实际自检记录"]}。没有引用或自检时返回空列表。${textHandoff ? '' : '生成工具只提交待确认单，不能声称媒体已生成。'}`}` }),
         runReviewer: async args => {
           const { task, output, signal } = args;
           const issue = scriptContract(task)?.issues(parseScriptGoalDraft(output))[0] || textRule(task, output) || (!entry.turn.supplements?.length && timingIssue(active, task, output));

@@ -1,10 +1,13 @@
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { DirectorAgentRequest } from "@/lib/canvas/director/director-visual-review";
 
 import { CanvasDirectorOnboarding } from "@/components/canvas/director/canvas-director-onboarding";
 import { DirectorCameraProperties } from "@/components/canvas/director/director-camera-properties";
 import { DirectorCameraScreenshotTabs } from "@/components/canvas/director/director-camera-screenshot-tabs";
 import { DirectorExportNotice } from "@/components/canvas/director/director-export-notice";
+import { DirectorSceneAgent } from "./director-scene-agent";
 import { DirectorPreviewComposer } from "@/components/canvas/director/director-preview-composer";
 import { DirectorSceneInspector } from "@/components/canvas/director/director-scene-inspector";
 import { DirectorSequencer } from "@/components/canvas/director/director-sequencer";
@@ -68,6 +71,8 @@ export function CanvasDirectorWorkbench({
     open,
     scene,
     projectId,
+    agentRequest,
+    onConsumeAgentRequest,
     imageNodes,
     onboardingScope,
     onClose,
@@ -83,6 +88,8 @@ export function CanvasDirectorWorkbench({
     open: boolean;
     scene: DirectorScene | null;
     projectId?: string;
+    agentRequest?: DirectorAgentRequest | null;
+    onConsumeAgentRequest?: () => void;
     imageNodes: CanvasNodeData[];
     onboardingScope: string;
     onClose: () => void;
@@ -95,7 +102,34 @@ export function CanvasDirectorWorkbench({
     onCaptureCover?: (input: { scene: DirectorScene; shotId: string; beauty: Blob }) => Promise<void>;
     generatePanorama?: typeof generateDirectorPanorama;
 }) {
+    const [fromAgent] = useState(Boolean(agentRequest));
     const viewportRef = useRef<DirectorViewportHandle>(null);
+    // Render a candidate only while capturing it. Never publish it to undo, autosave or the canvas cover.
+    const [candidate, setCandidate] = useState<{ scene: DirectorScene; playhead: number } | null>(null);
+    const captureViews = async (next: DirectorScene, ids: string[], signal: AbortSignal, times?: readonly number[]) => {
+        signal.throwIfAborted();
+        if (times && (times.length !== ids.length || times.some(time => !Number.isFinite(time) || time < 0))) {
+            throw new Error("审片时间和机位不匹配，请重试。");
+        }
+        // 单独的场景引用既能等待首帧退出编辑状态，也避免上一批取消后清除新一批审片。
+        const preview = { ...next };
+        const files: Blob[] = [];
+        try {
+            for (const [index, id] of ids.entries()) {
+                signal.throwIfAborted();
+                const playhead = times?.[index] ?? 0;
+                if (index === 0 || playhead !== (times?.[index - 1] ?? 0)) {
+                    flushSync(() => setCandidate({ scene: preview, playhead }));
+                }
+                const viewport = viewportRef.current;
+                if (!viewport) throw new Error("3D 视口尚未就绪，请重试。");
+                files.push(await viewport.captureReviewFrame(id, preview, signal, playhead));
+            }
+            return files;
+        } finally {
+            setCandidate(current => current?.scene === preview ? null : current);
+        }
+    };
     const ui = useDirectorWorkbenchUi();
     const s = useDirectorWorkbenchSession({
         open,
@@ -110,7 +144,7 @@ export function CanvasDirectorWorkbench({
         onClose,
         onChange,
         onFlush,
-        onShouldCaptureCover,
+        onShouldCaptureCover: candidate ? undefined : onShouldCaptureCover,
         onCaptureCover,
     });
     const actions = useDirectorWorkbenchSceneActions({
@@ -139,6 +173,16 @@ export function CanvasDirectorWorkbench({
         sceneActions: actions,
         media,
     });
+
+    const showExistingShots = useEffectEvent(() => {
+        if (s.draft && s.draft.shots.length > 1 && s.draft.cameras.length > 1) {
+            ui.setNavigationTab("scene");
+            ui.changeViewportMode("camera");
+        }
+    });
+    useEffect(() => {
+        if (open && s.draft?.id) showExistingShots();
+    }, [open, s.draft?.id]);
 
     if (!open || !s.draft || !s.activeShot) return null;
     const { draft, activeShot } = s;
@@ -240,14 +284,14 @@ export function CanvasDirectorWorkbench({
                 <main className="relative min-h-0 min-w-0 overflow-hidden bg-neutral-900">
                     <DirectorViewport
                         ref={viewportRef}
-                        scene={draft}
+                        scene={candidate?.scene ?? draft}
                         aspectRatioOverride={ui.workspaceView === "preview" && (draft.aspectRatio || "adaptive") === "adaptive" ? "16:9" : undefined}
-                        drawActorPath={ui.workspaceView === "scene" && ed.drawingActorId === ui.selectedObjectId ? ed.drawingActorKind : null}
+                        drawActorPath={!candidate && ui.workspaceView === "scene" && ed.drawingActorId === ui.selectedObjectId ? ed.drawingActorKind : null}
                         onDrawActorPath={ed.finishActorDrawPath}
-                        drawCameraPath={ui.workspaceView === "scene" ? ed.drawingCameraKind : null}
+                        drawCameraPath={!candidate && ui.workspaceView === "scene" ? ed.drawingCameraKind : null}
                         onDrawCameraPath={ed.finishCameraDrawPath}
                         onPenFirstPoint={() => { if (ed.drawingActorId) ui.setActorInspectorTab("properties"); }}
-                        selectedPath={ui.workspaceView === "scene" ? ed.selectedPathKeyframe : null}
+                        selectedPath={!candidate && ui.workspaceView === "scene" ? ed.selectedPathKeyframe : null}
                         onMovePathPoint={ed.movePathPoint}
                         onSelectPathKeyframe={(kind, id, keyframe) => {
                             s.setPlaying(false);
@@ -286,38 +330,43 @@ export function CanvasDirectorWorkbench({
                                 ui.setCameraInspectorTab("properties");
                             }
                         }}
-                        selectedObjectId={ui.workspaceView === "scene" ? ui.selectedObjectId : null}
-                        selectedObjectIds={ui.workspaceView === "scene" ? actions.viewportSelectedObjectIds : []}
-                        selectedCameraId={ui.workspaceView === "scene" ? ui.sceneSelection.find((id) => draft.cameras.some((camera) => camera.id === id)) || null : null}
-                        selectedBone={ui.workspaceView === "scene" && ui.actorInspectorTab === "pose" ? ui.selectedBone : null}
-                        showBoneControls={ui.workspaceView === "scene" && ui.actorInspectorTab === "pose"}
+                        selectedObjectId={!candidate && ui.workspaceView === "scene" ? ui.selectedObjectId : null}
+                        selectedObjectIds={!candidate && ui.workspaceView === "scene" ? actions.viewportSelectedObjectIds : []}
+                        selectedCameraId={!candidate && ui.workspaceView === "scene" ? ui.sceneSelection.find((id) => draft.cameras.some((camera) => camera.id === id)) || null : null}
+                        selectedBone={!candidate && ui.workspaceView === "scene" && ui.actorInspectorTab === "pose" ? ui.selectedBone : null}
+                        showBoneControls={!candidate && ui.workspaceView === "scene" && ui.actorInspectorTab === "pose"}
                         transformMode={ui.transformMode}
-                        renderMode={ui.renderMode}
-                        playhead={s.playhead}
-                        playing={s.playing}
-                        showMotionPaths={ui.workspaceView === "scene" && ui.sequencerVisible}
+                        renderMode={candidate ? "beauty" : ui.renderMode}
+                        playhead={candidate?.playhead ?? s.playhead}
+                        playing={!candidate && s.playing}
+                        showMotionPaths={!candidate && ui.workspaceView === "scene" && ui.sequencerVisible}
                         viewMode={ui.viewMode}
                         onViewModeChange={resolveDirectorViewportModeHandler(ui.workspaceView, ui.changeViewportMode)}
                         onCaptureReadyChange={media.setCaptureReady}
                         onSelectObject={(id) => { if (ui.workspaceView !== "scene") return; ed.setSelectedPathKeyframe(null); ui.setSelectedObjectId(id); ui.setSceneSelection(id ? [id] : []); ui.sceneSelectionAnchor.current = id; }}
-                        onSelectCamera={(id) => { if (ui.workspaceView === "scene") { ed.setSelectedPathKeyframe(null); actions.selectSceneItem(id, false); } }}
-                        onSelectBone={(bone) => { if (ui.workspaceView === "scene") ui.setSelectedBone(bone); }}
+                        onSelectCamera={(id) => { if (!candidate && ui.workspaceView === "scene") { ed.setSelectedPathKeyframe(null); actions.selectSceneItem(id, false); } }}
+                        onSelectBone={(bone) => { if (!candidate && ui.workspaceView === "scene") ui.setSelectedBone(bone); }}
                         onObjectTransform={ed.handleViewportObjectTransform}
                         onCameraTransform={ed.handleViewportCameraTransform}
                         onMultiObjectTransform={ed.handleMultiObjectGroupTransform}
                         onBoneTransform={ed.handleViewportBoneTransform}
-                        onActorRigReady={ed.handleActorRigReady}
-                        onPoseEvaluated={actions.handlePoseEvaluated}
+                        onActorRigReady={candidate ? () => {} : ed.handleActorRigReady}
+                        onPoseEvaluated={candidate ? undefined : actions.handlePoseEvaluated}
                     />
+                    {candidate && <div className="absolute inset-0 z-10 cursor-wait" aria-hidden />}
                     {ui.workspaceView === "scene" ? <>
-                        <CanvasDirectorOnboarding scope={onboardingScope} open={open} restartSignal={ui.onboardingRestartSignal} className="director-workbench-onboarding absolute left-4 top-28 z-[var(--z-popover)] w-[min(360px,calc(100%-24px))]" />
+                        <CanvasDirectorOnboarding scope={onboardingScope} open={open && (!fromAgent || ui.onboardingRestartSignal > 0)} restartSignal={ui.onboardingRestartSignal} className="director-workbench-onboarding absolute left-4 top-28 z-[var(--z-popover)] w-[min(360px,calc(100%-24px))]" />
                         <div className="director-scene-control-bar">
-                            <DirectorViewportDock transformMode={ui.transformMode} renderMode={ui.renderMode} renderModes={ui.capabilities.renderModes} onTransformModeChange={ui.setTransformMode} onRenderModeChange={ui.setRenderMode} timelineOpen={ui.sequencerVisible} onToggleTimeline={() => ui.setSequencerVisible(!ui.sequencerVisible)} captureBusy={media.captureBusy} captureReady={media.captureReady} onCapture={() => void media.captureScreenshot()} onExportClay={() => void media.exportClayVideo()} exportBusy={media.recording} onApplyToCanvas={() => void media.applyToCanvas()} applyBusy={media.saving} saveRetryable={s.saveIndicator.retryable} saveRetryBusy={s.retrying || s.saveIndicator.busy} onRetrySave={() => void s.retrySave()} mode={ui.mode} onModeChange={ui.setMode} workspaceView={ui.workspaceView} onWorkspaceViewChange={ui.setWorkspaceView} canUndo={s.history.length > 0} canRedo={s.future.length > 0} onUndo={s.undo} onRedo={s.redo} />
-                            <DirectorPreviewComposer intent="scene" prompt={activeShot.prompt} submitting={media.saving || media.sceneReferenceUploading} submitUnavailable={true} onPromptChange={(prompt) => s.replaceWithoutHistory((current) => ({ ...current, shots: current.shots.map((shot) => shot.id === activeShot.id ? { ...shot, prompt } : shot) }))} onAddReference={() => media.sceneReferenceInputRef.current?.click()} onSubmit={() => void media.applyToCanvas()} />
+                            <DirectorViewportDock transformMode={ui.transformMode} renderMode={ui.renderMode} renderModes={ui.capabilities.renderModes} onTransformModeChange={ui.setTransformMode} onRenderModeChange={ui.setRenderMode} timelineOpen={ui.sequencerVisible} onToggleTimeline={() => ui.setSequencerVisible(!ui.sequencerVisible)} captureBusy={media.captureBusy} captureReady={!candidate && media.captureReady} onCapture={() => void media.captureScreenshot()} onExportClay={() => void media.exportClayVideo()} exportBusy={media.recording} onApplyToCanvas={() => void media.applyToCanvas()} applyBusy={media.saving} saveRetryable={s.saveIndicator.retryable} saveRetryBusy={s.retrying || s.saveIndicator.busy} onRetrySave={() => void s.retrySave()} mode={ui.mode} onModeChange={ui.setMode} workspaceView={ui.workspaceView} onWorkspaceViewChange={ui.setWorkspaceView} canUndo={s.history.length > 0} canRedo={s.future.length > 0} onUndo={s.undo} onRedo={s.redo} />
+                            <DirectorSceneAgent key={draft.id} projectId={projectId} session={s} ui={ui}
+                                busy={media.saving || media.recording || media.sceneReferenceUploading || media.sceneLayoutBusy || media.captureBusy}
+                                agentRequest={agentRequest} onConsumeAgentRequest={onConsumeAgentRequest}
+                                capture={captureViews} onSelectCamera={id => { actions.selectSceneItem(id, false); ui.changeViewportMode("camera"); }}
+                                reference={media.sceneReferenceImage} onAddReference={() => media.sceneReferenceInputRef.current?.click()} />
                         </div>
                     </> : <>
                         <div className="director-workbench-preview-label pointer-events-none absolute left-4 rounded-md bg-black/45 px-3 py-2 text-xs text-white/80">{activeShot.name} · {s.activeCamera?.name || "无摄影机"} · {activeShot.duration}s 成片预演</div>
-                        <div className="director-preview-control-dock"><DirectorViewportDock transformMode={ui.transformMode} renderMode={ui.renderMode} renderModes={ui.capabilities.renderModes} onTransformModeChange={ui.setTransformMode} onRenderModeChange={ui.setRenderMode} timelineOpen={ui.sequencerVisible} onToggleTimeline={() => ui.setSequencerVisible(!ui.sequencerVisible)} captureBusy={media.captureBusy} captureReady={media.captureReady} onCapture={() => void media.captureScreenshot()} onExportClay={() => void media.exportClayVideo()} exportBusy={media.recording} onApplyToCanvas={() => void media.applyToCanvas()} applyBusy={media.saving} saveRetryable={s.saveIndicator.retryable} saveRetryBusy={s.retrying || s.saveIndicator.busy} onRetrySave={() => void s.retrySave()} mode={ui.mode} onModeChange={ui.setMode} workspaceView={ui.workspaceView} onWorkspaceViewChange={ui.setWorkspaceView} canUndo={s.history.length > 0} canRedo={s.future.length > 0} onUndo={s.undo} onRedo={s.redo} /></div>
+                        <div className="director-preview-control-dock"><DirectorViewportDock transformMode={ui.transformMode} renderMode={ui.renderMode} renderModes={ui.capabilities.renderModes} onTransformModeChange={ui.setTransformMode} onRenderModeChange={ui.setRenderMode} timelineOpen={ui.sequencerVisible} onToggleTimeline={() => ui.setSequencerVisible(!ui.sequencerVisible)} captureBusy={media.captureBusy} captureReady={!candidate && media.captureReady} onCapture={() => void media.captureScreenshot()} onExportClay={() => void media.exportClayVideo()} exportBusy={media.recording} onApplyToCanvas={() => void media.applyToCanvas()} applyBusy={media.saving} saveRetryable={s.saveIndicator.retryable} saveRetryBusy={s.retrying || s.saveIndicator.busy} onRetrySave={() => void s.retrySave()} mode={ui.mode} onModeChange={ui.setMode} workspaceView={ui.workspaceView} onWorkspaceViewChange={ui.setWorkspaceView} canUndo={s.history.length > 0} canRedo={s.future.length > 0} onUndo={s.undo} onRedo={s.redo} /></div>
                         <DirectorPreviewComposer prompt={activeShot.prompt} onPromptChange={(prompt) => s.replaceWithoutHistory((current) => ({ ...current, shots: current.shots.map((shot) => shot.id === activeShot.id ? { ...shot, prompt } : shot) }))} />
                     </>}
                 </main>
@@ -331,7 +380,7 @@ export function CanvasDirectorWorkbench({
                             : actions.selectedObject && !ui.capabilities.cameraTools ? <ObjectInspector evaluatedRotations={actions.selectedPoseRotations} object={actions.selectedObject} rendered={actions.selectedObjectRendered || actions.selectedObject.transform} playhead={s.snappedPlayhead} selectedBone={ui.selectedBone} tab={ui.actorInspectorTab} motionTabVisible={ui.sequencerVisible} onTabChange={(tab) => { ui.setActorInspectorTab(tab); if (tab !== "pose") ui.setSelectedBone(null); }} capabilities={ui.capabilities} fps={activeShot?.fps || 24} shotDuration={activeShot?.duration || 15} onSelectBone={ui.setSelectedBone} onUpdate={(patch) => actions.updateObject(actions.selectedObject!.id, patch)} onTransformEdit={(edited) => ed.handleObjectTransform(actions.selectedObject!.id, actions.selectedObjectRendered || actions.selectedObject!.transform, edited)} onToggleTransformKey={(channel) => ed.toggleObjectTransformKey(actions.selectedObject!.id, channel)} onPathTransformEdit={(edited) => ed.updateActorPath(actions.selectedObject!.id, (object) => updateDirectorActorPathTransform(object, edited))} onCreatePath={(kind) => ed.createActorPath(actions.selectedObject!.id, kind)} onPathDurationChange={(duration) => ed.updateActorPath(actions.selectedObject!.id, (object) => retimeDirectorActorPath(object, duration))} onPathFacingChange={(facing) => ed.updateActorPath(actions.selectedObject!.id, (object) => setDirectorActorPathFacing(object, facing))} onUniformScaleChange={(value, stage) => ed.handleUniformScale(actions.selectedObject!.id, value, stage)} onUniformScaleCommit={() => s.stagedTransaction.end("commit")} onBoneRotationStage={(bone, rotation) => ed.writeBoneRotation(actions.selectedObject!.id, bone, rotation, "stage")} onBoneRotationCommit={() => s.stagedTransaction.end("commit")} onAddKeyframe={ed.recordSelectedKeyframe} onDelete={() => actions.removeObject(actions.selectedObject!.id)} />
                             : actions.selectedLight && !ui.capabilities.cameraTools ? <LightInspector light={actions.selectedLight} onUpdate={(patch) => actions.updateLight(actions.selectedLight!.id, patch)} onDelete={() => actions.removeLight(actions.selectedLight!.id)} />
                             : ui.sceneInspectorView === "scene" && !ui.capabilities.cameraTools && ui.viewMode !== "camera" ? <DirectorSceneInspector scene={draft} onChange={(patch) => s.commit((current) => ({ ...current, ...patch }))} />
-                            : ui.capabilities.cameraTools || ui.viewMode === "camera" ? <DirectorCameraScreenshotTabs scene={draft} tab={ui.cameraInspectorTab} motionTabVisible={ui.sequencerVisible} onTabChange={ui.setCameraInspectorTab} motionContent={motionInspector}><DirectorCameraProperties scene={draft} camera={s.activeCamera} cameras={draft.cameras} shot={activeShot} objects={draft.objects} previewUrl={media.cameraPreviewUrl} playhead={s.playhead} onUpdateCamera={ed.updateActiveCamera} onUpdateAnimated={ed.updateAnimatedCameraProperty} onUpdateRotation={ed.updateAnimatedCameraRotation} onToggleTrack={ed.toggleCameraTrack} onChangeLookAtMode={ed.updateCameraLookAtMode} onSelectCamera={(cameraId) => actions.updateShot(activeShot.id, { cameraId })} onFollowObject={ed.handleFollowObject}>{shotInspector}</DirectorCameraProperties></DirectorCameraScreenshotTabs>
+                            : ui.capabilities.cameraTools || ui.viewMode === "camera" ? <DirectorCameraScreenshotTabs scene={draft} tab={ui.cameraInspectorTab} motionTabVisible={ui.sequencerVisible} onTabChange={ui.setCameraInspectorTab} motionContent={motionInspector}><DirectorCameraProperties scene={draft} camera={s.activeCamera} cameras={draft.cameras} shot={activeShot} objects={draft.objects} previewUrl={media.cameraPreviewUrl} playhead={s.playhead} onUpdateCamera={ed.updateActiveCamera} onUpdateAnimated={ed.updateAnimatedCameraProperty} onUpdateRotation={ed.updateAnimatedCameraRotation} onToggleTrack={ed.toggleCameraTrack} onChangeLookAtMode={ed.updateCameraLookAtMode} onSelectCamera={id => actions.selectSceneItem(id, false)} onFollowObject={ed.handleFollowObject}>{shotInspector}</DirectorCameraProperties></DirectorCameraScreenshotTabs>
                             : shotInspector}
                         </div>
                     </aside>

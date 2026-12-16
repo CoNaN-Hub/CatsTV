@@ -66,14 +66,13 @@ test("changing the dragged set resets edges no longer adjacent to the preview", 
     expect(await paths("next")).toEqual(Array(3).fill("M 400 40 C 500 40, 500 40, 600 40"));
 });
 
-test("indexes displayed collapsed-frame endpoints and preserves scrolled script anchors", async () => {
+test("indexes displayed collapsed-frame endpoints and centers legacy storyboard row connections", async () => {
     await mount();
     await move(["frame", "script"], 20, 10);
     expect(await paths("collapsed")).toEqual(Array(3).fill("M 120 250 C 210 250, 210 40, 300 40"));
-    // Row 1 center = script.y + header 124 + 72 - scroll 20.
-    expect(await paths("row")).toEqual(Array(3).fill("M 120 586 C 210 586, 210 40, 300 40"));
+    expect(await paths("row")).toEqual(Array(3).fill("M 120 610 C 210 610, 210 40, 300 40"));
     await move(null);
-    expect(await paths("row")).toEqual(Array(3).fill("M 100 576 C 200 576, 200 40, 300 40"));
+    expect(await paths("row")).toEqual(Array(3).fill("M 100 600 C 200 600, 200 40, 300 40"));
 });
 
 test("compact preview updates paths and endpoint circles using the existing geometry", async () => {
@@ -129,4 +128,29 @@ test("switching canvas scope during a drag cannot retain a preview on reused con
     await page.evaluate(() => (window as any).connectionDrag.switchProject());
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await paths("main")).toEqual(Array(3).fill("M 100 40 C 200 40, 200 40, 300 40"));
+});
+
+test("dense wires stay visible, interactive, styled and aligned when highlighted mid-drag", async () => {
+    await page.goto("https://catstv-drag.test/?performance&edges=1000");
+    const group = page.locator('g[data-canvas-connection-id="main"]');
+    // The horizontal wire's SVG geometry has zero height without endpoint dots.
+    await group.waitFor({ state: "attached" });
+    expect(await page.locator(".canvas-connection-line").count()).toBe(1004);
+    expect(await page.locator("path[data-connection-id]").count()).toBe(1004);
+    expect(await page.locator("g[data-canvas-connection-id] > *").count()).toBe(2008);
+    await page.evaluate(() => (window as any).connectionDrag.changeStyle());
+    await group.locator('path[data-connection-id][stroke-width="24"]').waitFor({ state: "attached" });
+    const line = group.locator(".canvas-connection-line");
+    expect((await line.getAttribute("stroke"))?.toLowerCase()).toBe("#11cc22");
+    expect(Number(await line.getAttribute("stroke-width"))).toBeCloseTo(3.3);
+    expect(await group.locator("path[data-connection-id]").evaluate((element: SVGPathElement) =>
+        element.isPointInStroke(new DOMPoint(200, 50)) && getComputedStyle(element).pointerEvents === "stroke"
+    )).toBe(true);
+    expect(await move(["from"], 20, 10)).toBe(0);
+    expect(await paths("main")).toEqual(Array(2).fill("M 120 50 C 210 50, 210 40, 300 40"));
+    await page.evaluate(() => (window as any).connectionDrag.highlight());
+    await group.locator("linearGradient[gradientUnits]").waitFor({ state: "attached" });
+    expect(await paths("main")).toEqual(Array(6).fill("M 120 50 C 210 50, 210 40, 300 40"));
+    await move(null);
+    expect(await paths("main")).toEqual(Array(6).fill("M 100 40 C 200 40, 200 40, 300 40"));
 });

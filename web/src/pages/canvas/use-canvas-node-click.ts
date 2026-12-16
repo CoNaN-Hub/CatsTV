@@ -125,7 +125,7 @@ export function useCanvasNodeClick({
             } else if (node.type === CanvasNodeType.Panorama) {
                 // 全景节点是纯查看器，没有可编辑提示词，不弹提示词面板。
                 setDialogNodeId(null);
-            } else if (node.type === CanvasNodeType.Director) {
+            } else if (node.type === CanvasNodeType.Director || node.type === CanvasNodeType.Previs) {
                 // 导演台仅通过卡片上的“打开导演台”按钮进入，不属于生成节点。
                 setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio) {

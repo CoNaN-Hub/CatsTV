@@ -5,9 +5,6 @@ import { createElement } from "react";
 import { resolveDirectorViewportModeHandler } from "@/components/canvas/director/canvas-director-workbench";
 import { DirectorPreviewComposer } from "@/components/canvas/director/director-preview-composer";
 import { createDirectorBillboard } from "@/lib/canvas/director/director-scene";
-import { readStyleSheet } from "./helpers/app-styles";
-
-const styles = readStyleSheet("../src/styles/globals.css");
 
 describe("导演台成片预演输入条", () => {
     test("预演提供当前镜头意图输入并把变更写回当前镜头", () => {
@@ -21,12 +18,12 @@ describe("导演台成片预演输入条", () => {
         expect(markup).toContain("选中一个元素或机位，描述当前镜头的动作与叙事意图");
     });
 
-    test("场景调度提供镜头描述、添加参考和提交当前构图入口", () => {
+    test("场景调度提供搭景指令和添加参考入口", () => {
         const markup = renderToStaticMarkup(createElement(DirectorPreviewComposer, { intent: "scene", prompt: "", onPromptChange: () => {} }));
         expect(markup).toContain('aria-label="场景描述"');
-        expect(markup).toContain('placeholder="描述想搭建的场景"');
+        expect(markup).toContain('placeholder="描述场景，让 Agent 搭建"');
         expect(markup).toContain('aria-label="添加场景参考图片"');
-        expect(markup).toContain('aria-label="将当前场景发送到画布"');
+        expect(markup).toContain('aria-label="让 Agent 搭建场景"');
     });
 
     test("预演隐藏导演视角与方向球工具，但视口仍保留已选取景模式", () => {
@@ -35,14 +32,22 @@ describe("导演台成片预演输入条", () => {
         expect(resolveDirectorViewportModeHandler("preview", handler)).toBeUndefined();
     });
 
-    test("场景导演操作条桌面尺寸对齐 LibTV 的紧凑输入框，窄屏回退堆叠布局", () => {
-        expect(styles).toMatch(/\.director-scene-control-bar\s*\{[^}]*width:\s*min\(360px,/s);
-        expect(styles).toMatch(/\.director-scene-composer\s*\{[^}]*height:\s*48px;[^}]*flex:\s*0 0 224px;/s);
-        expect(styles).toMatch(/grid-template-columns:\s*32px minmax\(0, 1fr\) 32px;/);
-        expect(styles).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.director-scene-composer\s*\{[^}]*width:\s*100%;/);
+    test("中文选词、换行、空输入与重复按键均不会提交搭景", () => {
+        let sent = 0;
+        for (const prompt of ["  ", "加一张桌子"]) {
+            const element = DirectorPreviewComposer({ intent: "scene", prompt, onPromptChange() {}, onSubmit: () => { sent++; } });
+            const press = (event = {}) => element.props.children[0].props.onKeyDown({ key: "Enter", nativeEvent: {}, preventDefault() {}, ...event });
+            press({ nativeEvent: { isComposing: true } });
+            press({ shiftKey: true });
+            press({ repeat: true });
+            press({ keyCode: 229 });
+            expect(sent).toBe(0);
+            press();
+        }
+        expect(sent).toBe(1);
     });
 
-    test("场景操作通过现有本地图片和画布回写能力实现，预演输入器不显示场景操作", () => {
+    test("场景指令可以添加参考和提交搭景，预演输入器不显示场景操作", () => {
         let addedRef = 0;
         let submitted = 0;
         const sceneElement = DirectorPreviewComposer({
@@ -65,7 +70,7 @@ describe("导演台成片预演输入条", () => {
         const sceneMarkup = renderToStaticMarkup(createElement(DirectorPreviewComposer, { intent: "scene", prompt: "", onPromptChange: () => {}, onAddReference: () => {}, onSubmit: () => {} }));
         const previewMarkup = renderToStaticMarkup(createElement(DirectorPreviewComposer, { prompt: "", onPromptChange: () => {} }));
         expect(sceneMarkup).toContain('aria-label="添加场景参考图片"');
-        expect(sceneMarkup).toContain('aria-label="将当前场景发送到画布"');
+        expect(sceneMarkup).toContain('aria-label="让 Agent 搭建场景"');
         expect(sceneMarkup).toContain('aria-label="场景描述"');
         expect(previewMarkup).not.toContain('aria-label="添加场景参考图片"');
     });

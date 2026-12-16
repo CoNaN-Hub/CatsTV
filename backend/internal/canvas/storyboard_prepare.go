@@ -14,12 +14,14 @@ import (
 // StoryboardPreparation creates the production drafts for existing, authored
 // rows. It does not submit generation or replace any existing output.
 type StoryboardPreparation struct {
-	Script           *StoryboardDraft
-	RowIDs           []string
-	Image, Video     map[string]any
-	ImageTitle       string
-	VideoTitle       string
-	ReferenceNodeIDs []string
+	Script               *StoryboardDraft
+	RowIDs               []string
+	CombineVideo         bool
+	ValidateClipDuration func(string) error
+	Image, Video         map[string]any
+	ImageTitle           string
+	VideoTitle           string
+	ReferenceNodeIDs     []string
 }
 
 type StoryboardDraft struct {
@@ -50,10 +52,11 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	if err := requireExpectedRevision(expectedRevision); err != nil {
 		return UserDataSummary{}, result, err
 	}
-	if (input.Script == nil && len(input.RowIDs) < 1) || len(input.RowIDs) > 8 || len(input.ReferenceNodeIDs) > 4 || (input.Script == nil && len(input.Image) == 0 && len(input.Video) == 0) {
+	wantsVideo := input.CombineVideo || len(input.Video) > 0
+	if (input.Script == nil && len(input.RowIDs) < 1) || len(input.RowIDs) > 8 || len(input.ReferenceNodeIDs) > 4 || (input.Script == nil && len(input.Image) == 0 && !wantsVideo) {
 		return fail("请选择 1..8 个分镜及图片或视频参数，参考图片最多 4 张")
 	}
-	if len(input.Image) == 0 && len(input.ReferenceNodeIDs) > 0 {
+	if !input.CombineVideo && len(input.Image) == 0 && len(input.Video) > 0 && len(input.ReferenceNodeIDs) > 0 {
 		return fail("角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧")
 	}
 	var doc, storyboard map[string]any
@@ -92,30 +95,40 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	if err != nil {
 		return UserDataSummary{}, result, err
 	}
+	if input.CombineVideo {
+		input.RowIDs, err = orderedClipRows(rows, input.RowIDs)
+		if err != nil {
+			return fail(err.Error())
+		}
+	}
 	seenReferences := map[string]bool{}
 	for _, id := range input.ReferenceNodeIDs {
 		if seenReferences[id] {
 			return fail("参考图片重复: " + id)
 		}
 		seenReferences[id] = true
-		if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
-			return fail("参考图片不在当前画布: " + id)
-		}
 	}
 	seen := map[string]bool{}
 	rowReferences := map[string][]string{}
-	for _, id := range input.RowIDs {
+	for index, id := range input.RowIDs {
 		row := findStoryboardRow(rows, id)
 		if row == nil || seen[id] {
 			return fail("分镜不存在或重复: " + id)
 		}
 		seen[id] = true
+		var images *[]StoryboardImageRef
+		if input.Script != nil {
+			images = input.Script.Rows[index].ImageRefs
+		}
+		if err := addStoryboardImages(doc, row, images, input.ReferenceNodeIDs); err != nil {
+			return UserDataSummary{}, StoryboardPreparationResult{}, err
+		}
 		refs, refErr := storyboardPreparationReferences(doc, storyboard, row, nodeID, input.ReferenceNodeIDs)
 		if refErr != nil {
 			return fail(refErr.Error())
 		}
 		rowReferences[id] = refs
-		if len(input.Video) > 0 {
+		if wantsVideo {
 			seconds, ok := row["durationSeconds"].(float64)
 			if !ok || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < StoryboardMinShotSeconds || seconds > StoryboardMaxShotSeconds {
 				return fail("请先填写有效的分镜时长")
@@ -128,7 +141,7 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				patch = input.Video
 				promptField = "videoMotionPrompt"
 			}
-			if len(patch) == 0 {
+			if len(patch) == 0 && !(kind == "video" && input.CombineVideo) {
 				continue
 			}
 			if bound, _ := row[kind+"NodeId"].(string); bound != "" {
@@ -142,15 +155,18 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				}
 			}
 			if prompt, _ := row[promptField].(string); strings.TrimSpace(prompt) == "" {
-				return fail("分镜缺少" + promptField)
+				plot, _ := row["plotDescription"].(string)
+				if kind != "video" || !input.CombineVideo || strings.TrimSpace(plot) == "" {
+					return fail("分镜缺少" + promptField)
+				}
 			}
 		}
-		if len(input.Video) > 0 && len(input.Image) == 0 {
+		if wantsVideo && len(input.Image) == 0 {
 			if id, _ := row["imageNodeId"].(string); id != "" {
 				if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
 					return fail("分镜首帧节点已不存在，请先修正绑定")
 				}
-			} else if len(refs) > 0 {
+			} else if len(refs) > 0 && !input.CombineVideo {
 				return fail("此分镜已有角色或素材参考，请先准备首帧图片再制作视频")
 			}
 		}
@@ -216,16 +232,10 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				patch = input.Video
 				promptField, label = "videoMotionPrompt", "视频"
 			}
-			if len(patch) == 0 {
+			if len(patch) == 0 || kind == "video" && input.CombineVideo {
 				continue
 			}
-			descriptor, _ := canvasCapabilityRegistry.Resolve(kind)
 			prompt, _ := row[promptField].(string)
-			metadata := descriptor.Metadata(prompt)
-			metadata["prompt"] = prompt
-			metadata["workflowKind"] = "shot"
-			metadata["shotIndex"] = row["shotNumber"]
-			createdID := newCanvasNodeID()
 			titleTemplate := input.ImageTitle
 			if kind == "video" {
 				titleTemplate = input.VideoTitle
@@ -235,18 +245,9 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 			if kind == "video" {
 				left, width, height = x+imageWidth+80, videoSizes[id][0], videoSizes[id][1]
 			}
-			node := map[string]any{"id": createdID, "type": kind, "title": title, "metadata": metadata,
-				"position": map[string]any{"x": left, "y": 160 + float64(index)*rowStride}, "width": width, "height": height}
-			for name, value := range patch {
-				if name == "title" || name == "content" || name == "prompt" {
-					return fail("生成参数不能覆盖分镜提示词或名称")
-				}
-				if _, exists := descriptor.PatchFields[name]; !exists {
-					return fail("不支持的生成参数: " + name)
-				}
-				if err := descriptor.ApplyPatch(node, map[string]any{name: value}); err != nil {
-					return fail(err.Error())
-				}
+			createdID, metadata, createErr := appendStoryboardMedia(doc, &result, kind, title, prompt, patch, row["shotNumber"], left, 160+float64(index)*rowStride, width, height)
+			if createErr != nil {
+				return fail(createErr.Error())
 			}
 			if kind == "video" {
 				seconds, _ := row["durationSeconds"].(float64)
@@ -260,8 +261,6 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				// Each row owns one first frame, even when the global count is higher.
 				metadata["count"] = float64(1)
 			}
-			doc["nodes"] = append(canvasDocNodes(doc), node)
-			result.Created = append(result.Created, CreatedNode{ID: createdID, Title: title, Type: kind})
 			edges, _, bindErr := bindStoryboardRowOutput(doc, nodeID, row, kind+"NodeId", kind, createdID)
 			if bindErr != nil {
 				return UserDataSummary{}, result, bindErr
@@ -281,6 +280,27 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 		}
 		result.Shots = append(result.Shots, shot)
 	}
+	if input.CombineVideo {
+		clip := combinedStoryboardClip(rows, input.RowIDs, rowReferences, len(input.Video) > 0)
+		if input.ValidateClipDuration != nil {
+			if err := input.ValidateClipDuration(clip.seconds); err != nil {
+				return fail(err.Error())
+			}
+		}
+		first := clip.rows[0]
+		title := clipTitle(input.VideoTitle, first, clip.rows[len(clip.rows)-1])
+		size := videoSizes[input.RowIDs[0]]
+		left, top := x, 160.0
+		if len(input.Image) > 0 {
+			left += imageWidth + 80
+			top += (float64(len(clip.rows)-1)*rowStride + imageHeight - size[1]) / 2
+		}
+		id, metadata, err := appendStoryboardMedia(doc, &result, "video", title, clip.prompt, input.Video, first["shotNumber"], left, top, size[0], size[1])
+		if err != nil {
+			return fail(err.Error())
+		}
+		clip.bind(doc, nodeID, id, metadata, &result)
+	}
 	summary, err := s.saveStoryboardRows(userID, canvasID, doc, storyboard, rows, expectedRevision)
 	if err != nil {
 		return UserDataSummary{}, StoryboardPreparationResult{}, err
@@ -288,10 +308,45 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	return summary, result, nil
 }
 
+func appendStoryboardMedia(doc map[string]any, result *StoryboardPreparationResult, kind, title, prompt string, patch map[string]any, number any, left, top, width, height float64) (string, map[string]any, error) {
+	descriptor, _ := canvasCapabilityRegistry.Resolve(kind)
+	metadata := descriptor.Metadata(prompt)
+	metadata["prompt"] = prompt
+	metadata["workflowKind"] = "shot"
+	metadata["shotIndex"] = number
+	id := newCanvasNodeID()
+	node := map[string]any{"id": id, "type": kind, "title": title, "metadata": metadata,
+		"position": map[string]any{"x": left, "y": top}, "width": width, "height": height}
+	for name, value := range patch {
+		if name == "title" || name == "content" || name == "prompt" {
+			return "", nil, fmt.Errorf("生成参数不能覆盖分镜提示词或名称")
+		}
+		if _, exists := descriptor.PatchFields[name]; !exists {
+			return "", nil, fmt.Errorf("不支持的生成参数: %s", name)
+		}
+		if err := descriptor.ApplyPatch(node, map[string]any{name: value}); err != nil {
+			return "", nil, err
+		}
+	}
+	doc["nodes"] = append(canvasDocNodes(doc), node)
+	result.Created = append(result.Created, CreatedNode{ID: id, Title: title, Type: kind})
+	return id, metadata, nil
+}
+
 // These are the existing storyboard reference sources also used by the UI
 // materializer. Preparation supports image references; unsupported media must
 // be reported before saving rather than silently disappearing from the shot.
 func storyboardPreparationReferences(doc, storyboard, row map[string]any, scriptID string, explicit []string) ([]string, error) {
+	refs := storyboardReferenceIDs(doc, storyboard, row, scriptID, explicit)
+	for _, id := range refs {
+		if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
+			return nil, fmt.Errorf("分镜参考 %s 不可用；批量准备只支持当前画布的图片参考", id)
+		}
+	}
+	return refs, nil
+}
+
+func storyboardReferenceIDs(doc, storyboard, row map[string]any, scriptID string, explicit []string) []string {
 	refs := []string{}
 	seen := map[string]bool{}
 	add := func(value any) {
@@ -303,9 +358,18 @@ func storyboardPreparationReferences(doc, storyboard, row map[string]any, script
 	for _, id := range explicit {
 		add(id)
 	}
+	// Script text is context for the entire board, never an image attachment.
+	// Keep explicit and shot-specific reference validation strict.
+	addContext := func(value any) {
+		id, _ := value.(string)
+		if n := findCanvasNode(doc, id); n != nil && (canvasNodeType(n) == "text" || canvasNodeType(n) == "markdown") {
+			return
+		}
+		add(id)
+	}
 	if items, ok := storyboard["referenceNodeIds"].([]any); ok {
 		for _, id := range items {
-			add(id)
+			addContext(id)
 		}
 	}
 	if items, ok := row["assetBindings"].([]any); ok {
@@ -336,17 +400,19 @@ func storyboardPreparationReferences(doc, storyboard, row map[string]any, script
 	}
 	if edges, ok := doc["connections"].([]any); ok {
 		for _, raw := range edges {
-			if edge, ok := raw.(map[string]any); ok && edge["toNodeId"] == scriptID && edge["toHandleId"] == "row:"+rowIDOf(row) {
+			edge, ok := raw.(map[string]any)
+			if !ok || edge["toNodeId"] != scriptID {
+				continue
+			}
+			handle, _ := edge["toHandleId"].(string)
+			if handle == "row:"+rowIDOf(row) {
 				add(edge["fromNodeId"])
+			} else if handle == "" || handle == "storyboard:context" {
+				addContext(edge["fromNodeId"])
 			}
 		}
 	}
-	for _, id := range refs {
-		if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
-			return nil, fmt.Errorf("分镜参考 %s 不可用；批量准备只支持当前画布的图片参考", id)
-		}
-	}
-	return refs, nil
+	return refs
 }
 
 var storyboardSizePattern = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)[x:]([0-9]+(?:\.[0-9]+)?)`)
@@ -405,10 +471,18 @@ func checkStoryboardTemplateTitles(doc map[string]any, rows []any, input Storybo
 			template, label string
 			patch           map[string]any
 		}{{input.ImageTitle, "首帧", input.Image}, {input.VideoTitle, "视频", input.Video}} {
-			if len(draft.patch) == 0 {
+			var title string
+			if input.CombineVideo && draft.label == "视频" {
+				if id != input.RowIDs[0] {
+					continue
+				}
+				title = clipTitle(draft.template, row, findStoryboardRow(rows, input.RowIDs[len(input.RowIDs)-1]))
+			} else if len(draft.patch) > 0 {
+				title = storyboardDraftTitle(draft.template, row, draft.label)
+			} else {
 				continue
 			}
-			title := NormalizeNodeTitle(storyboardDraftTitle(draft.template, row, draft.label))
+			title = NormalizeNodeTitle(title)
 			batch = append(batch, batchTitle{title, draft.template != ""})
 			counts[title]++
 		}

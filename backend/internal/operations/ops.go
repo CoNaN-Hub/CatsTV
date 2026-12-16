@@ -61,20 +61,20 @@ func RegisterDefaultOps(r *Registry) {
 		Params:  json.RawMessage(`{"type":"object","properties":{"taskId":{"type":"string"}},"required":["taskId"]}`),
 		Handler: opTaskGet})
 	registerTaskWaitOp(r)
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.node.update", Summary: "局部修改节点（省略的字段保持原样）", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.node.update", Summary: "局部改节点，省略不变", Scope: ScopeCanvas,
 		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"nodeId":{"type":"string"},"expectedRevision":{"type":"integer"},"patch":{"type":"object","properties":{"title":{"type":"string"},"prompt":{"type":"string","description":"外部 CLI/MCP 提示词草稿别名"},"content":{"type":"string","description":"文本节点的正文，或下次生成提示词草稿"}}}},"required":["canvasId","nodeId","patch","expectedRevision"]}`),
 		Handler: opCanvasNodeUpdate})
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.nodes.create", Summary: "批量创建画布节点", Scope: ScopeCanvas,
-		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer"},"nodes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"type":{"type":"string"},"prompt":{"type":"string"}},"required":["title","type"]}}},"required":["canvasId","nodes","expectedRevision"]}`),
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.nodes.create", Summary: "批量建节点。type=director 搭建多机位3D场景，首开导演台可编辑。", Scope: ScopeCanvas,
+		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer"},"nodes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"type":{"type":"string"},"prompt":{"type":"string"},"directorPlan":{"type":"object","description":"` + canvas.DirectorPlanDescription + `"}},"required":["title","type"]}}},"required":["canvasId","nodes","expectedRevision"]}`),
 		Handler: opCanvasNodesCreate})
 	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.edge.create", Summary: "连接两个节点", Scope: ScopeCanvas,
 		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"fromNodeId":{"type":"string"},"toNodeId":{"type":"string"},"expectedRevision":{"type":"integer"}},"required":["canvasId","fromNodeId","toNodeId","expectedRevision"]}`),
 		Handler: opCanvasEdgeCreate})
 	// 分镜脚本节点的行级写入：行 ID 与镜号由服务端分配，字段白名单见 canvas.StoryboardRowDraft。
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.script.rows.append", Summary: "向分镜脚本追加分镜行", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.script.rows.append", Summary: "追加分镜，自动分配行ID和镜号", Scope: ScopeCanvas,
 		Params:  storyboardRowsAppendSchema(),
 		Handler: opStoryboardRowsAppend})
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.script.row.update", Summary: "按行 ID 局部更新分镜行（自动同步已绑定且未单独手改的首帧/视频节点草稿）", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.script.row.update", Summary: "按行ID局部改分镜，同步已绑定且未单独手改的首帧/视频草稿。节点ID空串解绑", Scope: ScopeCanvas,
 		Params:  storyboardRowUpdateSchema(),
 		Handler: opStoryboardRowUpdate})
 	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.script.row.remove", Summary: "按行 ID 删除分镜行并重排镜号", Scope: ScopeCanvas,
@@ -620,16 +620,9 @@ func opCanvasNodeUpdate(ctx *Context, params json.RawMessage) (any, error) {
 
 func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 	var args struct {
-		CanvasID         string `json:"canvasId"`
-		ExpectedRevision int64  `json:"expectedRevision"`
-		Nodes            []struct {
-			Title  string `json:"title"`
-			Type   string `json:"type"`
-			Prompt string `json:"prompt"`
-			// Plugin tools pass their node data here; it stays out of the
-			// model-facing schema so the assistant's tool definitions do not grow.
-			PluginData map[string]any `json:"pluginData"`
-		} `json:"nodes"`
+		CanvasID         string             `json:"canvasId"`
+		ExpectedRevision int64              `json:"expectedRevision"`
+		Nodes            []canvas.NodeDraft `json:"nodes"`
 	}
 	if err := decodeParams(params, &args); err != nil {
 		return nil, err
@@ -640,11 +633,7 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 	if len(args.Nodes) == 0 || len(args.Nodes) > 8 {
 		return nil, InvalidArg("invalid_batch", "nodes 必须是 1..8 项的数组")
 	}
-	drafts := make([]canvas.NodeDraft, 0, len(args.Nodes))
-	for _, node := range args.Nodes {
-		drafts = append(drafts, canvas.NodeDraft{Title: node.Title, Type: node.Type, Prompt: node.Prompt, PluginData: node.PluginData})
-	}
-	_, createdNodes, err := ctx.Domain.CreateUserCanvasNodes(ctx.UserID, args.CanvasID, drafts, args.ExpectedRevision)
+	_, createdNodes, err := ctx.Domain.CreateUserCanvasNodes(ctx.UserID, args.CanvasID, args.Nodes, args.ExpectedRevision)
 	if err != nil {
 		return nil, mapDomainError(err)
 	}

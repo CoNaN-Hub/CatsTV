@@ -16,15 +16,48 @@ export function resolveRenderedCanvasConnections(
     selectedNodeIds: ReadonlySet<string>,
     selectedConnectionId: string | null,
 ): CanvasDisplayConnection[] {
-    if (showConnections) return displayConnections;
-    if (selectedNodeIds.size === 0 && !selectedConnectionId) return [];
-    return displayConnections.filter(({ connection, from, to }) => (
+    if (!showConnections && selectedNodeIds.size === 0 && !selectedConnectionId) return [];
+    const visible = showConnections ? displayConnections : displayConnections.filter(({ connection, from, to }) => (
         connection.id === selectedConnectionId
         || selectedNodeIds.has(connection.fromNodeId)
         || selectedNodeIds.has(connection.toNodeId)
         || selectedNodeIds.has(from.id)
         || selectedNodeIds.has(to.id)
     ));
+
+    // 同一对节点的历史逐镜边共用一条可见连线。保留原边，选中时优先展示被选中的那条。
+    const shown = new Map<string, CanvasDisplayConnection>();
+    const hidden = new Set<CanvasDisplayConnection>();
+    for (const edge of visible) {
+        const { from, to, connection } = edge;
+        if (from.type !== CanvasNodeType.Script && to.type !== CanvasNodeType.Script) continue;
+        const key = connection.fromNodeId + "\0" + connection.toNodeId;
+        const previous = shown.get(key);
+        if (!previous) shown.set(key, edge);
+        else if (connection.id === selectedConnectionId) {
+            hidden.add(previous);
+            shown.set(key, edge);
+        } else hidden.add(edge);
+    }
+    return hidden.size ? visible.filter((edge) => !hidden.has(edge)) : visible;
+}
+
+export function disconnectCanvasConnection(nodes: CanvasNodeData[], connections: CanvasConnection[], id: string) {
+    const edge = connections.find((item) => item.id === id);
+    if (!edge) return { nodes, connections };
+    const sheet = nodes.find((node) => node.type === CanvasNodeType.Script && node.id === edge.toNodeId);
+    if (!sheet && !nodes.some((node) => node.type === CanvasNodeType.Script && node.id === edge.fromNodeId)) {
+        return { nodes, connections: connections.filter((item) => item.id !== id) };
+    }
+    const remaining = connections.filter((item) => item.fromNodeId !== edge.fromNodeId || item.toNodeId !== edge.toNodeId);
+    const storyboard = sheet?.metadata?.storyboard;
+    // 删除公共输入时只解绑整表参考。逐镜素材继续由表格里的资产列独立管理。
+    if (!storyboard?.referenceNodeIds?.includes(edge.fromNodeId)) return { nodes, connections: remaining };
+    const referenceNodeIds = storyboard.referenceNodeIds.filter((referenceId) => referenceId !== edge.fromNodeId);
+    return {
+        connections: remaining,
+        nodes: nodes.map((node) => node === sheet ? { ...node, metadata: { ...node.metadata, storyboard: { ...storyboard, referenceNodeIds } } } : node),
+    };
 }
 
 export function canvasConnectionError(config: AiConfig, nodes: CanvasNodeData[], connections: CanvasConnection[], candidate: ConnectionCandidate, options: CanvasConnectionPolicyOptions = {}) {

@@ -397,10 +397,8 @@
     --control-check-fg: #131313;
     --control-switch-checked-bg: #22c55e;
     --control-switch-checked-hover-bg: #4ade80;
-    --control-switch-checked-handle: #071a0f;
     --control-switch-off-bg: #525252;
     --control-switch-off-hover-bg: #686868;
-    --control-switch-off-handle: #f5f5f5;
     --control-disabled-bg: rgba(255, 255, 255, 0.06);
     --control-disabled-fg: rgba(255, 255, 255, 0.38);
 }

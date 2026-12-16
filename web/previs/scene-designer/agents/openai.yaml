@@ -1,0 +1,4 @@
+interface:
+  display_name: "白模场景设计师"
+  short_description: "按剧本和布景清单选景，规划人物通道与承托面，标明缺失资源"
+  default_prompt: "请用 $scene-designer 为这场戏选择可用布景，规划走位空间并找出缺少的道具。"

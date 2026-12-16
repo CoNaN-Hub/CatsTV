@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { storyboardCostTargets } from "../src/lib/canvas/canvas-storyboard-cost";
+import { deriveStoryboardPipelineProgress } from "../src/lib/canvas/canvas-storyboard-progress";
+import { syncBoundStoryboardNodesForRows } from "../src/lib/canvas/canvas-storyboard-materializer";
 import { createCanvasNode, createStoryboardRow } from "../src/lib/canvas/canvas-project-domain";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { defaultConfig, type AiConfig } from "../src/stores/use-config-store";
@@ -50,5 +52,38 @@ describe("storyboardCostTargets", () => {
         const [textToVideo] = storyboardCostTargets(config, "text_to_video", script, rows, nodes, [], "ch::shot-video");
         const [imageToVideo] = storyboardCostTargets(config, "image_to_video", script, rows, nodes, [], "ch::shot-video");
         expect([textToVideo.referenceImages, imageToVideo.referenceImages]).toEqual([0, 1]);
+    });
+
+    test("合拍视频按整段模型、时长和直接连线估算一次，单选组内一行也一样", () => {
+        const combined = createCanvasNode(CanvasNodeType.Video, { x: 0, y: 0 }, { model: "ch::shot-video", seconds: "8", vquality: "1080p" });
+        const shots = [1, 2].map((index) => createStoryboardRow(index, { videoNodeId: combined.id, durationSeconds: 4 }));
+        const sheet = createCanvasNode(CanvasNodeType.Script, { x: 0, y: 0 }, { storyboard: { rows: shots, visibleColumns: [], referenceNodeIds: [] } });
+        const links = [sheet, frame, frame].map((source, id) => ({ id: String(id), fromNodeId: source.id, toNodeId: combined.id }));
+        for (const selection of [shots, [shots[1]]]) {
+            const targets = storyboardCostTargets(config, "image_to_video", sheet, selection, [sheet, frame, combined], links, "other::model");
+            expect(targets).toHaveLength(1);
+            expect(targets[0]).toMatchObject({ modelKey: "ch::shot-video", parameters: { seconds: "8", count: "1" }, referenceImages: 1 });
+        }
+    });
+
+    test("合拍片段只计一次进度和合并素材，其他未绑定的行各占一个任务", () => {
+        const shots = [clip.id, clip.id, "solo", undefined, undefined].map((videoNodeId, index) => createStoryboardRow(index + 1, { videoNodeId }));
+        const sheet = createCanvasNode(CanvasNodeType.Script, { x: 0, y: 0 }, { storyboard: { rows: shots, visibleColumns: [], referenceNodeIds: [] } });
+        const videos = [clip.id, "solo"].map((id) => ({ ...clip, id, metadata: { status: "success" as const, content: id } }));
+        const result = deriveStoryboardPipelineProgress(sheet, [sheet, ...videos], []);
+        expect(result.rows.map((item) => item.videoState)).toEqual(["success", "success", "success", "missing", "missing"]);
+        expect(result.videos).toMatchObject({ total: 4, created: 2, success: 2, incomplete: 2, nodeIds: [clip.id, "solo"] });
+        expect(result.successfulVideoNodeIds).toEqual([clip.id, "solo"]);
+    });
+
+    test("仅剩一行且合拍视频草稿为空时，编辑该行仍不覆盖视频", () => {
+        const shot = createStoryboardRow(1, { videoNodeId: clip.id, videoMotionPrompt: "缓推" });
+        const sheet = createCanvasNode(CanvasNodeType.Script, { x: 0, y: 0 }, { storyboard: { rows: [shot], visibleColumns: [], referenceNodeIds: [] } });
+        const next = [{ ...shot, videoMotionPrompt: "拉远" }];
+        const links = [{ id: "shared", fromNodeId: sheet.id, toNodeId: clip.id, relation: "storyboard-output" as const }];
+        const [, output] = syncBoundStoryboardNodesForRows(sheet, [shot], next, [sheet, clip], links);
+        expect(output).toBe(clip);
+        const [, single] = syncBoundStoryboardNodesForRows(sheet, [shot], next, [sheet, clip], []);
+        expect(single.metadata?.prompt).toBe("拉远");
     });
 });

@@ -1,6 +1,6 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { TransformControls } from "@react-three/drei";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AnimationClip, AnimationMixer, Box3, Bone, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, Texture, TextureLoader, Vector3 } from "three";
 import type { Material } from "three";
 import { GLTFLoader, SkeletonUtils } from "three-stdlib";
@@ -12,6 +12,8 @@ import { recordDirectorDiagnostic } from "@/lib/canvas/director/director-diagnos
 import { DirectorSkeletonHelper } from "@/lib/canvas/director/director-editor-overlays";
 import { applyDirectorRigPose, prepareDirectorPoseRig, restoreDirectorPoseRigRest } from "@/lib/canvas/director/director-pose-rig";
 import { hasDirectorSolvedPose } from "@/lib/canvas/director/director-pose-solving";
+import { dialoguePose, sampleDirectorPerformance } from "@/lib/canvas/director/director-performance";
+import { bindDirectorPerformanceLook } from "@/lib/canvas/director/director-performance-look";
 import { reshapeDirectorQuaterniusActor } from "@/lib/canvas/director/director-quaternius-body";
 import { directorLoadIdentity, directorLoadInitial, reduceDirectorLoad, resolveDirectorDisplay, type DirectorLoadSignal } from "@/lib/canvas/director/director-recovery";
 import { disposeDirectorAdoptionFailure, disposeDirectorHelper, disposeDirectorMaterials, disposeDirectorModelResources, disposeDirectorObject3D, resolveDirectorLoadOwnership } from "@/lib/canvas/director/director-resources";
@@ -25,6 +27,7 @@ import {
     emptyAnimations,
     emptyRestPositions,
     emptyRestRotations,
+    type DirectorCanvasSurfaceProps,
     type DirectorViewportProps,
 } from "./director-viewport-types";
 
@@ -32,12 +35,12 @@ export function resolveDirectorActorVisualUrl(object: DirectorObject): string | 
     return object.url || (object.kind === "actor" ? resolveDirectorBuiltInActorUrl(object.actorPreset) : null);
 }
 
-export function DirectorObjectVisual({ object, selected, selectedBone, showBoneControls, playhead, onSelectBone, onBoneTransform, onActorRigReady, onPoseEvaluated, onLoadStateChange }: { object: DirectorObject; selected: boolean; selectedBone: string | null; showBoneControls: boolean; playhead: number; onSelectBone: (bone: string | null) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onPoseEvaluated?: DirectorViewportProps["onPoseEvaluated"]; onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void }) {
+export function DirectorObjectVisual({ object, selected, selectedBone, showBoneControls, playhead, onSelectBone, onBoneTransform, onActorRigReady, onPoseEvaluated, onLoadStateChange }: { object: DirectorObject; selected: boolean; selectedBone: string | null; showBoneControls: boolean; playhead: number; onSelectBone: (bone: string | null) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onPoseEvaluated?: DirectorViewportProps["onPoseEvaluated"]; onLoadStateChange: DirectorCanvasSurfaceProps["onLoadStateChange"] }) {
     const actorUrl = resolveDirectorActorVisualUrl(object);
     if (object.kind === "actor" && !actorUrl && !object.storageKey) return <DirectorProceduralActor object={object} onPoseEvaluated={onPoseEvaluated} selected={selected} selectedBone={selectedBone} showBoneControls={showBoneControls} playhead={playhead} onSelectBone={onSelectBone} onBoneTransform={onBoneTransform} preset={object.actorPreset ?? "standard_male"} />;
     if (object.kind === "actor" && actorUrl && !object.url && !object.storageKey) return <DirectorModel object={{ ...object, url: actorUrl }} selected={selected} selectedBone={selectedBone} showBoneControls={showBoneControls} playhead={playhead} onSelectBone={onSelectBone} onBoneTransform={onBoneTransform} onActorRigReady={onActorRigReady} onPoseEvaluated={onPoseEvaluated} onLoadStateChange={onLoadStateChange} />;
     if ((object.kind === "model" || object.kind === "actor" || object.primitive === "character") && (object.url || object.storageKey || object.primitive === "character")) return <DirectorModel object={object} selected={selected} selectedBone={selectedBone} showBoneControls={showBoneControls} playhead={playhead} onSelectBone={onSelectBone} onBoneTransform={onBoneTransform} onActorRigReady={onActorRigReady} onPoseEvaluated={onPoseEvaluated} onLoadStateChange={onLoadStateChange} />;
-    if (object.kind === "billboard" && (object.url || object.storageKey)) return <DirectorBillboard object={object} selected={selected} />;
+    if (object.kind === "billboard" && (object.url || object.storageKey)) return <DirectorBillboard object={object} selected={selected} onLoadStateChange={onLoadStateChange} />;
     const material = <meshStandardMaterial color={selected ? "#2f8cff" : object.color} roughness={0.68} metalness={0.05} />;
     return (
         <mesh castShadow={object.castShadow} receiveShadow={object.receiveShadow}>
@@ -133,6 +136,7 @@ export function DirectorModel({ object, selected, selectedBone, showBoneControls
         // render 阶段已由 identity 屏蔽旧资源；这里再清一次作为防御，不作为安全性依据。
         setLoaded(null);
         setLoadPhase("loading");
+        if (loadRef.current.phase !== "loading") onLoadStateChangeRef.current(object.id, "loading", retryLoad);
         const failLoad = () => {
             if (!active || generation !== loadRef.current.generation) return;
             // 只记录稳定码与安全枚举：URL / storageKey / 原始 error 都不落日志。
@@ -214,13 +218,21 @@ export function DirectorModel({ object, selected, selectedBone, showBoneControls
         invalidate();
     }, [invalidate, model, object.castShadow, object.receiveShadow]);
 
-    useEffect(() => {
+    const styled = !object.storageKey && object.kind === "actor" && object.performance?.beats?.length &&
+        (modelUrl === DIRECTOR_QUATERNIUS_FEMALE_URL || modelUrl === DIRECTOR_QUATERNIUS_MALE_URL && (!object.actorPreset || object.actorPreset === "standard_male"));
+    const look = useRef<ReturnType<typeof bindDirectorPerformanceLook>>(null);
+    useLayoutEffect(() => {
         if (!model || (object.kind !== "actor" && object.primitive !== "character")) return;
         updateActorReferenceColor(model, object.color);
+        if (styled) look.current = bindDirectorPerformanceLook(model, modelUrl === DIRECTOR_QUATERNIUS_FEMALE_URL, object.color);
         invalidate();
-    }, [invalidate, model, object.color, object.kind]);
+        return () => {
+            look.current?.dispose();
+            look.current = null;
+        };
+    }, [invalidate, model, object.color, object.kind, object.primitive, modelUrl, styled]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!model || !mixerRef.current) return;
         const mixer = mixerRef.current;
         mixer.stopAllAction();
@@ -232,14 +244,15 @@ export function DirectorModel({ object, selected, selectedBone, showBoneControls
         };
     }, [activeAnimation, model, motion?.loop]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!model || !mixerRef.current) return;
         if (activeAnimation && motion) {
             const localTime = Math.max(0, playhead - motion.start) * motion.playbackRate;
             const clipDuration = motion.duration || activeAnimation.duration;
             mixerRef.current.setTime(motion.loop && clipDuration > 0 ? localTime % clipDuration : localTime);
         }
-        applyDirectorBoneTracks(model, object, playhead, rig, restRotations, restPositions, Boolean(activeAnimation && motion));
+        const performance = applyDirectorBoneTracks(model, object, playhead, rig, restRotations, restPositions, Boolean(activeAnimation && motion));
+        if (performance) look.current?.sample(performance);
         if (selected && onPoseEvaluated && rig) {
             const rotations = Object.fromEntries(Object.entries(rig.boneMap).flatMap(([bone, name]) => {
                 const target = name ? model.getObjectByName(name) : null;
@@ -249,7 +262,7 @@ export function DirectorModel({ object, selected, selectedBone, showBoneControls
         }
         helper?.updateMatrixWorld(true);
         invalidate();
-    }, [activeAnimation, helper, invalidate, model, motion, object.boneOverrides, object.boneTracks, object.pose, object.id, onPoseEvaluated, playhead, restPositions, restRotations, rig, selected]);
+    }, [activeAnimation, helper, invalidate, model, motion, object.boneOverrides, object.boneTracks, object.pose, object.id, object.performance, object.actorPreset, object.color, styled, onPoseEvaluated, playhead, restPositions, restRotations, rig, selected]);
 
     useFrame(() => {
         if (selectedBoneObject && selected) selectedBoneObject.updateMatrixWorld(true);
@@ -258,7 +271,7 @@ export function DirectorModel({ object, selected, selectedBone, showBoneControls
     if (!model) return <DirectorMannequin color={object.color} selected={selected} />;
     return <group onPointerDown={handleModelPointerDown}>
         <primitive object={model} />
-        {selected && showBoneControls && helper ? <primitive object={helper} /> : null}
+        {selected && showBoneControls && helper ? <primitive object={helper} userData={{ directorEditorOnly: true }} /> : null}
         {selected && showBoneControls && rig ? Object.entries(rig.boneMap).filter(([, name]) => Boolean(name)).map(([bone, name]) => {
             const fingerGroup = directorFingerGroup(bone);
             const selectedFingerGroup = directorFingerGroup(selectedBone);
@@ -308,7 +321,7 @@ function BoneController({ bone, selected, dimmed, onSelect }: { bone: Object3D |
     });
     if (!bone) return null;
     const handlePointerDown = (event: ThreeEvent<PointerEvent>) => { event.stopPropagation(); onSelect(); };
-    return <group ref={ref}>
+    return <group ref={ref} userData={{ directorEditorOnly: true }}>
         <mesh ref={visibleRef} onPointerDown={handlePointerDown} frustumCulled={false}>
             <sphereGeometry args={[1, 12, 8]} />
             <meshBasicMaterial color={selected ? "#f0b36a" : "#78a9ff"} depthTest={false} transparent opacity={selected ? 1 : dimmed ? 0.14 : 0.68} />
@@ -427,10 +440,11 @@ export function resolveDirectorActorPoseDeltas(object: DirectorObject): Partial<
 
 export function applyDirectorBoneTracks(model: Object3D, object: DirectorObject, playhead: number, rig: DirectorRig | null, restRotations: Partial<Record<DirectorHumanoidBone, DirectorQuat>>, restPositions: Partial<Record<DirectorHumanoidBone, DirectorVec3>>, hasActiveMotion: boolean) {
     if (!rig) return;
+    const performance = sampleDirectorPerformance(object, playhead);
     if (!hasActiveMotion) {
         prepareDirectorPoseRig(model, rig);
         const pose = object.pose || "stand";
-        const base = hasDirectorSolvedPose(pose) ? { ...object, pose: "stand" as const } : object;
+        const base = hasDirectorSolvedPose(pose) || performance && dialoguePose(pose) ? { ...object, pose: "stand" as const } : object;
         const poseDeltas = resolveDirectorActorPoseDeltas(base);
         for (const [bone, name] of Object.entries(rig.boneMap)) {
             const target = name ? model.getObjectByName(name) : null;
@@ -440,7 +454,7 @@ export function applyDirectorBoneTracks(model: Object3D, object: DirectorObject,
             if (restRotations[key]) target.quaternion.fromArray(restRotations[key]!);
             if (poseDeltas[key]) target.quaternion.multiply(new Quaternion(...poseDeltas[key]!));
         }
-        applyDirectorRigPose(model, rig, pose, playhead);
+        applyDirectorRigPose(model, rig, pose, playhead, performance);
     }
     // Presets and motion form the base. User edits and keyframes apply afterwards,
     // including wrist-only edits which must not disable the whole arm's pose.
@@ -456,22 +470,29 @@ export function applyDirectorBoneTracks(model: Object3D, object: DirectorObject,
         if (rotation) target.quaternion.fromArray(rotation);
     }
     model.updateWorldMatrix(true, true);
+    return performance;
 }
 
-export function DirectorBillboard({ object, selected }: { object: DirectorObject; selected: boolean }) {
+export function DirectorBillboard({ object, selected, onLoadStateChange }: { object: DirectorObject; selected: boolean; onLoadStateChange?: DirectorCanvasSurfaceProps["onLoadStateChange"] }) {
     // 展示状态带 storageKey + url 身份：只有与当前立牌资源匹配才交给 material，
     // 这样换资源的第一次 render 就卸下旧纹理，随后 cleanup 才 dispose。
     const [loaded, setLoaded] = useState<{ identity: string; value: Texture } | null>(null);
     const identity = `${object.storageKey || ""}|${object.url || ""}`;
     const texture = resolveDirectorDisplay(loaded, identity);
     useEffect(() => {
+        if (texture) onLoadStateChange?.(object.id, "ready");
+    }, [object.id, onLoadStateChange, texture]);
+    useEffect(() => {
         let active = true;
         let owned: Texture | null = null;
         setLoaded(null);
         if (!object.storageKey && !object.url) return;
+        onLoadStateChange?.(object.id, "loading");
+        const failLoad = () => { if (active) onLoadStateChange?.(object.id, "error"); };
         void resolveImageUrl(object.storageKey, object.url || "", { cacheMiss: true, renderable: true })
             .then((url) => {
-                if (!active || !url) return;
+                if (!active) return;
+                if (!url) return failLoad();
                 new TextureLoader().load(url, (next) => {
                     // 晚到的回调：本组件已换 URL 或卸载，直接释放这张纹理。
                     if (!active) {
@@ -480,15 +501,16 @@ export function DirectorBillboard({ object, selected }: { object: DirectorObject
                     }
                     owned = next;
                     setLoaded({ identity, value: next });
-                }, undefined, () => active && setLoaded(null));
+                }, undefined, failLoad);
             })
-            .catch(() => active && setLoaded(null));
+            .catch(failLoad);
         return () => {
             active = false;
+            onLoadStateChange?.(object.id, "unmounted");
             owned?.dispose();
             owned = null;
         };
-    }, [identity, object.storageKey, object.url]);
+    }, [identity, object.id, object.storageKey, object.url, onLoadStateChange]);
     return (
         <mesh castShadow={object.castShadow}>
             <planeGeometry args={[1.6, 1]} />

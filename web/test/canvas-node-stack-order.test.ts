@@ -21,7 +21,7 @@ mock.module("@/components/canvas/canvas-frame-node", () => ({
     },
 }));
 mock.module("@/components/canvas/canvas-connections", () => ({
-    ConnectionPath: () => null,
+    CanvasConnectionPaths: () => null,
     canvasConnectionPath: () => ({ pathD: "", startX: 0, startY: 0, endX: 0, endY: 0 }),
 }));
 
@@ -40,7 +40,6 @@ function buildWorldLayerProps(nodes: CanvasNodeData[], nodeStackOrder: string[],
         displayConnections: [],
         selectedConnectionId: null,
         relatedConnectionIds: new Set<string>(),
-        scriptScrollTopById: {},
         connectingParams: null,
         mouseWorld: { x: 0, y: 0 },
         connectionTargetNodeId: null,

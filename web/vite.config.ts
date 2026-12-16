@@ -1,3 +1,4 @@
+import { previsStudio } from "./previs-build";
 import { atelierImagePreview } from "./atelier-image-preview";
 import { previewProxy } from "./preview-owner";
 import { dirname, resolve } from "node:path";
@@ -76,7 +77,7 @@ function licenseNoticesPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => ({
     base: "./",
-    plugins: [atelierImagePreview(webDir), react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
+    plugins: [previsStudio(webDir), atelierImagePreview(webDir), react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __CATSTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),

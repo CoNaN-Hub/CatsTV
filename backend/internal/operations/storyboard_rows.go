@@ -7,12 +7,24 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 )
 
-// storyboardRowFieldSchemas 是分镜行可写字段的白名单（与 canvas.StoryboardRowDraft 一一对应）。
-// append 与 update 的 JSON Schema 共用这份字段表，避免两处定义漂移。
+// 生成、追加和更新共用常用行字段。领域层还接受完整的创作字段。
 var storyboardRowFieldSchemas = map[string]map[string]any{
-	"durationSeconds":       {"type": "number"},
-	"plotDescription":       {"type": "string"},
-	"dialogue":              {"type": "string"},
+	"durationSeconds": {"type": "number"},
+	"plotDescription": {"type": "string"},
+	"dialogue":        {"type": "string"},
+	"shotSize":        {"type": "string"},
+	"camera":          {"type": "string"},
+	"motion":          {"type": "string"},
+	"imageRefs": {
+		"type": "array", "maxItems": 4, "description": "本镜追加的画布参考图",
+		"items": map[string]any{
+			"type": "object", "required": []string{"nodeId", "role"}, "additionalProperties": false,
+			"properties": map[string]any{
+				"nodeId": map[string]any{"type": "string"},
+				"role":   map[string]any{"type": "string", "enum": []string{"character", "environment", "prop", "wardrobe", "style"}},
+			},
+		},
+	},
 	"imageGenerationPrompt": {"type": "string"},
 	"videoMotionPrompt":     {"type": "string"},
 }
@@ -39,9 +51,9 @@ func storyboardRowsAppendSchema() json.RawMessage {
 	return storyboardTargetSchema("rows", map[string]any{
 		"type": "array",
 		"items": map[string]any{
-			"type":        "object",
-			"description": "行ID与镜号由服务端分配",
-			"properties":  storyboardRowFieldSchemas,
+			"type": "object",
+
+			"properties": storyboardRowFieldSchemas,
 		},
 	}, []string{"rows"})
 }
@@ -53,8 +65,8 @@ func storyboardRowUpdateSchema() json.RawMessage {
 			"type": "object",
 			"properties": func() map[string]any {
 				properties := map[string]any{"rowId": map[string]any{"type": "string"},
-					"imageNodeId": map[string]any{"type": "string", "description": "绑定图片节点；空串解绑"},
-					"videoNodeId": map[string]any{"type": "string", "description": "绑定视频节点；空串解绑"},
+					"imageNodeId": map[string]any{"type": "string"},
+					"videoNodeId": map[string]any{"type": "string"},
 				}
 				for name, schema := range storyboardRowFieldSchemas {
 					properties[name] = schema
