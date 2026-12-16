@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
-import { HomeCover, previewPair } from "./home-preview";
+import { HomeCover, folderCovers } from "./home-preview";
 
 type GalleryProps = {
     gallery: RefObject<HTMLDivElement | null>;
@@ -30,7 +30,7 @@ export const blankCanvas = "/canvas?mode=new";
 export function RecentCanvases({ gallery, projects, selected, disabled, onSelect }: GalleryProps) {
     const english = useInterfaceLanguage(state => state.language === "en-US");
     const newCanvas = english ? "New blank canvas" : "新建空白画布";
-    const covers = useMemo(() => projects.map(project => previewPair(project)[0]), [projects]);
+    const covers = useMemo(() => projects.map(folderCovers), [projects]);
     const swipe = useRef<number | null>(null);
     const didSwipe = useRef(false);
     const wheel = useRef({ sum: 0, last: 0 });
@@ -84,7 +84,8 @@ export function RecentCanvases({ gallery, projects, selected, disabled, onSelect
                     tabIndex={position ? -1 : 0} disabled={disabled} style={placement(position)}
                     onClick={() => select(index)}>
                     <span className="catstv-home-folder">
-                        <span className="catstv-home-folder-art"><HomeCover id={project.id} sources={covers[index]} /></span>
+                        <span className="catstv-home-folder-art">{covers[index].map((sources, i) =>
+                            <span key={i}><HomeCover id={project.id} sources={sources} /></span>)}</span>
                     </span>
                 </button>;
             })}

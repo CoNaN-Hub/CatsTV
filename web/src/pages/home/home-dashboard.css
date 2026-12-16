@@ -29,14 +29,14 @@
 }
 
 .catstv-home-scene {
-    --connector: clamp(24px, 5.58cqh, 51px);
+    --connector: clamp(18px, 3.8cqh, 35px);
     --copy-width: min(900px, 90%);
     position: relative;
     display: flex;
     min-height: 100%;
     flex-direction: column;
     align-items: center;
-    padding-block: max(24px, 5.3cqh, 50cqh - 405px) 32px;
+    padding-block: max(24px, 5.3cqh, 50cqh - 349px) 32px;
     overflow: hidden;
     border-radius: 14px;
     background: var(--home-scene);
@@ -62,7 +62,7 @@
 
 .catstv-home-scene::before {
     content: "";
-    opacity: .068;
+    opacity: .085;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.74' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -78,13 +78,13 @@
 
 .catstv-home-hero {
     position: relative;
-    width: min(588px, 85cqw, max(280px, 65cqh));
+    width: min(528px, 85cqw, max(236px, 59cqh));
     aspect-ratio: 16 / 9;
     padding: 1px;
     border-radius: 12px;
     background: var(--home-frame);
     background-image: linear-gradient(135deg, #ffffff32, #ffffff15 45%, #ffffff2b);
-    box-shadow: 0 12px 28px -16px #0009;
+    box-shadow: 0 13px 26px -12px #000b, 0 2px 6px #0003;
     color: inherit;
     transition: box-shadow .3s;
     container-type: inline-size;
@@ -94,7 +94,7 @@
     position: absolute;
     inset: 0 2% auto;
     height: 1px;
-    background: linear-gradient(90deg, transparent, #ffebce88, transparent 36%);
+    background: linear-gradient(90deg, transparent, #ffebce35, transparent 36%);
     background-size: 220% 100%;
     content: "";
     animation: home-gloss 7s ease-in-out infinite alternate;
@@ -120,7 +120,7 @@
     animation: home-reveal .42s var(--home-ease);
 }
 .catstv-home-nodes {
-    width: 26%;
+    width: 21%;
     stroke: currentColor;
     opacity: .32;
 }
@@ -141,7 +141,7 @@
 
 .catstv-home-resume-copy {
     width: var(--copy-width);
-    margin-top: clamp(30px, 7.6cqh, 69px);
+    margin-top: clamp(42px, 8.5cqh, 76px);
     text-align: center;
     animation: home-reveal .36s var(--home-ease);
 }
@@ -199,7 +199,7 @@
 }
 .catstv-home-prompt h1 .catstv-home-kinds { padding: 0; background: none; gap: .14em; }
 .catstv-home-prompt h1 > span:first-child { flex: 0 1 auto; }
-.catstv-home-prompt h1 b { min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
+.catstv-home-prompt h1 b { min-width: 0; overflow: hidden; white-space: nowrap; font-weight: inherit; text-overflow: ellipsis; }
 .catstv-home-prompt h1 i {
     display: block;
     width: 1.18em;
@@ -271,7 +271,7 @@
 }
 @container (max-width: 720px) {
     .catstv-home-prompt h1 { flex-wrap: wrap; text-wrap: wrap; row-gap: 5px; }
-    .catstv-home-prompt h1 > span:first-child { flex: none; }
+    .catstv-home-prompt h1 > span:first-child { max-width: 100%; }
     .catstv-home-prompt h1 b { max-width: 40cqw; }
     .catstv-home-resume-copy { margin-top: 44px; }
 }

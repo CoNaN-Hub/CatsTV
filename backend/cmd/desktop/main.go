@@ -110,6 +110,7 @@ func desktopAppOptions(app *DesktopApp) *options.App {
 		Height:           960,
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 18, A: 255},
 		Mac: &mac.Options{
+			TitleBar:  mac.TitleBarHiddenInset(),
 			OnUrlOpen: app.queueSkillLink,
 			// WKWebView disables element fullscreen by default, including the
 			// video player's fullscreen control.

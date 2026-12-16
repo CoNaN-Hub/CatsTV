@@ -2,8 +2,10 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { makeHorizon } from "./horizon";
 
-export function HomeHorizon({ gallery }: { gallery: RefObject<HTMLDivElement | null> }) {
+export function HomeHorizon({ gallery, selected }: { selected: string; gallery: RefObject<HTMLDivElement | null> }) {
     const canvas = useRef<HTMLCanvasElement>(null);
+    const switchedAt = useRef(-Infinity);
+    useEffect(() => { switchedAt.current = performance.now(); }, [selected]);
     useEffect(() => {
         const surface = canvas.current;
         const rail = gallery.current;
@@ -24,7 +26,9 @@ export function HomeHorizon({ gallery }: { gallery: RefObject<HTMLDivElement | n
                 if (last) time += Math.min(.08, elapsed / 1000);
                 last = now;
                 mouse += (target - mouse) * .08;
-                context.putImageData(render(time, mouse), 0, 0);
+                const age = (now - switchedAt.current - 355) / 160;
+                const pulse = motion.matches ? 0 : Math.exp(-age * age);
+                context.putImageData(render(time, mouse, pulse), 0, 0);
             }
             if (!motion.matches) animation = requestAnimationFrame(draw);
         };
@@ -35,13 +39,14 @@ export function HomeHorizon({ gallery }: { gallery: RefObject<HTMLDivElement | n
         };
         const resize = () => {
             const { width, height, top } = surface.getBoundingClientRect();
-            if (!width || !height) return;
-            // Limit work on ultra-wide monitors. Keep the reflection tied to the folders.
+            if (!width || !height || !rail.offsetHeight) return;
+            // Limit work on ultra-wide monitors. The selected folder always settles at the center of the rail.
             const cell = Math.max(2, width / 900, height / 750);
             surface.width = Math.round(width / cell);
             surface.height = Math.round(height / cell);
-            const scale = Math.min(1, height / 900) * 2 / cell;
-            const line = (rail.getBoundingClientRect().bottom - top) / cell + 6 * scale;
+            const bounds = rail.getBoundingClientRect();
+            const scale = bounds.height / (29 * cell);
+            const line = (bounds.top + bounds.height / 2 - top) / cell;
             render = makeHorizon(surface.width, surface.height, line, scale);
             start();
         };

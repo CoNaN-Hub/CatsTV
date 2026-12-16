@@ -70,18 +70,6 @@
     inset-inline-start: calc(100% + 9px);
     width: 200px;
 }
-.workspace-preference[data-submenu="contact"] .workspace-preference-options {
-    inset-block-start: auto;
-    inset-block-end: -5px;
-}
-.workspace-wechat-qr {
-    display: block;
-    margin: 6px auto;
-    max-width: 100%;
-    height: auto;
-    border-radius: 8px;
-    background: #fff;
-}
 .workspace-preference-options::before {
     content: "";
     position: absolute;

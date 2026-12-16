@@ -1,12 +1,11 @@
 import { Popover } from "antd";
-import { Check, ChevronRight, CircleHelp, Globe, MessagesSquare, Monitor, Moon, Settings, Sun, SunMoon, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, CircleHelp, Globe, Monitor, Moon, Settings, Sun, SunMoon, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { AccountSettingsModal } from "@/components/account-settings/account-settings-modal";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { WorkspaceSidebarSocialLinks } from "./workspace-sidebar-social-links";
 import "./workspace-sidebar-account.css";
 
 const languages = [
@@ -14,7 +13,7 @@ const languages = [
     { value: "en-US", label: "English" },
 ] as const;
 
-type Submenu = "language" | "appearance" | "contact";
+type Submenu = "language" | "appearance";
 type MenuState = { expanded: Submenu | null; setExpanded: React.Dispatch<React.SetStateAction<Submenu | null>> };
 
 function AccountSubmenu({ name, label, icon: Icon, group, expanded, setExpanded, children }: MenuState & {
@@ -112,7 +111,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const focusMenu = useCallback((element: HTMLElement | null) => element?.focus({ preventScroll: true }), []);
     const [menuOpen, setMenuOpen] = useState(false);
     const [expanded, setExpanded] = useState<Submenu | null>(null);
-    const [settings, setSettings] = useState<"general" | "diagnostics" | null>(null);
+    const [settings, setSettings] = useState<"general" | null>(null);
     const preference = useThemeStore((state) => state.preference);
     const setTheme = useThemeStore((state) => state.setTheme);
     const { language, setLanguage } = useInterfaceLanguage();
@@ -147,9 +146,6 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 <button type="button" onClick={() => { closeMenu(); window.dispatchEvent(new Event("catstv:open-guide")); }}>
                     <CircleHelp size={16} aria-hidden /><span>{english ? "Getting started" : "新手引导"}</span>
                 </button>
-                <AccountSubmenu {...menuState} name="contact" label={english ? "Contact us" : "联系我们"} icon={MessagesSquare} group={english ? "Contact options" : "联系方式"}>
-                    <WorkspaceSidebarSocialLinks english={english} onDiagnostics={() => { closeMenu(); setSettings("diagnostics"); }} />
-                </AccountSubmenu>
             </section>}
         >
             <button type="button" ref={triggerRef} className="workspace-profile-trigger" aria-expanded={menuOpen}
