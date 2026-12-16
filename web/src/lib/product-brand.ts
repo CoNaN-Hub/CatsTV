@@ -2,6 +2,11 @@
 export const PRODUCT_NAME = "Cat’s TV";
 export const PRODUCT_SLUG = "cats-tv";
 
+// Keep the build identifier for update checks and release-note lookup.
+export function productVersionLabel(version: string) {
+    return version === "v2.4.2" ? "v1.0.0beta" : version;
+}
+
 // Older catalog responses can refer to the previous host. Keep URLs, package IDs and paths intact.
 export function formatCatalogCopy(text: string, field: "description" | "author" = "description"): string {
     if (field === "author") return /^catstv(?: contributors)?$/i.test(text.trim()) ? "上游项目团队" : text;

@@ -38,6 +38,8 @@ if ($env:OS -ne "Windows_NT") {
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+& python (Join-Path $repoRoot "scripts\privacy-check.py") source
+if ($LASTEXITCODE -ne 0) { throw "Privacy check failed" }
 $desktopDir = Join-Path $repoRoot "backend\cmd\desktop"
 $pluginSourceDir = Join-Path $repoRoot "plugin-packages"
 $binDir = Join-Path $desktopDir "build\bin"

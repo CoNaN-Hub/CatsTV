@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { appChangelogZh } from "@/components/layout/app-changelog.zh";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import { PRODUCT_NAME } from "@/lib/product-brand";
+import { PRODUCT_NAME, productVersionLabel } from "@/lib/product-brand";
 
 export function AppChangelogDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const reducedMotion = useReducedMotion();
@@ -17,7 +17,7 @@ export function AppChangelogDialog({ open, onClose }: { open: boolean; onClose: 
     return (
         <AppModal
             rootClassName="app-spatial-modal app-changelog-modal"
-            title={<div className="app-changelog-heading"><span>{PRODUCT_NAME} 更新日志</span><span className="app-changelog-heading-version">{version}</span></div>}
+            title={<div className="app-changelog-heading"><span>{PRODUCT_NAME} 更新日志</span><span className="app-changelog-heading-version">{productVersionLabel(version)}</span></div>}
             open={open}
             width={680}
             flush
@@ -33,7 +33,7 @@ export function AppChangelogDialog({ open, onClose }: { open: boolean; onClose: 
                 {notes.map((entry, index) => (
                     <details className="app-changelog-release" key={entry.version} open={index === 0 ? true : undefined}>
                         <summary className="app-changelog-release-summary">
-                            <span>{index === 0 ? "本次更新" : entry.version}</span>
+                            <span>{index === 0 ? "本次更新" : productVersionLabel(entry.version)}</span>
                             <ChevronDown className="app-changelog-chevron" aria-hidden="true" />
                         </summary>
                         <ul className="app-changelog-list">

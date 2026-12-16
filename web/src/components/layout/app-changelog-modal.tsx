@@ -1,3 +1,4 @@
+import { productVersionLabel } from "@/lib/product-brand";
 import { Button } from "antd";
 import { ScrollText } from "lucide-react";
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
@@ -24,7 +25,7 @@ type AppChangelogButtonProps = {
 export function formatAppVersionLabel(version: string) {
     const raw = version.trim();
     if (!raw) return "";
-    return `v${raw.replace(/^v/, "")}`;
+    return productVersionLabel(`v${raw.replace(/^v/, "")}`);
 }
 
 export function AppChangelogButton({ appearance = "plain", className, style, showVersion = false, showLabel = false, showIcon = true, labelClassName, versionClassName, icon, label = "更新日志", version, ariaLabel }: AppChangelogButtonProps) {

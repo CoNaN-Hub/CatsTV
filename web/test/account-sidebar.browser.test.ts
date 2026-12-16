@@ -194,11 +194,11 @@ test("local settings retain diagnostics, task sound and changelog without sign-i
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("false");
         await soundSwitch.click();
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("true");
-        expect(await modal.innerText()).toContain(version);
+        expect(await modal.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
         await modal.getByRole("button", { name: /查看更新日志/ }).click();
         const changelogDialog = page.locator(".app-changelog-modal .ant-modal");
         await changelogDialog.waitFor();
-        expect(await changelogDialog.innerText()).toContain(version);
+        expect(await changelogDialog.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
         await changelogDialog.locator(".ant-modal-close").click();
         await changelogDialog.waitFor({ state: "hidden" });
 
