@@ -1,6 +1,6 @@
-// Two passes in thirds of a pixel. All consumers have a short, bounded radius,
-// so a byte per pixel is sufficient even for a full-size 8K document.
-function distanceFromCore(distance: Uint8Array, width: number) {
+// Two passes in thirds of a pixel. Background repair needs a wider band on
+// large images than the small neighbourhood used for speck removal.
+function distanceFromCore(distance: Uint8Array | Uint16Array, width: number) {
     for (let p = 0; p < distance.length; p++) {
         if (!distance[p]) continue;
         const x = p % width;
@@ -106,18 +106,43 @@ export function keyBackdrop(data: Uint8ClampedArray, backdrop: "alpha" | "green"
     return transparent;
 }
 
-// The model sees the full reference and may redraw areas outside the object.
-// Use full replacement through the contour and its immediate rim, then taper
-// the generated opacity to zero so untouched source pixels stay exact.
-export function featherRepair(mask: ImageData, patch: ImageData) {
-    const { width, height } = mask;
-    if (patch.width !== width || patch.height !== height) throw Error("修复蒙版与背景尺寸不一致。");
-    const distance = new Uint8Array(width * height);
-    for (let p = 0; p < distance.length; p++) distance[p] = mask.data[p * 4 + 3] >= 16 ? 0 : 255;
+// Fill gaps bracketed by the same object in both axes (e.g. spokes inside
+// a wheel). Build each envelope separately before merging the repair areas.
+export function addRepairTarget(core: Uint16Array, stride: number, mask: ImageData, left = 0, top = 0) {
+    const { width, height, data } = mask;
+    const first = new Int32Array(width).fill(height);
+    const last = new Int32Array(width).fill(-1);
+    const start = new Int32Array(height).fill(width);
+    const end = new Int32Array(height).fill(-1);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (data[(y * width + x) * 4 + 3] < 16) continue;
+            if (y < first[x]) first[x] = y;
+            last[x] = y;
+            if (x < start[y]) start[y] = x;
+            end[y] = x;
+        }
+    }
+    for (let y = 0; y < height; y++) {
+        const row = (y + top) * stride + left;
+        for (let x = start[y]; x <= end[y]; x++) {
+            if (first[x] <= y && y <= last[x]) core[row + x] = 1;
+        }
+    }
+}
+
+export function featherRepair(mask: ImageData | Uint16Array, patch: ImageData) {
+    const { width, height } = patch;
+    const distance = mask instanceof Uint16Array ? mask : new Uint16Array(width * height);
+    if (!(mask instanceof Uint16Array)) {
+        if (mask.width !== width || mask.height !== height) throw Error("修复蒙版与背景尺寸不一致。");
+        addRepairTarget(distance, width, mask);
+    }
+    for (let p = 0; p < distance.length; p++) distance[p] = distance[p] ? 0 : 65535;
     distanceFromCore(distance, width);
     const short = Math.min(width, height);
-    const grow = Math.max(1, Math.min(8, Math.round(short / 300)));
-    const feather = Math.max(3, Math.min(32, Math.round(short / 80)));
+    const grow = Math.max(1, Math.round(short * 0.02));
+    const feather = Math.max(3, Math.round(short * 0.025));
     for (let p = 0; p < distance.length; p++) {
         const d = distance[p] / 3 - grow;
         if (d <= 0) continue;

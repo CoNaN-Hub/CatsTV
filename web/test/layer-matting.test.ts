@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cleanLayerAlpha, featherRepair, keyBackdrop } from "../src/pages/tools/atelier-native/layer-matting";
+import { addRepairTarget, cleanLayerAlpha, featherRepair, keyBackdrop } from "../src/pages/tools/atelier-native/layer-matting";
 
 function plane(width = 64, height = 48, alpha = 0) {
     const data = new Uint8ClampedArray(width * height * 4);
@@ -14,7 +14,7 @@ function plane(width = 64, height = 48, alpha = 0) {
     };
 }
 
-test("抠补沿目标轮廓过渡，保留轮圈空隙及框内未涉及的原图", () => {
+test("补绘覆盖整个轮圈及细辐条，保留轮廓外未涉及的原图", () => {
     const mask = plane(),
         patch = plane(64, 48, 255);
     for (let y = 8; y < 40; y++) {
@@ -29,9 +29,30 @@ test("抠补沿目标轮廓过渡，保留轮圈空隙及框内未涉及的原�
     expect(patch.get(48, 24)).toBeGreaterThan(patch.get(49, 24));
     expect(patch.get(49, 24)).toBeGreaterThan(0);
     expect(patch.get(50, 24)).toBe(0);
-    expect(patch.get(32, 24)).toBe(0);
+    expect(patch.get(32, 24)).toBe(255);
     expect(patch.get(17, 9)).toBe(0);
     expect(patch.get(0, 0)).toBe(0);
+});
+
+test("独立目标只填各自内部孔隙，错开的远端轮廓不会跨目标连成一片", () => {
+    const core = new Uint16Array(200 * 200);
+    const patch = plane(200, 200, 255);
+    const first = plane(70, 70),
+        second = plane(70, 70);
+    for (let i = 0; i < 70; i++) {
+        first.set(0, i);
+        first.set(i, 0);
+        second.set(69, i);
+        second.set(i, 69);
+    }
+    addRepairTarget(core, 200, first.image, 50, 50);
+    addRepairTarget(core, 200, second.image, 80, 80);
+    featherRepair(core, patch.image);
+    expect(patch.get(100, 100)).toBe(0);
+    expect(patch.get(54, 90)).toBe(255);
+    expect(patch.get(56, 90)).toBeGreaterThan(patch.get(58, 90));
+    expect(patch.get(59, 90)).toBe(0);
+    expect(patch.get(149, 100)).toBe(255);
 });
 
 test("仅补背景的框选兜底也能外扩羽化，叠加多个目标不会重复加深边缘", () => {

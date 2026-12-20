@@ -5,7 +5,7 @@ import { completedLayer, completionPrompt } from "./layer-completion";
 import { extractCharacterMask } from "./character-layers";
 import { parseTargets, pixelBox, type Target } from "./cutout-repair-targets";
 import { canvasPng, createRasterCanvas, type RasterLayer } from "./psd-project";
-import { featherRepair } from "./layer-matting";
+import { addRepairTarget, featherRepair } from "./layer-matting";
 
 type Run = { source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
 export type RepairStep = { mode: "extract" | "complete"; target: Target } | { mode: "background"; targets: Target[] };
@@ -77,22 +77,32 @@ async function background(source: ArtworkSource, frame: Plane, targets: Target[]
     const { width, height } = source;
     const { canvas, context } = createRasterCanvas(width, height);
     const patch = frame.context.getImageData(0, 0, width, height);
+    const core = new Uint16Array(width * height);
     for (const [index, target] of targets.entries()) {
         const box = pixelBox(target.box, width, height);
         const layer = layers[index];
         if (!layer?.image) {
             // A background-only request has no segmentation result to reuse.
-            context.fillRect(box.x, box.y, box.width, box.height);
+            for (let y = box.y; y < box.y + box.height; y++) {
+                core.fill(1, y * width + box.x, y * width + box.x + box.width);
+            }
         } else {
             const part = await createImageBitmap(layer.image);
             try {
                 context.drawImage(part, layer.x, layer.y, layer.width, layer.height);
+                const left = Math.max(0, Math.floor(layer.x)), top = Math.max(0, Math.floor(layer.y));
+                const w = Math.min(width, Math.ceil(layer.x + layer.width)) - left;
+                const h = Math.min(height, Math.ceil(layer.y + layer.height)) - top;
+                if (w > 0 && h > 0) {
+                    addRepairTarget(core, width, context.getImageData(left, top, w, h), left, top);
+                    context.clearRect(left, top, w, h);
+                }
             } finally {
                 part.close();
             }
         }
     }
-    featherRepair(context.getImageData(0, 0, width, height), patch);
+    featherRepair(core, patch);
     for (const target of targets) {
         const box = pixelBox(target.box, width, height);
         let covered = false;
