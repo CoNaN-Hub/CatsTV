@@ -152,6 +152,13 @@ func TestWindowsAgentHostSwapAndRollback(t *testing.T) {
 			if err := WriteWindowsLayout(staged, "NEW"); err != nil {
 				t.Fatal(err)
 			}
+			bridge := filepath.Join("agent-host", "catstv-browser-bridge", "manifest.json")
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(staged, bridge)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(staged, bridge), []byte("bridge"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 			req := HelperRequest{Platform: "windows-amd64", TargetPath: filepath.Join(target, windowsExeName), StagedPath: staged, BackupPath: filepath.Join(root, "backup")}
 			if err := SwapInstall(req); err != nil {
 				t.Fatal(err)
@@ -160,8 +167,14 @@ func TestWindowsAgentHostSwapAndRollback(t *testing.T) {
 			if got, err := os.ReadFile(node); err != nil || string(got) != "NEW" {
 				t.Fatalf("host not replaced: %q %v", got, err)
 			}
+			if got, err := os.ReadFile(filepath.Join(target, bridge)); err != nil || string(got) != "bridge" {
+				t.Fatalf("extension missing after update: %q %v", got, err)
+			}
 			if err := RestoreBackup(req); err != nil {
 				t.Fatal(err)
+			}
+			if pathExists(filepath.Join(target, bridge)) {
+				t.Fatal("new extension survived rollback to a version without a bridge")
 			}
 			if pathExists(req.BackupPath) {
 				t.Fatal("empty Windows backup directory should be removed after clean restore")

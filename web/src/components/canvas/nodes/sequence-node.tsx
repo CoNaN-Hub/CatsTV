@@ -1,3 +1,4 @@
+import { LocalToolInstall } from "@/components/local-tool-install";
 import { computeSnap } from "@/lib/timeline/timeline-snap";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -448,9 +449,11 @@ export function SequenceNodeContent({ node, readOnly }: { node: CanvasNodeData; 
                                                 <Download />
                                                 下载
                                             </button>
-                                            <button disabled={exportingDraft || !clips.length} onClick={exportDraft} title="打包可见轨道、剪辑点和原素材，解压到剪映草稿目录">
-                                                {exportingDraft ? "正在打包…" : "导出剪映草稿"}
-                                            </button>
+                                            <LocalToolInstall id="draft">
+                                                <button disabled={exportingDraft || !clips.length} onClick={exportDraft} title="打包可见轨道、剪辑点和原素材，解压到剪映草稿目录">
+                                                    {exportingDraft ? "正在打包…" : "导出剪映草稿"}
+                                                </button>
+                                            </LocalToolInstall>
                                             <button className="seq-primary" disabled={!clips.length} onClick={() => output()}>
                                                 导出为视频节点
                                             </button>

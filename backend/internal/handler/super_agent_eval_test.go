@@ -25,6 +25,10 @@ func TestSuperAgentLocalEvaluation(t *testing.T) {
 	if os.Getenv("CATSTV_SUPER_AGENT_EVAL") != "1" {
 		t.Skip("opt-in real model evaluation")
 	}
+	if os.Getenv("CATSTV_SUPER_AGENT_EVAL_SCENARIO") == "creative-harness" {
+		runCreativeHarnessEvaluation(t)
+		return
+	}
 	switch os.Getenv("CATSTV_SUPER_AGENT_EVAL_RUNTIME") {
 	case "codex":
 		runCodexEvaluation(t)
@@ -113,8 +117,9 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	fogReview := cli != nil && os.Getenv("CATSTV_SUPER_AGENT_EVAL_FOG_REVIEW") == "1"
-	openReview := cli != nil && os.Getenv("CATSTV_SUPER_AGENT_EVAL_OPEN_REVIEW") == "1"
+	creative := cli != nil && cli.Runtime != ""
+	fogReview := cli != nil && !creative && os.Getenv("CATSTV_SUPER_AGENT_EVAL_FOG_REVIEW") == "1"
+	openReview := cli != nil && !creative && os.Getenv("CATSTV_SUPER_AGENT_EVAL_OPEN_REVIEW") == "1"
 	if fogReview || openReview {
 		dir := t.TempDir()
 		mux.HandleFunc("POST /__eval/fog-review", func(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +160,11 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(canvas)
 	})
-	mux.Handle("/", env.router)
+	if creative {
+		mux.Handle("/", creativeRoutes(env.router))
+	} else {
+		mux.Handle("/", env.router)
+	}
 	backend := httptest.NewServer(mux)
 	t.Cleanup(backend.Close)
 
@@ -196,6 +205,15 @@ func runAgentEvaluation(t *testing.T, fixtureURL string, cli *codexEval) {
 		args = append(args, "--free-local")
 	}
 	cmd := exec.CommandContext(ctx, harborMediaBinary(t, "CATSTV_SUPER_AGENT_EVAL_NODE", "node"), args...)
+	if creative {
+		// The Node runner and host require no user CLI credential or desktop endpoint.
+		cmd.Env = []string{"HOME=" + privateDir, "USERPROFILE=" + privateDir}
+		for _, key := range []string{"PATH", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "SystemRoot"} {
+			if value, ok := os.LookupEnv(key); ok {
+				cmd.Env = append(cmd.Env, key+"="+value)
+			}
+		}
+	}
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -212,6 +230,7 @@ func superAgentEvalCanvasRequest(svc *app.Service, owner, id string, r *http.Req
 	}
 	var edit struct {
 		Create   bool   `json:"create"`
+		Fixture  string `json:"fixture"`
 		NodeID   string `json:"nodeId"`
 		Kind     string `json:"kind"`
 		Content  string `json:"content"`
@@ -220,8 +239,15 @@ func superAgentEvalCanvasRequest(svc *app.Service, owner, id string, r *http.Req
 	if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&edit) != nil {
 		return nil, fmt.Errorf("invalid fixture canvas request")
 	}
+	if edit.Fixture != "" && (!edit.Create || edit.Fixture != "storyboard-40") {
+		return nil, fmt.Errorf("unknown canvas fixture")
+	}
 	if edit.Create {
-		raw, _ := json.Marshal(map[string]any{"id": id, "title": id, "revision": 0, "nodes": []any{}, "connections": []any{}})
+		nodes := []any{}
+		if edit.Fixture == "storyboard-40" {
+			nodes = append(nodes, creativeStoryboard40())
+		}
+		raw, _ := json.Marshal(map[string]any{"id": id, "title": id, "revision": 0, "nodes": nodes, "connections": []any{}})
 		if _, err := svc.UpsertUserCanvasProject(owner, raw); err != nil {
 			return nil, err
 		}

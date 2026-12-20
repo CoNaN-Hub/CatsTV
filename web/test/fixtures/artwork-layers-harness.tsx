@@ -1,0 +1,74 @@
+import { createRoot } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router";
+import { ArtworkLayersTool } from "@/pages/tools/atelier-native/artwork-layers-tool";
+import "@/pages/tools/atelier-native/atelier-native.css";
+import type { AtelierGenerationRequest } from "@/services/tool-generation/bridge";
+
+const input = new URLSearchParams(location.search);
+const pending = new Map<string, AtelierGenerationRequest>();
+const log: string[] = [];
+const model = { id: "fixture", label: "本地样例", supportsImageReference: true, supportsImageLayers: input.has("native"), ratios: [], resolutions: [] };
+export const useEffectiveToolConfig = () => ({});
+export const useToolModels = () => ({ models: [], loading: false });
+export const atelierModelOptions = () => [model];
+
+async function image(base: string, ink?: string) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 24;
+    canvas.height = 16;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = base;
+    context.fillRect(0, 0, 24, 16);
+    if (ink) {
+        context.fillStyle = ink;
+        context.fillRect(4, 2, 8, 10);
+    }
+    return new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)));
+}
+
+export async function submitAtelierGeneration(request: AtelierGenerationRequest, options: { projectId?: string }) {
+    const id = "task-" + pending.size;
+    pending.set(id, request);
+    log.push([options.projectId ?? "upload", request.mode, request.images?.[0].resourceId].join("/"));
+    document.getElementById("calls")!.textContent = log.join(",");
+    return { id };
+}
+export const cancelAtelierGeneration = async () => {};
+export async function readAtelierGeneration(id: string) {
+    const request = pending.get(id)!;
+    const task = { id, mode: request.mode };
+    if (request.mode === "text") return { task, text: JSON.stringify(["红色标志"]) };
+    if (request.options?.imageLayers) return {
+        task, images: [{ blob: await image("blue") }, { blob: await image("transparent", "red") }],
+        imageLayers: [{ imageIndex: 0, type: "background" }, { imageIndex: 1, name: "红色标志" }],
+    };
+    return { task, images: [{ blob: await (request.prompt.includes("蒙版") ? image("black", "white") : image("blue")) }] };
+}
+export const uploadResourceFile = async () => ({ id: "uploaded" });
+export const resourceStorageKey = (id: string) => "resource:" + id;
+export const getResourceBlob = async () => null;
+export const getAtelierInputFile = async () => new File([await image("blue", "red")], "画布.png", { type: "image/png" });
+export const createAtelierResultSaver = () => async (files: File[]) => files.map(file => file.name);
+export const toolCanvasResultPath = (id: string, names: string[]) => "/canvas/" + id + "?files=" + names.join(",");
+export const isWailsNativeShell = () => false;
+export const MAX_OWNED_ARTIFACT_BYTES = 1024 * 1024;
+export const downloadOwnedOrBrowserMedia = async () => {};
+export const saveOwnedNativeArchiveFiles = async () => {};
+export const saveOwnedOrBrowserBlob = async (name: string, blob: Blob) => {
+    const anchor = document.createElement("a");
+    anchor.download = name;
+    anchor.href = URL.createObjectURL(blob);
+    anchor.click();
+    return "saved";
+};
+
+function Harness() {
+    const current = useLocation();
+    return <>
+        <output id="path">{decodeURIComponent(current.pathname + current.search)}</output>
+        <ArtworkLayersTool projectId={input.has("upload") ? undefined : "canvas-A"}
+            initialSource={input.has("upload") ? undefined : { kind: "image", name: "画布.png", url: "", resourceId: "source" }} />
+    </>;
+}
+
+createRoot(document.getElementById("root")!).render(<MemoryRouter><Harness /></MemoryRouter>);

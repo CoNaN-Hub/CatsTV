@@ -159,6 +159,7 @@ export function useAssetsPageController(sourceTab: AssetsTab) {
             signal,
         }),
         enabled: canonicalReads && sessionHydrated && sourceTab !== "templates",
+        ...(debouncedKeyword ? { staleTime: 0 } : {}),
         placeholderData: (previousData) => previousData,
     });
     const builtinCountsQuery = useQuery({

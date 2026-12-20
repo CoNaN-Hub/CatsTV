@@ -1,4 +1,5 @@
 // 操作桥：把已鉴权的共享 ops 能力变成官方 customTools。
+import { modelStages } from './turn-progress.mjs';
 // 画布 scope、operationId 与回合身份只在这里注入；业务规则仍在 Go 操作层。
 // 内置助手对 canvas.node.update 做字段投影：模型只看到 title/content。
 // 遗留 patch.prompt 仍留给 CLI/MCP；模型若编造该字段，在本桥拒绝，避免清空可见草稿。
@@ -60,9 +61,9 @@ export const ASSISTANT_CANVAS_NODE_UPDATE_PATCH = {
   },
 };
 
-// Local inference can prefix its normal envelope with stage-only NDJSON records.
+// Local inference can prefix its normal envelope with stage or answer records.
 // TCP and desktop sockets share framing, including split multi-byte characters.
-async function readInference(body, onActivity) {
+async function readInference(body, { onStage, onPublicUpdate, onAnswerDelta }) {
   const decoder = new TextDecoder();
   let buffer = '', result = '';
   for await (const chunk of body) {
@@ -74,7 +75,9 @@ async function readInference(body, onActivity) {
       if (!line.trim()) continue;
       const packet = JSON.parse(line);
       if (Object.hasOwn(packet, 'code')) result = line;
-      else if (['started', 'reasoning', 'output'].includes(packet.stage)) onActivity(packet.stage);
+      else if (modelStages.has(packet.stage) || packet.stage === 'pulse') onStage?.(packet.stage);
+      else if (typeof packet.publicUpdate === 'string') onPublicUpdate?.(packet.publicUpdate);
+      else if (typeof packet.answerDelta === 'string') onAnswerDelta(packet.answerDelta);
     }
   }
   return (buffer + decoder.decode()).trim() || result;
@@ -412,7 +415,7 @@ export function createOperationBridge({
           const converted = mediaToolResult(descriptor.id === 'canvas.get' ? canvasReadView(data, readView) : canvasWriteView(data, descriptor.id, params), descriptor.id, { ...toolMediaModel, originTurnId:turn.turnId,
             ...(generation.durable ? {nativePartStore} : {}) });
           const evidence = mediaEvidence(data?.result, descriptor.id);
-          const facts = evidence ? undefined : mediaFacts(data?.result, descriptor.id);
+          const facts = evidence ? undefined : mediaFacts(data?.result, descriptor.id, toolMediaModel);
           const { skillId, skillName } = descriptor.id === 'skill.draft' ? data?.result ?? {} : {};
           const skillDraft = typeof skillId === 'string' && skillId && typeof skillName === 'string' && skillName
             ? { skillId, skillName } : undefined;

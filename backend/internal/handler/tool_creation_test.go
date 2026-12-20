@@ -16,9 +16,11 @@ import (
 
 func TestToolCreationRoundTrip(t *testing.T) {
 	var calls atomic.Int32
+	release := make(chan struct{})
 	jobs := localcreation.NewJobs(t.TempDir(), nil, map[string]localcreation.Executor{
 		"codex": func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {
 			calls.Add(1)
+			<-release
 			return localcreation.Result{Text: req.Model + " " + req.Prompt}, nil
 		},
 	})
@@ -54,22 +56,21 @@ func TestToolCreationRoundTrip(t *testing.T) {
 	call("POST", path+"?canvasId=foreign", body, 404)
 	call("POST", path, body, 200)
 	call("POST", path, body, 200)
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		job := call("GET", path, "", 200)
-		if job.State == "completed" && job.Text == "test-model outline" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("unexpected job %+v", job)
-		}
-		time.Sleep(5 * time.Millisecond)
+	if call("GET", path, "", 200).State != "running" {
+		close(release)
+		t.Fatal("expected an active tool job")
+	}
+	time.AfterFunc(80*time.Millisecond, func() { close(release) })
+	job := call("GET", path+"?wait=change", "", 200)
+	if job.State != "completed" || job.Text != "test-model outline" {
+		t.Fatalf("wait did not return the finished tool job: %+v", job)
 	}
 	if calls.Load() != 1 {
 		t.Fatal("duplicate provider submission")
 	}
 	call("GET", path+"?canvasId=mine", "", 404)
+	call("GET", path+"?canvasId=foreign&wait=change", "", 404)
 	call("GET", "edit/jobs/test-tool-12345678", "", 404)
 	owner = "other"
-	call("GET", path, "", 404)
+	call("GET", path+"?wait=change", "", 404)
 }

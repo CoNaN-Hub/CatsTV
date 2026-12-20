@@ -1,3 +1,73 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cat’s TV 浏览器桥接</title><link rel="stylesheet" href="popup.css"></head>
-<body><h1>Cat’s TV 浏览器桥接</h1><p id="connection" role="status">正在检查连接…</p><button id="confirm" hidden>确认连接 Cat’s TV</button><button id="bind" hidden>绑定当前 Google 标签</button><button id="allow-music" hidden>允许自动打开 Flow Music</button><button id="tapnow" hidden>导入 TapNow 技能到 Cat’s TV</button><p id="detail" role="status"></p><script type="module" src="popup.mjs"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cat’s TV 浏览器桥接</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icon48.png" width="28" height="28" alt="">Cat’s TV
+    <span id="connection" role="status">检测中</span>
+    <button id="theme" aria-label="切换浅色模式"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z"/></svg></button>
+  </header>
+  <main>
+    <section id="pairing">
+    <div class="canvas" aria-hidden="true">
+      <svg width="188" height="86" viewBox="0 0 188 86" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+        <path class="wire" d="M57 32C96 32 92 54 131 54"/>
+        <rect class="node" x="3" y="9" width="54" height="46" rx="11"/>
+        <rect class="node" x="131" y="31" width="54" height="46" rx="11"/>
+        <circle cx="57" cy="32" r="3"/><circle cx="131" cy="54" r="3"/>
+        <image href="icon128.png" x="13" y="15" width="34" height="34"/>
+        <g stroke-width="1.6">
+          <rect x="146" y="44" width="24" height="20" rx="4"/>
+          <path d="M146 50h24m-20-3h.3m3 0h.3"/>
+        </g>
+      </svg>
+    </div>
+    <h1 id="heading">正在检查连接</h1>
+    <p id="description"></p>
+    <p id="origin" hidden></p>
+    <button id="confirm" hidden>确认连接 Cat’s TV</button>
+    <button id="retry" hidden>重新检测</button>
+    </section>
+    <div id="workspace" hidden>
+      <nav role="tablist" aria-label="浏览器助手">
+        <button role="tab" id="create" aria-controls="services" aria-selected="true">服务绑定</button>
+        <button role="tab" id="extract" aria-controls="skills" aria-selected="false" tabindex="-1">Skill 提取</button>
+      </nav>
+      <section id="services" role="tabpanel" aria-labelledby="create">
+        <div class="list">
+          <div class="row">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#91afff" stroke="none" d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/></svg>
+            <span>Gemini<small>Gemini 对话页</small></span><button class="bind" id="gemini-web"></button>
+          </div>
+          <div class="row">
+            <svg viewBox="0 0 24 24" aria-hidden="true" color="#edc999"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="M10 9l5 3-5 3z"/></svg>
+            <span>Google Flow<small>Flow 项目页</small></span><button class="bind" id="google-flow"></button>
+          </div>
+          <div class="row">
+            <svg viewBox="0 0 24 24" aria-hidden="true" color="#85d6b5"><path d="M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4"/></svg>
+            <span>Flow Music<small>音乐服务</small></span><button class="bind" id="flow-music"></button>
+          </div>
+        </div>
+        <p id="guide"></p>
+      </section>
+      <section id="skills" role="tabpanel" aria-labelledby="extract" hidden>
+        <div class="source">
+          <small>当前网页</small>
+          <h2 id="site"></h2>
+          <p id="hint"></p>
+          <button id="import-skill" hidden>提取并发送到灵感库</button>
+        </div>
+        <h3>支持的平台</h3>
+        <div id="platforms"></div>
+        <p id="tip">提取后会在本地客户端打开预览，确认后再安装。</p>
+      </section>
+    </div>
+    <p id="detail" role="status"></p>
+  </main>
+  <script type="module" src="popup.mjs"></script>
+</body>
+</html>

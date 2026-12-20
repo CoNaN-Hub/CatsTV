@@ -209,6 +209,7 @@ type PromptEditorSectionProps = {
     prompt: string;
     theme: CanvasTheme;
     videoModeState?: Parameters<typeof VideoReferenceModeSwitch>[0]["state"];
+    linkedImageRole?: Parameters<typeof ConnectedReferenceShelf>[0]["linkedImageRole"];
     resolvedMentionReferences: CanvasResourceReference[];
     referenceCheck: ReturnType<typeof useCanvasReferenceCheck>;
     expandedPromptOpen: boolean;
@@ -251,6 +252,7 @@ export function CanvasNodePromptEditorSection({
     prompt,
     theme,
     videoModeState,
+    linkedImageRole,
     resolvedMentionReferences,
     referenceCheck,
     expandedPromptOpen,
@@ -286,6 +288,7 @@ export function CanvasNodePromptEditorSection({
                     references={resolvedMentionReferences}
                     theme={theme}
                     videoModeState={videoModeState}
+                    linkedImageRole={linkedImageRole}
                     onInsert={onInsertReference}
                     onRemove={(reference) => onRemoveReference?.(node.id, reference)}
                     onReorder={onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}

@@ -65,6 +65,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
     const [desktopDockLabels, setDesktopDockLabels] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1024);
     const [tab, setTab] = useState<TrayTab>(() => showLibrary ? "library" : "canvas");
     const [keyword, setKeyword] = useState("");
+    const searchLabel = showLibrary && tab === "library" ? "搜索资产" : "搜索当前画布图片";
     const [trayHeight, setTrayHeight] = useState(() => clampTrayHeight(TRAY_DEFAULT_HEIGHT));
     const panelRef = useRef<HTMLElement>(null);
     const resizeRef = useRef<ResizeSession | null>(null);
@@ -220,12 +221,12 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
 
                         <div className={cn("relative grid gap-1 rounded-[var(--r-lg)] p-0.5", showLibrary ? "grid-cols-2" : "grid-cols-1")} style={{ background: theme.spatial.surface }}>
                             {showLibrary ? <TrayTabButton active={tab === "library"} label={`个人资产库 ${libraryAssets.length}`} theme={theme} onClick={() => setTab("library")} /> : null}
-                            <TrayTabButton active={tab === "canvas"} label={`当前画布 ${canvasImages.length}`} theme={theme} onClick={() => setTab("canvas")} />
+                            <TrayTabButton active={tab === "canvas"} label={`当前画布图片 ${canvasImages.length}`} theme={theme} onClick={() => setTab("canvas")} />
                         </div>
 
                         <label className="mt-2 flex h-8 items-center gap-1.5 rounded-[11px] px-2.5 focus-within:ring-2" style={{ background: theme.spatial.surface }}>
                             <Search className="size-3.5 shrink-0" style={{ color: theme.node.muted }} />
-                            <input type="search" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索资产..." className="min-w-0 flex-1 bg-transparent text-[var(--fs-tiny)] outline-none placeholder:opacity-55" aria-label="搜索资产" />
+                            <input type="search" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={searchLabel} className="min-w-0 flex-1 bg-transparent text-[var(--fs-tiny)] outline-none placeholder:opacity-55" aria-label={searchLabel} />
                             {keyword ? <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full opacity-55 hover:opacity-100" onClick={() => setKeyword("")} aria-label="清空搜索"><X className="size-3" /></button> : null}
                         </label>
 

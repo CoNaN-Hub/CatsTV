@@ -16,6 +16,8 @@ import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
 import { resolveGoalTeamLimits } from './goal-workers.mjs';
 import { GOAL_SPECIALIST_TOOL_STEPS } from './goal-specialist.mjs';
 import { dispatchLocalModel } from './local-model.mjs';
+import { localModelCapabilities } from './local-model-protocol.mjs';
+import { reportProgress } from './turn-progress.mjs';
 
 const PROVIDER_ID = 'catstv';
 
@@ -104,6 +106,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
   const { baseUrl, isRaw } = parseHostBaseUrlEnv(env.CATSTV_AGENT_BASE_URL || '');
   const apiKey = env.CATSTV_AGENT_API_KEY || '';
   const localRuntime = env.CATSTV_AGENT_LOCAL_RUNTIME || '';
+  const localProfile = localModelCapabilities(localRuntime);
   const localThinking = env.CATSTV_AGENT_LOCAL_THINKING || '';
   const reviewerModelId = (env.CATSTV_AGENT_GOAL_REVIEWER_MODEL || '').trim();
   // The SDK includes thinking tokens in the model's output ceiling.
@@ -145,9 +148,14 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     try {
       runtime = await ModelRuntime.create({ authPath: path.join(agentDir, 'auth.json'), modelsPath: null, refreshOnCreate: false });
       const registration = providerRegistration({ api, baseUrl, modelId, maxTokens, contextWindow });
-      if (localRuntime === 'codex') registration.models[0].input = ['text', 'image'];
       if (reviewerModelId && reviewerModelId !== modelId) {
         registration.models.push(...providerRegistration({ api, baseUrl, modelId: reviewerModelId, maxTokens, contextWindow }).models);
+      }
+      if (localProfile) {
+        for (const registered of registration.models) {
+          registered.localRuntime = localRuntime;
+          registered.input = localProfile.images ? ['text', 'image'] : ['text'];
+        }
       }
       runtime.registerProvider(PROVIDER_ID, registration);
       model = runtime.getModel(PROVIDER_ID, modelId);
@@ -166,10 +174,18 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     const { budget } = entry;
     const goal = scope === 'goal' || turnBudgetContext.getStore() === budget.goal;
     const active = goal ? budget.goal : budget;
-    if (!goal && localRuntime === 'codex') {
+    if (!goal && localProfile?.live) {
       const turnId = entry.turn.turnId;
+      const isCurrent = () => turnId && entry.turnProjectionTurnId === turnId && budget === entry.budget && !entry.generation?.aborted;
+      active.onPublicUpdate = localProfile.publicUpdates && entry.superAgent && !entry.input?.goalSummaryId
+        ? text => { if (isCurrent()) reportProgress(entry, { type: 'update', text }); }
+        : undefined;
+      active.onPromptPreview = active.onPublicUpdate && (draft => {
+        if (isCurrent()) reportProgress(entry, { type: 'draft_prompt', ...draft });
+      });
       active.onActivity = stage => {
-        if (!turnId || entry.turnProjectionTurnId !== turnId || budget !== entry.budget || entry.generation?.aborted) return;
+        if (!isCurrent()) return;
+        if (stage === 'pulse') return reportProgress(entry, { type: 'pulse' });
         budget.modelStages ??= [];
         if (budget.modelStages.at(-1)?.stage !== stage) {
           budget.modelStages.push({ stage, at: Date.now() });
@@ -178,6 +194,7 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         const event = { type: 'lifecycle', phase: 'model', stage };
         entry.lifecycle = event;
         for (const listener of entry.listeners || []) listener(event);
+        reportProgress(entry, event);
       };
     }
     Object.assign(active, { sessionId: entry.sessionId, nativeHistory: entry.nativeHistory, generation: entry.generation,
@@ -187,6 +204,8 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         ? entry.input?.userText : undefined });
     if (goal) {
       active.localRuntime = localRuntime;
+      active.localReviewerModel = localProfile?.history && entry.reviewerModelRef?.provider === PROVIDER_ID &&
+        entry.reviewerModelRef.modelId === reviewerModelId ? reviewerModelId : undefined;
       active.sharedRemaining = sharedRemaining;
       active.unpinnedSignatures = budget.unpinnedSignatures;
     }
@@ -241,15 +260,19 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
     let parsed;
     try { parsed = new URL(resolvedRaw); } catch { parsed = null; }
     if (!baseOrigin || parsed?.origin !== baseOrigin) return realFetch(input, options);
+    const localRequest = localRuntime && parsed.hostname === 'catstv-local-model.invalid';
     const budget = turnBudgetContext.getStore();
     let mediaKind = '素材';
     let requestModel = null;
     const goalMediaReview = Boolean(budget?.goalMediaReceipts?.length);
     let completeVegaMedia = false;
     try {
-      if (options.body) {
+      // The browser receives only the original composer text. Historical
+      // references from another model must not cause local reads or rehydration.
+      if (options.body && !(localRequest && localProfile?.history === false)) {
         const payload = JSON.parse(options.body);
-        const mediaOptions = { api, modelId: payload.model || modelId, nativePartStore, unpinnedSignatures: budget?.unpinnedSignatures };
+        const mediaOptions = { api, modelId: payload.model || modelId, localRuntime, nativePartStore,
+          unpinnedSignatures: budget?.unpinnedSignatures };
         for (const source of trustedMediaSources(payload, mediaOptions)) {
           mediaKind = source.mediaKind;
           const actual = await authorizeMedia(source, budget, options.signal);
@@ -294,8 +317,9 @@ export function createModelDispatch({ dataDir, runId, modelId, api, ops, nativeP
         model: requestModel || modelId, turnId: budget?.turnId, canvasId: budget?.canvasId, sessionId: budget?.sessionId,
         requestId: budget?.requestId, ...(retryAttempt ? { retryAttempt, retryFromStatus: 503 } : {}) };
       diagnostics.record(lastOutbound);
-      if (localRuntime && parsed.hostname === 'catstv-local-model.invalid') {
-        return dispatchLocalModel({ body: options.body, ops, runtime: localRuntime, model: modelId,
+      if (localRequest) {
+        const expected = requestModel && requestModel === budget?.localReviewerModel ? reviewerModelId : modelId;
+        return dispatchLocalModel({ body: options.body, ops, runtime: localRuntime, model: expected,
           thinkingLevel: localThinking, budget, signal });
       }
       if (completeVegaMedia) return fetchVegaMediaCompletion(input, options, realFetch);

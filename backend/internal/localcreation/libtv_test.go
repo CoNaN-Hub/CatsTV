@@ -130,7 +130,7 @@ case "$1:$2" in
             audio) printf '{"nodeType":"audio","matches":[{"modelName":"Test Music","modelKey":"music-model","audioTools":["music"]}]}\n';;
             *) exit 1;;
         esac;;
-    model:music-model) printf '{"modelName":"Test Music","modelKey":"music-model","modality":"audio","schema":{"properties":{"instrumental":{"default":1}}}}\n';;
+    model:music-model) printf '{"modelName":"Test Music","modelKey":"music-model","modality":"audio","schema":{"properties":{"instrumental":{"default":1,"enum":[{"value":0,"displayName":"关闭"},{"value":1,"displayName":"开启"}]},"speed":{"default":1,"min":0.5,"max":2,"step":0.01},"formats":{"enum":["flac","wav"]}}}}\n';;
     model:'Test Image'|model:image-model) printf '{"modelName":"image-model","modelKey":"image-model","modality":"image","schema":{"properties":{"count":[1,2,4],"ratio":{"enum":["1:1"]},"quality":{"enum":["2K"]}}}}\n';;
     model:'Test Video'|model:video-model) printf '{"modelName":"video-model","modelKey":"video-model","modality":"video","schema":{"properties":{"count":[1],"ratio":{"enum":["16:9"]},"resolution":{"enum":[{"value":"720p","displayName":"720P"}]},"duration":{"min":4,"max":15}}}}\n';;
     project:create)
@@ -167,4 +167,23 @@ esac
 		t.Fatal(err)
 	}
 	return log
+}
+
+func TestLibTVCLIHonorsOnlyDeclaredCreativeChoices(t *testing.T) {
+	installFakeLibTV(t)
+	cli, err := findLibTV(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := Request{Kind: "audio", Model: "Test Music", ModelParams: map[string]string{"instrumental": "0", "formats": "wav", "speed": "1.25"}}
+	args, err := cli.settings(t.Context(), request)
+	if err != nil || !slices.Contains(args, "instrumental=0") || !slices.Contains(args, "formats=wav") || !slices.Contains(args, "speed=1.25") {
+		t.Errorf("audio settings %v %v", args, err)
+	}
+	for _, bad := range []map[string]string{{"speed": "1.234"}, {"speed": "10"}, {"instrumental": "2"}, {"formats": "invalid"}, {"project_id": "foo"}, {"voiceCard": "x"}} {
+		request.ModelParams = bad
+		if _, err := cli.settings(t.Context(), request); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
 }

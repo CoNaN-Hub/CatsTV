@@ -197,9 +197,10 @@ export function vendorPresets(protocols: ModelProtocolDefinition[]): VendorPrese
 
 // 只精简新增连接的快捷入口。协议目录和用户已保存的连接仍可正常使用。
 const featuredVendors = new Set(["deepseek", "zhipu", "minimax", "xai", "openrouter"]);
+export const ollamaPreset: VendorPreset = { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", protocol: "chat-completion" };
 const compatibleShortcuts: VendorPreset[] = [
     { id: "minimax", label: "MiniMax", baseUrl: "https://api.minimax.cn/v1", protocol: "chat-completion" },
-    { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", protocol: "chat-completion" },
+    ollamaPreset,
 ];
 
 export function isLocalVendor(preset: VendorPreset) {

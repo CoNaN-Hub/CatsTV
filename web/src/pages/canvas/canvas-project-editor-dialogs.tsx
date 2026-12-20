@@ -217,7 +217,10 @@ export function CanvasProjectEditorDialogs({
             ) : null}
             {dialogs.generationHistoryOpen ? (
                 <Suspense fallback={null}>
-                    <CanvasGenerationHistoryPicker projectId={projectId} open onClose={() => dialogs.setGenerationHistoryOpen(false)} onSelect={task => void generation.insertGenerationHistoryTask(task)} />
+                    <CanvasGenerationHistoryPicker projectId={projectId} open nodes={nodes}
+                        onClose={() => dialogs.setGenerationHistoryOpen(false)}
+                        onLocate={nodeId => { onSearchFocusNode(nodeId); onOpenNodePromptPanel?.(nodeId); }}
+                        onSelect={task => void generation.insertGenerationHistoryTask(task)} />
                 </Suspense>
             ) : null}
             {dialogs.libTVImportOpen ? (

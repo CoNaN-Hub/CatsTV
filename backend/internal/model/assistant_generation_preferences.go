@@ -43,7 +43,7 @@ func (p AssistantMediaPreference) IsNative(kind string) bool {
 			return true
 		}
 		return kind == "image" || kind == "video" || kind == "audio"
-	case "local-dreamina", "local-lovart", "local-gemini-web":
+	case "local-pippit", "local-dreamina", "local-lovart", "local-gemini-web":
 		return kind == "image" || kind == "video"
 	}
 	return false

@@ -2,6 +2,7 @@
 // 执行运行时只有 durable-session-owner.mjs 一套；旧 JSONL 会话只读历史在 session-owner.mjs。
 // 画布操作桥在 operation-bridge.mjs。
 import http from 'node:http';
+import { createTurnProgress, reportProgress } from './turn-progress.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -10,10 +11,12 @@ import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, isCorruptSessionArtifactError, isDurableSessionId, publicDurableTurn, TRANSIENT_UNRESUMABLE_REASONS } from './durable-session-owner.mjs';
 import { createDurableTurnProjection } from './durable-turn-projection.mjs';
 import { turnContextPrefix, unflushedSessionHistory, toolCallCapabilityContext } from './canvas-turn.mjs';
+import { localModelCapabilities } from './local-model-protocol.mjs';
 import { createModelDispatch } from './model-dispatch.mjs';
 import { createOperationBridge } from './operation-bridge.mjs';
 import { createLegacyHistory } from './session-owner.mjs';
 import { attachmentContent, mediaCapabilityContext } from './media-content.mjs';
+import { createNativeReview, nativeReviewBody } from './native-review.mjs';
 import { createNativePartStore } from './native-part-store.mjs';
 import { createPluginPackageController } from './plugin-packages.mjs';
 import { GOAL_DELIVERY_TOOL } from './goal-delivery.mjs';
@@ -47,6 +50,9 @@ const MODEL_ID = (process.env.CATSTV_AGENT_MODEL || '').trim();
 import { agentApi } from './openai-route.mjs';
 const MODEL_API = agentApi((process.env.CATSTV_AGENT_API || 'openai-completions').trim(),
   process.env.CATSTV_AGENT_BASE_URL?.trim(), MODEL_ID);
+const mediaModel = { api: MODEL_API, modelId: MODEL_ID, localRuntime: process.env.CATSTV_AGENT_LOCAL_RUNTIME };
+const capabilities = localModelCapabilities(mediaModel.localRuntime)?.guidance ??
+  [mediaCapabilityContext(mediaModel),toolCallCapabilityContext(mediaModel)].join('\n');
 const READ_ONLY_MODE = process.env.CATSTV_AGENT_READ_ONLY === '1';
 
 for (const [name, value] of Object.entries({ CATSTV_AGENT_HOST_TOKEN: HOST_TOKEN,
@@ -61,7 +67,6 @@ fs.mkdirSync(WORKSPACE_ROOT, { recursive: true });
 
 const turnBudgetContext = new AsyncLocalStorage();
 const nativePartStore = createNativePartStore({ directory: path.join(DATA_DIR, 'native-parts') });
-
 const ops = createOperationBridge({
   opsUrl: OPS_URL,
   opsPipe: OPS_PIPE,
@@ -69,7 +74,7 @@ const ops = createOperationBridge({
   desktopToken: DESKTOP_TOKEN,
   readOnly: READ_ONLY_MODE,
   turnBudgetContext,
-  mediaModel: { api: MODEL_API, modelId: MODEL_ID },
+  mediaModel,
   nativePartStore,
 });
 
@@ -108,7 +113,6 @@ const pluginController = createPluginPackageController({
     });
   },
 });
-
 const durable = createDurableSessionStore({
   // The SDK requires a numeric timer. Local execution uses the workspace policy instead.
   ...(process.env.CATSTV_AGENT_LOCAL_RUNTIME ? { settings: { stream: { timeoutMs: 2_147_483_647, maxRetries: 0 } } } : {}),
@@ -119,6 +123,7 @@ const durable = createDurableSessionStore({
   getModelRef: modelDispatch.getModelRef,
   goalProjects: goalRuntime?.projects,
   authorizeContinuation: ({id,turnId,sessionId}) => ops.opsRequest('POST',`/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`,{turnId,sessionId}),
+  nativeReviewRuntime: createNativeReview(mediaModel, ops.opsRequest, process.env.CATSTV_AGENT_BASE_URL),
   readGoalMedia: ({ turnId, sourceTurnId, canvasId, signal }) => ops.opsRequest('GET',
     `/assistant/runtime/turns/${encodeURIComponent(turnId)}/production-status?${new URLSearchParams({ sourceTurnId, canvasId })}`, undefined, signal, turnId),
   checkGoalRender: ({ turnId, signal, ...body }) =>
@@ -152,14 +157,13 @@ const durable = createDurableSessionStore({
     return state;
   },
   async completeTurn({ turnId, record }) {
-    await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {});
+    await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, nativeReviewBody(turnId,record));
     if (record?.goalSummaryId && goalRuntime && !await goalRuntime.publish(record)) {
       record.goalSummaryDiscarded = true;
     }
   },
   runWithBudget: modelDispatch.runWithBudget,
 });
-
 function currentId(canvasId) {
   return durable.readSafeCurrentPointer(canvasId);
 }
@@ -182,6 +186,8 @@ function emitDurable(entry, event) {
   if (event.type === 'plan') entry.livePlan = event.plan;
   const projected = entry.turnProjection.accept(event);
   for (const payload of [...projected, ...events]) for (const listener of entry.listeners || []) listener(payload);
+  // Replaying a snapshot does not mean any new work occurred.
+  if (event.type !== 'snapshot') for (const payload of events) reportProgress(entry, payload);
 }
 function followDurable(entry, submission) {
   if (!entry.running) {
@@ -190,6 +196,8 @@ function followDurable(entry, submission) {
     entry.lifecycle = null;
     entry.turnProjection = createDurableTurnProjection();
     entry.turnProjectionTurnId = observedTurnId;
+    entry.progress = entry.superAgent && entry.input?.turnId === observedTurnId && !entry.input.goalSummaryId
+      ? createTurnProgress(Date.parse(entry.input.createdAt) || Date.now(), entry.turn, entry.input.creativeReview) : null;
     entry.livePlan = entry.turn.plan ?? null;
     const ready = Promise.withResolvers();
     entry.turnProjectionReady = ready.promise;
@@ -201,6 +209,7 @@ function followDurable(entry, submission) {
         ready.resolve();
         entry.running=null;
         entry.lifecycle=null;
+        entry.progress=null;
         if (entry.turnProjectionTurnId === observedTurnId) entry.turnProjectionTurnId = null;
       });
     // Observers may disconnect; the official task and its completion persist.
@@ -457,6 +466,7 @@ const server = http.createServer(async (req, res) => {
         }
         const ownsProjection = Boolean(isMounted && value.active && !value.active.goalSummaryId && entry.turnProjectionTurnId && value.active.turnId === entry.turnProjectionTurnId);
         if (ownsProjection && entry.lifecycle) value.active.lifecycle = entry.lifecycle;
+        if (ownsProjection && entry.progress) value.active.progress = entry.progress.snapshot();
         if (ownsProjection && entry.turnProjection?.initialized) value.active.streamed = entry.turnProjection.text;
         // 重开面板时正在进行的这一轮也要能看到已收到的思考，与实时流同形。
         // 投影初始化之后思考是权威值：清空后必须写空数组，轮询才能撤掉上一次读到的旧思考；
@@ -618,7 +628,7 @@ const server = http.createServer(async (req, res) => {
             const wakeText = `<canvas_event kind="${cleanKind}">\n${message}\n</canvas_event>`;
             const content = [{
               type: 'text',
-              text: `${turnContextPrefix({ canvasId })}\n${mediaCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${toolCallCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${wakeText}`,
+              text: `${turnContextPrefix({ canvasId })}\n${capabilities}\n${wakeText}`,
             }];
             const submission = await durable.submit(entry, {
               turnId,
@@ -693,7 +703,7 @@ const server = http.createServer(async (req, res) => {
       delete body.deliveredNodes;
       delete body.nextStep;
       const content = await attachmentContent(body,turnId,ops.opsRequest);
-      content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${toolCallCapabilityContext({ api: MODEL_API, modelId: MODEL_ID })}\n${content[0].text}`;
+      content[0].text = `${turnContextPrefix(body)}\n${capabilities}\n${content[0].text}`;
       let result = null;
       const submission = await durable.submit(
         entry,
@@ -716,6 +726,8 @@ const server = http.createServer(async (req, res) => {
       if (entry.turnProjection.reasoning.length) listener({ type: 'reasoning_snapshot', segments: entry.turnProjection.reasoning });
       listener({ type: 'plan', plan: entry.livePlan });
       if (entry.lifecycle) listener(entry.lifecycle);
+      const progress = entry.progress?.snapshot();
+      if (progress) listener({ type: 'progress', progress });
       try {
         const record = await result;
         if (!res.destroyed) { sendLine(res,{...publicDurableTurn(record),type:'turn_end',persistence:entry.persistence,sessionId:entry.sessionId}); res.end(); }

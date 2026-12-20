@@ -54,7 +54,7 @@ export function placeEditResults(source: CanvasNodeData, nodes: CanvasNodeData[]
             generatedFromNodeId: source.id,
             imageEditJobId: jobId,
             imageOperation: { request: edit, sourceKey: source.metadata?.storageKey, part: i + 1, total: images.length },
-            model: engines[edit.engine] || edit.engine,
+            model: edit.route?.label || engines[edit.engine] || edit.engine,
             prompt:
                 edit.prompt ||
                 edit.marks

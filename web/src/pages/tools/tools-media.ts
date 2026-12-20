@@ -1,8 +1,8 @@
 import { CANVAS_GRID_SPLIT_MAX, isValidGridSplit } from "@/lib/canvas/canvas-grid-split";
 import { cropDataUrl, MAX_UPSCALE_LONG_EDGE, splitDataUrl, upscaleDataUrl, type ImageCropRect } from "@/lib/canvas/canvas-image-data";
-import { captureVideoFrames, videoFrameFetchCredentials } from "@/lib/canvas/canvas-video-frame";
+import { captureVideoFrames } from "@/lib/canvas/canvas-video-frame";
 import { getResourcePlaybackBlob, ownedResourceIdFromMediaRef, resourceStorageKey } from "@/services/api/resources";
-import { getCachedResourceBlob } from "@/services/resource-blob-cache";
+import { readToolSource } from "./read-tool-source";
 import { MAX_TOOL_VIDEO_FRAMES } from "./video-frame-selection";
 
 export type ToolKind = "image-crop" | "image-resize" | "image-grid" | "video-frame" | "video-separate";
@@ -28,21 +28,6 @@ export type ToolOptions = {
 };
 
 export type ToolResult = { file: File; kind: "image" | "video" | "audio" };
-
-async function readSource(input: ToolInput, storageKey: string) {
-    if (storageKey) {
-        const resource = await getCachedResourceBlob(storageKey);
-        if (resource?.size) return resource;
-        throw new Error("无法读取素材原件，请重新选择素材");
-    }
-    const response = await fetch(input.url, { credentials: videoFrameFetchCredentials(input.url) }).catch(() => {
-        throw new Error("无法读取媒体文件，请重新选择素材");
-    });
-    if (!response.ok) throw new Error(`媒体读取失败（HTTP ${response.status}）`);
-    const blob = await response.blob();
-    if (!blob.size) throw new Error("媒体文件为空，请重新选择素材");
-    return blob;
-}
 
 function fileResult(blob: Blob, name: string, kind: ToolResult["kind"]): ToolResult {
     return { file: new File([blob], name, { type: blob.type }), kind };
@@ -119,7 +104,7 @@ export async function runMediaTool(tool: ToolKind, input: ToolInput, options: To
     const storageKey = id ? resourceStorageKey(id) : "";
     const name = input.name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim() || (expectedKind === "image" ? "图片" : "视频");
     onProgress?.("正在读取素材");
-    const blob = await readSource(input, storageKey);
+    const blob = await readToolSource(input, storageKey);
     if (tool === "video-frame") {
         onProgress?.("正在定位视频画面");
         const { frames, failures } = await captureFrames(blob, storageKey, options.frameTimesMs ?? [Math.round(options.seconds * 1000)]);

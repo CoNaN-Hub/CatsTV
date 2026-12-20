@@ -10,6 +10,7 @@ import { CanvasVariants } from "./canvas-variants";
 import { CanvasHistoryStackBadge } from "./canvas-node-history-stack";
 import { resolveCanvasNodeImageHistory, stepCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
+import { canvasNodeTaskFeedback } from "@/lib/canvas/canvas-node-task-state";
 import { useAssetStore } from "@/stores/use-asset-store";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -203,8 +204,10 @@ export const CanvasNode = React.memo(function CanvasNode({
     })));
     const isTextStarter = !readOnly && canShowCanvasTextStarter(data);
     const isMediaStarter = !readOnly && !imageToolActive && Boolean(onOpenNodeStarter) && canShowCanvasMediaStarter(data);
+    const taskFeedback = canvasNodeTaskFeedback(data);
+    const showStarter = !taskFeedback && (isTextStarter || isMediaStarter);
     const workCardMode = inlinePrompt || isEditingContent ? "editor"
-        : isTextStarter || isMediaStarter ? "starter"
+        : showStarter ? "starter"
         : data.type === CanvasNodeType.Text && !usesCanvasCustomNodeContent(data) ? "document"
         : undefined;
     const startEditingContent = () => {
@@ -454,10 +457,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                     }
                 >
                     {/* 仅在执行中或异常时显示状态；成功来源由内部元数据保留，不占用卡片视觉层。 */}
-                    {data.metadata?.status && data.metadata.status !== "idle" && data.metadata.status !== "success" && data.type !== CanvasNodeType.Frame ? (
+                    {(!taskFeedback || taskFeedback === "task") && data.metadata?.status && data.metadata.status !== "idle" && data.metadata.status !== "success" && data.type !== CanvasNodeType.Frame ? (
                         <NodeStatusBadge status={data.metadata.status} resultPending={failureView.canReload} />
                     ) : null}
-                    {inlinePrompt ?? (nodeStarter && (isTextStarter || isMediaStarter) && !isEditingContent
+                    {inlinePrompt ?? (nodeStarter && showStarter && !isEditingContent
                         ? <CanvasNodeStarter selected={isSelected} node={data} onOpen={openStarter} />
                         : <CanvasNodeContent
                         node={data}

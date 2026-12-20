@@ -359,6 +359,23 @@ test("the open draft follows a new target and submits against the latest card", 
     }
 });
 
+test("a fresh assignment can resume on the same task after its previous badge has fully left", async () => {
+    const page = await steerPage();
+    try {
+        await streamUpdate(page, "real");
+        await page.locator(steerTrigger).waitFor();
+        await streamUpdate(page, "done");
+        await page.locator(writing).waitFor({ state: "detached" });
+        await streamUpdate(page, "start-ghost");
+        await page.locator(steerTrigger).click();
+        expect(await page.locator(steerInput).inputValue()).toBe("");
+        await streamUpdate(page, "cancel-task");
+        await page.locator(steerForm).waitFor({ state: "detached" });
+    } finally {
+        await page.close();
+    }
+});
+
 test("revision changes, completion and cancellation close the editor even with a request in flight", async () => {
     const page = await steerPage();
     try {

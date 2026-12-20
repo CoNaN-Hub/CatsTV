@@ -5,13 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +27,12 @@ var libTVIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 type libTVCLI struct{ binary, dir string }
 
 func LibTVStatus(ctx context.Context) (ProviderStatus, error) {
+	return probeLibTVCLI(ctx, true)
+}
+
+// Only the settings UI needs every catalog. During generation cli.settings
+// validates the selected modality and its current schema before any write.
+func probeLibTVCLI(ctx context.Context, listModels bool) (ProviderStatus, error) {
 	cli, err := findLibTV(os.TempDir())
 	if err != nil {
 		return ProviderStatus{Detail: libTVInstallDetail}, nil
@@ -56,6 +62,10 @@ func LibTVStatus(ctx context.Context) (ProviderStatus, error) {
 			status.Detail = "LibTV CLI 已登录，可使用当前账号生成图片、视频和音频。"
 		}
 	})
+	if !listModels {
+		checks.Wait()
+		return status, nil
+	}
 	var image, video, audio []libTVModelOption
 	checks.Go(func() { image, _ = cli.catalog(statusCtx, "image") })
 	checks.Go(func() { video, _ = cli.catalog(statusCtx, "video") })
@@ -201,51 +211,17 @@ func (cli libTVCLI) settings(ctx context.Context, req Request) ([]string, error)
 	if req.Kind != "audio" || properties["count"] != nil {
 		args = append(args, "--set", "count=1")
 	}
-	resolutionKey := "resolution"
-	if req.Kind == "image" && properties[resolutionKey] == nil {
-		resolutionKey = "quality"
+	if req.Kind == "audio" && properties["voice"] != nil && req.Voice == "" && slices.Contains(option.AudioTools, "speech") && !slices.Contains(option.AudioTools, "music") {
+		return nil, errors.New("请为所选 LibTV 配音模型填写官方音色 ID。")
 	}
-	if req.Kind == "audio" && properties["voice"] != nil {
-		if req.Voice != "" {
-			args = append(args, "--set", "voice="+req.Voice)
-		} else if slices.Contains(option.AudioTools, "speech") && !slices.Contains(option.AudioTools, "music") {
-			return nil, errors.New("请为所选 LibTV 配音模型填写官方音色 ID。")
-		}
+	params, err := libTVParameters(properties, req)
+	if err != nil {
+		return nil, err
 	}
-	duration := ""
-	if req.DurationSeconds != 0 {
-		duration = strconv.Itoa(req.DurationSeconds)
-	}
-	for _, setting := range []struct{ key, value, label string }{
-		{"ratio", req.Ratio, "画幅"}, {resolutionKey, req.Resolution, "分辨率"}, {"duration", duration, "时长"},
-	} {
-		if value := strings.TrimSpace(setting.value); value != "" {
-			if properties != nil && properties[setting.key] == nil {
-				return nil, errors.New("所选 LibTV 模型不支持设置" + setting.label + "。")
-			}
-			args = append(args, "--set", setting.key+"="+libTVEnumValue(properties[setting.key], value))
-		}
+	for _, p := range params {
+		args = append(args, "--set", p.key+"="+fmt.Sprint(p.value))
 	}
 	return args, nil
-}
-
-func libTVEnumValue(property json.RawMessage, value string) string {
-	var spec struct{ Enum []json.RawMessage }
-	if json.Unmarshal(property, &spec) != nil {
-		return value
-	}
-	for _, item := range spec.Enum {
-		var option string
-		if json.Unmarshal(item, &option) != nil {
-			var wrapped struct{ Value string }
-			_ = json.Unmarshal(item, &wrapped)
-			option = wrapped.Value
-		}
-		if strings.EqualFold(option, value) {
-			return option
-		}
-	}
-	return value
 }
 
 func (cli libTVCLI) download(ctx context.Context, kind, projectID, nodeKey string) (Result, error) {
@@ -262,7 +238,7 @@ func (cli libTVCLI) download(ctx context.Context, kind, projectID, nodeKey strin
 	downloadCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if _, err := cli.run(downloadCtx, "download", "--node", nodeKey, "--project", projectID, "--out", out); err != nil {
-		return result, libTVError(err, "LibTV 节点的媒体暂时无法下载，请稍后继续取回原结果。")
+		return result, receiptQueryError{libTVError(err, "LibTV 节点的媒体暂时无法下载，请稍后继续取回原结果。")}
 	}
 	result.Path = downloadedDreaminaFile(out, kind)
 	if result.Path == "" {

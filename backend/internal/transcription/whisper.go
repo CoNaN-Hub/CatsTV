@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"infinite-canvas/backend/internal/toolpacks"
 	"io"
 	"math"
 	"mime/multipart"
@@ -27,10 +28,34 @@ type whisperVerboseJSON struct {
 }
 
 type Client struct {
+	Managed bool
 	BaseURL string
 	HTTP    *http.Client
 	Model   string
 	APIKey  string
+}
+
+// LocalServer returns only the explicitly configured endpoint, with no
+// fallback between model sizes. No media or probe is sent during discovery.
+func LocalServer(model string) (endpoint, envKey string) {
+	envKey = BaseURLEnv
+	if model == LocalModelSmall {
+		envKey = SmallBaseURLEnv
+	}
+	return strings.TrimSpace(os.Getenv(envKey)), envKey
+}
+
+func ConfiguredLocalModels() []string {
+	models := []string{}
+	if toolpacks.Installed(toolpacks.Whisper) {
+		models = append(models, LocalModelTurbo)
+	}
+	for _, name := range []string{LocalModelBase, LocalModelSmall} {
+		if endpoint, _ := LocalServer(name); endpoint != "" {
+			models = append(models, name)
+		}
+	}
+	return models
 }
 
 func NewClient(baseURL string) *Client {
@@ -41,6 +66,9 @@ func NewClient(baseURL string) *Client {
 }
 
 func (c *Client) Transcribe(ctx context.Context, wavPath string, language string) ([]Segment, string, error) {
+	if c != nil && c.Managed {
+		return transcribeManaged(ctx, wavPath, language)
+	}
 	if c == nil || c.BaseURL == "" {
 		return nil, "", fmt.Errorf("本地转写服务未配置：请设置 %s", BaseURLEnv)
 	}

@@ -5,6 +5,7 @@ import { Cpu, Search, X } from "lucide-react";
 import { toc } from "@lobehub/icons/es/toc";
 
 import { cn } from "@/lib/utils";
+import pippitLogo from "@/assets/provider-icons/pippit.png";
 import ll2Logo from "../../../assets/readme/partner-ll2.png";
 import { YSDUI_CHANNEL_ICON, YSDUI_CHANNEL_NAME, renderYsduiLogoSvg } from "../../../plugin-packages/catstv-plugin-ysdui/client/index.js";
 
@@ -72,6 +73,8 @@ export function ModelLogo({ icon, size = 18, className }: { icon?: string; size?
             cancelled = true;
         };
     }, [icon]);
+    if (icon === "Pippit") return <img src={pippitLogo} alt="" width={size} height={size}
+        className={cn("shrink-0 object-contain dark:invert", className)} draggable={false} />;
     if (icon === "LL2") return <img src={ll2Logo} alt="" width={size} height={size} className={cn("shrink-0 object-contain", className)} draggable={false} />;
     if (icon && isImageUrlIcon(icon) && !imgFailed) {
         return (

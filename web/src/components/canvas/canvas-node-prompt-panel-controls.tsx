@@ -9,6 +9,7 @@ import { ApiChannelIcon, ChannelModelMenu, useChannelModelOptions } from "@/comp
 import type { useCanvasNativeNodeControls } from "@/pages/canvas/canvas-native-node-controls";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
+import { settingAdjustment } from "@/lib/canvas/native-model-settings";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { canvasNodeCostTarget, formatInlineCostEstimate, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -17,6 +18,7 @@ import {
     defaultImageParamsForModel,
     modelCompatibilityError,
     modelRequestOptions,
+    resolveModelGenerationDefaults,
     type ModelRequirements,
 } from "@/lib/model-selection";
 import { navigateToSettings } from "@/lib/settings-navigation";
@@ -25,7 +27,7 @@ import type { Asset } from "@/stores/use-asset-store";
 import { generationNames } from "@/pages/canvas/model-setup";
 import { useConfigStore, isChannelModelEnabled, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
-import type { CanvasConnection, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
+import type { CanvasConnection, CanvasCreationSettings, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
 import { CanvasH3Controls, CanvasH3UnsupportedFrames } from "./canvas-h3-controls";
@@ -104,11 +106,12 @@ export function useCanvasNodeGenerationPreview({
     const previousImagePrice = mode === "image" ? previousEstimate : null;
     const costRefreshing = Boolean(previousImagePrice?.label);
     const costDisplay = useMemo(() => {
-        const display = formatInlineCostEstimate(estimate || previousImagePrice);
+        if (costRefreshing) return { label: "估算中…", tooltip: "正在更新当前参数的费用预估" };
+        const display = formatInlineCostEstimate(estimate);
         if (!display) return null;
         const label = display.label.replace(/^预计\s*/, "");
-        return { label, tooltip: costRefreshing ? `正在更新，上一笔预估为 ${label}` : display.tooltip };
-    }, [estimate, previousImagePrice, costRefreshing]);
+        return { label, tooltip: display.tooltip };
+    }, [estimate, costRefreshing]);
     const isSubmitDisabled = !isRunning && (!prompt.trim() || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
     return {
         config,
@@ -232,6 +235,7 @@ export function CanvasNodePromptFooterControls({
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
     const toolsId = useId();
     const [toolsOpen, setToolsOpen] = useState(false);
+    const [apiAdjustment, setApiAdjustment] = useState<string>();
     const showTools = toolsOpen || presetOpen;
     const { config, requirements, availableModels, resolvedRequirements } = preview;
     const nativeAction = native.action;
@@ -285,7 +289,7 @@ export function CanvasNodePromptFooterControls({
 
     const videoCapabilities = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
 
-    const settingsControl = nativeAction ? nativeAction.settingsControl : simpleMode ? null : mode === "text" ? (
+    const settingsControl = nativeAction ? nativeAction.settingsControl : simpleMode || (!config.model && mode !== "text") ? null : mode === "text" ? (
         <Tooltip title="文本生成份数（默认 1，可在生成配置中调整）">
             <InputNumber
                 size="small"
@@ -303,6 +307,7 @@ export function CanvasNodePromptFooterControls({
             config={config}
             buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
             onConfigChange={(key, value) => {
+                setApiAdjustment(undefined);
                 rememberImageSettings(imagePreferencePatch(key, value));
                 onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : { [key]: value });
             }}
@@ -320,6 +325,7 @@ export function CanvasNodePromptFooterControls({
             }, node.metadata)}
             buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
             onConfigChange={(key, value) => {
+                setApiAdjustment(undefined);
                 onConfigChange(node.id, videoConfigPatch(key, value));
             }}
         >
@@ -444,7 +450,7 @@ export function CanvasNodePromptFooterControls({
             disabledReason: modelCompatibilityError(config, option.value, selectionRequirements),
         };
     });
-    const modelControl = simpleMode && !native.hasNativeProviders && (!config.model || availableModels.includes(config.model)) ? (
+    const modelControl = simpleMode && !native.hasNativeProviders && config.model && availableModels.includes(config.model) ? (
         <span className="min-w-0 truncate px-2" style={{ color: theme.node.muted }}>
             {activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
         </span>
@@ -464,14 +470,19 @@ export function CanvasNodePromptFooterControls({
                 onOpenChange={native.setMenuOpen}
                 onManage={() => navigateToSettings({ section: "channels", continueCreation: true })}
                 onSelect={(model) => {
+                    setApiAdjustment(undefined);
                     if (native.selectModel(model)) return;
                     if (!apiOptions.some(option => option.value === model && !option.disabledReason)) return;
-                    native.resetToApi();
-                    if (mode === "video") {
-                        if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model));
-                        return;
+                    const patch: Partial<CanvasNodeMetadata> = mode === "video" ? videoModelSelectionPatch(globalConfig, model) :
+                        mode === "image" ? { model, ...defaultImageParamsForModel(config, model) } : { model };
+                    if (nativeAction) {
+                        patch.creationModelSelection = null;
+                        if (mode === "image" || mode === "video") {
+                            const carried = nativeToApiSettings(globalConfig, model, mode, nativeAction.requestedSettings);
+                            Object.assign(patch, carried.patch);
+                            setApiAdjustment(carried.adjustment);
+                        }
                     }
-                    const patch = mode === "image" ? { model, ...defaultImageParamsForModel(config, model) } : { model };
                     if (mode === "image") {
                         const nextConfig = buildNodeConfig(globalConfig, { ...node, metadata: { ...node.metadata, ...patch } }, mode, { ...requirements, options: undefined });
                         rememberImageSettings({ model: nextConfig.model, ratio: nextConfig.size, quality: nextConfig.quality, count: nextConfig.count, transparentBackground: nextConfig.transparentBackground });
@@ -499,9 +510,29 @@ export function CanvasNodePromptFooterControls({
                 <button type="button" className="underline" onClick={() => navigateToSettings({ section: "channels", continueCreation: true })}>配置渠道和 API</button>
             </p>}
             {nativeAction?.statusLine}
+            {!nativeAction && apiAdjustment && <p role="status" className="canvas-native-settings-note">{apiAdjustment}</p>}
+            {native.recoverPrevious}
             {tools}
         </>
     );
+}
+
+function nativeToApiSettings(config: AiConfig, model: string, mode: "image" | "video", requested: CanvasCreationSettings) {
+    const resolved = resolveModelGenerationDefaults(config, model, mode, {
+        size: requested.ratio, quality: requested.resolution, vquality: requested.resolution,
+        videoSeconds: requested.durationSeconds ? String(requested.durationSeconds) : undefined,
+    });
+    const patch: Partial<CanvasNodeMetadata> = {};
+    if (requested.ratio) patch.size = resolved.size;
+    if (mode === "video") {
+        if (requested.resolution) patch.vquality = resolved.vquality;
+        if (requested.durationSeconds) patch.seconds = resolved.videoSeconds;
+    } else if (requested.resolution) patch.quality = resolved.quality;
+    const adjustment = settingAdjustment(requested, {
+        ratio: patch.size, resolution: patch.vquality ?? patch.quality,
+        durationSeconds: patch.seconds ? Number(patch.seconds) : undefined,
+    });
+    return { patch, adjustment };
 }
 
 function imagePreferencePatch(key: keyof AiConfig, value: string) {

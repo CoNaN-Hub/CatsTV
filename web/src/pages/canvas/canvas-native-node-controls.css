@@ -1,5 +1,26 @@
-.canvas-native-node-selectors { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.canvas-native-node-selectors label { display: grid; min-width: 0; gap: 3px; }
+.canvas-native-node-selectors {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px;
+    width: min(332px, calc(100vw - 48px));
+    max-height: min(62vh, 520px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 3px;
+}
+.canvas-native-node-selectors label { display: grid; min-width: 0; gap: 5px; }
+.canvas-native-wide, .canvas-native-refresh { grid-column: 1 / -1; }
+.canvas-native-refresh {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    justify-self: start;
+    color: var(--user-ink-muted, currentColor);
+}
+.canvas-native-refresh:hover { color: var(--user-ink, currentColor); }
+.canvas-native-field small { color: var(--user-ink-muted, currentColor); font-size: var(--fs-caption); }
+.canvas-external-options .canvas-native-node-selectors { flex-basis: 100%; width: 100%; max-height: none; }
 .canvas-native-node-selectors :is(select, input) {
     width: 100%;
     min-width: 0;
@@ -7,7 +28,8 @@
     border: 1px solid var(--user-border, var(--border));
     border-radius: 6px;
     background: var(--user-surface, var(--popover));
-    padding: 3px 5px;
+    min-height: 32px;
+    padding: 4px 8px;
 }
 .canvas-native-node-selectors :is(select, input):focus-visible { outline: 2px solid var(--user-accent, var(--ring)); }
 @supports (appearance: base-select) {
@@ -35,7 +57,10 @@
 }
 .canvas-native-node-original {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
     min-width: 0;
+    overflow-wrap: anywhere;
     align-items: start;
     gap: 3px;
     padding-inline: 4px;
@@ -43,10 +68,12 @@
     font-size: 12px;
     line-height: 20px;
 }
-.canvas-native-node-source { display: flex; flex-wrap: wrap; gap: 0 8px; overflow-wrap: anywhere; }
+.canvas-native-node-source { display: flex; flex-wrap: wrap; min-width: 0; gap: 0 8px; }
 .canvas-native-node-original p { grid-column: 1 / -1; margin: 0; color: var(--user-ink-muted, currentColor); }
 .canvas-native-node-original p button { text-decoration: underline; }
 
+.canvas-native-node-source span { max-width: 100%; }
+.canvas-native-settings-note button { text-decoration: underline; }
 .canvas-native-node-original:empty { display: none; }
 
-.canvas-native-settings-note { grid-column: 1 / -1; margin: 0; max-width: 230px; color: var(--user-ink-muted, currentColor); }
+.canvas-native-settings-note { grid-column: 1 / -1; margin: 0; line-height: 1.55; color: var(--user-ink-muted, currentColor); }

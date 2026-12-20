@@ -20,6 +20,8 @@ import (
 type codexEval struct {
 	Model                               string `json:"model"`
 	Limit                               int    `json:"limit"`
+	Runtime                             string `json:"runtime,omitempty"` // Explicit CLI route for creative-harness only.
+	tools                               []creativeToolSet
 	fixture                             bool
 	run                                 localcreation.Executor
 	serial                              sync.Mutex
@@ -47,7 +49,7 @@ func runCodexEvaluation(t *testing.T) {
 	runAgentEvaluation(t, "", &codexEval{Model: model, Limit: limit, run: localcreation.RunCodex})
 }
 
-var errEvalCallLimit = errors.New("Codex 评测请求已达上限")
+var errEvalCallLimit = errors.New("CLI 评测请求已达上限")
 
 func (c *codexEval) execute(ctx context.Context, req localcreation.Request, dir string) (localcreation.Result, error) {
 	c.serial.Lock()
@@ -59,8 +61,15 @@ func (c *codexEval) execute(ctx context.Context, req localcreation.Request, dir 
 	if c.calls >= c.Limit && c.stop == "" {
 		c.stop = "aborted_request_limit"
 	}
-	if req.Kind != "text" || req.Model != c.Model {
+	if req.Kind != "text" || req.Model != c.Model || (c.Runtime != "" && req.AssistantImages != nil) {
 		c.stop = "provider_failed"
+	}
+	if c.Runtime != "" && c.stop == "" {
+		if tools, ok := creativeTools(req.Prompt); ok {
+			c.tools = append(c.tools, tools)
+		} else {
+			c.stop = "provider_failed"
+		}
 	}
 	if c.stop != "" {
 		stop := c.stop
@@ -68,17 +77,25 @@ func (c *codexEval) execute(ctx context.Context, req localcreation.Request, dir 
 		if stop == "aborted_request_limit" {
 			return localcreation.Result{}, errEvalCallLimit
 		}
-		return localcreation.Result{}, errors.New("Codex 评测已停止")
+		return localcreation.Result{}, errors.New("CLI 评测已停止")
 	}
-	req.RequireChatGPT = true
+	req.RequireChatGPT = c.Runtime != "antigravity"
 	c.calls++
-	if !c.fixture {
+	if c.Runtime == "antigravity" {
+		req.ThinkingLevel = ""
+	} else if !c.fixture || c.Runtime != "" {
 		req.ThinkingLevel = "low"
-		fmt.Printf("Codex CLI invocation %d/%d\n", c.calls, c.Limit)
+	}
+	if !c.fixture {
+		label := "Codex"
+		if c.Runtime == "antigravity" {
+			label = "Antigravity"
+		}
+		fmt.Printf("%s CLI invocation %d/%d\n", label, c.calls, c.Limit)
 	}
 	c.mu.Unlock() // Keep progress readable during slow inference.
 	result, err := c.run(ctx, req, dir)
-	if !c.fixture {
+	if !c.fixture && c.Runtime == "" {
 		if ctx.Err() != nil {
 			fmt.Println("CLI context:", ctx.Err())
 		}
@@ -107,15 +124,27 @@ func (c *codexEval) register(mux *http.ServeMux, env *assistantTestEnv) {
 		c.interruptRecap(mux, env)
 	}
 	router := gin.New()
-	registerAssistantLocalInference(router.Group("/api"), env.service, map[string]localcreation.Executor{"codex": c.execute})
+	provider := c.Runtime
+	if provider == "" {
+		provider = "codex"
+	}
+	registerAssistantLocalInference(router.Group("/api"), env.service, localcreation.NewBrowserBridge(env.service.DataDir()), map[string]localcreation.Executor{provider: c.execute})
 	mux.Handle("/api/assistant/runtime/local-inference", router)
-	mux.HandleFunc("GET /__eval/codex", func(w http.ResponseWriter, r *http.Request) {
+	stats := "GET /__eval/codex"
+	if c.Runtime != "" {
+		stats = "GET /__eval/cli"
+	}
+	mux.HandleFunc(stats, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Catstv-Ui-Session") != env.uiToken {
 			w.WriteHeader(403)
 			return
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if c.Runtime != "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"runtime": c.Runtime, "calls": c.calls, "stop": c.stop, "limit": c.Limit, "tools": c.tools})
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"calls": c.calls, "stop": c.stop, "interruptedAt": c.interruptedAt, "reclaimedAt": c.reclaimedAt, "reclaimed": c.reclaimed})
 	})
 }

@@ -331,9 +331,9 @@ describe("creation thread styles", () => {
                 const decls = Object.fromEntries(rule.nodes.filter((n) => n.type === "decl").map((n) => [n.prop, n.value]));
                 if (decls["--border"] === "transparent") hasTransparentBorderToken = true;
             }
-            if (rule.selector.includes(".creation-control-popover .ant-popover-inner")) {
+            if (rule.selector.includes(".creation-control-popover-surface")) {
                 const decls = Object.fromEntries(rule.nodes.filter((n) => n.type === "decl").map((n) => [n.prop, n.value]));
-                if (decls.background?.includes("var(--user-surface-raised)") && decls.border?.includes("0")) {
+                if (/^var\(--user-surface-raised(?:,|\))/.test(decls.background ?? "") && decls.border === "0") {
                     hasInnerSurfaceRule = true;
                 }
             }

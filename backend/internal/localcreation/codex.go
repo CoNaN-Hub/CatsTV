@@ -264,6 +264,7 @@ func codexPrompt(req Request) string {
 }
 
 type codexTurnItem struct {
+	ID        string `json:"id"`
 	Type      string `json:"type"`
 	Text      string `json:"text"`
 	Phase     string `json:"phase"`
@@ -296,19 +297,33 @@ func (e codexTurnError) authorizationFailed() bool {
 
 func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, dir, threadID, turnID string) (Result, error) {
 	lastActivity := ""
+	var lastSignal time.Time
 	activity := func(stage string) {
-		if req.Activity != nil && req.Activity.OnStage != nil && stage != lastActivity {
-			lastActivity = stage
-			req.Activity.OnStage(stage)
+		if req.Activity == nil || req.Activity.OnStage == nil {
+			return
 		}
+		if stage == lastActivity {
+			// Only signal continued work when fresh data arrives. A silent
+			// process must not keep the UI alive on a timer.
+			if time.Since(lastSignal) < 3*time.Second {
+				return
+			}
+			lastSignal = time.Now()
+			req.Activity.OnStage("pulse")
+			return
+		}
+		lastActivity, lastSignal = stage, time.Now()
+		req.Activity.OnStage(stage)
 	}
 	activity("started")
-	var text string
+	var text, currentItem, currentPhase string
 	var image codexTurnItem
-	var authorizationFailed bool
+	var authorizationFailed, hasFinal bool
 	collect := func(item codexTurnItem) {
-		if req.Kind == "text" && item.Type == "agentMessage" && item.Phase != "commentary" && strings.TrimSpace(item.Text) != "" {
+		if req.Kind == "text" && item.Type == "agentMessage" && strings.TrimSpace(item.Text) != "" &&
+			(item.Phase == "final_answer" || (item.Phase == "" && !hasFinal)) {
 			text = item.Text
+			hasFinal = item.Phase == "final_answer"
 		}
 		if req.Kind == "image" && item.Type == "imageGeneration" && item.Status == "completed" && (item.SavedPath != "" || item.Result != "") {
 			image = item
@@ -327,26 +342,44 @@ func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, d
 			}
 		}
 		switch msg.Method {
-		case "item/started", "item/reasoning/summaryPartAdded", "item/agentMessage/delta":
-			if req.Activity == nil || (msg.Method == "item/agentMessage/delta" && lastActivity == "output") {
+		case "item/started", "item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta",
+			"item/agentMessage/delta", "item/plan/delta", "turn/plan/updated":
+			if req.Activity == nil {
 				continue
 			}
-			// Never read or forward reasoning, deltas, tool arguments or intermediate messages.
+			// Deltas do not carry a phase. Require a matching final-answer item
+			// before forwarding text. Unclassified items only report progress.
 			var event struct {
 				ThreadID string `json:"threadId"`
 				TurnID   string `json:"turnId"`
+				ItemID   string `json:"itemId"`
+				Delta    string `json:"delta"`
 				Item     struct {
-					Type string `json:"type"`
+					ID    string `json:"id"`
+					Type  string `json:"type"`
+					Phase string `json:"phase"`
 				} `json:"item"`
 			}
 			if json.Unmarshal(msg.Params, &event) != nil || event.ThreadID != threadID || event.TurnID != turnID {
 				continue
 			}
 			switch {
-			case msg.Method == "item/reasoning/summaryPartAdded" || event.Item.Type == "reasoning":
+			case strings.HasPrefix(msg.Method, "item/reasoning/") || event.Item.Type == "reasoning":
 				activity("reasoning")
-			case msg.Method == "item/agentMessage/delta" || event.Item.Type == "agentMessage":
-				activity("output")
+			case msg.Method == "turn/plan/updated" || msg.Method == "item/plan/delta" || event.Item.Type == "plan":
+				activity("planning")
+			case msg.Method == "item/started" && event.Item.Type == "agentMessage":
+				currentItem, currentPhase = event.Item.ID, event.Item.Phase
+				if currentPhase != "commentary" {
+					activity("output")
+				}
+			case msg.Method == "item/agentMessage/delta" && event.ItemID == currentItem && currentItem != "" && event.Delta != "":
+				if currentPhase != "commentary" {
+					activity("output")
+				}
+				if req.Kind == "text" && currentPhase == "final_answer" && req.Activity.OnAnswerDelta != nil {
+					req.Activity.OnAnswerDelta(event.Delta)
+				}
 			}
 		case "error":
 			var event struct {
@@ -355,11 +388,16 @@ func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, d
 				Error     codexTurnError `json:"error"`
 				WillRetry bool           `json:"willRetry"`
 			}
-			if json.Unmarshal(msg.Params, &event) == nil && event.ThreadID == threadID && event.TurnID == turnID && event.Error.authorizationFailed() {
-				if authorizationFailed || !event.WillRetry {
-					return Result{}, errCodexAuthorization
+			if json.Unmarshal(msg.Params, &event) == nil && event.ThreadID == threadID && event.TurnID == turnID {
+				if event.Error.authorizationFailed() {
+					if authorizationFailed || !event.WillRetry {
+						return Result{}, errCodexAuthorization
+					}
+					authorizationFailed = true
 				}
-				authorizationFailed = true
+				if event.WillRetry {
+					activity("retrying")
+				}
 			}
 		case "item/completed":
 			var event struct {
@@ -368,6 +406,20 @@ func waitForCodexTurn(ctx context.Context, p *codexProcess, req Request, home, d
 				Item     codexTurnItem `json:"item"`
 			}
 			if json.Unmarshal(msg.Params, &event) == nil && event.ThreadID == threadID && event.TurnID == turnID {
+				if currentItem != "" && event.Item.ID == currentItem {
+					if event.Item.Phase == "" {
+						event.Item.Phase = currentPhase
+					}
+					currentItem, currentPhase = "", ""
+				}
+				// A completed public message, never reasoning, partial JSON or
+				// the repeated item list in turn/completed.
+				if req.Kind == "text" && event.Item.Type == "agentMessage" && event.Item.Phase == "commentary" &&
+					req.Activity != nil && req.Activity.OnPublicUpdate != nil && len(event.Item.Text) <= 1024 {
+					if note := strings.TrimSpace(event.Item.Text); note != "" {
+						req.Activity.OnPublicUpdate(note)
+					}
+				}
 				collect(event.Item)
 			}
 		case "turn/completed":

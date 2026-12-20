@@ -129,6 +129,14 @@ test("切换生成参数时立即清空旧价格、忽略过期慢响应，且�
         });
         await badge.waitFor({ state: "visible" });
         expect(await badge.textContent()).toBe("约 ¥9.94");
+        await page.getByRole("button", { name: "Switch 6s", exact: true }).click();
+        await page.waitForFunction(() => (window as unknown as { __resolvers: Array<{ seconds: string; aborted: boolean }> }).__resolvers.some(item => item.seconds === "6" && !item.aborted));
+        await page.evaluate(() => {
+            const items = (window as unknown as { __resolvers: Array<{ seconds: string; aborted: boolean; resolve: (v: unknown) => void }> }).__resolvers;
+            items.findLast(item => item.seconds === "6" && !item.aborted)?.resolve({ items: [] });
+        });
+        await badge.filter({ hasText: "无法估算" }).waitFor({ timeout: 3000 });
+        expect(await badge.innerText()).not.toContain("9.94");
         expect(warnings.filter((line) => line.includes("Focusable") || line.includes("ARIA"))).toEqual([]);
     } finally {
         await page.close();

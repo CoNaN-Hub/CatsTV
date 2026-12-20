@@ -2,9 +2,20 @@
 // their supported interfaces. It never uses a provider's account credentials directly.
 package localcreation
 
+import (
+	"slices"
+	"time"
+)
+
 const GeminiFlowShotExplorer = "gemini-flow-shot-explorer"
 
 type ProviderStatus struct {
+	BrowserUpgradeRequired   bool                `json:"browserUpgradeRequired,omitempty"`
+	ProjectSessions          bool                `json:"projectSessions,omitempty"`
+	ExtensionVersion         string              `json:"extensionVersion,omitempty"`
+	BrowserOffline           bool                `json:"browserOffline,omitempty"`
+	FirstFrameModels         []string            `json:"firstFrameModels,omitempty"`
+	ToolReferences           []ToolReference     `json:"toolReferences,omitempty"`
 	UsesOfficialPluginClient bool                `json:"usesOfficialPluginClient,omitempty"`
 	Available                bool                `json:"available"`
 	Connected                bool                `json:"connected"`
@@ -13,13 +24,16 @@ type ProviderStatus struct {
 	AutomaticTabs            bool                `json:"automaticTabs,omitempty"`
 	AudioConnected           bool                `json:"audioConnected,omitempty"`
 	AudioRecovery            bool                `json:"audioRecovery,omitempty"`
+	FlowImageEdit            bool                `json:"flowImageEdit,omitempty"`
 	GeminiImageEdit          bool                `json:"geminiImageEdit,omitempty"`
 	GeminiVideoRecovery      bool                `json:"geminiVideoRecovery,omitempty"`
 	FlowSettings             bool                `json:"flowSettings,omitempty"`
 	Detail                   string              `json:"detail"`
 	Models                   []string            `json:"models,omitempty"`
 	ImageEditModels          []string            `json:"imageEditModels,omitempty"`
+	ReferenceImageModels     []string            `json:"referenceImageModels,omitempty"`
 	ImageModels              []string            `json:"imageModels,omitempty"`
+	ImagePromptRatioModels   []string            `json:"imagePromptRatioModels,omitempty"`
 	VideoModels              []string            `json:"videoModels,omitempty"`
 	AudioModels              []string            `json:"audioModels,omitempty"`
 	AudioTools               map[string][]string `json:"audioTools,omitempty"`
@@ -31,6 +45,34 @@ type ProviderStatus struct {
 	ReasoningEfforts         map[string][]string `json:"reasoningEfforts,omitempty"`
 	DefaultReasoningEfforts  map[string]string   `json:"defaultReasoningEfforts,omitempty"`
 	libTVCLICatalog          map[string][]libTVModelOption
+}
+
+// A canvas reference is an owned resource. It is distinct from an image-edit
+// job or first-frame binding, even when the same provider exposes both.
+func acceptsReference(provider, kind, model string) bool {
+	if kind == "video" {
+		return provider == "pippit"
+	}
+	return kind == "image" && (provider == "pippit" || provider == "dreamina" && model != "" ||
+		provider == "codex" && (model == "" || model == "image_gen") ||
+		provider == "gemini-web" && model == "Nano Banana 3")
+}
+
+func (status ProviderStatus) WithReferenceModels(provider string) ProviderStatus {
+	status.ReferenceImageModels = nil
+	status.ToolReferences = status.toolReferences(provider)
+	if !status.Connected || (provider == "gemini-web" && !status.GeminiImageEdit) {
+		return status
+	}
+	for _, model := range status.ImageModels {
+		if provider == "dreamina" && !slices.Contains(status.ImageEditModels, model) {
+			continue
+		}
+		if acceptsReference(provider, "image", model) {
+			status.ReferenceImageModels = append(status.ReferenceImageModels, model)
+		}
+	}
+	return status
 }
 
 type CreationSettings struct {
@@ -65,23 +107,51 @@ type FirstFrame struct {
 	ResourceID string `json:"resourceId"`
 }
 
-func (s CreationSettings) valid() bool {
-	for k, v := range s.ModelParams {
-		if len(k) > 48 || len(v) > 80 || lovartFields[k] == "" {
+// ValidModelParams checks the provider allowlist before accepting a job or a turn.
+// The executor also verifies the actual model schema before creating any work.
+func ValidModelParams(provider string, params map[string]string) bool {
+	if len(params) > 32 {
+		return false
+	}
+	var allowed map[string]string
+	switch provider {
+	case "pippit":
+		allowed = pippitFields
+	case "lovart":
+		allowed = lovartFields
+	case "libtv":
+		allowed = libTVCreativeFields
+	}
+	for k, v := range params {
+		if len(k) > 48 || len(v) > 80 || v == "" || allowed[k] == "" {
 			return false
 		}
+	}
+	return true
+}
+
+func (s CreationSettings) valid(provider string) bool {
+	if !ValidModelParams(provider, s.ModelParams) || (len(s.ModelParams) > 0 && s.Model == "") {
+		return false
 	}
 	return len(s.Model) <= 100 && len(s.Ratio) <= 20 && len(s.Resolution) <= 20 &&
 		s.DurationSeconds >= 0 && s.DurationSeconds <= 60 && len(s.Thinking) <= 16 && len(s.Voice) <= 128 &&
 		len(s.ReferenceResourceID) <= 100 && len(s.ReferenceNodeID) <= 100 && len(s.FlowProjectURL) <= 512
 }
 
-// ModelActivity receives only stage identifiers, never model content or item details.
+// ModelActivity is private to the authenticated assistant host. Public updates
+// and final-answer fragments must never share a parser or a transcript.
 type ModelActivity struct {
-	OnStage func(string)
+	OnStage        func(string)
+	OnPublicUpdate func(string)
+	OnAnswerDelta  func(string)
 }
 
 type Request struct {
+	BrowserScope            string `json:"-"`
+	OriginalJobID           string `json:"-"`
+	browserJobKey           string
+	ToolLoop                bool                   `json:"-"`
 	CanvasText              bool                   `json:"-"`
 	ModelParams             map[string]string      `json:"modelParams,omitempty"`
 	RequireChatGPT          bool                   `json:"-"`
@@ -116,11 +186,13 @@ func (r Request) settings() CreationSettings {
 }
 
 type Result struct {
+	receiptReadAt       time.Time // First status check on the still-open submission connection.
 	AnglePaths          []string
 	Text                string
 	Path                string
 	JobID               string
 	Pending             bool
+	NextQueryAt         int64 // Earliest next remote poll, in Unix milliseconds.
 	Settings            *CreationSettings
 	NeedsApproval       bool
 	ConfirmationCredits *float64

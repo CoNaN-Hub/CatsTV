@@ -57,7 +57,7 @@ test("a waiter clears its own delivery when the task fails", async () => {
     expect(useGenerationDeliveryProgress.getState().byTask[taskId]).toBeUndefined();
 });
 
-test("result retrieval polls every 500ms, while generation keeps its normal interval", async () => {
+test("tasks without a media type retain their existing observation cadence", async () => {
     const seen: Array<unknown> = [];
     const restore = queue([{ status: "running", stage: "生成中" }, { status: "running", stage: "正在取回生成结果" }, fetching(60), { status: "succeeded" }], seen);
     const originalTimer = window.setTimeout;
@@ -73,4 +73,30 @@ test("result retrieval polls every 500ms, while generation keeps its normal inte
         restore();
     }
     expect(delays).toEqual([2000, 500, 500]);
+});
+
+test.each(["canvas_image", "canvas_video", "canvas_audio"])("local %s observation includes lookup time, accelerates delivery and respects explicit overrides", async type => {
+    const originalTimer = window.setTimeout;
+    const originalNow = Date.now;
+    let clock = originalNow();
+    const delays: number[] = [];
+    const restore = queue([
+        { type, status: "running" }, { type, ...fetching(50) }, { type, status: "succeeded" },
+        { type, status: "running" }, { type, status: "succeeded" },
+    ], []);
+    Date.now = () => clock;
+    window.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+        delays.push(delay || 0);
+        clock += delay || 0;
+        return originalTimer(callback, 0, ...args);
+    }) as typeof window.setTimeout;
+    try {
+        await waitForGenerationTask(taskId, { onTaskUpdate: () => { clock += 100; } });
+        await waitForGenerationTask(taskId, { intervalMs: 3000 });
+    } finally {
+        Date.now = originalNow;
+        window.setTimeout = originalTimer;
+        restore();
+    }
+    expect(delays).toEqual([900, 200, 3000]);
 });

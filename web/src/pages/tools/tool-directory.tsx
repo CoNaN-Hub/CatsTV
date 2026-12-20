@@ -3,7 +3,7 @@ import { Button, Dropdown, Input, Popover } from "antd";
 import { ChevronDown, Cpu, Plug, Search, Star, type LucideIcon } from "lucide-react";
 
 import { externalProviderLabel } from "@/lib/creation-channels";
-import { channelOptions, useToolChannelStatus } from "./atelier-ai/tool-channels";
+import { channelOptions, useToolChannelStatus } from "@/services/tool-generation/tool-channels";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { atelierGroups as groups } from "./atelier/catalog";
 import { groupTools } from "./tool-groups";

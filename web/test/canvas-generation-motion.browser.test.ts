@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 
 test("generation cards freeze decorative motion and timer paints during gestures, then catch up", async () => {
     const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/canvas-generation-motion-harness.tsx"], target: "browser",
-        define: { "process.env.NODE_ENV": '"production"' },
+        define: { "process.env.NODE_ENV": '"production"', "import.meta.env": '{"VITE_CANVAS_LOCAL_MODE":"true","VITE_CANVAS_BACKEND_URL":"/api"}' },
         plugins: [{ name: "alias", setup(builder) { builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) })); } }],
     });
     if (!build.success) throw new Error(build.logs.join("\n"));

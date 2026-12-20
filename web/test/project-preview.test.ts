@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 
-import { projectPreviewMedia, projectPreviewMediaCandidates } from "@/components/canvas/canvas-project-card";
+import { ProjectPreview, projectPreviewMedia, projectPreviewMediaCandidates } from "@/components/canvas/canvas-project-card";
 import * as workspaceProject from "@/lib/canvas/canvas-workspace-project";
 import { HomeDashboard } from "@/pages/home/home-dashboard";
 import { previewPair } from "@/pages/home/home-preview";
@@ -22,6 +22,18 @@ const node = (id: string, type: CanvasNodeType, metadata: CanvasNodeData["metada
 });
 
 describe("project library covers", () => {
+    test("renders the first or latest usable image according to the project card preference", () => {
+        const project = { id: "demo", nodes: [
+            node("empty", CanvasNodeType.Image),
+            node("first", CanvasNodeType.Image, { content: "https://example.com/first.png" }),
+            node("latest", CanvasNodeType.Image, { content: "https://example.com/latest.png" }),
+            node("pending", CanvasNodeType.Image),
+        ] };
+        const cover = (preferLatestImage: boolean) => renderToStaticMarkup(createElement(ProjectPreview, { project, preferLatestImage }));
+        expect(cover(false)).toContain('src="https://example.com/first.png"');
+        expect(cover(true)).toContain('src="https://example.com/latest.png"');
+    });
+
     test("finds media beyond the fourth node and inside another canvas of the same project", () => {
         const rootNodes = Array.from({ length: 5 }, (_, index) => node(`text-${index}`, CanvasNodeType.Text));
         const childImage = node("child-image", CanvasNodeType.Image, { content: "https://example.com/image.png" });
@@ -74,7 +86,7 @@ describe("project library covers", () => {
         expect(css).not.toContain(".canvas-project-empty-image { width: 64px; height: 48px;");
     });
 
-    test("home resume links to the recently edited canvas inside its project", () => {
+    test("home offers the project library and resumes the recently edited canvas inside its project", () => {
         const date = "2026-01-02";
         const home = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(HomeDashboard, {
             loading: false,
@@ -83,6 +95,7 @@ describe("project library covers", () => {
                 nodeCount: 1, previewNodes: [node("镜头", CanvasNodeType.Text)],
             }],
         })));
+        expect(home).toContain('href="/project"');
         expect(home).toContain('aria-label="打开码头"');
         expect(home.match(/href="\/canvas\/child"/g)).toHaveLength(2);
         expect(home).toContain("<b>码头</b>");

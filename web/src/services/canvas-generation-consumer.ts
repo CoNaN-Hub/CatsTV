@@ -6,6 +6,7 @@ import { canCanvasNodeEnterGenerationBind } from "@/lib/canvas/canvas-generation
 import { bindCanvasTaskOutput, type CanvasTaskBindReceipt } from "@/services/api/operations";
 import { ApiError } from "@/services/api/request";
 import { queryGenerationTask, type GenerationTask, type GenerationTaskDeliveryProgress, type GenerationTaskOutput } from "@/services/api/task-center";
+import { waitForRetryDelay } from "@/lib/retry-delay";
 import { CanvasBackendSubmitPausedError, isCanvasRevisionConflict } from "@/services/canvas-revision-conflict";
 import { generationEffectApplied } from "@/services/generation-consumer-dedupe";
 import { attachNodeEffectKey } from "@/services/generation-task-materializer";
@@ -94,26 +95,8 @@ const GENERATION_MATERIALIZATION_BUDGET_MS = 15 * 60 * 1000;
 const PERMANENT_MATERIALIZATION_ERROR_CODES = new Set(["resource_foreign", "asset_foreign", "unsupported_result_shape"]);
 
 function materializationPollDelay(attempt: number) {
-    const schedule = [1000, 2000, 3000, 5000];
+    const schedule = [250, 500, 1000, 1500, 2000, 3000, 5000];
     return schedule[Math.min(attempt, schedule.length - 1)];
-}
-
-function sleepWithSignal(ms: number, signal?: AbortSignal) {
-    return new Promise<void>((resolve, reject) => {
-        if (signal?.aborted) {
-            reject(new DOMException("The operation was aborted", "AbortError"));
-            return;
-        }
-        const onAbort = () => {
-            clearTimeout(timer);
-            reject(new DOMException("The operation was aborted", "AbortError"));
-        };
-        const timer = setTimeout(() => {
-            signal?.removeEventListener("abort", onAbort);
-            resolve();
-        }, ms);
-        signal?.addEventListener("abort", onAbort, { once: true });
-    });
 }
 
 function isMediaGenerationTask(task: GenerationTask) {
@@ -182,7 +165,8 @@ async function pollMaterializedGenerationOutput(
         if (!state.isCurrent()) throw new DOMException("The canvas operation was abandoned", "AbortError");
         // A materialized ID can outlive its resource. Repeated bind refusals
         // share this deadline even when the task still reports that ID.
-        if (state.now() - state.startedAt >= GENERATION_MATERIALIZATION_BUDGET_MS) throw new CanvasGenerationMaterializationError(new Error("生成结果取回或写入画布超时，请继续取回"));
+        const remaining = GENERATION_MATERIALIZATION_BUDGET_MS - (state.now() - state.startedAt);
+        if (remaining <= 0) throw new CanvasGenerationMaterializationError(new Error("生成结果取回或写入画布超时，请继续取回"));
         if (!skipCheck) {
             if (generationTaskOutputMaterialized(task, state.outputIndex)) return task;
             const deliveryCode = generationTaskOutput(task, outputIndexFromState(state))?.materializationErrorCode || task.stage;
@@ -191,7 +175,10 @@ async function pollMaterializedGenerationOutput(
             }
             if (generationTaskOutputPermanentlyFailed(task, state.outputIndex)) throw new CanvasGenerationMaterializationError(new Error(task.resultState || task.error || "生成结果下载失败"));
         }
-        await state.sleep(materializationPollDelay(attempt), state.signal);
+        // A refused bind is a retry of a write. Keep its one-second floor,
+        // even if the previous read already reported a materialized asset.
+        const delay = Math.max(skipCheck ? 1000 : 0, materializationPollDelay(attempt));
+        await state.sleep(Math.min(remaining, delay), state.signal);
         attempt += 1;
         task = await state.refreshTask(task.id, { signal: state.signal });
         observe(task);
@@ -225,7 +212,7 @@ export async function bindBackendCanvasGenerationResult(input: {
     const bindOutput = runtime.bindOutput ?? bindCanvasTaskOutput;
     const adoptConfirmedProjection = runtime.adoptConfirmedProjection ?? defaultAdoptConfirmedProjection;
     const refreshTask = runtime.refreshTask ?? ((taskId, options) => queryGenerationTask(taskId, options));
-    const sleep = runtime.sleep ?? sleepWithSignal;
+    const sleep = runtime.sleep ?? waitForRetryDelay;
     const now = runtime.now ?? Date.now;
     const publishDeliveryProgress = runtime.publishDeliveryProgress ?? publishGenerationDeliveryProgress;
     const startedAt = now();

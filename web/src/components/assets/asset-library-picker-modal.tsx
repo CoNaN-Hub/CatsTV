@@ -162,7 +162,8 @@ export function AssetLibraryPickerContent({
     const [remotePage, setRemotePage] = useState(1);
     const [remotePageSize, setRemotePageSize] = useState(40);
     const [remoteKeyword, setRemoteKeyword] = useState("");
-    const remoteEnabled = remoteLibrary && usesWorkspaceAssetLibraryApi() && Boolean(userId) && source === "local";
+    const canSearchCanvasNodes = remoteLibrary && usesWorkspaceAssetLibraryApi() && source === "local";
+    const remoteEnabled = canSearchCanvasNodes && Boolean(userId);
     useEffect(() => {
         const timer = window.setTimeout(() => setRemoteKeyword(keyword.trim()), 250);
         return () => window.clearTimeout(timer);
@@ -182,6 +183,8 @@ export function AssetLibraryPickerContent({
             signal,
         }),
         enabled: remoteEnabled && open && sessionHydrated,
+        // 改节点名不会更改素材记录，重新搜索时需要重读已保存的画布。
+        ...(remoteKeyword ? { staleTime: 0 } : {}),
     });
     const remoteItems = useMemo<AssetLibraryPickerItem[]>(() => (remoteQuery.data?.assets || []).filter((asset) => asset.kind !== "entity" && asset.kind !== "model").map((asset) => {
         const parent = items.find((item) => item.id === asset.id);
@@ -233,10 +236,10 @@ export function AssetLibraryPickerContent({
     const traversalTotal = remoteReady && remoteQuery.data ? workspaceAssetTraversalTotal(remoteQuery.data) : (pagination?.total ?? 0);
     const effectivePagination = useRemoteItems ? { current: remotePage, pageSize: remotePageSize, total: traversalTotal, onChange: (page: number, pageSize: number) => { setRemotePage(page); setRemotePageSize(pageSize); } } : pagination;
     useEffect(() => {
-        if (!remoteEnabled) return;
+        if (!remoteReady) return;
         const maxPage = Math.max(1, Math.ceil(traversalTotal / remotePageSize));
         setRemotePage((value) => Math.min(value, maxPage));
-    }, [remoteEnabled, remotePageSize, traversalTotal]);
+    }, [remoteReady, remotePageSize, traversalTotal]);
     const pluginItems = useMemo(() => allItems.filter((item) => Boolean(item.external)), [allItems]);
     const hasPluginSource = useMemo(() => Object.keys(categoryLabels).some((value) => value.startsWith("external:")) || pluginItems.some((item) => item.category.startsWith("external:")), [categoryLabels, pluginItems]);
     // 媒体类型在分类之前收窄数据源，让左侧分类计数、网格和分页始终描述同一批素材。
@@ -444,7 +447,7 @@ export function AssetLibraryPickerContent({
                     </div>
                     <label className="asset-picker-search">
                         <Search aria-hidden />
-                        <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索素材名称或标签" aria-label="搜索素材" />
+                        <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={canSearchCanvasNodes ? "搜索素材名、节点名或标签" : "搜索素材名称或标签"} aria-label="搜索素材" />
                     </label>
                     <span className="asset-picker-count">
                         已选 {selectedIds.length} · {effectivePagination ? effectivePagination.total : visibleItems.length} 个素材

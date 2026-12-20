@@ -40,6 +40,16 @@ export type CanvasSelectionSpatialIndexCache = {
     get: (nodes: CanvasNodeData[]) => CanvasSpatialIndex<CanvasNodeData>;
 };
 
+/** Folded children neither receive selection nor occupy space on the canvas. */
+export function visibleCanvasNodes(nodes: CanvasNodeData[]) {
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    return nodes.filter(node => {
+        if (node.parentId && byId.get(node.parentId)?.metadata?.frame?.collapsed) return false;
+        const root = node.metadata?.batchRootId && byId.get(node.metadata.batchRootId);
+        return !root || root.metadata?.imageBatchExpanded;
+    });
+}
+
 /** Reuses the selectable-node index until the immutable node array changes. */
 export function createCanvasSelectionSpatialIndexCache(): CanvasSelectionSpatialIndexCache {
     let source: CanvasNodeData[] | null = null;
@@ -48,14 +58,7 @@ export function createCanvasSelectionSpatialIndexCache(): CanvasSelectionSpatial
     return {
         get(nodes) {
             if (source === nodes) return index;
-            const nodeById = new Map(nodes.map((node) => [node.id, node]));
-            const hiddenBatchChildIds = new Set(nodes.flatMap((node) => {
-                const rootId = node.metadata?.batchRootId;
-                const root = rootId ? nodeById.get(rootId) : undefined;
-                return root && !root.metadata?.imageBatchExpanded ? [node.id] : [];
-            }));
-            index = buildCanvasSpatialIndex(nodes
-                .filter((node) => !hiddenBatchChildIds.has(node.id) && !(node.parentId && nodeById.get(node.parentId)?.metadata?.frame?.collapsed))
+            index = buildCanvasSpatialIndex(visibleCanvasNodes(nodes)
                 .map((node) => ({ id: node.id, bounds: canvasNodeBounds(node), value: node })));
             source = nodes;
             return index;

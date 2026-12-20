@@ -12,7 +12,7 @@ import { isDesktopShellOrigin } from "@/lib/desktop-shell";
 import { mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { normalizeChannelBaseUrl } from "@/lib/channel-url";
 import { builtinProtocolsAvailable, getBuiltinPresetsVersion, livePartnerSyncIssues, markPartnersNoticed, subscribeBuiltinPresets } from "@/lib/builtin-service-presets";
-import { channelAllowsEmptyAPIKey, isOfferedService, CAPABILITY_LABELS, MODEL_SERVICE_PRESETS, createPluginServiceChannel, createServicePresetChannel, createVendorPresetChannel, isBuiltinPresetService, isTopazUpscaleChannel, partnerServicePresets, pluginServices, presetCatalogFor, presetKeysUrl, presetModelCount, presetPluginId, presetPromoText, builtinPresetDescription, builtinPresetIntro, serviceConnectionError, serviceModelProfile, servicePresetFor, standardServicePresets, vendorPresetFor, serviceVendorShortcuts, isLocalVendor, type ModelServicePresetId, type VendorPreset } from "@/lib/model-service-presets";
+import { channelAllowsEmptyAPIKey, isOfferedService, CAPABILITY_LABELS, MODEL_SERVICE_PRESETS, createPluginServiceChannel, createServicePresetChannel, createVendorPresetChannel, isBuiltinPresetService, isTopazUpscaleChannel, partnerServicePresets, pluginServices, presetCatalogFor, presetKeysUrl, presetModelCount, presetPluginId, presetPromoText, builtinPresetDescription, builtinPresetIntro, serviceConnectionError, serviceModelProfile, servicePresetFor, standardServicePresets, vendorPresetFor, ollamaPreset, serviceVendorShortcuts, isLocalVendor, type ModelServicePresetId, type VendorPreset } from "@/lib/model-service-presets";
 import { capabilityForAssignedProtocol, hasUserModelCapability } from "@/lib/model-capabilities";
 import { serviceCredentialGuide } from "@/lib/service-credentials";
 import type { ModelProtocolDefinition } from "@/lib/model-protocols";
@@ -106,6 +106,7 @@ export function refreshNewBuiltinDraftProfiles(current: ModelChannel, protocols:
 
 type EditorProps = {
     initial?: ModelChannel;
+    startOllama?: boolean;
     initialModel?: string;
     onBack?: () => void;
     onClose: () => void;
@@ -119,8 +120,11 @@ type NewService = {
     assisted?: boolean;
 };
 
-export function ModelServiceEditor({ initial, initialModel, onClose, onSave, onBack }: EditorProps) {
-    const [choice, setChoice] = useState<NewService>();
+export function ModelServiceEditor({ startOllama, initial, initialModel, onClose, onSave, onBack }: EditorProps) {
+    const [choice, setChoice] = useState<NewService | undefined>(() => {
+        const vendor = startOllama && ollamaPreset;
+        if (vendor) return { channel: { ...createVendorPresetChannel(vendor), apiKey: "ollama" }, presetId: "compatible", vendor };
+    });
     const [protocols, setProtocols] = useState<ModelProtocolDefinition[]>([]);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);

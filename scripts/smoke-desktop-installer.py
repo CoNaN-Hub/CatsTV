@@ -170,6 +170,8 @@ def probe_self_test():
         version = (Path(__file__).resolve().parent.parent / 'VERSION').read_text().strip()
         installer = root / 'fixture-output' / f'CatsTV-{version}-windows-amd64-setup.exe'
         subprocess.run(['python', str(Path(__file__).with_name('package-desktop-installer.py')), '--platform', 'windows-amd64',
+                        '--input', str(payload), '--stage-browser-bridge'], check=True, timeout=30)
+        subprocess.run(['python', str(Path(__file__).with_name('package-desktop-installer.py')), '--platform', 'windows-amd64',
                         '--input', str(payload), '--output-dir', str(installer.parent)], check=True, timeout=90)
         try:
             subprocess.run([str(installer), '/S'], check=True, timeout=90)

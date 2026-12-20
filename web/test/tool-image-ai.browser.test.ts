@@ -13,7 +13,7 @@ test("instruction editing and product compositing submit their respective image 
     const entry = build.outputs.find((output) => output.kind === "entry-point" && output.path.endsWith(".js"));
     expect(entry).toBeDefined();
     const script = await entry!.text();
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII=", "base64");
+    let png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII=", "base64");
     const fixtureFile = (name: string) => ({ name, mimeType: "image/png", buffer: png });
     const task = {
         id: "completed-edit", type: "canvas_image", status: "succeeded", resultState: "READY", prompt: "修改",
@@ -21,12 +21,24 @@ test("instruction editing and product compositing submit their respective image 
         outputs: [{ outputIndex: 0, resourceId: "finished-image", mediaType: "image" }],
     };
     const uploaded = new Set<string>();
+    let cli = false;
+    let edited = png;
+    const local: {images:string[];model:string;prompt:string}[] = [];
     let submission: { input: { prompt: string; referenceImages: { storageKey: string }[] } } | undefined;
     const server = Bun.serve({
         port: 0,
         async fetch(request) {
             const { pathname } = new URL(request.url);
             if (pathname === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
+            if (pathname === "/api/assistant/ui-session") return Response.json({ code: 0, data: { token: "fixture", expiresAt: new Date(Date.now() + 60000).toISOString() } });
+            if (pathname === "/api/assistant/local-creation/providers/codex" && cli) return Response.json({code:0,data:{
+                connected:true,imageModels:["image_gen"],toolReferences:[{kind:"image",model:"image_gen",maxImages:10,priority:4}],
+            }});
+            if (pathname.startsWith("/api/assistant/local-creation/tools/")) {
+                if (request.method === "POST") local.push(await request.json() as typeof local[number]);
+                return Response.json({code:0,data:{id:pathname.split("/").at(-1),provider:"codex",kind:"image",state:"completed",resourceId:"edited"}});
+            }
+            if (pathname.startsWith("/api/resources/edited")) return new Response(edited,{headers:{"Content-Type":"image/png"}});
             if (pathname === "/api/resources" && request.method === "POST") {
                 const file = (await request.formData()).get("file") as File;
                 uploaded.add(file.name);
@@ -90,6 +102,106 @@ test("instruction editing and product compositing submit their respective image 
             expect(submission?.input.referenceImages.map(({ storageKey }) => storageKey)).toEqual([
                 "resource:original", "resource:product",
             ]);
+            const previous = submission;
+            cli=true;
+            const pixel = async (color: string) => Buffer.from(await page.evaluate(color=>{
+                const ctx = document.createElement("canvas").getContext("2d")!;
+                ctx.canvas.width=80;ctx.canvas.height=64;
+                ctx.fillStyle=color; ctx.fillRect(0,0,80,64);
+                return ctx.canvas.toDataURL("image/png").split(",")[1];
+            },color),"base64");
+            png = await pixel("blue");
+            edited = await pixel("red");
+            for (const mask of [false, true]) {
+                await page.goto(new URL(mask ? "?offline&mask" : "?offline", server.url).toString());
+                await page.getByText(/Codex/).first().waitFor();
+                if (mask) {
+                    await page.getByRole("button", { name: "涂抹重绘区域" }).click();
+                    await page.locator('canvas[aria-label="局部重绘蒙版"]').click();
+                    await page.getByRole("button", { name: "使用选区" }).click();
+                }
+                await page.getByLabel("修改要求", { exact: true }).fill("让车身变红");
+                await page.getByRole("button", { name: mask ? "开始重绘" : "开始改图" }).click();
+                await page.getByText(mask ? "改图.png" : "edited", { exact: true }).waitFor().catch(async e=>{
+                    throw Error(String(e)+" "+await page.locator("output").innerText());
+                });
+            }
+            expect(local.map(job=>job.model)).toEqual(["image_gen","image_gen"]);
+            expect(local[0].images).toEqual(["original"]);
+            expect(local[1].images).toEqual(["source"]);
+            expect(local[1].prompt).toContain("magenta");
+            expect(local[1].prompt).toContain("让车身变红");
+            await page.goto(new URL("?offline&canvas", server.url).toString());
+            // The fixture runs without Tailwind. Reproduce the node at the
+            // left edge of a zoomed canvas beside a docked sidebar.
+            await page.addStyleTag({ content: `
+                [data-image-mask-edit-inline], [aria-label="局部重绘蒙版"] {position:absolute; inset:0; width:100%; height:100%}
+                canvas.hidden {display:none}
+                [data-image-mask-edit-inline] > [data-canvas-live-scale] {position:absolute; left:50%; width:360px; display:flex}
+                [data-image-mask-edit-inline] > [data-canvas-live-scale]:not(:last-of-type) {bottom:100%}
+                [data-image-mask-edit-inline] > [data-canvas-live-scale]:last-of-type {top:100%; width:520px}
+            ` });
+            await page.getByRole("button", { name: "局部重绘设置" }).click();
+            await page.getByText(/还原选区外像素/).waitFor();
+            expect(await page.getByLabel("局部重绘模型").inputValue()).toBe("tool-local:codex:image:image_gen");
+            await page.getByRole("button", { name: "局部重绘设置" }).click();
+            const board = page.locator('canvas[aria-label="局部重绘蒙版"]');
+            const bounds = (await board.boundingBox())!;
+            await page.mouse.move(bounds.x + 35, bounds.y + 30);
+            await page.mouse.down();
+            await page.mouse.move(bounds.x + 90, bounds.y + 30, { steps: 7 });
+            // Simulate losing capture in a native WebView and moving toward the prompt.
+            await board.dispatchEvent("pointermove", { pointerId: 1, buttons: 0, clientX: bounds.x + 140, clientY: bounds.y + 80 });
+            await page.mouse.up();
+            // A captured WKWebView stroke can report zero buttons from
+            // pointerdown onwards, including every move before pointerup.
+            await board.evaluate(canvas => {
+                for (const type of ["pointerdown", "pointermove"]) {
+                    canvas.addEventListener(type, event => Object.defineProperty(event, "buttons", { value: 0 }));
+                }
+            });
+            await page.mouse.move(bounds.x + 32, bounds.y + 72);
+            await page.mouse.down();
+            await page.mouse.move(bounds.x + 96, bounds.y + 72, { steps: 6 });
+            await page.mouse.up();
+            await page.mouse.move(bounds.x + 140, bounds.y + 80);
+            await page.getByLabel("局部重绘要求").fill("调整车窗");
+            await page.getByRole("button", { name: "AI 修改" }).click();
+            await page.getByText("tool-local:codex:image:image_gen 调整车窗 data:image/png;base64").waitFor();
+            expect(await page.locator("output").evaluate(async (out) => {
+                const image = new Image();
+                image.src = out.dataset.mask!;
+                await image.decode();
+                const ctx = new OffscreenCanvas(512, 288).getContext("2d")!;
+                ctx.drawImage(image, 0, 0);
+                const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+                return [alpha(100, 86), alpha(200, 86), alpha(257, 86), alpha(260, 206), alpha(400, 228)];
+            })).toEqual([0, 0, 0, 0, 255]);
+            const viewport = page.locator("[data-canvas-viewport]");
+            const bars = page.locator("[data-image-mask-edit-inline] > [data-canvas-live-scale]");
+            for (const offset of [{ x: 0, y: 100 }, { x: 510, y: 596 }, { x: 10, y: 0 }, { x: 300, y: 250 }]) {
+                await viewport.evaluate((v, pos) => {
+                    const node = v.firstElementChild as HTMLElement;
+                    node.style.marginLeft = pos.x + "px";
+                    node.style.marginTop = pos.y + "px";
+                    v.dispatchEvent(new CustomEvent("canvas:graphics-viewport-preview", { detail: { ...pos, k: 0.35 } }));
+                }, offset);
+                await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+                const rect = (await viewport.boundingBox())!;
+                const image = (await board.boundingBox())!;
+                for (const el of await bars.all()) {
+                    const bar = (await el.boundingBox())!;
+                    expect(bar.x).toBeGreaterThanOrEqual(rect.x);
+                    expect(bar.x + bar.width).toBeLessThanOrEqual(rect.x + rect.width);
+                    expect(bar.y).toBeGreaterThanOrEqual(rect.y);
+                    expect(bar.y + bar.height).toBeLessThanOrEqual(rect.y + rect.height);
+                    if (offset.y === 250) {
+                        // Returning to the center must clear any past correction.
+                        expect(bar.y + bar.height <= image.y + 1 || bar.y >= image.y + image.height - 1).toBe(true);
+                    }
+                }
+            }
+            expect(submission).toBe(previous);
         } finally { await browser.close(); }
     } finally { server.stop(true); }
 }, 20_000);

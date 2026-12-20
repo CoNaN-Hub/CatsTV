@@ -1,6 +1,6 @@
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { ensureMediaNodeMinimumSize } from "@/lib/canvas/canvas-node-size";
-import { repairOverlappingImageBatches } from "@/lib/canvas/canvas-generation-layout";
+import { placeGrowingMedia, repairOverlappingImageBatches } from "@/lib/canvas/canvas-generation-layout";
 import { interruptFileUpload } from "@/lib/canvas/canvas-file-upload";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { nodeReferenceImage } from "./canvas-project-generation-metadata";
@@ -78,7 +78,7 @@ export function resetInterruptedGeneration(nodes: CanvasNodeData[] = []) {
         if (restoredNode !== node) changed = true;
         return restoredNode;
     });
-    return repairOverlappingImageBatches(changed ? reset : sourceNodes);
+    return repairOverlappingImageBatches(changed ? placeGrowingMedia(sourceNodes, reset, true) : sourceNodes);
 }
 
 export function isGenerationCanceled(error: unknown) {

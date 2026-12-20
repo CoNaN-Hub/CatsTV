@@ -58,6 +58,6 @@ for executable in "$bundle/MacOS/CatsTV" "$bundle/MacOS/cli/catstv"; do
     "$executable" -test.run '^TestBundledMediaMetadataWithoutSystemFFprobe$' -test.v
 done
 env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-  "$bundle/MacOS/MediaProbe" -test.run '^(TestProbeLocalDoesNotFetchPlaylistURLs|TestScaleImagePreviewEXIFOrientationAndPNG|TestExtractVideoPosterFrameZeroAndBlackFallback)$' -test.v
+  CATSTV_TEST_BUNDLED_MEDIA=1 "$bundle/MacOS/MediaProbe" -test.run '^(TestBundledGIFDecodesEveryFrame|TestProbeLocalDoesNotFetchPlaylistURLs|TestScaleImagePreviewEXIFOrientationAndPNG|TestExtractVideoPosterFrameZeroAndBlackFallback)$' -test.v
 env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin \
   "$bundle/MacOS/MediaEditing" -test.run '^TestPortraitSubtitleStaysInsideFrame$' -test.v

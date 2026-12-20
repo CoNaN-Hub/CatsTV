@@ -1,4 +1,4 @@
-import { useToolChannelSignature } from "../atelier-ai/tool-channels";
+import { useToolChannelSignature } from "@/services/tool-generation/tool-channels";
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { useEffect, useRef, useState } from "react";
 import { Button, Select } from "antd";
@@ -15,7 +15,7 @@ import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { loadWorkspaceAssetLibraryPage } from "@/services/workspace-asset-read";
 
-import { useEffectiveToolConfig } from "../atelier-ai/model-policy";
+import { useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import { ToolLocalModelDetails } from "../tool-local-model-button";
 import { toolLocalModels, type ToolLocalModelStatus } from "../tool-local-models";
 import type { ToolSource } from "../tools-ai-contract";

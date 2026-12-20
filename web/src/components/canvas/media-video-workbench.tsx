@@ -1,3 +1,4 @@
+import { LocalToolInstall } from "@/components/local-tool-install";
 import { useContext, useEffect, useRef, useState } from "react";
 import { App } from "antd";
 import {
@@ -185,10 +186,12 @@ function VideoSession({ node, steps, list, select, index, close, download, edit,
                 <SquarePlus />
                 添加到画布
             </button>
-            <button disabled={!ready || packing} onClick={() => void output("draft")}>
-                <FileVideo />
-                导出到剪映
-            </button>
+            <LocalToolInstall id="draft">
+                <button disabled={!ready || packing} onClick={() => void output("draft")}>
+                    <FileVideo />
+                    导出到剪映
+                </button>
+            </LocalToolInstall>
         </>
     );
     const variantRow = (

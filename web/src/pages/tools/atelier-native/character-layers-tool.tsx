@@ -1,3 +1,4 @@
+import { imageToolOptions } from "@/services/tool-generation/visual-routing";
 import { Button, Checkbox, Input, Segmented, Select, Tag } from "antd";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -5,7 +6,7 @@ import { createClientId } from "@/lib/client-id";
 import { uploadResourceFile } from "@/services/api/resources";
 import {
     cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
-} from "../atelier-ai/bridge";
+} from "@/services/tool-generation/bridge";
 import {
     characterPartPrompt, characterParts, exportCharacterLayers, extractCharacterMask,
     normalizeGeneratedCharacterLayer, type Backdrop, type CharacterPartKey, type CharacterPartLayer,
@@ -20,15 +21,6 @@ import { assertSketchSize } from "./sketch-project";
 
 const labels = Object.fromEntries(characterParts) as Record<CharacterPartKey, string>;
 const order = new Map<string, number>(characterParts.map(([id], index) => [id, index]));
-
-function nearestRatio(ratios: string[], width: number, height: number) {
-    const target = width / height;
-    const options = ratios.flatMap((value) => {
-        const [x, y] = value.split(":").map(Number);
-        return x > 0 && y > 0 ? [{ value, error: Math.abs(Math.log(x / y / target)) }] : [];
-    });
-    return options.sort((a, b) => a.error - b.error)[0]?.value;
-}
 
 export function CharacterLayersTool({ projectId, initialSource }: { projectId?: string; initialSource?: ToolSource }) {
     const navigate = useNavigate();
@@ -126,7 +118,7 @@ export function CharacterLayersTool({ projectId, initialSource }: { projectId?: 
                 const task = await submitAtelierGeneration({
                     toolId: "see-through", mode: "image", model: selectedModel.id, images: [{ resourceId, name: file.name, width, height }],
                     prompt: characterPartPrompt(labels[part], width, height, backdrop, detail),
-                    options: { count: 1, aspectRatio: nearestRatio(selectedModel.ratios, width, height) },
+                    options: imageToolOptions(selectedModel, width, height),
                 }, { projectId, signal });
                 runningTask.current = task.id;
                 try {
@@ -236,7 +228,7 @@ export function CharacterLayersTool({ projectId, initialSource }: { projectId?: 
                 <strong>{labels[selected]}</strong>
                 <FileButton label="导入部件蒙版" accept="image/*" disabled={!source || operation.busy} onFile={applyMask} />
                 <small>同尺寸蒙版保留原图像素，模型可补绘遮挡区域。</small>
-                <Select aria-label="图像模型" {...modelPicker} disabled={operation.busy || !selectedModel} />
+                <Select aria-label="图像模型" {...modelPicker} disabled={operation.busy || !modelPicker.options.length} />
                 <Select aria-label="生成底色" value={backdrop} onChange={setBackdrop} disabled={operation.busy}
                     options={[{ value: "green", label: "绿底自动抠图" }, { value: "magenta", label: "洋红底自动抠图" }, { value: "alpha", label: "读取模型输出透明度" }]} />
                 <Input.TextArea aria-label="提取要求" placeholder="补充部件范围或遮挡关系" value={detail}

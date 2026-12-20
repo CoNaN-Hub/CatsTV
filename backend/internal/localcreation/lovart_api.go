@@ -145,7 +145,7 @@ func (p *MediaProviders) runLovartAPI(ctx context.Context, req Request, dir stri
 	query := url.Values{"thread_id": {req.JobID}}
 	var state lovartResponse
 	if err := p.lovartCall(ctx, credentials, http.MethodGet, "/chat/status", "", query, nil, &state); err != nil {
-		return result, err
+		return result, receiptQueryError{err}
 	}
 	switch state.Status {
 	case "abort", "failed", "cancelled":
@@ -163,7 +163,7 @@ func (p *MediaProviders) runLovartAPI(ctx context.Context, req Request, dir stri
 			result.Pending = true
 			return result, nil
 		}
-		return result, err
+		return result, receiptQueryError{err}
 	}
 	if detail.ThreadID != "" && detail.ThreadID != req.JobID {
 		return result, ErrInvalidRequest

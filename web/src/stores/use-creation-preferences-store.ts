@@ -180,7 +180,8 @@ export function normalizeCreationComposerPreferences(value: unknown): CreationCo
                 size: media && nonEmptyString(item.size) ? item.size : undefined,
                 resolution: media && nonEmptyString(item.resolution) ? item.resolution : undefined,
                 durationSeconds: kind === "video" && Number.isInteger(item.durationSeconds) ? item.durationSeconds : undefined,
-                modelParams: media && item.model.startsWith("local-lovart::") ? item.modelParams : undefined,
+                thinking: kind === "image" && item.model.startsWith("local-google-flow::") && nonEmptyString(item.thinking) ? item.thinking : undefined,
+                modelParams: (media && /^local-(lovart|pippit)::/.test(item.model) || item.model.startsWith("local-libtv::")) ? item.modelParams : undefined,
             };
         }
     }

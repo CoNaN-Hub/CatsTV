@@ -68,6 +68,8 @@ type CanvasLibrarySummary struct {
 	NodeCount          int              `json:"nodeCount"`
 	PreviewNodes       []map[string]any `json:"previewNodes"`
 	LocalMediaKeys     []string         `json:"localMediaKeys,omitempty"`
+
+	PendingCreations []pendingCreation `json:"summaryPendingCreations,omitempty"`
 }
 
 type CanvasLibraryPage struct {
@@ -115,6 +117,7 @@ func (s *Service) UserCanvasProjectsPage(userID string, page int, pageSize int, 
 			NodeCount:          len(parsed.nodes),
 			PreviewNodes:       preview,
 			SummaryCover:       homeCoverHint(parsed.nodes),
+			PendingCreations:   pendingCreations(parsed.nodes),
 			LocalMediaKeys:     parsed.localMediaKeys,
 		})
 	}

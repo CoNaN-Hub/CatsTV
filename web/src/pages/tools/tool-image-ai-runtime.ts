@@ -1,4 +1,7 @@
 import { createClientId } from "@/lib/client-id";
+import { redrawRequest } from "@/lib/canvas/image-edit";
+import type { AtelierModel } from "@/services/tool-generation/bridge";
+import { routeFor } from "@/services/tool-generation/visual-routing";
 import { CANVAS_IMAGE_SLOT_KIND_SOURCE } from "@/lib/canvas/canvas-resource-references";
 import { submitBackendGenerationTask } from "@/services/api/generation-task";
 import { ownedResourceIdFromMediaRef, resourceStorageKey } from "@/services/api/resources";
@@ -7,6 +10,7 @@ import type { AiConfig } from "@/stores/use-config-store";
 import type { ReferenceImage } from "@/types/image";
 import type { AiToolRunContext, ToolSource } from "./tools-ai-contract";
 import { mediaResultsFromTask } from "./tools-ai-results";
+import { readToolSource } from "./read-tool-source";
 
 export const TOOL_IMAGE_REFERENCE_LIMIT = 3;
 const imageMentions = new RegExp(`@(?:${CANVAS_IMAGE_SLOT_KIND_SOURCE})(\\d+)(?![A-Za-z0-9_])`, "gu");
@@ -42,11 +46,12 @@ function toolImageReference(source: ToolSource, sourceNodeId?: string): Referenc
     };
 }
 
-export async function runToolImageEdit({ source, references = [], prompt, config, maskDataUrl, originCanvasId, sourceNodeId, taskSource }: {
+export async function runToolImageEdit({ source, references = [], prompt, config, toolModel, maskDataUrl, originCanvasId, sourceNodeId, taskSource }: {
     source: ToolSource;
     references?: readonly ToolSource[];
     prompt: string;
     config: AiConfig;
+    toolModel?: AtelierModel;
     maskDataUrl?: string;
     originCanvasId?: string;
     sourceNodeId?: string;
@@ -60,14 +65,28 @@ export async function runToolImageEdit({ source, references = [], prompt, config
     const referenceError = !maskDataUrl && toolImageReferenceError(instruction, references.length + 1);
     if (referenceError) throw new Error(referenceError);
 
+    if (toolModel && toolModel.id !== config.imageModel) throw Error("所选模型已变更，请重新选择。");
+    if (maskDataUrl && toolModel && !toolModel.supportsMask) {
+        const { runVisualEdit } = await import("@/services/tool-generation/visual-edit");
+        const id = source.resourceId || ownedResourceIdFromMediaRef(source.storageKey, source.url);
+        const file = source.file || await readToolSource({ ...source, kind: "image" }, id ? resourceStorageKey(id) : source.storageKey || "", signal);
+        const bitmap = await createImageBitmap(file);
+        const { width, height } = bitmap;
+        bitmap.close();
+        const edit = redrawRequest(instruction,true,toolModel.id,routeFor(toolModel,"mask",width,height));
+        const [output] = await runVisualEdit({ source:file, canvasId:originCanvasId, edit, progress:report, signal, maskDataUrl });
+        return [{ kind: "image" as const, file: new File([output.blob], "改图.png", { type: "image/png" }) }];
+    }
     if (config.imageModel?.startsWith("tool-local:")) {
         if (maskDataUrl) throw new Error("请选择支持蒙版编辑的模型");
-        const { submitAtelierGeneration, readAtelierGeneration } = await import("./atelier-ai/bridge");
+        const { submitAtelierGeneration, readAtelierGeneration } = await import("@/services/tool-generation/bridge");
         const toolId = taskSource === "tool-product-composite" ? "product-composite" : "instruction-edit";
         const options = { projectId: originCanvasId, signal, toolId };
+        const route = toolModel && routeFor(toolModel,"redraw",source.width ?? 0,source.height ?? 0);
         report("正在提交改图任务…");
         const task = await submitAtelierGeneration({
             toolId, mode: "image", prompt: instruction, model: config.imageModel, images: [source, ...references],
+            options: {effort:route?.effort, aspectRatio:route?.ratio, resolution:route?.resolution},
         }, options);
         report("正在修改图片…");
         const result = await readAtelierGeneration(task.id, options);

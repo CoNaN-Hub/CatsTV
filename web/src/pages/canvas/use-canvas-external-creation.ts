@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { isLocalMediaCLI } from "@/lib/creation-channels";
 import { scopedLocalStorage } from "@/lib/user-scope";
-import { getLocalCreation, retrieveLocalCreation, type LocalCreationProvider } from "@/services/api/local-creation";
+import { canReadLocalReceipt, getLocalCreation, localCreationReadDelay, localCreationReadRetry, retrieveLocalCreation, type LocalCreationProvider } from "@/services/api/local-creation";
 import { ApiError } from "@/services/api/request";
 import { getResource, resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
@@ -15,7 +15,7 @@ import type { CanvasWebProvider } from "./canvas-web-provider-handoff";
 
 const names: Record<ExternalCreationProvider, string> = {
     antigravity: "Antigravity",
-    codex: "Codex", dreamina: "即梦 CLI", lovart: "Lovart", libtv: "LibTV", "gemini-web": "Gemini", "google-flow": "Flow",
+    codex: "Codex", dreamina: "即梦 CLI", pippit: "小云雀 CLI", lovart: "Lovart", libtv: "LibTV", "gemini-web": "Gemini", "google-flow": "Flow",
 };
 
 function pendingBrowserJobs(key: string): string[] {
@@ -35,9 +35,8 @@ export function useCanvasExternalCreation({
     const current = useRef({ canvasId, readOnly });
     current.current = { canvasId, readOnly };
     const successfulFiles = useRef(new WeakSet<File>());
-    const [browserRevision, wakeBrowserDelivery] = useState(0);
+    const wakeBrowserDelivery = useRef<(() => void) | null>(null);
     const browserKey = `browser-creation-delivery:${canvasId}`;
-    const delivering = useRef(new Set<string>());
 
     const importBatch = async (prepare: () => Promise<InsertAssetPayload[]>) => {
         const owner = lifetime.capture(canvasId);
@@ -107,39 +106,78 @@ export function useCanvasExternalCreation({
     const onAutoDeliverJob = (jobId: string) => {
         const previous = pendingBrowserJobs(browserKey);
         if (!previous.includes(jobId)) scopedLocalStorage.setItem(browserKey, JSON.stringify([...previous, jobId]));
-        wakeBrowserDelivery(revision => revision + 1);
+        wakeBrowserDelivery.current?.();
     };
     useEffect(() => {
         if (!canvasId || readOnly) return;
+        const owner = lifetime.capture(canvasId);
         const controller = new AbortController();
         let timer: number | undefined;
-        const forget = (id: string) => scopedLocalStorage.setItem(browserKey, JSON.stringify(pendingBrowserJobs(browserKey).filter(item => item !== id)));
-        const sync = async () => {
-            for (const id of pendingBrowserJobs(browserKey)) {
-                if (controller.signal.aborted) return;
-                if (delivering.current.has(id)) continue;
-                delivering.current.add(id);
-                try {
-                    let job = await getLocalCreation(canvasId, id, controller.signal);
-                    if (controller.signal.aborted) return;
-                    const cli = isLocalMediaCLI(job.provider);
-                    if (job.provider !== "google-flow" && job.provider !== "gemini-web" && !cli) { forget(id); continue; }
-                    if (cli && job.state === "pending" && job.providerJobId) job = await retrieveLocalCreation(canvasId, id);
-                    if (controller.signal.aborted) return;
-                    if (job.state === "awaiting_confirmation" || job.state === "failed" || job.state === "interrupted") { forget(id); continue; }
-                    if (job.state !== "completed") continue;
+        const { signal } = controller;
+        const active = new Set<string>();
+        const schedule = new Map<string, { after: number; wait: boolean; failures: number }>();
+        const forget = (id: string) => {
+            schedule.delete(id);
+            scopedLocalStorage.setItem(browserKey, JSON.stringify(pendingBrowserJobs(browserKey).filter(item => item !== id)));
+        };
+        const read = async (id: string) => {
+            const previous = schedule.get(id);
+            let waitStarted = previous?.wait ? Date.now() : undefined;
+            let importing = false;
+            try {
+                let job = await getLocalCreation(canvasId, id, signal, previous?.wait);
+                if (signal.aborted) return;
+                const cli = isLocalMediaCLI(job.provider);
+                if (job.id !== id || (job.provider !== "google-flow" && job.provider !== "gemini-web" && !cli)) return forget(id);
+                if (cli && canReadLocalReceipt(job)) {
+                    const found = await retrieveLocalCreation(canvasId, id, signal);
+                    if (signal.aborted) return;
+                    if (found.id !== id || found.provider !== job.provider || found.kind !== job.kind) return forget(id);
+                    job = found;
+                    waitStarted = undefined;
+                }
+                if (job.state === "pending" || job.state === "running") {
+                    schedule.set(id, { after: Date.now() + localCreationReadDelay(job, waitStarted), wait: job.state === "running", failures: 0 });
+                    return;
+                }
+                if (job.state === "completed") {
+                    if (!lifetime.matches(owner, current.current.canvasId) || current.current.readOnly) return;
+                    importing = true;
                     if (job.resourceId) await resultImporters.current.media(job.resourceId, job.provider, id, job.prompt, job.settings, job.angleIds);
                     else if (job.text) await resultImporters.current.text(job.text, job.provider, id, job.prompt, job.settings);
-                    if (!controller.signal.aborted) forget(id);
-                } catch (error) {
-                    if (!controller.signal.aborted && error instanceof ApiError && error.status === 404) forget(id);
-                } finally { delivering.current.delete(id); }
+                }
+                if (!signal.aborted) forget(id);
+            } catch (error) {
+                if (signal.aborted) return;
+                if (!importing && error instanceof ApiError && error.status === 404) return forget(id);
+                const failures = (previous?.failures ?? 0) + 1;
+                const retry = localCreationReadRetry(error, failures);
+                schedule.set(id, { after: Date.now() + (retry?.delay ?? 4000), wait: false, failures });
             }
-            if (!controller.signal.aborted && pendingBrowserJobs(browserKey).length) timer = window.setTimeout(() => void sync(), 4000);
         };
-        void sync();
-        return () => { controller.abort(); window.clearTimeout(timer); };
-    }, [browserKey, browserRevision, canvasId, readOnly]);
+        // Match the local executor's three slots. Only reads run concurrently.
+        // A slow video must not stall audio or images that have already arrived.
+        function wake() {
+            if (signal.aborted) return;
+            window.clearTimeout(timer);
+            const now = Date.now();
+            const due = (id: string) => schedule.get(id)?.after ?? 0;
+            const queue = pendingBrowserJobs(browserKey).sort((a, b) => due(a) - due(b));
+            for (const id of queue) {
+                if (active.size >= 3) break;
+                if (active.has(id)) continue;
+                if (due(id) > now) {
+                    timer = window.setTimeout(wake, due(id) - now);
+                    break;
+                }
+                active.add(id);
+                void read(id).finally(() => { active.delete(id); wake(); });
+            }
+        }
+        wakeBrowserDelivery.current = wake;
+        wake();
+        return () => { controller.abort(); wakeBrowserDelivery.current = null; window.clearTimeout(timer); };
+    }, [browserKey, canvasId, readOnly, lifetime]);
 
     const isDelivered = (id: string) => nodesRef.current.some(node => node.metadata?.externalCreation?.runId === id);
     return { onImportFiles, onImportText, onImportResult, onAutoDeliverJob, isDelivered };

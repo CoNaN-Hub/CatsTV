@@ -1,3 +1,5 @@
+import { useInlineImageControls } from "./use-inline-image-controls";
+import { useImageStroke } from "./use-image-stroke";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowUpRight, Eraser, Brush, LoaderCircle, Redo2, Save, Square, Type, Undo2, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -8,6 +10,7 @@ type Tool = "arrow" | "eraser" | "brush" | "rectangle" | "text";
 const colors = ["#ef4444", "#f59e0b", "#22c55e", "#14b8a6", "#3b82f6", "#a855f7", "#ffffff", "#111827"];
 
 export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm }: { image: { url: string; storageKey?: string }; scale: number; onCancel: () => void; onConfirm: (dataUrl: string) => void | Promise<void> }) {
+    const editorRef = useInlineImageControls();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sourceImageRef = useRef<HTMLImageElement | null>(null);
     const draftRef = useRef<AnnotationOperation | null>(null);
@@ -40,17 +43,14 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm 
 
     const pointFor = (event: ReactPointerEvent<HTMLCanvasElement>) => canvasPoint(event.currentTarget, event.clientX, event.clientY);
     const begin = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-        event.preventDefault(); event.stopPropagation();
         const point = pointFor(event);
         if (tool === "text") { setTextDraft({ point, value: "" }); return; }
-        event.currentTarget.setPointerCapture(event.pointerId);
         rectOriginRef.current = point;
         draftRef.current = tool !== "rectangle" ? { type: tool, color, size: strokeSize, points: [point] } : { type: "rectangle", color, size: strokeSize, x: point.x, y: point.y, width: 0, height: 0 };
     };
     const move = (event: ReactPointerEvent<HTMLCanvasElement>) => {
         const draft = draftRef.current;
         if (!draft) return;
-        event.preventDefault(); event.stopPropagation();
         if (draft.type === "arrow") draft.points[1] = pointFor(event);
         else if (draft.type === "brush" || draft.type === "eraser") draft.points.push(pointFor(event));
         else if (draft.type === "rectangle" && rectOriginRef.current) Object.assign(draft, normalizeAnnotationRect(rectOriginRef.current, pointFor(event)));
@@ -62,6 +62,7 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm 
         if (!draft || (draft.type === "rectangle" && (!draft.width || !draft.height))) return;
         setHistory((current) => annotationHistory.push(current, draft));
     };
+    const stroke = useImageStroke(begin, move, finish);
     const commitText = () => {
         if (!textDraft?.value.trim()) { setTextDraft(null); return; }
         setHistory((current) => annotationHistory.push(current, { type: "text", color, size: textSize, ...textDraft.point, text: textDraft.value.trim() }));
@@ -79,8 +80,8 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm 
     };
     const currentSize = tool === "text" ? textSize : strokeSize;
 
-    return <div data-canvas-keyboard-scope data-image-annotation-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-        <canvas ref={canvasRef} width={size.width || 1} height={size.height || 1} aria-label="图片标注画布" className="absolute inset-0 h-full w-full touch-none cursor-crosshair rounded-[inherit]" onPointerDown={begin} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} />
+    return <div ref={editorRef} data-canvas-keyboard-scope data-image-annotation-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        <canvas ref={canvasRef} width={size.width || 1} height={size.height || 1} aria-label="图片标注画布" className="absolute inset-0 h-full w-full touch-none cursor-crosshair rounded-[inherit]" {...stroke} />
         {textDraft ? <input autoFocus aria-label="标注文字" value={textDraft.value} onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })} onBlur={commitText} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") commitText(); if (event.key === "Escape") setTextDraft(null); }} className="absolute z-20 min-w-24 border-b-2 bg-black/55 px-1 py-0.5 text-white outline-none" style={{ left: `${textDraft.point.x / Math.max(1, size.width) * 100}%`, top: `${textDraft.point.y / Math.max(1, size.height) * 100}%`, borderColor: color, fontSize: Math.max(12, textSize * 0.45) }} /> : null}
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border border-white/10 bg-[#242424]/96 p-1.5 text-white shadow-2xl backdrop-blur-xl" style={{ transform: `translateX(-50%) scale(var(--canvas-live-inverse-scale, ${1 / Math.max(scale, 0.01)}))`, transformOrigin: "center bottom" }}>
             <ToolButton title="关闭标注" onClick={onCancel}><X /></ToolButton><Divider />

@@ -7,6 +7,7 @@ import { storeGeneratedAudio } from "@/services/api/audio";
 import { storeGeneratedVideo } from "@/services/api/video";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";
 import type { GenerationTask, GenerationTaskOutput } from "@/services/api/task-center";
+import type { CanvasHistoryTask } from "@/lib/canvas/canvas-generation-history";
 import { resolveMediaUrl, type UploadedFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage, type UploadedImage } from "@/services/image-storage";
 import { ownedResourceIdFromMediaRef, resourceStorageKey } from "@/services/api/resources";
@@ -430,7 +431,11 @@ function findGenerationTaskNode(nodes: CanvasNodeData[], task: GenerationTask, t
     return nodes.find((node) => node.metadata?.taskId === task.id && canCanvasNodeAcceptGenerationTask(node, task));
 }
 
-function completedTaskMetadata(task: GenerationTask): CanvasNodeMetadata {
+function completedTaskMetadata(task: CanvasHistoryTask): CanvasNodeMetadata {
+    if (task.localCreation) {
+        const { provider, runId, settings } = task.localCreation;
+        return { externalCreation: { provider, runId, settings } };
+    }
     return {
         ...(task.model?.trim() ? { model: task.model.trim() } : {}),
         taskFailureDiagnostics: task.failureDiagnostics,

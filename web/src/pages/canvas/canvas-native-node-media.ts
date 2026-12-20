@@ -1,3 +1,4 @@
+import { capturedSettings } from "@/lib/canvas/canvas-result-settings";
 import { applyGeneratedMediaResultMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { buildImageHistoryItemFromMetadata, snapshotNodeImageHistoryBeforeRegenerate, upsertCanvasImageHistory } from "@/lib/canvas/canvas-image-history";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
@@ -11,10 +12,8 @@ export function matchesNativeJob(run: CanvasNativeCreationRun, job: LocalCreatio
 }
 
 function creationSource(run: CanvasNativeCreationRun) {
-    const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run.request, ...run };
-    const settings = model || ratio || resolution || durationSeconds || thinking || voice || firstFrame || referenceNodeId || flowProjectUrl
-        ? { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } : undefined;
-    return { provider: run.provider, runId: run.id, ...(settings ? { settings } : {}) };
+    const settings = capturedSettings(run);
+    return { provider: run.provider, runId: run.id, ...(settings && Object.values(settings).some(v => v != null) ? { settings } : {}) };
 }
 
 export function bindNativeNodeMedia(node: CanvasNodeData, run: CanvasNativeCreationRun, media: RemoteResource, prompt?: string): CanvasNodeData {
@@ -45,7 +44,7 @@ export function bindNativeNodeMedia(node: CanvasNodeData, run: CanvasNativeCreat
         previewContent: undefined,
         creationModelSelection: undefined,
         externalCreation: creationSource(run),
-        nativeCreation: run,
+        nativeCreation: { ...run, completedAt: Date.now() },
         ...(prompt ? { prompt, composerContent: node.metadata?.composerContent ?? prompt } : {}),
         ...(previousHistory?.length ? { imageHistory: previousHistory } : {}),
     });

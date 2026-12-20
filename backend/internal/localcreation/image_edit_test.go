@@ -26,7 +26,7 @@ func TestImageEditGalleryOwnsDistinctLayersAndRunsOnce(t *testing.T) {
 		return filepath.Base(path), nil
 	}
 	jobs := NewJobs(t.TempDir(), save, map[string]Executor{"gemini-web": runner, "codex": runner})
-	request := Request{Kind: "image", Model: "Nano Banana 3", Prompt: "Separate layers", ReferenceNodeID: "tea", ImageEdit: "layers"}
+	request := Request{BrowserScope: testBrowserScope, Kind: "image", Model: "Nano Banana 3", Prompt: "Separate layers", ReferenceNodeID: "tea", ImageEdit: "layers"}
 	if _, err := jobs.Submit("owner", "canvas", id, "gemini-web", request); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatal("missing reference accepted")
 	}

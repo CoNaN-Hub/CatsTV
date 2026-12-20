@@ -3,11 +3,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/operations"
 )
 
@@ -46,6 +49,19 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			if err := svc.FinalizeAssistantTurn(state.TurnID); err != nil {
 				failService(c, err)
 				return
+			}
+			// Closing the original turn must always succeed independently of optional review.
+			if state.Open && c.Request.Body != nil {
+				var body struct {
+					NativeReview *assistantturns.NativeReviewRequest `json:"nativeReview"`
+				}
+				if json.NewDecoder(io.LimitReader(c.Request.Body, 2<<20)).Decode(&body) == nil && body.NativeReview != nil {
+					err := svc.AssistantTurns().PrepareNativeImageReview(user.ID, state.TurnID, *body.NativeReview)
+					var rejected *assistantturns.Error
+					if err != nil && !errors.As(err, &rejected) {
+						log.Printf("assistant native review preparation failed: error_type=%T", err)
+					}
+				}
 			}
 			state.Open = false
 		} else if c.Query("includeUndoneTurns") == "1" {

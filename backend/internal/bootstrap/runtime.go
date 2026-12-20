@@ -415,7 +415,7 @@ func (r *Runtime) Start() error {
 	if r.cfg.OnBootPhase != nil {
 		r.cfg.OnBootPhase("listen", "正在启动本地服务监听")
 	}
-	listener, err := net.Listen("tcp", r.cfg.ListenAddr)
+	listener, err := r.cfg.listenHTTP()
 	if err != nil {
 		r.started.Store(false)
 		return err

@@ -19,20 +19,19 @@ import { Link, useLocation } from "react-router";
 import { ChatHistory } from "../chat/chat-history";
 import { takeChatStart } from "../chat/chat-start";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
-import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
+import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice } from "./canvas-assistant-copy";
 import type { GoalTask } from "@/services/api/assistant-goal-team";
-import { GoalDispatchDetails, goalTaskStatus } from "./canvas-assistant-team";
+import { PendingAssistantTurn } from "./canvas-assistant-pending-turn";
 import { SuperAgentAvatar, SuperAgentWelcome } from "./super-agent-avatar";
-import { AssistantReferenceStrip, SentReferences } from "./assistant-reference-strip";
+import { AssistantReferenceStrip } from "./assistant-reference-strip";
 import { AssistantCanvasPicker } from "./assistant-canvas-picker";
 import type { GoalTaskLocation } from "./canvas-goal-progress";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantSkillsPicker } from "./canvas-assistant-skills-picker";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
-import { assistantPublicDecision, assistantPublicOpening } from "./canvas-assistant-goal-result";
+import { assistantPublicDecision } from "./canvas-assistant-goal-result";
 import { decodeClarificationResponse, encodeClarificationResponse, type ClarificationAnswer } from "./canvas-assistant-clarification";
-import { ThinkingStatusTicker, readableAssistantReasoning, type LocateAssistantNodes } from "./canvas-assistant-dialogue";
-import { AssistantReasoning } from "@/components/ai/message-reasoning";
+import type { LocateAssistantNodes } from "./canvas-assistant-dialogue";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { ASSISTANT_LIVE_TURN_KEY, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
 import { isAssistantProviderUnreadyReason } from "./canvas-assistant-recovery";
@@ -40,7 +39,7 @@ import type { RetryAssistantProductionTarget } from "./use-canvas-assistant-prop
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-team.css";
 import { ChatCanvasMenu, ChatWelcome } from "../chat/chat-controls";
-import { NativeChatDrafts, type ChatNativeGeneration } from "../chat/chat-native-drafts";
+import { NativeChatDrafts, useNativeTurnDrafts, nativeTurnStage, type ChatNativeGeneration } from "../chat/chat-native-drafts";
 import type { LocalCreationProvider } from "@/services/api/local-creation";
 import { ChatMediaResults, ChatReferencePicker } from "../chat/chat-media";
 import "../chat/chat.css";
@@ -318,7 +317,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         }
         if (followLatestRef.current) log.scrollTop = log.scrollHeight;
     }, [toolTurns, pending, props.previsProgress, activePluginPanel, assistant.activeTurnId, assistant.turns, assistant.sessionId, assistant.streamed, assistant.reasoning, assistant.goalTeam, assistant.pendingUserText,
-        assistant.lifecycleNotice, props.onGoalTaskLocated, props.proposalFeedback, props.taskDiscussion]);
+        assistant.lifecycleNotice, assistant.activity, assistant.plan, props.onGoalTaskLocated, props.proposalFeedback, props.taskDiscussion]);
 
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
     const inputReady = draftLoaded && loadedDraftIdentity === draftIdentity;
@@ -331,6 +330,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         panelRef.current?.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"]')?.focus();
     }, [goalAdjustment, inputReady, props.hidden]);
     const latest = assistant.turns.findLast(turn => !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId));
+    const nativeDrafts = useNativeTurnDrafts(assistant, props.nodes, props.connections);
     const latestClarificationSource = assistant.turns.findLast(turn =>
         !turn.continuationId && !turn.goalSummaryId && !summaryTurnIds.has(turn.turnId));
     const answeredClarifications = useMemo(() => new Set(assistant.turns.flatMap(turn => {
@@ -364,8 +364,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         void appQueryClient.invalidateQueries({ queryKey: assetPickerQueryKey() });
         return attachment;
     };
-    const liveReply = superLive ? assistantPublicDecision(assistant.streamed) ||
-        (!assistant.goalTeam ? assistantPublicOpening(assistant.streamed) : "") : assistant.streamed;
+
     const welcome = !showPending && !toolTurns.length && !props.previsActive && assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length;
     const attachedMedia = new Set(attachments.map(item => item.nodeId));
     const pickedIds = pickedNodeIds.filter(id => references.some(reference => reference.nodeId === id));
@@ -496,7 +495,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     const sessionActionsDisabled = !!pending || assistant.streaming || assistant.sessionBusy;
     const sessionTitle = assistant.sessions.find(item => item.sessionId === assistant.sessionId)?.title;
     const showGoalResults = separateDispatch;
-    const blockedSteps = showGoalResults ? assistant.plan?.items.filter(item => item.status === "blocked") : undefined;
+    const blockedSteps = showGoalResults && !superLive ? assistant.plan?.items.filter(item => item.status === "blocked") : undefined;
     const sessionItems = assistant.sessions.length
         ? assistant.sessions.map((item) => {
               const displayTitle = item.title || "还没有内容的对话";
@@ -617,11 +616,16 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 }}/> : <SuperAgentWelcome />)}
 
                 {renderTools("")}
-                {assistant.turns.map((turn) => (
-                    <Fragment key={turn.turnId}>
+                {assistant.turns.map((turn) => {
+                    const drafts = nativeDrafts.get(turn.turnId) ?? [];
+                    const showDrafts = !assistant.turnStatus[turn.turnId]?.undone && !turn.error && !turn.cancelled && drafts.length > 0;
+                    return <Fragment key={turn.turnId}>
                     <CanvasAssistantTurnView
                         readOnly={readOnly}
+                        latest={!activeRun && turn.turnId === latest?.turnId}
                         turn={turn}
+                        mediaStage={showDrafts && !turn.clarification ? nativeTurnStage(drafts, Boolean(props.nativeGeneration?.enabled &&
+                            !readOnly && !turn.proposalsInvalidated && turn.turnId === latest?.turnId)) : undefined}
                         isGoalSummary={summaryTurnIds.has(turn.turnId)}
                         goalProject={sessionGoals?.find(project => project.id === (turn.goalProjectId ?? turn.goalAdjustmentId)) ??
                             sessionGoals?.find(project => project.sourceTurnId === turn.turnId || project.latestTurnId === turn.turnId)}
@@ -658,17 +662,16 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                         reasoningOpen={assistant.reasoningOpen[turn.turnId]}
                         onReasoningOpenChange={(open) => assistant.setReasoningOpen(turn.turnId, open)}
                     />
-                    {turn.nativeMedia && props.nodes && props.nativeGeneration && !turn.error && !turn.cancelled &&
-                        !assistant.turnStatus[turn.turnId]?.undone &&
-                        <NativeChatDrafts canvasId={assistant.canvasId} turn={turn} nodes={props.nodes} connections={props.connections}
+                    {showDrafts && props.nativeGeneration &&
+                        <NativeChatDrafts canvasId={assistant.canvasId} turn={turn} drafts={drafts}
                             generation={props.nativeGeneration} latest={turn.turnId === latest?.turnId}
                             disabled={readOnly || activeRun || assistant.sessionBusy || !assistant.historyLoaded || !!assistant.historyError}
                             onLocate={onLocateNodes} />}
-                    {props.chat && props.nodes && !assistant.turnStatus[turn.turnId]?.undone && <ChatMediaResults canvasId={assistant.canvasId} turn={turn} nodes={props.nodes}
-                        onLocate={onLocateNodes} onPick={composerDisabled ? undefined : pickChatResult}/>}
+                    {(props.chat || showDrafts) && props.nodes && !assistant.turnStatus[turn.turnId]?.undone && <ChatMediaResults drafts={drafts} turn={turn} nodes={props.nodes}
+                        onLocate={onLocateNodes} onPick={props.chat && !composerDisabled ? pickChatResult : undefined}/>}
                     {renderTools(turn.turnId)}
-                    </Fragment>
-                ))}
+                    </Fragment>;
+                })}
                 {showPending && <Fragment>
                     <CanvasAssistantUserMessage text={pending.text} nodes={props.nodes} />
                     <p role="status" className="canvas-assistant-meta">{props.previsProgress}</p>
@@ -676,7 +679,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
 
                 {showGoalResults ? blockedSteps?.map(item => <div className="canvas-assistant-card" key={item.id}>
                     <strong>{item.title}</strong>{item.note ? <p>{item.note}</p> : null}
-                </div>) : !superLive || assistant.plan?.items.some(item => item.status === "needs_user" || item.status === "blocked")
+                </div>) : !superLive
                     ? <CanvasAssistantPlan plan={assistant.plan} /> : null}
                 <AssistantPublicationEntry canvasId={assistant.canvasId} turnCount={assistant.turns.length} running={assistant.streaming} />
                 {props.continuation?.notice ? <div className="canvas-assistant-card" aria-label="自动继续状态">
@@ -685,48 +688,10 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                         {props.continuation.pending ? <Button size="small" onClick={() => void props.continuation?.stop()}>停止自动继续</Button> : null}
                         <Button size="small" onClick={props.continuation.refresh}>重新读取</Button>
                     </div>
-                </div> : !showGoalResults && assistant.plan?.items.some(item => item.status !== "done") ? <p className="canvas-assistant-meta">确认过的素材会自动制作并继续原计划；需要新增素材时，会先向你确认。</p> : null}
+                </div> : !superLive && !showGoalResults && assistant.plan?.items.some(item => item.status !== "done") ? <p className="canvas-assistant-meta">确认过的素材会自动制作并继续原计划；需要新增素材时，会先向你确认。</p> : null}
 
-                {assistant.pendingUserText || assistant.pendingAttachments.length ? (
-                    <div className="canvas-assistant-turn" data-goal-discussion-turn={ASSISTANT_LIVE_TURN_KEY}>
-                        {!(showGoalResults && (assistant.pendingContinuationId || (assistant.pendingGoalRevision && !assistant.pendingGoalRevision.editedNode))) ? <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} continuationId={assistant.pendingContinuationId} nodes={props.nodes} /> : null}
-                        <SentReferences attachments={assistant.pendingAttachments} />
-                        {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
-                        {assistant.pendingSkills.map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
-                        {superLive && assistant.streaming ?
-                            <ThinkingStatusTicker activity={assistant.activity} segments={assistant.reasoning} open={Boolean(assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY])}
-                                onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
-                            : <AssistantReasoning segments={readableAssistantReasoning(assistant.reasoning)} open={Boolean(assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY])}
-                                onOpenChange={open => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />}
-                        {!separateDispatch ? <GoalDispatchDetails live team={assistant.goalTeam} /> :
-                            assistant.goalTeam?.tasks.length && props.onManageTasks ? <button type="button"
-                                className="canvas-assistant-meta dispatch-summary" onClick={props.onManageTasks} disabled={capturing}>
-                                已交付 {assistant.goalTeam.tasks.filter(t => t.status === "completed").length}/{assistant.goalTeam.tasks.length}
-                                {assistant.goalTeam.tasks.filter(t => ["running", "reviewing", "revising"].includes(t.status))
-                                    .map(t => <span key={t.id}>{t.title} · {goalTaskStatus(t)}</span>)}
-                                <span>查看任务分工 →</span>
-                            </button> : null}
-                        {assistantVisibleReply(liveReply) ? <CanvasAssistantReply text={liveReply} /> : null}
-                        {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
-                            <CanvasAssistantUserMessage text={item.text} />
-                            <SentReferences attachments={item.attachments} />
-                            <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
-                        </div>)}
-                        {assistant.streaming && !superLive ? (
-                            <>
-                                <div className="canvas-assistant-working" role="status" aria-live="polite">
-                                    <span className="canvas-assistant-working-dots" aria-hidden="true">
-                                        <span />
-                                        <span />
-                                        <span />
-                                    </span>
-                                    <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
-                                </div>
-                                {slowStreamingHint && assistant.pendingAgentMode !== "super" ? <p className="canvas-assistant-meta" role="status">思考耗时较长，若开启了系统代理或 VPN 请检查网络连通性，也可点击下方停止后重试。</p> : null}
-                            </>
-                        ) : null}
-                    </div>
-                ) : null}
+                <PendingAssistantTurn assistant={assistant} nodes={props.nodes} onManageTasks={props.onManageTasks}
+                    separateDispatch={separateDispatch} capturing={capturing} slowStreamingHint={slowStreamingHint} superLive={superLive} />
 
                 {!assistant.pendingUserText && !assistant.pendingAttachments.length ? assistant.supplements.filter(item => item.status !== "accepted").map((item, index) => <div key={`unconfirmed:${index}`} className="canvas-assistant-supplement">
                     <CanvasAssistantUserMessage text={item.text} />

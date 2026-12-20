@@ -212,6 +212,7 @@
 
 :is(.app-user-overlays, .app-product-overlays) .creation-control-popover-surface {
     background: var(--user-surface-raised, var(--surface));
+    border: 0;
     border-radius: var(--r-lg);
 }
 

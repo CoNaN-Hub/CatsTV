@@ -143,12 +143,12 @@ function memoryHost(overrides: Partial<CanvasArchiveRestoreHost> = {}) {
             const index = folders.findIndex((folder) => folder.id === id);
             if (index >= 0) folders.splice(index, 1);
         },
-        importProject: (project) => {
+        importProject: (project, workspaceProjectId) => {
             const id = `imported-${++projectSeq}`;
             projects.push({
                 id,
                 revision: 0,
-                workspaceProjectId: id,
+                workspaceProjectId: workspaceProjectId || id,
                 folderId: project.folderId,
                 title: project.title || "导入画布",
                 createdAt: "2026-10-02T00:00:00.000Z",
@@ -210,6 +210,31 @@ function memoryHost(overrides: Partial<CanvasArchiveRestoreHost> = {}) {
     };
     return { host, folders, projects, media, drawings, deleted, deletedResources, binds, idempotencyKeys };
 }
+
+test("重复导入保留项目内分组，创建独立项目且不恢复原浏览器任务", async () => {
+    const { host, projects } = memoryHost();
+    const source = textNode();
+    const node = { ...source, metadata: {
+        content: "保留文本",
+        nativeCreation: { id: "source-job", provider: "gemini", kind: "text", state: "submitting", request: { prompt: "旧请求" } },
+    } };
+    const data = archiveData({
+        projects: [["a1", "a"], ["a2", "a"], ["b1", "b"]].map(([id, workspaceProjectId]) => ({
+            project: { id, workspaceProjectId, projectId: "same-domain", title: id, nodes: [node], connections: [] },
+            files: [],
+        })),
+    });
+    const archive = await validZip(data);
+    await restoreCanvasArchive(archive, host);
+    await restoreCanvasArchive(archive, host);
+    expect(projects.map(project => project.workspaceProjectId)).toEqual([
+        "imported-1", "imported-1", "imported-3", "imported-4", "imported-4", "imported-6",
+    ]);
+    for (const project of projects) {
+        expect(project.nodes[0]?.metadata?.nativeCreation).toBeUndefined();
+        expect(project.nodes[0]?.metadata?.content).toBe("保留文本");
+    }
+});
 
 test("missing media degrades gracefully while preflight rejects invalid project, version, duplicate IDs, and data/blob keys before writes", async () => {
     const writes: string[] = [];

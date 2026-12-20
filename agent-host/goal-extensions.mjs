@@ -1,4 +1,10 @@
+import { promptBlocks } from './creative-artifacts.mjs';
+import { boardInstruction, checkBoundWrite } from './creative-binding.mjs';
+import { checkShotWrite } from './shot-scope.mjs';
+import { consultationSize, consultationComplete, enforceTurnTool, projectTools, turnTools } from './turn-tools.mjs';
 import { memoryRequest } from './project-memory-write.mjs';
+import { guardReview, reviewInstruction } from './creative-review.mjs';
+import { nativeExecutionScope, guardNativeWrite } from './native-image-draft.mjs';
 import { saveApproved, versionedDraft } from './goal-save-approved.mjs';
 import { awaitsStandaloneApproval } from './canvas-turn.mjs';
 import { approvedGoalTask, createGoalDeliveryTool, createGoalScriptSaveTool, deliverScopedGoalText,
@@ -14,7 +20,7 @@ import { SYSTEM_PROMPT, TEXT_DOCUMENT_FORMAT } from './system-prompt.mjs';
 
 const TEXT_HANDOFF_COORDINATOR_PROMPT = `你是 Cat’s TV Super Agent，负责当前选中文字卡。遵循用户本轮要求和原卡范围。${TEXT_DOCUMENT_FORMAT}${textClarificationRule}用户要求派工、核对前情或独立审稿且已给足信息时，第一步调用 goal_team_run，即使交付只有一句。短文用一个写作任务，独立审稿由工具负责。明确要求查前情时才加前情任务并用 dependsOn 连接。简报保留用户给的事实和画面线索。acceptance.checks 要忠实表达用户本轮的约束，可以改述但不能改变含义。未指定的内容和规格不能变成验收条件。只有要写回原卡的稿件才设 deliveryKind。工具通过独立审稿后保存并绑定。无需协作的明确单句改写直接写回。主对话只给已保存的正文或确实需要用户回应的问题。`;
 
-function nativeMediaInstruction(kinds) {
+function nativeMediaInstruction(kinds, direct) {
   const combined = kinds.includes('video')
     ? '多镜合并生成时，每组只用一次 canvas_script_prepare，传 combineVideo:true，省略 video。每组合计须为整数秒且不超过 60 秒。共享视频自动绑定，勿逐镜另建。其余'
     : '';
@@ -22,20 +28,37 @@ function nativeMediaInstruction(kinds) {
 结合这轮要求、引用和前文判断实际交付。偏好只决定渠道，不能根据关键词直接触发生成。日常交流、只写文案或提示词时，直接在对话中答复。
 分镜用 canvas_script_prepare 建表或复用，按镜写 imageRefs，省略本机的 image/video。仅要求分镜时不要合生或创建媒体。
 用户确实要生成上述类型时，${combined}本机作品只用 canvas_nodes_create 在当前画布为每件作品创建新草稿。每个 nodes 项填写 type、title、prompt，提示词可直接执行，配音保留原台词。若属分镜，用 canvas_script_row_update 把未绑定的首帧和视频分别绑回对应行。按实际依赖用 canvas_edge_create 补连参考图到首帧、首帧到视频，不把素材当产出。
-无需查询本机模型或写入渠道参数。不要对这些类型调用 goal_project_start、goal_team_run、canvas_generation_propose 或提交 API 订单。核对回执后提示在 Chat 卡片确认，由客户端执行。草稿不代表已生成。
+无需查询本机模型或写入渠道参数。不要对这些类型调用 goal_project_start、goal_team_run、canvas_generation_propose 或提交 API 订单。只写用户要求的完整提示词，保留明确约束，简略创意须补充可执行的构图、环境和光线。核对创建回执，只说明已经完成的操作，不声称生成完成，不预测后续提交状态。
+${direct ? '用户已明确授权本轮指定的生成任务。写好提示词并完成节点后客户端会接手，禁止再请求用户点击、确认或自行提交。' : '用户只想讨论或查看提示词时不得创建媒体节点。需要用户选择时只询问当前关键决策。'}
 一次可交付多种内容。先保存独立的本机草稿，再为其他媒体类型按常规 API 流程处理。依赖前序实际成品时等素材就绪。`;
 }
 
 function requireApiMedia(nativeMedia, kind) {
   if (nativeMedia && Object.hasOwn(nativeMedia, kind)) {
     const grouped = kind === 'video' ? '多镜合并生成请复用已有共享视频，缺少时用 canvas_script_prepare 传 combineVideo:true 并省略 video。' : '';
-    throw new Error(`本轮 ${kind} 由本机渠道生成。请将它从 API 任务中移除。${grouped}单件用 canvas_nodes_create 创建包含 type、title 和 prompt 的新草稿，交由用户在 Chat 卡片确认。`);
+    throw new Error(`本轮 ${kind} 由本机渠道生成。请将它从 API 任务中移除。${grouped}单件用 canvas_nodes_create 创建包含 type、title 和 prompt 的新草稿，交由客户端按本轮授权执行。`);
   }
 }
 
 export function createGoalExtensions({ entry, state, update, canvasId, sessionId, buildTools, authorization,
   readCanvas, readGoalMedia, checkGoalRender, goalProjects, getModels, runWithBudget }) {
+  function checkStage(operation, args) {
+    guardReview(entry.input?.creativeReview, operation, args);
+    guardNativeWrite(entry, canvasId, operation, args);
+    enforceTurnTool(entry, operation.replaceAll('.', '_'), args);
+    const prompts = entry.input?.approvedPrompts;
+    if (operation !== 'canvas.nodes.create' || !prompts?.length) return;
+    const start = entry.generation.creationInputs?.length || 0;
+    if (args.nodes?.some((node, i) => node.type !== 'image' || start+i >= prompts.length ||
+        node.prompt?.trim() !== prompts[start+i])) {
+      throw new Error('请按分镜顺序逐字写入已确认的图片提示词，不要改写或重复创建。');
+    }
+  }
+
   async function beforeCanvasWrite(operation, args, signal, specialist) {
+    checkStage(operation, args);
+    if (entry.input?.shotScope) return checkShotWrite(entry.input,canvasId,operation,args,
+      () => readCanvas?.(entry,signal,entry.turn.turnId));
     const native = entry.input?.nativeMedia;
     if (operation === 'canvas.script.prepare' && args?.combineVideo && native?.video && args.video) {
       throw new Error('本机多镜合并生成时传 combineVideo:true，请省略 video 参数。');
@@ -54,9 +77,10 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
       const { active } = await state(entry);
       await guardScopedGoalTextWrite(active, nodeScope, args, () => readCanvas?.(entry, signal, entry.turn.turnId));
     }
+    const boundRevision=await checkBoundWrite(entry,canvasId,operation,args,()=>readCanvas?.(entry,signal,entry.turn.turnId));
     const script = operation === 'canvas.script.prepare' && args?.script;
     const proposal = operation === 'canvas.generation.propose';
-    if (!entry.superAgent || (!proposal && !script) || (args?.canvasId && args.canvasId !== canvasId)) return;
+    if (!entry.superAgent || (!proposal && !script) || (args?.canvasId && args.canvasId !== canvasId)) return boundRevision;
     const doc = await state(entry, proposal ? { goalTurnId: entry.turn.turnId } : undefined);
     const { active } = doc;
     const sourceId = active?.goalRevision?.sourceTurnId || active?.goalSourceTurnId;
@@ -141,6 +165,10 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
   }
 
   async function beforeTool(tool, args) {
+    if (!tool.readOnly || tool.name === GOAL_TEAM_TOOL || tool.label === 'canvas.generation.propose' || tool.label === 'skill.script.run') {
+      checkStage(tool.name?.startsWith('goal_') || tool.name === GOAL_CLARIFY ? tool.name : tool.label, args);
+    }
+    enforceTurnTool(entry,tool.name,args);
     const nativeMedia = entry.input?.nativeMedia;
     if (nativeMedia) {
       if (tool.name === GOAL_PROJECT_START || tool.name === GOAL_PROJECT_MUTATE) {
@@ -211,13 +239,14 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     return textDelivered;
   }
 
-  function coordinatorInstructions(nativeMedia) {
+  function coordinatorInstructions(nativeMedia, direct) {
     const persistent = Boolean(goalProjects && entry.generation.permissionMode !== 'read-only');
     return [
       persistent ? goalProjectInstruction(Boolean(goalProjects.reviseImage && !nativeMedia?.image)) : '',
       goalCoordinatorPrompt(persistent, Boolean(nativeMedia)),
       SYSTEM_PROMPT,
-      nativeMedia && nativeMediaInstruction(Object.keys(nativeMedia)),
+      nativeMedia && nativeMediaInstruction(Object.keys(nativeMedia), direct),
+      '整片或有多个关键创作阶段的任务，即使未要求分步，也必须先交付当前成果并请用户确认。顺序为创意方向、分镜、提示词、图片、视频。每次仅推进一个阶段，不预先执行下游。只问方案就只给方案。明确的单件生成不扩成整片。',
     ].filter(Boolean).join('\n\n');
   }
 
@@ -246,15 +275,40 @@ export function createGoalExtensions({ entry, state, update, canvasId, sessionId
     } else if (active?.nativeMedia && !active.goalSummaryId && !active.goalAdjustment) {
       // Durable pins the first system header across turns. Project only on this
       // request, never into the permanent header, user text or subsequent turns.
-      const instructions = coordinatorInstructions(active.nativeMedia);
+      const instructions = coordinatorInstructions(active.nativeMedia, nativeExecutionScope(active));
       messages = messages.map((message, index) => index === 0 && message.role === 'system'
         ? { ...message, sections: { ...message.sections, instructions } } : message);
+    }
+    messages = projectTools(messages, turnTools(active,entry.turn,entry.generation), active);
+    if (active?.creativeReview) {
+      const instruction = [reviewInstruction(active.creativeReview), boardInstruction(active)].filter(Boolean).join('\n');
+      messages = messages.map((message, index) => (index === 0 || message.sections?.instructions !== undefined) && message.role === 'system'
+        ? { ...message, sections: { ...message.sections, instructions: [message.sections?.instructions, instruction].filter(Boolean).join('\n\n') } } : message);
     }
     return messages;
   }
 
   async function onYield(answer, active) {
     if (active?.goalProjectId || active?.clarification) return null;
+    const required = consultationSize(active);
+    if (required && !consultationComplete(active,required) && !active.goalTeam && !entry.generation.consultationReminder &&
+        entry.toolNames?.includes(GOAL_TEAM_TOOL)) {
+      entry.generation.consultationReminder = true;
+      return {continue:'尚无独立专员的工作回执。请调用 goal_team_run，按已指定的不同视角分别派工。若缺少必要信息，说明缺口，不能假称完成。'};
+    }
+    // Text-only consultations already received the specialists’ own checks.
+    // A second production audit would overwrite their answer with a checklist.
+    if (required && active.goalTeam) return null;
+    const count = active?.reviewBinding?.shotCount;
+    if (count && count <= 24 && active.creativeReview?.phase === 'prompts' && !active.creativeReview.hold &&
+        !active.supplementIds?.length && !active.goalTeam && !entry.generation.promptFormatReminder) {
+      const text = (answer?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+      if (text.trim() && !promptBlocks(text, count)) {
+        entry.generation.promptFormatReminder = true;
+        return {continue: '已确认的分镜共 ' + count + ' 镜。请一次交付完整的 ' + count +
+          ' 个独立 text 围栏代码块，每镜一段图片提示词，说明放在块外。保持原意，不改画布或生成。确有阻塞则说明原因。'};
+      }
+    }
     const pending = pendingCanvasDeliveries(active);
     const batches = active?.goalDispatches?.length || 0;
     const team = active?.goalTeam;

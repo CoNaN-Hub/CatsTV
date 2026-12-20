@@ -53,7 +53,11 @@ export type DesktopUpdateState = {
 };
 
 export type DesktopRuntimeBinding = {
+    ConsumeBrowserSkill?: () => Promise<string>;
     ConsumeSkillLink?: () => Promise<string>;
+    RevealBrowserExtension?: () => Promise<void>;
+    LocalOllamaModels?: () => Promise<string[]>;
+    OpenBrowserPairing?: (code: string) => Promise<void>;
     OpenPartnerKeysURL?: (partnerId: string) => Promise<void>;
     OpenSkillMarketURL?: (url: string) => Promise<void>;
     DepthComponentStatus?: (refresh: boolean) => Promise<DepthComponentState>;
@@ -82,6 +86,7 @@ export type DesktopRuntimeBinding = {
     ChooseOwnedMediaBatchDirectory?: () => Promise<string>;
     SaveOwnedMediaBatch?: (items: DesktopOwnedMediaBatchItem[], dirToken: string) => Promise<DesktopOwnedMediaBatchResult>;
     SaveOwnedArtifact?: (fileName: string, data: string) => Promise<boolean>;
+    SaveOwnedJianyingDraft?: (fileName: string, resourceIds: string[], options: string) => Promise<boolean>;
     SaveOwnedArchive?: (fileName: string, entries: Array<{ name: string; resourceId?: string; data?: string }>) => Promise<boolean>;
     UpdateStatus?: () => Promise<DesktopUpdateState>;
     OpenUpdateLogDirectory?: () => Promise<void>;

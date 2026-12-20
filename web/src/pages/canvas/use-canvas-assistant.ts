@@ -1,4 +1,6 @@
 import { Grid } from "antd";
+import { liveNativeDispatch } from "./assistant-live-native";
+import { resolvedTurnPreferences, useAssistantMediaDefaults } from "./use-native-model-settings";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { createClientId } from "@/lib/client-id";
@@ -30,7 +32,8 @@ import {
     type AgentChatReference,
 } from "@/services/api/agent-assistant";
 import { assistantChangedNodeIds, assistantLifecycleText } from "./canvas-assistant-copy";
-import { lifecycleActivity, noteActivity, planActivity, reasoningActivity } from "./canvas-assistant-activity";
+import { noteActivity, settledActivity } from "./canvas-assistant-activity";
+import { assistantProgressEvents } from "./canvas-assistant-progress-events";
 import { waitForAssistant } from "./assistant-readiness";
 import { useAssistantHostStatus } from "./use-assistant-host-status";
 import { useCanvasAssistantTurnActions } from "./use-canvas-assistant-turn-actions";
@@ -206,7 +209,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
                 run.historyRuntimeStartedAt = runtimeAtRequest;
                 const recovered = findRecoveredAssistantTurn(run.recovery, history);
                 if (recovered) {
-                    if (run.activity) run.turnStatus[recovered.turnId] = { activity: run.activity };
+                    if (run.activity) run.turnStatus[recovered.turnId] = { activity: settledActivity(run.activity) };
                     if (run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY]) run.reasoningOpen[recovered.turnId] = true;
                     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
                     clearRunPendingDraft(run);
@@ -399,7 +402,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             const originalSession = run.sessionId;
             const selectedPreferences = readAssistantGenerationPreferences(targetCanvas, originalSession);
-            const generationPreferences = { ...input.generationPreferences, ...selectedPreferences };
+            const generationPreferences = resolvedTurnPreferences({ ...input.generationPreferences, ...selectedPreferences });
             if (!run.sessionId) {
                 run.sessionId = await createAssistantSession(targetCanvas);
                 if (isLiveRun(originNamespace, targetCanvas, run)) {
@@ -425,7 +428,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
                 onSession: (sessionId, turnId) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     acceptSessionId(sessionId);
-                    noteActivity(run, "正在等待模型响应");
+                    noteActivity(run, "已收到请求，等待模型响应", "waiting");
                     run.viewingArchivedSession = false;
                     if (run.recovery) {
                         run.recovery.sessionId = sessionId;
@@ -433,48 +436,15 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
                     }
                     rerenderIfActive(targetCanvas);
                 },
-                onDelta: (delta) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    run.streamed += delta;
-                    if (delta.trim() && run.activity) run.activity.lastProgressAt = Date.now();
-                    if (delta.trim()) noteActivity(run, "正在组织回复");
-                    rerenderIfActive(targetCanvas);
-                },
-                onText: (text) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    if (run.activity && text && text !== run.streamed) run.activity.lastProgressAt = Date.now();
-                    run.streamed = text;
-                    if (text.trim()) noteActivity(run, "正在组织回复");
-                    rerenderIfActive(targetCanvas);
-                },
-                onReasoning: (segments) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    if (run.activity && segments.at(-1)?.text !== run.reasoning?.at(-1)?.text) run.activity.lastProgressAt = Date.now();
-                    run.reasoning = segments;
-                    noteActivity(run, reasoningActivity(segments) || "正在继续处理");
-                    rerenderIfActive(targetCanvas);
-                },
-                onPlan: (plan) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    run.plan = plan;
-                    noteActivity(run, planActivity(plan));
-                    rerenderIfActive(targetCanvas);
-                },
-                onLifecycle: (event) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    if (event.phase === "business" && event.stage === "delegating" && event.goalTeam) {
-                        run.goalTeam = event.goalTeam;
-                        if (event.toolName === "goal_delivery_bind" || event.toolName === "goal_media_sync") onCanvasChangedRef.current?.(targetCanvas, []);
-                    }
-                    run.lifecycleNotice = assistantLifecycleText(event);
-                    noteActivity(run, lifecycleActivity(event));
-                    rerenderIfActive(targetCanvas);
-                },
+                ...assistantProgressEvents(run,
+                    () => isLiveRun(originNamespace, targetCanvas, run) && run.controller === controller && run.requestId === requestId,
+                    () => rerenderIfActive(targetCanvas), () => onCanvasChangedRef.current?.(targetCanvas, [])),
                 onTurnEnd: (end) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     const turnId = end.turnId || `${targetCanvas}:${Date.now()}`;
                     const turn = settledAssistantTurn(end, turnId, run, message, selectedSnapshot, attachments, skills);
-                    if (run.activity) run.turnStatus[turnId] = { activity: run.activity };
+                    const dispatch = liveNativeDispatch(targetCanvas, run, end, generationPreferences, controller, requestId);
+                    run.turnStatus[turnId] = { dispatch, activity: run.activity && settledActivity(run.activity) };
                     run.turns = [...run.turns, turn];
                     if (turn.toolCalls?.some(call => call.tool === "skill.draft" && !call.isError && call.skillDraft)) {
                         invalidateAddedSkillsCache();
@@ -744,6 +714,7 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
 
     const run = runFor(canvasId);
     const nsPrefix = `${namespace}:`;
+    useAssistantMediaDefaults(canvasId, run.sessionId, open && run.historyLoaded && workspaceCapabilities().providerCalls);
     const turnActions = useCanvasAssistantTurnActions({ namespace, namespaceRef, activeCanvasRef, onCanvasChangedRef, runFor, isLiveRun, rerenderIfActive, loadHistory });
 
     return {

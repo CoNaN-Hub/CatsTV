@@ -153,7 +153,7 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 		if req.Model != "" {
 			return nil, kernel.BadAuthRequest("请选择一个转写模型")
 		}
-		if req.LocalModel != transcription.LocalModelBase && req.LocalModel != transcription.LocalModelSmall {
+		if req.LocalModel != transcription.LocalModelBase && req.LocalModel != transcription.LocalModelSmall && req.LocalModel != transcription.LocalModelTurbo {
 			return nil, kernel.BadAuthRequest("不支持的本地 Whisper 模型")
 		}
 		kind.Model = LocalExecutorTranscriptionModel + " " + req.LocalModel

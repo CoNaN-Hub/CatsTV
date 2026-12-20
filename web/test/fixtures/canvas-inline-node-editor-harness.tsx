@@ -7,6 +7,7 @@ import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-
 import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
 import { getAntThemeConfig } from "@/lib/app-theme";
 import { canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
+import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { resolvePromptDialogNode } from "@/pages/canvas/canvas-pointer-chrome";
 import { useCanvasNodeClick } from "@/pages/canvas/use-canvas-node-click";
@@ -27,7 +28,7 @@ channel.modelProfiles = [
 ];
 useConfigStore.setState({ config: {
     ...defaultConfig, channels: [channel], imageModel: "local-fixture::image-test", videoModel: "local-fixture::video-test", audioModel: "local-fixture::audio-production-studio-test",
-}, isAiConfigReady: true });
+} });
 
 const pageUi = createCanvasPageUiStore();
 const noop = () => {};
@@ -51,7 +52,7 @@ function Harness() {
     const inline = Boolean(dialogNode && canShowCanvasMediaStarter(dialogNode));
     const prompt = dialogNode && (
         <CanvasNodePromptPanel
-            projectId="fixture" node={dialogNode} inline={inline} isRunning={false}
+            projectId="fixture" node={dialogNode} inline={inline} isRunning={isCanvasNodeGenerating(dialogNode)}
             onPromptChange={(_id, prompt) => patch({ prompt })}
             onConfigChange={(_id, metadata) => patch(metadata)}
             onGenerate={() => { throw new Error("The inline editor test must never submit generation"); }}
@@ -75,6 +76,19 @@ function Harness() {
             onContentChange={(_id, content) => patch({ content })} onContextMenu={noop}
         />
         {!inline && <div style={{ position: "absolute", top: 340 }}>{prompt}</div>}
+        {new URLSearchParams(location.search).has("local-run") && <>
+            <button type="button" onClick={() => {
+                patch({ nativeCreation: { id: "local-run", provider: "lovart", kind: "image", state: "running",
+                    model: "youchuan/midjourney", ratio: "16:9", resolution: "2K", startedAt: Date.now(), sourceMedia: "sample" } });
+                pageUi.getState().setDialogNodeId(null);
+                pageUi.getState().setSelectedNodeIds(new Set());
+            }}>模拟回执并取消选中</button>
+            <button type="button" onClick={() => {
+                const run = node.metadata?.nativeCreation;
+                if (run) patch({ nativeCreation: { ...run, state: run.state === "running" ? "pending" : "running" } });
+            }}>切换取回状态</button>
+            <button type="button" onClick={() => patch({ status: "success", content: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'/%3E" })}>载入上一版</button>
+        </>}
         <output data-testid="agent-handoff">{agentNodeId}</output>
     </CanvasNodeActionContext.Provider>;
 }

@@ -1,6 +1,7 @@
 // 这一回合唯一的展示投影：可见正文与可读思考都从同一份官方事件里出。
 // 实时、终态与重开历史共用这里的形状，界面不另建只会拼字符串的 reasoning reducer。
 import { businessLifecycle } from './business-progress.mjs';
+import { modelStages, recordedSteps } from './turn-progress.mjs';
 
 const COMPACTION_ENTRY_KIND = 'pi.compaction';
 const isUserInputEntry = (entry) => Boolean(
@@ -185,16 +186,23 @@ export function publicDurableTurn(active, running = false) {
   // provider block; history and turn_end must both carry it or the panel would show
   // thinking while streaming and lose it on reload.
   const keys = ['permissionMode', 'agentMode', 'nodeHandoff', 'goalProjectId', 'goalAdjustmentId', 'goalSummaryId', 'goalTeam', 'goalRevision', 'goalSourceTurnId', 'turnId', 'requestId', 'submissionId', 'continuationId', 'userText', 'selectedNodeIds', 'attachments', 'skills',
-    'references', 'nativeMedia', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'scriptProposals', 'plan',
+    'references', 'nativeMedia', 'creativeReview', 'nativeExecution', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'scriptProposals', 'plan',
     'reasoning', 'clarification', 'dispatchOpening', 'deliveredNodes', 'nextStep', 'cancelled', 'error', 'errorReason', 'sessionId', 'status'];
   const result = Object.fromEntries(keys.filter((key) => active[key] !== undefined).map((key) => [key, active[key]]));
+  // Surface the verdict in the conversation. Keep the binding, job IDs and
+  // file versions in Durable, and never infer a review from the reply text.
+  if (!running && active.continuationId && active.reviewedOutput?.sourceTurnId && active.reviewedOutput.outputs?.length) {
+    result.nativeImageReview = true;
+  }
   if (!running && Number.isSafeInteger(active.metrics?.totalMs) && active.metrics.totalMs >= 0) {
     result.metrics = { firstTokenMs: null, totalMs: active.metrics.totalMs };
     const stages = Array.isArray(active.metrics.modelStages) && active.metrics.modelStages.slice(-40)
-      .filter(item => ['started', 'reasoning', 'output'].includes(item?.stage) &&
+      .filter(item => modelStages.has(item?.stage) &&
         Number.isSafeInteger(item.elapsedMs) && item.elapsedMs >= 0 && item.elapsedMs <= result.metrics.totalMs)
       .map(({ stage, elapsedMs }) => ({ stage, elapsedMs }));
     if (stages?.length) result.metrics.modelStages = stages;
+    const steps = recordedSteps(active.metrics.activitySteps, result.metrics.totalMs);
+    if (steps.length) result.metrics.activitySteps = steps;
   }
   // Keep provider detail in the internal record; streams and old history share
   // the same public projection so an upstream body cannot become UI copy.

@@ -86,3 +86,20 @@ test("API 音视频保留生成当时的属性，调整下次创作参数不会�
         else expect(receipt.parameters).toMatchObject({ model: "film", size: "16:9", seconds: "8", vquality: "720p" });
     }
 });
+
+test("小云雀视频任务保留参考用途和所选模型名，读取旧记录不把编号当成标题", () => {
+    const n = node(T.Video);
+    n.metadata!.externalCreation = { provider: "pippit", runId: "v3", settings: { model: "Seedance_2.5_flash" } };
+    expect(resultSettings(n).details).toContainEqual(["模型", "Seedance 2.5 Flash"]);
+    n.metadata!.nativeCreation = {
+        provider: "pippit", kind: "video", sourceMedia: "v", state: "completed",
+        id: "v3", model: "Seedance_2.5_flash", modelLabel: "视频模型名", referenceResourceId: "ref",
+    };
+    const receipt = resultSettings(n);
+    expect(receipt.details).toContainEqual(["模型", "视频模型名"]);
+    expect(receipt.details).toContainEqual(["图片用途", "参考图片"]);
+    expect(receipt.settings?.referenceResourceId).toBe("ref");
+    n.metadata!.externalCreation = { provider: "lovart", runId: "v4", settings: { model: "other", firstFrame: { jobId: "test", resourceId: "r" } } };
+    expect(resultSettings(n).details).toContainEqual(["图片用途", "首帧"]);
+    expect(resultSettings(n).details).not.toContainEqual(["模型", "视频模型名"]);
+});

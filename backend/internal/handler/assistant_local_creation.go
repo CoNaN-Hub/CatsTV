@@ -9,6 +9,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/localcreation"
+	"infinite-canvas/backend/internal/mediatools"
 )
 
 type localCreationService interface {
@@ -37,10 +39,10 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	providers := localcreation.NewLocalMediaProviders(svc.DataDir())
 	jobs := localcreation.NewJobs(filepath.Join(svc.DataDir(), "local-creation"), saveLocalCreationMedia(local.ResourceService()), map[string]localcreation.Executor{
 		"antigravity": localcreation.RunAntigravity, "codex": localcreation.RunCodex, "dreamina": localcreation.RunDreamina,
-		"lovart": providers.Executor("lovart"), "libtv": providers.Executor("libtv"),
+		"pippit": providers.Executor("pippit"), "lovart": providers.Executor("lovart"), "libtv": providers.Executor("libtv"),
 		"google-flow": browser.Executor("google-flow"), "gemini-web": browser.Executor("gemini-web"),
 	})
-	registerAssistantLocalInference(r, svc, map[string]localcreation.Executor{
+	registerAssistantLocalInference(r, svc, browser, map[string]localcreation.Executor{
 		"codex": localcreation.RunCodex, "antigravity": localcreation.RunAntigravity, "gemini-web": browser.Executor("gemini-web"),
 	})
 	authorization := &localcreation.DreaminaAuthorization{}
@@ -59,17 +61,36 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		_, permitted := owned(c, canvasID)
 		return permitted
 	}
-	registerBrowserCreationBridge(r, browser, allowUI)
+	registerBrowserCreationBridge(r, browser, allowUI, owned)
 	registerToolCreation(r, local, jobs, browser, allowUI, owned)
+	registerToolPacks(r, allowUI)
+	registerLocalImageTools(r, allowUI)
+	registerLocalTranscriptionTools(r, allowUI)
 	waitRoot := filepath.Join(svc.DataDir(), "local-creation")
 	registerLocalWait(r, allowUI, waitRoot)
 	registerSkillRebuild(r, allowUI, waitRoot, localcreation.RunCodex, localcreation.RunAntigravity)
 
+	r.GET("/assistant/local-creation/providers/:provider/credit-estimate", func(c *gin.Context) {
+		if !allowUI(c) {
+			return
+		}
+		var request localcreation.CreditRequest
+		if err := c.ShouldBindQuery(&request); err != nil {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("无法识别积分估算参数"))
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		ok(c, localcreation.EstimateCredits(c.Param("provider"), request, time.Now()))
+	})
 	r.GET("/assistant/local-creation/providers/:provider/video-options", func(c *gin.Context) {
 		if !allowUI(c) {
 			return
 		}
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+		timeout := 20 * time.Second
+		if c.Param("provider") == "pippit" {
+			timeout = 40 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
 		fields, err := providers.ModelOptions(ctx, c.Param("provider"), c.GetString("agentUserId"), c.Query("model"), c.DefaultQuery("kind", "video"))
 		if err != nil {
@@ -89,6 +110,8 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		timeout := 12 * time.Second
 		if c.Param("provider") == "dreamina" || c.Param("provider") == "antigravity" || c.Param("provider") == "libtv" || c.Param("provider") == "lovart" {
 			timeout = 22 * time.Second
+		} else if c.Param("provider") == "pippit" {
+			timeout = 40 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
@@ -99,6 +122,8 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 			status, err = localcreation.CodexStatus(ctx)
 		case "dreamina":
 			status, err = localcreation.DreaminaStatus(ctx)
+		case "pippit":
+			status, err = localcreation.PippitStatus(ctx, c.Query("refresh") == "1")
 		case "lovart", "libtv":
 			status, err = providers.Status(ctx, c.Param("provider"), c.GetString("agentUserId"))
 		case "antigravity":
@@ -115,7 +140,19 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		if err != nil && status.Detail == "" {
 			status.Detail = "暂时无法检测渠道，请重试。"
 		}
-		ok(c, status)
+		ok(c, status.WithReferenceModels(c.Param("provider")))
+	})
+	r.POST("/assistant/local-creation/providers/pippit/authorize", func(c *gin.Context) {
+		if !allowUI(c) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 310*time.Second)
+		defer cancel()
+		if err := providers.AuthorizePippit(ctx); err != nil {
+			fail(c, http.StatusBadGateway, app.BadAuthRequest(err.Error()))
+			return
+		}
+		ok(c, gin.H{"connected": true})
 	})
 	r.POST("/assistant/local-creation/providers/lovart/authorize", func(c *gin.Context) {
 		if !allowUI(c) {
@@ -193,11 +230,29 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		c.Header("Cache-Control", "no-store")
 		ok(c, status)
 	})
+	r.GET("/assistant/local-creation/history", func(c *gin.Context) {
+		if !allowUI(c) {
+			return
+		}
+		page, size, err := parsePaginationQuery(c, 60)
+		if err != nil {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("生成历史分页参数无效"))
+			return
+		}
+		history, err := svc.CanvasService().LocalCreationHistory(c.Request.Context(), c.GetString("agentUserId"), c.Query("canvasId"), page, size, jobs)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		ok(c, history)
+	})
 	r.POST("/assistant/local-creation/jobs", func(c *gin.Context) {
 		_, input, valid := readAssistantBody(c, struct {
-			CanvasID string `json:"canvasId"`
-			ID       string `json:"id"`
-			Provider string `json:"provider"`
+			CanvasID   string `json:"canvasId"`
+			ID         string `json:"id"`
+			Provider   string `json:"provider"`
+			OriginalID string `json:"originalJobId"`
 			localcreation.Request
 		}{})
 		if !valid || !allowUI(c) {
@@ -207,27 +262,15 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		if !permitted {
 			return
 		}
+		owner := c.GetString("agentUserId")
+		input.OriginalJobID = input.OriginalID
 		if input.Provider == "google-flow" || input.Provider == "gemini-web" {
-			status := browser.Status(input.Provider)
-			if (input.ImageEdit != "" || input.ReferenceResourceID != "") && !status.GeminiImageEdit {
-				fail(c, http.StatusBadRequest, errors.New("请重新加载 Cat’s TV Google 浏览器桥接扩展以支持图片编辑。"))
-				return
-			}
-			connected := status.Connected
-			canRecover := status.MediaRecovery
-			if input.Provider == "google-flow" && input.Kind == "audio" {
-				connected = status.AudioConnected
-				canRecover = status.AudioRecovery
-			}
-			if input.Provider == "gemini-web" && input.Kind == "video" {
-				canRecover = status.GeminiVideoRecovery
-			}
-			if !connected || (input.ExistingVideo && !status.FlowRecovery) || (input.ExistingMedia && !canRecover) {
-				fail(c, http.StatusBadRequest, localcreation.ErrBrowserUnavailable)
+			input.BrowserScope = browser.CanvasScope(owner, input.CanvasID, document, input.Provider, input.Kind)
+			if err := browser.Validate(input.Provider, input.Request); err != nil {
+				respondLocalCreation(c, localcreation.Job{}, err)
 				return
 			}
 		}
-		owner := c.GetString("agentUserId")
 		if input.ReferenceResourceID != "" {
 			ref, err := readOwnedImageReference(local.ResourceService(), owner, input.ReferenceResourceID)
 			if err != nil {
@@ -245,15 +288,71 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		}
 		input.CanvasText = input.Kind == "text" && !input.ExistingMedia
 		job, err := jobs.Submit(owner, input.CanvasID, input.ID, input.Provider, input.Request)
+		if err == nil && job.Kind == "image" {
+			// Failure to schedule a review must never turn an accepted purchase into a retry.
+			if reviewErr := svc.AssistantTurns().RegisterNativeReviewJob(owner, input.CanvasID, job); reviewErr != nil {
+				log.Printf("assistant native review binding failed: error_type=%T", reviewErr)
+			}
+		}
 		respondLocalCreation(c, job, err)
 	})
-	r.GET("/assistant/local-creation/jobs/:id", func(c *gin.Context) {
-		canvasID := c.Query("canvasId")
-		if !allow(c, canvasID) {
+	// Reading status and syncing a receipt only require ownership. Do not copy
+	// the full canvas document on each poll.
+	allowJob := func(c *gin.Context, canvasID string) bool {
+		if !allowUI(c) {
+			return false
+		}
+		if strings.TrimSpace(canvasID) == "" {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 必填"))
+			return false
+		}
+		if _, err := svc.CanvasService().UserCanvasProjectRevision(c.GetString("agentUserId"), canvasID); err != nil {
+			fail(c, http.StatusNotFound, app.BadAuthRequest("画布不存在或不属于当前工作区"))
+			return false
+		}
+		return true
+	}
+	respondJob := func(c *gin.Context, job localcreation.Job, err error) {
+		if err == nil && c.Query("view") == "activity" {
+			c.Header("Cache-Control", "no-store")
+			activity := gin.H{"provider": job.Provider, "kind": job.Kind, "state": job.State}
+			if job.NextQueryAt > 0 {
+				activity["nextQueryAt"] = job.NextQueryAt
+				if job.QueryFailures > 0 {
+					activity["queryDelayed"] = true
+				}
+			}
+			ok(c, activity)
 			return
 		}
-		job, err := jobs.Read(c.GetString("agentUserId"), canvasID, c.Param("id"))
 		respondLocalCreation(c, job, err)
+	}
+	r.GET("/assistant/local-creation/jobs/:id", func(c *gin.Context) {
+		canvasID := c.Query("canvasId")
+		if !allowJob(c, canvasID) {
+			return
+		}
+		job, err := readScopedCreation(c, jobs, canvasID)
+		respondJob(c, job, err)
+	})
+	r.GET("/assistant/local-creation/jobs/:id/credits", func(c *gin.Context) {
+		canvasID := c.Query("canvasId")
+		if !allowJob(c, canvasID) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
+		defer cancel()
+		credits, err := jobs.Credits(ctx, c.GetString("agentUserId"), canvasID, c.Param("id"))
+		if err != nil {
+			if errors.Is(err, localcreation.ErrJobNotFound) || errors.Is(err, localcreation.ErrInvalidRequest) {
+				respondLocalCreation(c, localcreation.Job{}, err)
+				return
+			}
+			fail(c, http.StatusBadGateway, errors.New("暂时无法核对小云雀账单，请稍后重试"))
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		ok(c, credits)
 	})
 	r.GET("/assistant/local-creation/jobs/:id/settings", func(c *gin.Context) {
 		canvasID := c.Query("canvasId")
@@ -288,7 +387,9 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		settings, err := browser.DescribeFlowResult(ctx, job.Kind, prompt)
+		job.Prompt = prompt
+		scope := browser.CanvasScope(owner, canvasID, document, job.Provider, job.Kind)
+		settings, err := browser.DescribeFlowResult(ctx, job, scope)
 		if err == nil {
 			err = jobs.RememberFlowSettings(owner, canvasID, id, *settings)
 		}
@@ -308,21 +409,33 @@ func registerAssistantLocalCreation(r gin.IRouter, svc agentProxyService, guard 
 	})
 	r.POST("/assistant/local-creation/jobs/:id/retrieve", func(c *gin.Context) {
 		canvasID := c.Query("canvasId")
-		if !allow(c, canvasID) {
+		if !allowJob(c, canvasID) {
 			return
 		}
 		owner, id := c.GetString("agentUserId"), c.Param("id")
+		if c.Query("view") == "activity" {
+			job, err := jobs.SyncPending(owner, canvasID, id)
+			respondJob(c, job, err)
+			return
+		}
 		previous, err := jobs.Read(owner, canvasID, id)
 		if err != nil {
 			respondLocalCreation(c, previous, err)
 			return
 		}
 		if previous.CanRetryMedia {
-			status := browser.Status(previous.Provider)
-			if (previous.Provider == "google-flow" && !status.FlowRecovery) || (previous.Provider == "gemini-web" && !status.GeminiVideoRecovery) {
-				respondLocalCreation(c, previous, localcreation.ErrBrowserUnavailable)
+			document, permitted := owned(c, canvasID)
+			if !permitted {
 				return
 			}
+			scope := browser.CanvasScope(owner, canvasID, document, previous.Provider, previous.Kind)
+			if err := browser.ValidateRecovery(previous, scope); err != nil {
+				respondLocalCreation(c, previous, err)
+				return
+			}
+			job, err := jobs.RetrieveBrowser(owner, canvasID, id, scope)
+			respondLocalCreation(c, job, err)
+			return
 		}
 		job, err := jobs.Retrieve(owner, canvasID, id)
 		respondLocalCreation(c, job, err)
@@ -373,19 +486,43 @@ func readCanvasImageReference(service *asset.Service, owner string, document jso
 }
 
 func readOwnedImageReference(service *asset.Service, owner, resourceID string) (*localcreation.BrowserImageReference, error) {
-	const limit = 4 << 20
+	return readToolImageReference(service, owner, resourceID, false)
+}
+
+func readToolImageReference(service *asset.Service, owner, resourceID string, motionImage bool) (*localcreation.BrowserImageReference, error) {
+	const referenceLimit = 4 << 20
+	limit := int64(referenceLimit)
+	if motionImage {
+		limit = 36 << 20
+	}
 	missing := errors.New("参考图片已不可用，请重新上传或选择仅使用提示词。")
 	resource, body, err := service.Open(owner, resourceID)
 	if err != nil {
 		return nil, missing
 	}
 	defer body.Close()
-	if resource.Kind != "image" || resource.Size > limit {
-		return nil, errors.New("参考图片须小于或等于 4 MB。")
+	if resource.Kind != "image" {
+		return nil, missing
+	}
+	tooLarge := errors.New("参考图片须小于或等于 4 MB。")
+	if motionImage {
+		tooLarge = errors.New("原图须小于或等于 36 MB。")
+	}
+	if resource.Size > limit {
+		return nil, tooLarge
 	}
 	data, err := io.ReadAll(io.LimitReader(body, limit+1))
-	if err != nil || len(data) == 0 || len(data) > limit {
-		return nil, errors.New("无法读取参考图片，或图片超过 4 MB。")
+	if err != nil || len(data) == 0 {
+		return nil, missing
+	}
+	if int64(len(data)) > limit {
+		return nil, tooLarge
+	}
+	if motionImage {
+		data, err = mediatools.KeyPoseReference(data, referenceLimit)
+		if err != nil {
+			return nil, err
+		}
 	}
 	mime := http.DetectContentType(data)
 	extension := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
@@ -433,6 +570,17 @@ func legacyFlowResultPrompt(document json.RawMessage, job localcreation.Job) str
 	return prompt
 }
 
+// The caller resolves and authorizes the canvas or standalone tool scope first.
+func readScopedCreation(c *gin.Context, jobs *localcreation.Jobs, scope string) (localcreation.Job, error) {
+	owner, id := c.GetString("agentUserId"), c.Param("id")
+	if c.Query("wait") != "change" {
+		return jobs.Read(owner, scope, id)
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	defer cancel()
+	return jobs.ReadProgress(ctx, owner, scope, id)
+}
+
 func respondLocalCreation(c *gin.Context, job localcreation.Job, err error) {
 	switch {
 	case err == nil:
@@ -443,7 +591,7 @@ func respondLocalCreation(c *gin.Context, job localcreation.Job, err error) {
 		fail(c, http.StatusNotFound, err)
 	case errors.Is(err, localcreation.ErrBusy):
 		fail(c, http.StatusTooManyRequests, err)
-	case errors.Is(err, localcreation.ErrBrowserUnavailable):
+	case errors.Is(err, localcreation.ErrBrowserUnavailable), errors.Is(err, localcreation.ErrBrowserUpgrade):
 		fail(c, http.StatusBadRequest, err)
 	default:
 		fail(c, http.StatusInternalServerError, errors.New("无法读取或保存渠道任务"))

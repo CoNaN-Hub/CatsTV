@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Button as RACButton } from "react-aria-components";
 
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { formatInlineCostEstimate, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
+import { formatInlineCostEstimate, unavailableCost, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
 import { cn } from "@/lib/utils";
 import { estimateGenerationCost, type CostEstimate, type CostEstimateTarget, type GenerationCostEstimate } from "@/services/api/cost-estimate";
 
@@ -51,7 +51,7 @@ export function useGenerationCostEstimateState(
 
     const current = Boolean(requestKey) && requestKey === state.requestKey;
     return {
-        estimate: current ? state.estimate : null,
+        estimate: current ? state.estimate ?? unavailableCost : null,
         previousEstimate: !current && target?.modelKey && target.modelKey === state.modelKey ? state.estimate : null,
     };
 }

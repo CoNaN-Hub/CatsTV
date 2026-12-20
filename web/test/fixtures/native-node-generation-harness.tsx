@@ -11,6 +11,7 @@ import { useCanvasExternalCreation } from "@/pages/canvas/use-canvas-external-cr
 import { ModelChannelDisplaySettings } from "@/pages/settings/model-channel-display-settings";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
+import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const fixtureConfig: AiConfig = {
@@ -36,7 +37,16 @@ function Harness() {
     const [showPrompt, setShowPrompt] = useState(true);
     const [nodes, setState] = useState(() => [
         { ...initial[0], type: kind === "video" ? CanvasNodeType.Video : kind === "audio" ? CanvasNodeType.Audio : CanvasNodeType.Image,
-            metadata: regenerate ? { ...initial[0].metadata, storageKey: "resource:previous", resultOrigin: "generated" as const,
+            metadata: query.has("square") ? {
+                ...initial[0].metadata, storageKey: "resource:previous", resultOrigin: "generated" as const,
+                prompt: "云海 --ar 16:9 --niji 8", composerContent: "云海 --ar 16:9 --niji 8",
+                externalCreation: { provider: "lovart" as const, runId: "previous-creation", settings: { model: "youchuan/midjourney", ratio: "1:1" } },
+            } : query.has("recover") ? { ...initial[0].metadata, creationModelSelection: null, nativeCreation: {
+                id: "saved-receipt", provider: "lovart" as const, kind: "image" as const, state: "running" as const,
+                request: query.has("unacknowledged") ? { prompt: "原来的提示词" } : undefined,
+                sourceMedia: mediaConversionSourceFingerprint(initial[0]), needsConfirmation: true,
+                detail: "timeout of 15000ms exceeded", model: "studio/art-v1",
+            } } : regenerate ? { ...initial[0].metadata, storageKey: "resource:previous", resultOrigin: "generated" as const,
                 externalCreation: { provider: kind === "image" ? "gemini-web" as const : "google-flow" as const, runId: "previous-creation",
                     settings: query.has("legacy") ? undefined : previous } } : initial[0].metadata },
         initial[1],
@@ -71,6 +81,7 @@ function Harness() {
         </div>}
         <output aria-label="API 提交">{apiSubmission}</output>
         <output aria-label="当前节点结果">{node.metadata?.storageKey || ""}</output>
+        <output aria-label="当前节点尺寸">{node.width} × {node.height}</output>
         <output aria-label="当前成品提示词">{node.metadata?.prompt || ""}</output>
         <output aria-label="其他节点结果">{nodes[1].metadata?.storageKey}</output>
         <output aria-label="自动新增结果数">{nodes.length - 2}</output>

@@ -214,7 +214,7 @@ func (p *codexProcess) call(ctx context.Context, method string, params any, resu
 		if err != nil {
 			return err
 		}
-		if method == "turn/start" && (msg.Method == "item/started" || msg.Method == "item/completed" || msg.Method == "turn/completed" || msg.Method == "error") {
+		if method == "turn/start" && (msg.Method == "item/started" || msg.Method == "item/agentMessage/delta" || msg.Method == "item/completed" || msg.Method == "turn/completed" || msg.Method == "turn/plan/updated" || msg.Method == "error") {
 			if len(p.earlyItems) == 16 {
 				return errors.New("Codex 在接受请求前返回了过多结果")
 			}

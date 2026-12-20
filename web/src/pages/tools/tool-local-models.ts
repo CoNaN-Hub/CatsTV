@@ -1,7 +1,6 @@
 export const localModelNames = {
     realesrgan: "Real-ESRGAN",
-    "flux-klein": "FLUX.2 Klein 4B",
-    isnet: "ISNet FP16",
+    isnet: "BiRefNet",
     whisper: "Whisper",
 };
 
@@ -11,8 +10,7 @@ type ModelUse = { id: ToolLocalModelId; action: string };
 
 const modelUses: Partial<Record<string, readonly ModelUse[]>> = {
     "atelier:image-upscale": [
-        { id: "realesrgan", action: "保真放大使用通用或动漫插画权重。" },
-        { id: "flux-klein", action: "创意放大使用本机重绘模型。" },
+        { id: "realesrgan", action: "使用通用模型在本机放大图片。" },
     ],
     "atelier:cutout-repair": [{ id: "isnet", action: "提取目标或生成单层时，如果返回图不带可用的透明通道，用本地模型抠出主体。" }],
     "atelier:layers": [{ id: "isnet", action: "逐层生成的流程会用本地模型抠出各层主体。支持直接生成透明图层的模型可跳过此步骤。" }],
@@ -24,7 +22,7 @@ const modelUses: Partial<Record<string, readonly ModelUse[]>> = {
     "atelier:sticker-maker": [{ id: "isnet", action: "用 AI 抠图、生成贴纸或重绘风格时，用于处理带背景的返回图。" }],
     "atelier:form-fill": [{ id: "isnet", action: "用 AI 塑形生成时，如果返回图带背景，用本地模型抠出主体。" }],
     "atelier:character-parts": [{ id: "isnet", action: "提取角色部件或补全遮挡时，用于处理带背景的部件图。" }],
-    transcription: [{ id: "whisper", action: "在转写模型菜单选择本地 Whisper base 或 small。两项分别使用对应的本地权重。" }],
+    transcription: [{ id: "whisper", action: "可以在本机转写音视频。首次安装会同时准备运行环境和模型。" }],
 };
 
 export function toolLocalModels(toolId: string): readonly ModelUse[] {

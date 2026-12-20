@@ -31,8 +31,12 @@ import { DeliveredNodeChips, ThinkingStatusTicker, readableAssistantReasoning, t
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
 import { AssistantSkillDraftCard } from "./canvas-assistant-skill-draft-card";
+import type { NativeTurnStage } from "../chat/chat-native-drafts";
+import { currentMediaCopy } from "./assistant-media-copy";
 
 type Props = {
+    mediaStage?: NativeTurnStage;
+    latest?: boolean;
     canvasId?: string;
     sessionId?: string | null;
     turn: AssistantTurn;
@@ -130,7 +134,7 @@ export function CanvasAssistantUserMessage({ text, continuationId, nodes }: {
     );
 }
 
-export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoalSummary, readOnly = true, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onQuoteReply, onEditSkillPackage, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, onOpenCodexSettings, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, latest, mediaStage, goalProject: currentGoal, isGoalSummary, readOnly = true, separateDispatch, sourceGoalTeam, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onQuoteReply, onEditSkillPackage, onUndo, undoDisabled, onUndoSpecialist, onRunProposal, onRetryProductionTarget, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, onOpenCodexSettings, clarificationInput, nodes, onReviseTask, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const automaticSummary = Boolean(turn.goalSummaryId || isGoalSummary);
     const relatedGoalId = turn.goalProjectId ?? turn.goalAdjustmentId;
@@ -145,8 +149,9 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     const goalProject = currentGoal ?? (fetchedGoal?.canvasId === canvasId && fetchedGoal?.sessionId === sessionId ? fetchedGoal : undefined);
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
-    const nextStep = turn.nextStep?.trim();
-    const showNextStep = nextStep && !turn.reply.includes(nextStep) && !turn.error && !turn.cancelled && !status?.undone;
+    const publicReply = currentMediaCopy(turn.reply, mediaStage);
+    const nextStep = currentMediaCopy(turn.nextStep?.trim() ?? "", mediaStage);
+    const showNextStep = nextStep && !publicReply.includes(nextStep) && !turn.error && !turn.cancelled && !status?.undone;
     if (automaticSummary || goalProject?.summaryTurnId === turn.turnId) return (
         <div className="canvas-assistant-turn">
             {!turn.deliveredNodes ? <span className="canvas-assistant-meta">自动总结</span> : null}
@@ -164,7 +169,7 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     const automaticFollowup = resultView && Boolean(turn.continuationId);
     const textTargetId = resultView && (turn.nodeHandoff === "text" || turn.nodeHandoff === "markdown") ? turn.selectedNodeIds?.[0] : undefined;
     const goalResult = resultView ? canvasAssistantGoalResult(turn.goalTeam, sourceGoalTeam, textTargetId) : undefined;
-    const decision = resultView && turn.reply ? assistantPublicDecision(turn.reply) : "";
+    const decision = resultView && publicReply ? assistantPublicDecision(publicReply) : "";
     const hasGoalProject = Boolean(goalProject || turn.goalProjectId);
     const ownsGoalResult = !goalProject?.latestTurnId || goalProject.latestTurnId === turn.turnId;
     const awaitingSummary = goalProject?.summaryStatus === "pending" || goalProject?.summaryStatus === "running";
@@ -175,10 +180,10 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
         Boolean(turn.dispatchOpening || goalProject?.sourceTurnId === turn.turnId ||
             turn.toolCalls?.some(call => call.tool === "goal_project_start" && !call.isError));
     const dispatchOpening = goalStart && !questions.length && !decision
-        ? assistantPublicOpening(turn.reply) || assistantPublicOpening(turn.dispatchOpening || "")
+        ? assistantPublicOpening(publicReply) || assistantPublicOpening(currentMediaCopy(turn.dispatchOpening || "", mediaStage))
         : "";
     const reply = !appliedAdjustment && (decision || (!dispatchOpening && !goalResult &&
-        (!hasGoalProject || turn.goalAdjustmentId || questions.length) && !automaticFollowup ? turn.reply : ""));
+        (!hasGoalProject || turn.goalAdjustmentId || questions.length) && (!automaticFollowup || turn.nativeImageReview) ? publicReply : ""));
     const taskFollowup = resultView && Boolean(turn.goalRevision && !turn.goalRevision.editedNode);
     const failedActions = resultView ? [] : assistantUnresolvedFailures(turn.toolCalls);
     const undone = Boolean(status?.undone);
@@ -200,12 +205,13 @@ export function CanvasAssistantTurnView({ turn, goalProject: currentGoal, isGoal
     };
 
     return (
-        <div className="canvas-assistant-turn" data-goal-discussion-turn={turn.goalTeam ? turn.turnId : undefined}>
+        <div className="canvas-assistant-turn" data-goal-discussion-turn={turn.goalTeam ? turn.turnId : undefined}
+            data-creative-review={turn.creativeReview?.phase}>
             {!taskFollowup && !automaticFollowup ? <CanvasAssistantUserMessage text={turn.userText} continuationId={turn.continuationId} nodes={nodes} /> : null}
             <SentReferences attachments={turn.attachments} />
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             {turn.agentMode === "super" ?
-                <ThinkingStatusTicker activity={status?.activity} turn={turn} segments={turn.reasoning || []} open={Boolean(reasoningOpen)}
+                <ThinkingStatusTicker latest={latest && !undone} activity={status?.activity} turn={turn} mediaStage={mediaStage} segments={turn.reasoning || []} open={Boolean(reasoningOpen)}
                     onOpenChange={open => onReasoningOpenChange?.(open)} /> :
                 <AssistantReasoning segments={readableAssistantReasoning(turn.reasoning || [])} open={Boolean(reasoningOpen)} onOpenChange={open => onReasoningOpenChange?.(open)} />}
             {dispatchOpening ? <CanvasAssistantReply text={dispatchOpening} agentLabel="Super Agent" /> : null}

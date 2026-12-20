@@ -197,6 +197,19 @@
     box-shadow: none;
 }
 
+.canvas-node-composer--in-card:has(.canvas-native-node-original) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.canvas-node-composer--in-card:has(.canvas-native-node-original) .canvas-node-composer-editor {
+    flex: 1 0 48px;
+}
+
+.canvas-node-composer--in-card:has(.canvas-native-node-original) .canvas-node-composer-editor:has(.canvas-node-composer-references) {
+    flex-basis: 100px;
+}
+
 .canvas-node-shell[data-canvas-work-card-mode="editor"] [data-canvas-node-inline-editor] textarea::placeholder {
     color: var(--canvas-mention-placeholder-color);
     opacity: var(--canvas-mention-placeholder-opacity);

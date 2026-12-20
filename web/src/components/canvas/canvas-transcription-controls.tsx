@@ -1,3 +1,4 @@
+import { LocalToolInstall } from "@/components/local-tool-install";
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
@@ -34,7 +35,7 @@ export function CanvasTranscriptionControls({
     onResult: (entries: SrtEntry[]) => void;
     onRunningChange: (running: boolean) => void;
 }) {
-    const { picker, modelRequest, loading, status: catalogStatus, refresh } = useTranscriptionModelPicker();
+    const { picker, modelRequest, loading, status: catalogStatus, refresh, unavailable, offerInstall } = useTranscriptionModelPicker();
     const [status, setStatus] = useState("");
     const [running, setRunning] = useState(false);
     const controllerRef = useRef<AbortController | null>(null);
@@ -57,7 +58,7 @@ export function CanvasTranscriptionControls({
 
     const canTranscribe = Boolean(resourceId || localMedia);
     const transcribe = async () => {
-        if (!canTranscribe || busyRef.current) return;
+        if (!canTranscribe || busyRef.current || unavailable) return;
         busyRef.current = true;
         setRunning(true);
         onRunningChange(true);
@@ -129,16 +130,17 @@ export function CanvasTranscriptionControls({
                 <Button size="small" disabled={disabled} loading={loading} onClick={() => { setStatus(""); void refresh(); }}>
                     刷新转写模型
                 </Button>
-                <Button size="small" disabled={disabled || !canTranscribe || loading} loading={running} onClick={() => void transcribe()}>
+                <Button size="small" disabled={disabled || !canTranscribe || loading || !!unavailable} loading={running} onClick={() => void transcribe()}>
                     自动转写字幕
                 </Button>
             </div>
+            {offerInstall && <LocalToolInstall id="whisper" disabled={disabled} />}
             <p className="text-xs text-[var(--editor-muted)]">
-                {!canTranscribe
+                {unavailable || (!canTranscribe
                     ? "素材上传完成后即可自动转写。"
                     : modelRequest.model
                         ? "音频会上传至云端并按模型计费，转写将替换当前草稿。"
-                        : "使用所选 Whisper 模型在本机转写，结果会替换当前字幕草稿。"}
+                        : "使用所选 Whisper 模型在本机转写，结果会替换当前字幕草稿。")}
             </p>
             {status && (
                 <p role="status" className="text-xs">

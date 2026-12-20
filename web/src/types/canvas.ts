@@ -256,10 +256,16 @@ export type CanvasCreationSettings = {
 
 export type CanvasNativeCreationRun = CanvasCreationSettings & {
     id: string;
-    provider: "antigravity" | "codex" | "dreamina" | "google-flow" | "gemini-web" | "lovart" | "libtv";
+    /** Only the generation card knows which turn submitted this run. Null marks a direct node run. */
+    assistantTurnId?: string | null;
+    modelLabel?: string;
+    startedAt?: number;
+    completedAt?: number;
+    provider: "antigravity" | "codex" | "dreamina" | "pippit" | "google-flow" | "gemini-web" | "lovart" | "libtv";
     kind: "text" | "image" | "video" | "audio";
     sourceMedia: string;
     state: "submitting" | "running" | "pending" | "awaiting_confirmation" | "completed" | "failed" | "interrupted";
+    localQueue?: boolean;
     request?: { prompt: string } & CanvasCreationSettings;
     canRetrieve?: boolean;
     needsConfirmation?: boolean;

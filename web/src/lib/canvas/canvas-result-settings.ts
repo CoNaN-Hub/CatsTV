@@ -42,8 +42,24 @@ const operations = {
 
 export function capturedSettings(run?: CanvasNodeMetadata["nativeCreation"], saved?: CanvasCreationSettings) {
     if (!run && !saved) return undefined;
-    const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl } = { ...run?.request, ...run, ...saved };
-    return { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, flowProjectUrl };
+    const { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, referenceResourceId, flowProjectUrl } = { ...run?.request, ...run, ...saved };
+    return { model, ratio, resolution, durationSeconds, modelParams, thinking, voice, firstFrame, referenceNodeId, referenceResourceId, flowProjectUrl };
+}
+
+export function imageAspectWarning(node: CanvasNodeData) {
+    if (node.type !== CanvasNodeType.Image || node.metadata?.status !== "success") return;
+    const m = node.metadata;
+    const active = resolveActiveCanvasImageHistoryItem(node);
+    const source = active?.externalCreation ?? (!active?.taskId ? m.externalCreation : undefined);
+    if (!source) return;
+    const ratio = source.settings?.ratio ?? (source.runId && source.runId === m.nativeCreation?.id ? capturedSettings(m.nativeCreation)?.ratio : undefined);
+    if (!ratio || !/^\d+:\d+$/.test(ratio)) return;
+    const [w, h] = ratio.split(":").map(Number);
+    const width = active?.naturalWidth ?? m.naturalWidth;
+    const height = active?.naturalHeight ?? m.naturalHeight;
+    if (w > 0 && h > 0 && width && height && Math.abs((width / height) / (w / h) - 1) > 0.02) {
+        return `请求 ${ratio}，渠道返回 ${width} × ${height}，已保留原图。`;
+    }
 }
 
 export function resultSettings(node: CanvasNodeData, archived?: CanvasCreationSettings) {
@@ -61,10 +77,15 @@ export function resultSettings(node: CanvasNodeData, archived?: CanvasCreationSe
     function add(name: string, value: unknown) {
         if (value !== undefined && value !== null && value !== "") details.push([name, String(value)]);
     }
-    add("操作", tool || (m.videoEditOperation && operations[m.videoEditOperation]) || (m.audioExtractSourceNodeId ? "提取音频" : m.videoMergeSourceNodeIds?.length ? "合成视频" : undefined));
+    const imageAction = edit?.action === "mask" ? "局部重绘" : edit?.action === "redraw" ? "指令改图" : tool;
+    add("操作", imageAction || (m.videoEditOperation && operations[m.videoEditOperation]) || (m.audioExtractSourceNodeId ? "提取音频" : m.videoMergeSourceNodeIds?.length ? "合成视频" : undefined));
     if (external) add("渠道", external.provider === "google-flow" && node.type === CanvasNodeType.Audio ? "Flow Music" : externalProviderLabel[external.provider]);
-    add("模型", external ? (settings?.model ? localCreationModelLabel(settings.model) : "渠道未记录") : params.model);
+    const displayName = currentRun?.model === settings?.model && currentRun?.modelLabel;
+    add("模型", external ? displayName || (settings?.model ? localCreationModelLabel(settings.model) : "渠道未记录") : params.model);
+    if (settings?.firstFrame) add("图片用途", "首帧");
+    else if (settings?.referenceResourceId || settings?.referenceNodeId) add("图片用途", "参考图片");
     add("比例", external ? settings?.ratio : params.size);
+    add("画幅提示", imageAspectWarning(node));
     add("画质", external ? settings?.resolution : params.vquality || params.quality);
     add("音色", external ? settings?.voice : params.audioVoice);
     add("思考模式", settings?.thinking);
@@ -91,7 +112,7 @@ export function resultSettings(node: CanvasNodeData, archived?: CanvasCreationSe
             add("原图位置", edit.left + ", " + edit.top);
         }
         if (edit.marks.length) add("动点", edit.marks.length);
-        if (edit.engine === "flux") add("处理分辨率", edit.resolution);
+        if (edit.route?.resolution) add("处理分辨率", edit.route.resolution);
     }
     add("格式", m.mimeType);
     if (m.videoFrameTimeMs != null) add("取帧时间", m.videoFrameTimeMs / 1000 + " 秒");

@@ -1,15 +1,10 @@
-import { memoryReceipt } from './project-memory-write.mjs';
+import { durableDelivery } from './durable-delivery.mjs';
 // Durable 1.5.0 会话视图监听、回合恢复、停止围栏与结算：
 // 使用官方 Conversation.watch 与 LiveDoc 驱动流式事件投影，保持与 durable-session-owner 解耦。
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
 import { AssistantEntry, CompactionEntry, LiveDoc, ToolResultEntry, UserEntry } from '@earendil-works/pi-durable';
-import { turnChange } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { supplementContent } from './durable-extensions.mjs';
-import { settleGoalTeam } from './goal-team-tool.mjs';
-import { finalDeliveryIssue, stoppedRevisionIssue } from './goal-save-approved.mjs';
-import { pendingCanvasDeliveries } from './goal-delivery.mjs';
-import { pendingGoalProposalHandoff } from './goal-media.mjs';
 import {
   durableCompletion,
   durableReasoningSegments,
@@ -139,50 +134,20 @@ export function createDurableTurnLifecycle({
     const completion = preparationError
       ? { reply: replyText, cancelled: false, error: preparationError.message, errorReason: preparationError.reason }
       : durableCompletion(settled, assistant, entry.budget?.failure, active.stopped, replyText);
-    const team = active.goalTeam;
-    const awaitsMedia = team?.awaitingApproval || (team?.awaitingMedia &&
-      (team.mediaObserved || entry.turn.proposals.some(proposal => proposal.specialist)));
-    if (active.agentMode === 'super' && !completion.cancelled && !completion.error) {
-      const memory = await memoryReceipt(active, () => readCanvas(entry, AbortSignal.timeout(8000), active.turnId));
-      if (memory) Object.assign(completion, memory);
-      const pending = pendingCanvasDeliveries(active);
-      const mismatch = !pending.length && await finalDeliveryIssue(active,
-        () => readCanvas(entry, AbortSignal.timeout(10000), active.turnId));
-      const stopped = stoppedRevisionIssue(team);
-      if (stopped) {
-        completion.errorReason = 'goal_team_incomplete';
-        completion.reply = completion.error = stopped;
-      } else if (mismatch) {
-        completion.errorReason = 'goal_delivery_incomplete';
-        completion.reply = completion.error = mismatch;
-      } else if (pending.length) {
-        completion.errorReason = 'goal_delivery_incomplete';
-        completion.error = `以下已验收稿仍缺当前稿次的画布绑定：${pending.map(task => task.title).join('、')}。`;
-        completion.reply = completion.error;
-      } else if (pendingGoalProposalHandoff(active, entry.turn.proposals).length) {
-        completion.errorReason = 'goal_media_proposal_incomplete';
-        completion.error = '本轮没有取得目标媒体的待确认生成单回执。';
-        completion.reply = completion.error;
-      } else if (team && team.status !== 'completed' && !awaitsMedia) {
-        completion.errorReason = 'goal_team_incomplete';
-        completion.error = '本目标仍有未通过自检的任务，请查看对应专员的反馈。';
-      }
-    }
-    if (!completion.error && !completion.cancelled && active.goalProjectId && active.dispatchOpening && !completion.reply.trim()) {
-      completion.reply = active.dispatchOpening;
-    }
+    const delivery = await durableDelivery(entry, active, completion, readCanvas);
     const planView = entry.turn.plan || active.plan || null;
     // 思考是权威值：即使为空也要写进终态和历史，界面才能区分「没有思考」与「字段缺失」并清掉旧内容。
     const reasoning = durableReasoningSegments(turnEntries);
     const startedAt = Date.parse(active.createdAt);
+    const activitySteps = entry.turnProjectionTurnId === active.turnId ? entry.progress?.snapshot()?.steps : null;
     const elapsed = Date.now() - startedAt;
     const modelStages = entry.budget?.turnId === active.turnId
       ? entry.budget.modelStages?.map(({ stage, at }) => ({ stage, elapsedMs: at - startedAt })) : undefined;
     return { ...publicDurableTurn(active), ...completion, reasoning,
+      ...delivery,
       ...(Number.isFinite(elapsed) && elapsed >= 0 ? { metrics: { firstTokenMs: null, totalMs: elapsed,
-        ...(modelStages?.length ? { modelStages } : {}) } } : {}),
-      ...(active.goalTeam ? { goalTeam: settleGoalTeam(active.goalTeam, completion.cancelled, awaitsMedia && !completion.error) } : {}),
-      toolCalls: [...entry.log], change: turnChange(entry.turn), proposals: [...entry.turn.proposals],
+        ...(activitySteps?.length ? { activitySteps } : {}), ...(modelStages?.length ? { modelStages } : {}) } } : {}),
+      toolCalls: [...entry.log], proposals: [...entry.turn.proposals],
       scriptProposals: [...(entry.turn.scriptProposals || [])],
       ...(planView ? { plan: planView } : {}),
       status: settled.status, sessionId: entry.sessionId };

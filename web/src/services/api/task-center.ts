@@ -9,6 +9,7 @@ import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state"
 import { publishGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import { clearGenerationTaskTelemetry, publishGenerationTaskTelemetry } from "@/stores/use-generation-task-telemetry";
 import { beginTaskReferenceObservation, publishTaskReferenceProgress } from "@/services/task-reference-progress";
+import { waitForRetryDelay as delay } from "@/lib/retry-delay";
 
 export type { BackendEnvelope } from "@/services/api/request";
 
@@ -509,6 +510,12 @@ function notifyNewlyCompletedGenerationTask(task: GenerationTask, initialTask?: 
     triggerSoundForCompletedTask(task.id);
 }
 
+// Only the local task store is observed here. Channel polling and backoff
+// remain the responsibility of the backend.
+function mediaObservationDelay(retrieving: boolean, readStarted: number) {
+    return Math.max(100, (retrieving ? 300 : 1000) - Math.max(0, Date.now() - readStarted));
+}
+
 export async function waitForGenerationTask(id: string, options?: WaitForGenerationTaskOptions) {
     if (shouldUseTaskTextEvents(options)) return waitForGenerationTaskTextEvents(id, options || {});
     const startedAt = Date.now();
@@ -524,6 +531,7 @@ export async function waitForGenerationTask(id: string, options?: WaitForGenerat
     try {
         while (Date.now() - startedAt < timeoutMs) {
             if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+            const readStarted = Date.now();
             let task: GenerationTask;
             try {
                 task = await queryGenerationTask(id, { signal: options?.signal });
@@ -574,7 +582,11 @@ export async function waitForGenerationTask(id: string, options?: WaitForGenerat
                 publishedDelivery = false;
             }
             const retrieving = Boolean(task.delivery) || task.stage === GENERATION_RESULT_FETCH_STAGE || settled.outcome?.phase === "fetching" || settled.outcome?.phase === "retrievable";
-            await delay(retrieving ? Math.min(intervalMs, 500) : intervalMs, options?.signal);
+            const media = task.type === "canvas_image" || task.type === "canvas_video" || task.type === "canvas_audio";
+            const wait = media && !wantsTextDelta && !options?.intervalMs
+                ? mediaObservationDelay(retrieving, readStarted)
+                : retrieving ? Math.min(intervalMs, 500) : intervalMs;
+            await delay(wait, options?.signal);
         }
     } catch (error) {
         if (options?.signal?.aborted) {
@@ -818,20 +830,6 @@ function explicitObservationTimeoutMs(timeoutMs?: number) {
     return typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0
         ? timeoutMs
         : Number.POSITIVE_INFINITY;
-}
-
-function delay(ms: number, signal?: AbortSignal) {
-    return new Promise<void>((resolve, reject) => {
-        const timer = window.setTimeout(resolve, ms);
-        signal?.addEventListener(
-            "abort",
-            () => {
-                window.clearTimeout(timer);
-                reject(new DOMException("Aborted", "AbortError"));
-            },
-            { once: true },
-        );
-    });
 }
 
 function notifyCanvasTaskCreated(task: GenerationTask) {

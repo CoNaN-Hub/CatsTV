@@ -12,6 +12,8 @@ import { createCanvasNode, isHiddenBatchChild, removeCanvasNodes } from "@/lib/c
 import { CANVAS_NODES_CLIPBOARD_PREFIX, CANVAS_NODES_JSON_CLIPBOARD_PREFIX } from "@/lib/canvas/canvas-clipboard";
 import { isolateCopiedDirectorScenes, isolateCopiedNodeMetadata, nextCopiedNodeTitle } from "@/lib/canvas/canvas-node-copy";
 import { preferredMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
+import { placeCanvasCard } from "@/lib/canvas/canvas-generation-layout";
+import { visibleCanvasNodes } from "@/lib/canvas/canvas-selection";
 import { canAutoOpenCanvasNodePromptPanel, canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import { getCanvasNodeCreationDisabledReason } from "@/lib/canvas/canvas-feature-availability";
 import { CanvasNodeType, type CanvasConnection, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId, type Position } from "@/types/canvas";
@@ -176,13 +178,10 @@ export function useCanvasNodeOperations({
                 : type === CanvasNodeType.Image || type === CanvasNodeType.Video || type === CanvasNodeType.Audio
                     ? preferredMediaGeneratorMetadata(effectiveConfig, type === CanvasNodeType.Image ? "image" : type === CanvasNodeType.Video ? "video" : "audio")
                 : undefined;
-        const center = position || getCanvasCenter();
-        // Only menu-created nodes use the implicit canvas center; explicit
-        // canvas/connection coordinates remain untouched.
-        const creationPosition = position || center;
-        const node = createCanvasNode(type, creationPosition, metadata, getCanvasStarterSize(type));
+        const initial = createCanvasNode(type, position || getCanvasCenter(), metadata, getCanvasStarterSize(type));
         // Keep the processing controls below the card within the initial view.
-        if (type === CanvasNodeType.Upscale && !position) node.position.y -= 220 / Math.max(0.5, viewportScale || 1);
+        if (type === CanvasNodeType.Upscale && !position) initial.position.y -= 220 / Math.max(0.5, viewportScale || 1);
+        const node = position ? initial : placeCanvasCard(visibleCanvasNodes(nodesRef.current), initial);
         if (type === CanvasNodeType.Text) {
             const nextNumber = nodesRef.current.filter((item) => item.type === CanvasNodeType.Text).length + 1;
             node.title = `文本节点 ${nextNumber}`;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { stampCanvasNodeChanges } from "@/lib/canvas/canvas-node-timestamps";
+import { placeGrowingMedia } from "@/lib/canvas/canvas-generation-layout";
 import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { bringCanvasNodeToFront, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import { refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
@@ -30,7 +31,7 @@ export function useCanvasNodeState() {
     const setNodesState = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         setCommittedNodes(current => {
             const candidate = typeof value === "function" ? value(current) : value;
-            const next = captureFailures(fitCanvasTextNodes(candidate), current);
+            const next = captureFailures(placeGrowingMedia(current, fitCanvasTextNodes(candidate)), current);
             nodesRef.current = next;
             return next;
         });
@@ -38,14 +39,19 @@ export function useCanvasNodeState() {
     const setNodes = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         if (typeof value === "function") {
             setCommittedNodes(current => {
-                const next = captureFailures(stampCanvasNodeChanges(current, fitCanvasTextNodes(value(current), current)), current);
+                const fitted = placeGrowingMedia(current, fitCanvasTextNodes(value(current), current));
+                const next = captureFailures(stampCanvasNodeChanges(current, fitted), current);
                 nodesRef.current = next;
                 return next;
             });
         } else {
             // Synchronous producers can already have advanced nodesRef. Capture
             // derived failure fields independently of timestamp identity checks.
-            const next = captureFailures(stampCanvasNodeChanges(nodesRef.current, fitCanvasTextNodes(value, nodesRef.current)));
+            // Whole-array writes include undo/redo snapshots. Only a running native
+            // placeholder can need additional room during this synchronous path.
+            const current = nodesRef.current;
+            const fitted = placeGrowingMedia(current, fitCanvasTextNodes(value, current), true);
+            const next = captureFailures(stampCanvasNodeChanges(current, fitted));
             nodesRef.current = next;
             setCommittedNodes(next);
         }

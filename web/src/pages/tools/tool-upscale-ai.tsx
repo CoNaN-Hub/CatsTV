@@ -19,10 +19,15 @@ import {
     type UpscaleMode,
     type UpscaleParams,
 } from "@/services/api/media-upscale";
-import { ownedResourceIdFromMediaRef, uploadResourceFile } from "@/services/api/resources";
+import { ownedResourceIdFromMediaRef, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { runLocalImageTool } from "@/services/api/local-creation";
+import { LocalImageUpscale } from "@/components/local-image-upscale";
+import { resizeRequest } from "@/lib/canvas/image-edit";
+import { offlineEdit } from "@/services/offline-image-edit";
+import { readToolSource } from "./read-tool-source";
 import { findGenerationTaskByOperation, queryGenerationTask, waitForGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { isActiveCatsTVChannel } from "@/stores/use-config-store";
-import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
+import { useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import type { AiToolControlsProps, AiToolRunContext, ToolSource } from "./tools-ai-contract";
 import { mediaResultsFromTask } from "./tools-ai-results";
 
@@ -228,18 +233,31 @@ export function ToolUpscaleAi({ source, previewUrl, busy, run, resultTaskId }: A
         <Button type="primary" loading={busy} onClick={() => recover(pending)}>取回原任务</Button>
     </div>;
 
-    if (!channelId) return <p role="status">当前未配置云端超分服务。图片可用「图像放大」在本机处理。</p>;
+    const local = source?.kind === "image" && !quote ? <LocalImageUpscale busy={controlsDisabled} run={engine => run(async ({ signal, report }) => {
+        const id = source.resourceId || ownedResourceIdFromMediaRef(source.storageKey, source.url);
+        const file = source.file || await readToolSource({ ...source, kind: "image" }, id ? resourceStorageKey(id) : source.storageKey || "", signal);
+        signal.throwIfAborted();
+        const request = resizeRequest(engine, source.width ?? 0, source.height ?? 0);
+        report(engine === "realesrgan" ? "正在本机进行 2× AI 超分…" : "正在本机放大…");
+        const output = engine === "realesrgan" ? (await runLocalImageTool(file, request, signal)).images[0]
+            : (await offlineEdit(file, request, signal))[0].blob;
+        return [{ file: new File([output], source.name.replace(/\.[^.]*$/, "") + "-2x.png", { type: "image/png" }), kind: "image" }];
+    })} /> : null;
+    if (!channelId) return <>{local}<p role="status">{local ? "本机处理不消耗积分。" : source ? "视频超分需要先在「API 接入」连接云端服务。" : "请选择图片进行本机放大。视频超分需连接云端服务。"}</p></>;
     if (capsError) return <div className="tools-number-field">
+        {local}
         <p className="tools-error" role="alert">{capsError}</p>
         <Button disabled={busy} onClick={() => setCatalogRevision(value => value + 1)}>重新加载模型</Button>
     </div>;
-    if (!caps) return <p role="status">正在读取超分模型…</p>;
+    if (!caps) return <>{local}<p role="status">正在读取超分模型…</p></>;
     if (!capability) return <div className="tools-number-field">
+        {local}
         <p role="status">暂无可用的{mediaType === "video" ? "视频" : "图片"}超分模型。</p>
         <Button disabled={busy} onClick={() => setCatalogRevision(value => value + 1)}>重新加载模型</Button>
     </div>;
 
     return <>
+        {local}
         <div className="tools-number-field">
             <span>增强模式</span>
             <Select aria-label="增强模式" value={capability.mode} disabled={controlsDisabled} options={modes.map(item => ({ value: item.mode, label: modeLabels[item.mode] }))} onChange={value => { setMode(value); setQuoted(undefined); }} />

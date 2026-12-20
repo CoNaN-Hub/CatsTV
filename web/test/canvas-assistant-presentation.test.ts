@@ -148,7 +148,7 @@ describe("付费生成确认", () => {
     test("单图方案显示单图确认按钮和将要提交的 Seedream 选项", () => {
         const text = assistantProposalText(imagePlan);
         expect(assistantProductionProposalParts(imagePlan)).toMatchObject({
-            header: "图片生成方案", confirmLabel: "确认生成图片", detailsLabel: "查看图片提示词与参数",
+            header: "图片生成方案\n费用无法估算", confirmLabel: "确认生成图片", detailsLabel: "查看图片提示词与参数",
             footer: "确认后生成这张图片，按所选渠道计费。",
         });
         expect(text).toContain("图片格式：JPEG");
@@ -163,7 +163,7 @@ describe("付费生成确认", () => {
         const proposal: AssistantGenerationProposal = { ...imagePlan, kind: "video", model: "video", modelKey: video.modelKey,
             production: { targets: [video] } };
         expect(assistantProductionProposalParts(proposal)).toMatchObject({
-            header: "视频生成方案", confirmLabel: "确认生成视频", detailsLabel: "查看视频提示词与参数",
+            header: "视频生成方案\n费用无法估算", confirmLabel: "确认生成视频", detailsLabel: "查看视频提示词与参数",
             footer: "确认后生成这段视频，按所选渠道计费。",
         });
         expect(assistantProposalText(proposal)).toContain("时长（秒）：5 · 分辨率：720p");
@@ -175,7 +175,7 @@ describe("付费生成确认", () => {
         const proposal: AssistantGenerationProposal = { ...imagePlan, kind: "audio", model: "speech", modelKey: audio.modelKey,
             production: { targets: [audio] } };
         expect(assistantProductionProposalParts(proposal)).toMatchObject({
-            header: "音频生成方案", confirmLabel: "确认生成音频", detailsLabel: "查看音频文本与参数",
+            header: "音频生成方案\n费用无法估算", confirmLabel: "确认生成音频", detailsLabel: "查看音频文本与参数",
             footer: "确认后生成这段音频，按所选渠道计费。",
         });
         expect(assistantProposalText(proposal)).toContain("台词：雾灯亮着，等晚归的人。");
@@ -191,7 +191,7 @@ describe("付费生成确认", () => {
     });
     test("说清数量、用哪个模型、谁扣款", () => {
         const text = assistantProposalText({ proposalId: "p1", kind: "image", nodeIds: ["a", "b"], model: "seedream-4", modelKey: "ch::seedream-4", note: "" });
-        expect(text).toBe("为 2 个节点生成图片 · seedream-4\n确认后开始，按所选渠道计费。");
+        expect(text).toBe("为 2 个节点生成图片 · seedream-4\n费用无法估算\n确认后开始，按所选渠道计费。");
         // 不能把带渠道前缀的内部值显示出来。
         expect(text).not.toContain("ch::");
     });
@@ -205,6 +205,7 @@ describe("付费生成确认", () => {
         expect(text).not.toContain("确认后开始");
         expect(text).not.toContain("计费");
         expect(text).not.toContain("报价");
+        expect(assistantProposalText(imagePlan, [], false)).not.toContain("无法估算");
     });
 
     test("视频模型提议按原样展示模型名与服务端下发的展示单价", () => {
@@ -212,6 +213,7 @@ describe("付费生成确认", () => {
         expect(text).toContain("Seedance 2.0");
         expect(text).toContain("¥69");
         expect(text).toContain("¥42");
+        expect(text).not.toContain("无法估算");
         expect(text).not.toContain("byok::");
     });
 

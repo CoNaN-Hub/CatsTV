@@ -128,6 +128,7 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 
 func assistantOperationScope(svc assistantScopeService, userID string, scope assistantturns.Scope) *agentops.AssistantScope {
 	return &agentops.AssistantScope{
+		NativeReviewOutputs:   scope.NativeReviewOutputs,
 		GenerationPreferences: scope.GenerationPreferences,
 		PermissionMode:        scope.PermissionMode,
 		CanvasID:              scope.CanvasID,

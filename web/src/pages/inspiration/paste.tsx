@@ -1,3 +1,4 @@
+import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { bridgePrefix, parseTapNow } from "./tapnow-library";
 import { TapNowBatch } from "./tapnow-batch";
 import { sitePrefix, type SiteInfo } from "./site-import";
@@ -45,6 +46,19 @@ export function PasteSkill({ state, back, done, fromPage }: { fromPage: boolean;
             setPreview(true);
         });
     }
+    useEffect(() => {
+        if (!fromPage || !state.ready || input || preview || state.busy) return;
+        const consume = getDesktopAppBinding()?.ConsumeBrowserSkill;
+        if (!consume) return;
+        const timer = window.setTimeout(() => {
+            void consume().then(value => {
+                if (!value) return;
+                setInput(value);
+                extract(value);
+            }).catch(() => state.clearNotice());
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [fromPage, state.ready, state.busy, input, preview]);
     const link = input.trim().match(/^https:\/\/(?:(?:www\.)?lovart\.ai|jimeng\.jianying\.com)\/\S*$/i)?.[0];
     const lovart = link && lovartSkills.test(link) ? link : "";
     const jimeng = link && jimengPage.test(link) ? link : "";

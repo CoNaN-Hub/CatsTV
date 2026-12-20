@@ -1,3 +1,5 @@
+import { loadMediaCore } from "../load-media-core";
+
 // Browser wasm export: compile via the local planning API, then lower the
 // returned canonical plan. This module must not re-select content from the
 // raw timeline if the endpoint fails.
@@ -103,7 +105,7 @@ export async function exportTimelineToMp4(timeline: TimelineProject, sources: Ti
     const height = canonical.output.height;
 
     try {
-        await ffmpeg.load({ coreURL, wasmURL });
+        await loadMediaCore(ffmpeg, coreURL, wasmURL, signal);
         for (const sourceId of canonicalSourceIds(canonical)) {
             const source = sourceById.get(sourceId)!;
             signal?.throwIfAborted();

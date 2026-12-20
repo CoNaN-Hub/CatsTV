@@ -4,7 +4,7 @@ import type { MessageInstance } from "antd/es/message/interface";
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/components/canvas/canvas-asset-tray";
 import { CANVAS_PROJECT_CHAPTER_DND_TYPE, type CanvasProjectChapterPayload } from "@/components/canvas/canvas-project-sidebar";
 import { isCanvasNodeClipboardMarker, readCanvasClipboard } from "@/lib/canvas/canvas-clipboard";
-import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, placeUpload, uploadNodeType, type UploadPlacement } from "@/lib/canvas/canvas-file-upload";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { connectDirectorReferenceNodes } from "@/lib/canvas/director/director-reference-assets";
@@ -41,7 +41,7 @@ type UseCanvasUploadDndOptions = {
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     selectInsertedNode: (nodeId: string, dialog: "open" | "close" | "preserve") => void;
     persistMediaNode: (node: CanvasNodeData, signal?: AbortSignal) => Promise<boolean>;
-    createFileNode: (file: File, position: Position, replaceId?: string) => Promise<string | null>;
+    createFileNode: (file: File, position: Position, replaceId?: string, placement?: UploadPlacement) => Promise<string | null>;
     createImageAssetNode: (asset: ImageAsset, position?: Position) => Promise<void>;
     createTextNodeFromClipboard: (text: string, position?: Position) => boolean;
     handleProjectChapterInsert: (chapter: CanvasProjectChapterPayload, position?: Position) => Promise<void>;
@@ -130,7 +130,7 @@ export function useCanvasUploadDnd({
                 x: originX + (index % columns) * BATCH_UPLOAD_COLUMN_GAP,
                 y: center.y + Math.floor(index / columns) * BATCH_UPLOAD_ROW_GAP,
             };
-            const createdId = await createFileNode(file, position);
+            const createdId = await createFileNode(file, position, undefined, sequence || uploadTarget?.position ? "exact" : "nearest");
             if (!current()) return false;
             if (createdId) createdIds.push(createdId);
         }
@@ -189,7 +189,11 @@ export function useCanvasUploadDnd({
         });
         if (existing) onCancelNodeGeneration?.(existing.id);
         const importAttemptId = createFileUploadAttemptId();
-        const createdFresh = !existing ? createCanvasNode(type, target?.position || getCanvasCenter(), { content: url }) : null;
+        const createdFresh = !existing ? placeUpload(
+            nodesRef.current,
+            createCanvasNode(type, target?.position || getCanvasCenter(), { content: url }),
+            target?.position ? "exact" : "nearest",
+        ) : null;
         const node = existing
             ? {
                 ...existing,
@@ -288,7 +292,7 @@ export function useCanvasUploadDnd({
                 if (replaced && guard.alive()) message.success("已用剪切板图片替换，可撤销恢复");
                 return true;
             }
-            const inserted = await createFileNode(file, pastePosition);
+            const inserted = await createFileNode(file, pastePosition, undefined, position ? "exact" : "nearest");
             if (inserted && guard.alive()) message.success("已从剪切板添加图片");
             return Boolean(inserted);
         };
@@ -418,7 +422,7 @@ export function useCanvasUploadDnd({
     }, []);
 
     const pasteAssistantImage = useCallback((file: File) => {
-        void createFileNode(file, getCanvasCenter()).then((inserted) => {
+        void createFileNode(file, getCanvasCenter(), undefined, "nearest").then((inserted) => {
             if (inserted) message.success("已从剪切板添加图片");
         });
     }, [createFileNode, getCanvasCenter, message]);

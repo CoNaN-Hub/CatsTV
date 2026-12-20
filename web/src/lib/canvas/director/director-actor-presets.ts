@@ -1,4 +1,4 @@
-import { createDirectorObject, DIRECTOR_ACTOR_COLORS } from "@/lib/canvas/director/director-scene";
+import { createDirectorObject, DIRECTOR_ACTOR_COLORS } from "@/lib/canvas/director/director-scene-factory";
 import { resolveDirectorBuiltInActorUrl } from "@/lib/canvas/director/director-actor-assets";
 import type { DirectorActorPresetId, DirectorObject, DirectorVec3 } from "@/types/director";
 

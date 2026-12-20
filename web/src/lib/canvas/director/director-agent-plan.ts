@@ -1,9 +1,8 @@
 import { nanoid } from "nanoid";
-import { Vector3 } from "three";
 
 import { generationPromptFingerprint } from "@/lib/generation-error";
 import { createDirectorActorPreset, DIRECTOR_ACTOR_PRESET_OPTIONS } from "./director-actor-presets";
-import { snapDirectorTime } from "./director-animation-semantics";
+import { directorOffset, minimumAimLengthSquared, snapDirectorTime } from "./director-motion-math";
 import { DIRECTOR_ASPECT_RATIOS, isDirectorAspectRatio } from "./director-aspect-ratio";
 import { DIRECTOR_GEOMETRY_PRESET_OPTIONS } from "./director-geometry-presets";
 import { createDirectorCamera, createDirectorLight, createDirectorObject, directorFocalLengthToFov, directorFovToFocalLength, DIRECTOR_ACTOR_COLORS } from "./director-scene-factory";
@@ -218,16 +217,11 @@ function shiftMotion(source: DirectorCamera, next: DirectorCamera, shot: Directo
 }
 
 function validateMotion(keys: DirectorKeyframe[], duration: number) {
-    let previous: Vector3 | undefined;
+    let previous: DirectorVec3 | undefined;
     for (const [i, key] of keys.entries()) {
         if (key.time > duration || (i && key.time <= keys[i - 1].time)) invalid("运镜时间");
-        const aim = new Vector3(...key.target!).sub(new Vector3(...key.transform.position));
-        // Position and target share easing. The relative view vector therefore sweeps a segment.
-        if (previous) {
-            const delta = aim.clone().sub(previous);
-            const t = Math.max(0, Math.min(1, -previous.dot(delta) / (delta.lengthSq() || 1)));
-            if (previous.addScaledVector(delta, t).lengthSq() <= 1e-6) invalid("运镜过程中的机位朝向");
-        }
+        const aim = directorOffset(key.transform.position, key.target!);
+        if (previous && minimumAimLengthSquared(previous, aim) <= 1e-6) invalid("运镜过程中的机位朝向");
         previous = aim;
     }
 }

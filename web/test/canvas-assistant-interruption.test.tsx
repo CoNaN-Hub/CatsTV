@@ -10,14 +10,23 @@ const interrupted: AssistantTurn = {
     change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["a", "b"], updatedNodeIds: [], createdEdgeIds: [] },
     error: "raw provider error", errorReason: "turn_timeout", cancelled: false, createdAt: "2026-10-08",
 };
-function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
-    return renderCanvasView(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
+function render(turn = interrupted, options: { undone?: boolean; continue?: boolean; separateDispatch?: boolean } = {}) {
+    return renderCanvasView(<CanvasAssistantTurnView turn={turn} separateDispatch={options.separateDispatch} status={{ undone: options.undone }} handledProposals={new Set()}
         onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
 
 describe("自动继续消息只按已确认身份简短展示", () => {
     const internal = "【自动继续】这次生成已结束。不要改动或发送我的未发送草稿。";
+    test("画布直接展示逐图复核结论，普通后台回合与自动指令仍不展示", () => {
+        const reply = "图 1 草穗清晰。图 2 车头朝左，与要求不符。";
+        const turn: AssistantTurn = { turnId: "review", userText: internal, agentMode: "super", continuationId: "receipt",
+            reply, createdAt: interrupted.createdAt, selectedNodeIds: [], toolCalls: [], proposals: [], cancelled: false };
+        expect(render(turn, { separateDispatch: true })).not.toContain(reply);
+        const reviewed = render({ ...turn, nativeImageReview: true }, { separateDispatch: true });
+        expect(reviewed).toContain(reply);
+        expect(reviewed).not.toContain(internal);
+    });
     test("运行中与恢复后的回合显示自动标记，保留原始提示词数据", () => {
         const turn: AssistantTurn = { ...interrupted, continuationId: "trusted-receipt", userText: internal };
         const pending = renderCanvasView(<CanvasAssistantUserMessage text={internal} continuationId={turn.continuationId} />);

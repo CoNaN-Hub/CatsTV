@@ -6,8 +6,8 @@ import type { TimelineProject } from "@/types/timeline";
 import type { ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { CatsTVConnectionChangedError, getCatsTVConnectionEpoch } from "@/services/api/catstv-connection";
 
-// The local backend may spend 30 seconds fetching the managed catalog before
-// admitting a cloud task. Keep a response margin without retrying submissions.
+// Admission (including an optional 30s catalog lookup) can outlast the default
+// HTTP timeout. Keep the same margin for both paths without resubmitting.
 const TRANSCRIPTION_ADMISSION_TIMEOUT_MS = 35_000;
 
 function transcriptionTransportError(error: unknown, submitting: boolean): unknown {
@@ -35,7 +35,7 @@ export async function getTranscriptionModels(config?: HttpRequestConfig) {
 
 export type TimelineTranscriptionCreateRequest = {
     model?: string;
-    localModel?: "base" | "small";
+    localModel?: "base" | "small" | "large-v3-turbo";
     resourceId: string;
     language?: string;
     projectId?: string;
@@ -59,7 +59,7 @@ export async function createTimelineTranscriptionTask(
     config?: HttpRequestConfig,
 ): Promise<GenerationTask> {
     try {
-        return await http.post<GenerationTask>("/timeline/transcriptions", payload, { ...(payload.model ? { timeout: TRANSCRIPTION_ADMISSION_TIMEOUT_MS } : {}), ...config });
+        return await http.post<GenerationTask>("/timeline/transcriptions", payload, { timeout: TRANSCRIPTION_ADMISSION_TIMEOUT_MS, ...config });
     } catch (error) { throw transcriptionTransportError(error, true); }
 }
 

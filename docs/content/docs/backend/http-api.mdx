@@ -82,7 +82,24 @@ MiniMax speech 的 OpenAI 音频兼容目录通过 `audioOptions` 提供官方�
 | `/canvas-workflows/*`, `/canvas-workflow-runs/*` | 画布可复用工作流模板、输入替换和持久执行 |
 | `/tasks/*` | 生成任务创建、查询、取消、恢复与事件流 |
 | `/ai/*` | 外部模型目录和自定义协议转发 |
+| `GET /assistant/local-creation/tool-packs/:id` | 当前工作区界面会话查询 `cutout`、`layers`、`upscale`、`whisper`、`draft` 的安装状态、下载进度和说明。只读检测不触发安装。 |
+| `POST /assistant/local-creation/tool-packs/:id` 和 `POST /assistant/local-creation/tool-packs/:id/cancel` | 启动或取消当前固定组件的安装。不接受自定义 URL、文件名和安装位置。状态有 `ready`、`missing`、`installing`、`busy`、`failed` 和 `unsupported`。 |
+| `GET /assistant/local-creation/providers/:provider` | 工具参考图能力 `toolReferences` 包括媒体类型、模型、最大图片数量、推荐顺序以及是否需要逐模型探测。`previewOnly` 仅供手动选择。需探测时继续查询 `video-options` 核对素材数量及首尾帧能力。网页渠道在已保存配对但未收到有效心跳时返回 `browserOffline: true` 和 `connected: false`。连接恢复后以扩展上报的参考图能力和当前模型列表为准。 |
+| `POST /assistant/local-creation/browser/check/:channel` | 检查已配对浏览器中的模型目录。可带 `canvasId` 查询参数，在核对画布归属后打开该项目的创作页。省略时只检查渠道，不绑定项目。两种检查都不会提交生成。 |
+| `POST /assistant/local-creation/jobs` | 网页任务由服务端根据已授权画布解析项目。取回可传 `originalJobId` 指定原回执，否则要求当前画布中只有一个同渠道、同类型、完整提示词相同的原任务。始终校验原项目和结果，无法确认时停止。 |
+| `POST /assistant/local-creation/image-loop` | 本机工作区接收 multipart 文件 `source`（原图）和 `pose`（动作关键帧或已有 GIF），两者合计上限 64 MiB。检查画幅和运动后在本机补帧，已有 GIF 通过循环校验后直接复用。返回 `gif` 字段，动图上限 18 MiB。此接口不调用上游模型。 |
+| `POST /assistant/local-creation/video-loop` | 本机工作区接收 multipart 字段 `video`，视频上限 64 MiB。返回 `gif` 字段，动图上限 18 MiB。无法解码、缺少运动或首尾无法衔接时返回处理错误。 |
 | `GET /assistant/local-creation/providers/codex` | 读取本机 Codex 可用模型，按模型 ID 返回支持的思考档位 `reasoningEfforts` 和模型默认档位 `defaultReasoningEfforts`。助手仅在所选模型支持工作区的 `assistantThinkingLevel` 时传入该值，其余情况沿用 Codex 配置。 |
+| `GET /assistant/local-creation/providers/lovart` | 可选字段 `imagePromptRatioModels` 列出支持提示词参数的图片模型 ID。当前输入中的 `--ar 16:9`、`--niji 8` 和 `--s 200` 分别对应新任务的 `ratio`、`modelParams.model` 和 `modelParams.stylize`。已生成图片和取回中的原任务保留原参数。 |
+| `GET /assistant/local-creation/providers/:provider/video-options?kind=…&model=…` | 即梦 CLI、小云雀 CLI、Lovart 和 LibTV 按渠道、媒体类型和模型读取可用参数。响应中的 `ratios`、`resolutions`、`durations`（秒）和 `defaults` 描述通用选项，`extra` 提供专属字段的枚举、范围、默认值和隐藏条件，`limits` 按目标字段、依赖字段和依赖值限制可选项。`voiceInput: false` 表示不接收音色 ID。提交时专属选项通过 `modelParams` 以字符串传入，渠道适配器按规格校验并转换类型。Lovart 的像素尺寸与画幅二选一。 |
+| `GET /assistant/local-creation/providers/pippit` | 查看小云雀 CLI 连接、模型目录和可用余额。余额不代表新任务的预计扣费。 |
+| `GET /assistant/local-creation/providers/:provider/credit-estimate` | 工作台界面会话只读查询。按 `kind`、`model`、`ratio`、`resolution`、`durationSeconds`、`effort`、`hasReference`、`loopFrames`、`otherOptions` 估算本次单份媒体的积分。同图首尾帧动图须传 `hasReference=true` 和 `loopFrames=true`，只对核实过的模型、画幅、时长、清晰度组合返回会员参考价。无须提交提示词或素材标识。返回说明 `detail`，可核实时另有区间 `credits.low` 到 `credits.high`、来源 `sourceUrl` 和核对日 `checkedOn`。上下限相同表示单一参考价。缺少 `credits` 表示无法估算。查询不会创建或确认任务。 |
+| `GET /assistant/local-creation/history?canvasId=…&page=…&pageSize=…` | 按当前用户和画布分页列出有可用媒体的本机生成记录，返回 `canvasId`、`items`、`hasMore`。每页默认 60 条，最多 100 条。按资源去重，排除从成品拆出的媒体。 |
+| `GET /assistant/local-creation/jobs/:id?canvasId=…` | 使用本机回执 ID 查询当前画布的任务。运行中用 `wait=change` 等待本次本机操作结束，最多 2 秒。没有执行中的操作时立即读取。断开查询不会取消生成，查询本身不会向渠道提交或取回任务。等待中的回执如有 `nextQueryAt`，须等到该毫秒时间戳再取回。待确认报价需单独确认，查询不会接受报价。 |
+| `GET /assistant/local-creation/tools/:tool/jobs/:id?canvasId=…&wait=change` | 独立工具的本机任务按用户、工具和可选的来源画布隔离。支持与画布任务相同的短时等待。读取进度不会重复提交或确认积分。 |
+| `GET /assistant/local-creation/jobs/:id?canvasId=…&view=activity` | 首页的精简视图仅返回 `provider`、`kind`、`state` 和可选的下次查询时间 `nextQueryAt`（毫秒时间戳）、查询延迟标记 `queryDelayed`，不返回提示词或渠道任务号。 |
+| `POST /assistant/local-creation/jobs/:id/retrieve?canvasId=…&view=activity` | 首页只同步仍在等待的本机媒体任务。服务端在锁内检查原回执、状态和查询间隔，复用原任务号。不会重新提交、确认费用或重试已结束的任务。 |
+| `GET /assistant/local-creation/jobs/:id/credits?canvasId=…` | 仅查询当前用户、当前画布下已完成或失败的小云雀任务。按原任务匹配账单，可返回 `deducted`（实扣）、`reserved`（预扣）、`returned`（已退）。缺少金额表示尚未查到，不能推定为零。 |
 | `/plugins/*`, `/skills/*` | 本地扩展包与技能 |
 | `/creation-conversations/*` | `/create` 页面对话的提交事实：按对话 CAS 读写与墓碑删除 |
 | `/ops`, `/ops/:op` | 统一操作层：CLI、MCP 与内置 pi 会话共用同一组操作与校验 |
@@ -226,6 +243,10 @@ Cat’s TV 官方算力视频模型的控件与校验使用 `/v1/models` 下发�
 
 素材保存和批量同步会去除 `id` 首尾空白；未提供或仅含空白时生成 ID。数据库记录与返回素材文档使用同一个 ID，客户端后续更新应沿用该 ID。未识别的扩展字段和 `metadata.favorite` 会保留。
 
+`GET /canvas-projects` 的画布摘要可带有 `summaryPendingCreations`。首页按画布、节点和本机任务 ID 定位，实际进度以任务回执为准。助手的本机任务接口需要有效的工作台界面会话及相应画布的访问权。
+
+`GET /assets?q=…&page=…` 的关键词检索支持已保存的画布节点标题。匹配时核对用户、项目过滤范围、素材 ID、类型与资源键，在分页前筛选。修改节点标题不会覆盖素材原名。
+
 `DELETE /assets/:id` 校验素材归属及业务引用。清空回收站时传 `expectedStatus=archived`，在删除事务内再次检查状态；期间已经还原的素材返回 409 并保留。该参数只接受 `archived`，其他值返回 400。省略参数保留普通删除语义，仍须通过引用检查。
 
 `GET /ops` 返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /ops/:op` 执行单个操作。
@@ -258,9 +279,15 @@ Cat’s TV 官方算力视频模型的控件与校验使用 `/v1/models` 下发�
 
 ### 助手回合归属
 
-本机 Codex 接入可通过 `lifecycle` 事件报告 `phase: "model"`，其中 `stage` 按实际收到的事件取 `started`、`reasoning` 或 `output`。该事件只包含处理阶段，不含推理正文、工具参数或中间回复。回合结束后，`turn_end` 和历史记录可带 `metrics.totalMs`，表示宿主从接收这轮请求到处理结束的总毫秒数，包含工具执行和等待时间。旧记录可能没有耗时。
+Super Agent 的 `progress` 事件可带 `progress.canvas`，运行中重连时也可从 `active.progress.canvas` 恢复。该快照只描述本轮已写入的当前画布，包含 `canvasId`、递增的 `revision` 和最多 64 个去重且未删除的 `nodeIds`。客户端按画布和版本刷新节点，连续同名工具的不同写入也会刷新。此快照不写入历史步骤，不携带节点内容。媒体是否完成仍取决于对应生成任务的结果和节点保存回执。
+
+本机 Codex 和 Antigravity 通过 `lifecycle` 事件报告 `phase: "model"`，其中 `stage` 按实际收到的事件取 `started`、`reasoning` 或 `output`。Codex 还会在收到计划事件或明确的重试通知时报告 `planning` 或 `retrying`。该事件只包含处理阶段，不含推理正文、工具参数或中间回复。回合结束后，`turn_end` 和历史记录可带 `metrics.totalMs`，表示宿主从接收这轮请求到处理结束的总毫秒数，包含工具执行和等待时间。旧记录可能没有耗时。
+
+主会话收到 Codex 当前回合标为 `final_answer` 的正文片段或 Antigravity 的 `agent_response` 正文片段后，通过 `text_snapshot` 返回当前完整正文。运行中重新打开会话可从 `active.streamed` 恢复。工具请求等结构化内容等待完整结果后解析。若本机渠道未提供可识别的正文片段，界面只展示已收到的阶段，等待最终答复。
 
 订阅到的最近 40 条模型阶段可保存在 `metrics.modelStages` 内，每条只含阶段 `stage` 及其相对于回合开始的毫秒数 `elapsedMs`。
+
+Super Agent 的主回合可通过 `progress` 事件和历史的 `active.progress` 读取同一份工作进度。`updatedAt` 使用毫秒时间戳，只有收到新的模型活动、工具和任务变化才会推进，重读相同快照和连接检查不会刷新时间。`steps` 最多 40 条，记录阶段、相对耗时及可用的操作类型、成功标记或保存数量。完成后这些字段可从 `metrics.activitySteps` 读取。仅当 Codex 返回独立且通过筛选的公开进展说明时，当前进度里才会出现短文本 `note`。它不写入回合历史，也不作为结果。
 
 `POST /assistant/chat` 可传 `agentMode: "super"` 与文字目标，启用当前回合的目标模式。省略此字段沿用普通对话。`permissionMode` 独立控制画布操作权限。主助手可以直接执行目标，也可以按需派工。仅在派工后返回 `goalTeam` 协作快照，直接完成的回合通过 `turn_end` 返回结果。协作进行时，`lifecycle` 事件的 `goalTeam` 包含目标、协作状态和任务列表。每项任务包含 `id`、`role`、`title`、`instruction`、`dependsOn` 和 `status`，运行中的 `reviewing`、`revising` 分别表示独立验收和退回修改。任务版本在 `version`，实际使用的上游稿次在 `dependencyVersions`，逐稿记录在 `reviewHistory`（每项含 `version`、`approved`、`feedback`）。通过后可读 `output`，失败时可读 `error`。旧轮次缺少审核记录时不会标记为已验收。
 
@@ -295,13 +322,25 @@ Cat’s TV 官方算力视频模型的控件与校验使用 `/v1/models` 下发�
 
 Chat 与画布 Super Agent 的「本对话生成偏好」按本地工作区、画布和会话保存。`POST /assistant/chat` 可带 `generationPreferences: {image?, video?, audio?}`。每项使用 `model` 以及该模型支持的可选 `size`、`resolution`。图片的 `size` 使用模型支持的尺寸或画幅值，视频的 `size` 使用画幅值。后端接收回合时保存这组设置，生成单按对应媒体类型应用设置，再从更新后的目标节点冻结模型、画幅和分辨率。省略某种媒体的偏好时沿用其节点设置。已创建的生成单按原审批参数执行。
 
-在 Chat 中，如果某种媒体没有可选的 API 模型，也没手动选择模型，就会优先采用该类型可用的本机模型。生成前会展示所选渠道与提示词供用户确认。本机渠道用 `local-渠道名::模型名` 标识，使用渠道默认模型时以 `@default` 代替模型名。按渠道能力可选 `durationSeconds`、`thinking`、`voice`。后端从本轮偏好构造 `nativeMedia`，丢弃客户端直接传入的同名字段。助手为对应类型创建带提示词的草稿，用户在对话中确认后由工作区提交本机任务。该类型不回退到 API 生成单。
+在 Chat 中，如果某种媒体没有可选的 API 模型，也没手动选择模型，就会优先采用该类型可用的本机模型。生成前会展示所选渠道与提示词供用户确认。本机渠道用 `local-渠道名::模型名` 标识，使用渠道默认模型时以 `@default` 代替模型名。按渠道能力可选 `durationSeconds`、`thinking`、`voice`。后端从本轮偏好构造 `nativeMedia`，丢弃客户端直接传入的同名字段。该类型不回退到 API 生成单。
+
+画布 Super Agent 根据用户当前指令和本会话的已交付版本确定 `creativeReview` 阶段。整片按方向、分镜、提示词、图片、视频逐步确认。提问、撤销、内部续跑不释放下游任务。图片审核还会核对当前画布上的完整结果。确认图片后，小云雀视频使用对应参考图，Lovart 视频使用同渠道首帧。
+
+审核阶段依次为 `concept`、`storyboard`、`prompts`、`images`、`video`。`hold` 表示仍在当前阶段，不下发下一阶段的执行授权。宿主按交付记录和当前分镜的行顺序、内容及关联参考素材核对版本。新建图片节点后写入逐镜关联不改变已确认的分镜正文。撤销、未完成、镜头数不符或版本变化时，旧的确认不能用于生成更新后的内容。阶段限制同时用于模型可见的工具和工具真正执行时的校验。只允许提出意见的协作不能通过子任务写入画布。
+
+本机 Codex 与 Antigravity 的文字工具请求只接受当轮声明的工具及符合对应参数定义的完整结构。疑似调用但格式不正确时，宿主限制重新请求次数，不从解释段落或示例中执行指令。Antigravity 本机通路只接收文字。Gemini 网页通路只接收当前原始文本，不承接画布工具或图片检查。
+
+明确的单项本机生成或已审核的逐镜任务，成功创建节点后可在 `turn_end` 返回 `nativeExecution`，含类型、节点 ID、对应提示词和可选的逐镜图片引用。客户端仅在原始请求仍有效、节点与本轮偏好相符时提交一次。恢复历史、重放、只读会话和取消不会自动发单。第三方渠道的独立费用确认仍遵循渠道要求。提交状态和成品以对应节点的任务记录和已绑定资源为准。
+
+本机图片执行回执可登记只读复核。后端按原回合记录、提示词摘要、任务及其实际交付的资源核对整批图片，回填后才交给宿主。普通聊天请求不能指定内部复核批次。续轮只能读取本批已绑定图片的概览，不开放写工具，也不允许新建生成任务。复核请求只向原模型发送检查所需的文字和图像，不把图像字节写入聊天记录。单次视觉检查最多 8 张，图像总量不超过 16 MiB。只有预览图时会说明依据。通路或模型发生变化、无法看图、批量超限或图片不全时，按可核实的信息报告并标明画面未核实。结果复核不代表用户已经确认图片。
+
+本机 Codex 的 `progress` 事件和活跃快照可含 `updates` 与 `draftPrompt`，分别展示公开的创作简述和正在编写的媒体提示词。提示词预览仅供阅读，不会触发工具执行。
 
 媒体工具从已拥有的画布节点或素材读取资源。`storageKey`、`content` 支持 `resource:<id>` 和资源文件 URL（如 `/api/resources/<id>/file`），与画布保存使用相同的资源 ID 解析规则。URL 只用于提取 ID，不会被直接请求；读取前仍校验目标关联关系、资源归属和就绪状态。
 
 静态图片不再固定缩到 640 像素。`media.overview` 在单张 256 KiB 内直接返回原始文件，超过 256 KiB 时自动生成长边不超过 1600 像素的 JPEG 概览预览（`view: "preview"`，保留 `originalWidth`、`originalHeight`，并在原图不超过 3 MiB 时标记 `inspectable: true`）；`media.inspect` 在单张 3 MiB 的传输预算内始终返回 1:1 原始像素文件（其他可解码图片转为原始像素大小的 PNG），不会为满足体积而缩小图片，且可传 `imageCrop:{x,y,width,height}` 按原始像素读取局部，坐标为显示方向上从左上角起的 0～1 比例，范围须完整位于图片内。结果的 `image` 描述实际返回的 `view: original|preview|crop`、`width`、`height`、`originalWidth`、`originalHeight` 及可选 `inspectable`。图片检查的 `startMs`、`endMs` 均为 0；局部结果仍绑定原资源版本，不写入新素材。视频抽帧的预览尺寸不受此改动影响。
 
-活跃回合的历史响应可带 `active.streamed`，用于页面刷新后恢复当前文字；计划来自顶层 `plan`。文字仅包含本轮助手可见文本，不带推理内容、工具参数或上游错误原文。重新附着观察流会先发送当前文字和计划快照，不重新执行模型调用。
+活跃回合的历史响应可带 `active.streamed`，用于页面刷新后恢复当前文字。会话计划来自顶层 `plan`，当前回合更新的计划也可从 `active.plan` 读取。文字仅包含本轮助手可见文本，不带推理内容、工具参数或上游错误原文。重新附着观察流会先发送当前文字和计划快照，不重新执行模型调用。
 
 成功的媒体工具记录可带 `toolCalls[].mediaFacts`：`source{resourceId,version,startMs,endMs,nodeId?}`、`mode: frames|video|audio|check`、`durationMs`、`hasAudio`，以及客观检测的可选 `silenceIntervals[{startMs,endMs}]`、`meanDb`、`peakDb`。摘要仅从真实成功结果白名单投影；原生媒体转换失败时不记录成功读取，区间来自结果而非请求参数。摘要不含媒体字节、路径、URL 或自由文本，随既有回合记录保存并通过历史与 `turn_end` 返回。界面的“媒体检查记录”按资源和版本分开显示读取区间与静音事实；`nodeId` 仅用于匹配当前节点名称，不从当前节点推断历史媒体状态。不表示模型理解、全片检查或质量通过；“步骤进度”只是助手记录的步骤计数。旧记录没有摘要时不回填或推断，需要再次实际检查才产生新记录。
 `media.overview` 可选 `evidence:{startMs,endMs,modes,checks?}`，从同一份已关联素材字节取得明确区间的多种实际证据。区间必须在真实时长内且不超过 15 秒，`modes` 为不重复的 `frames`、`video`、`audio`，`checks:true` 同时返回原有客观检测。任何请求部分失败则整次失败，不返回部分成功。所有部分共享资源版本及合计 8 MiB 内容上限；连续运动和声音分别需要真实 video、audio，静态帧不代替。成功记录使用 `toolCalls[].mediaEvidence` 数组逐项保留上述摘要；单项工具的 `mediaFacts` 继续返回。`media.inspect` 与 `media.check` 仍要求 `expectedVersion`，工程导出仍为单独的成功回执。

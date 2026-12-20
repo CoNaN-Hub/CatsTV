@@ -7,10 +7,61 @@ import shutil
 import subprocess
 import tempfile
 import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {'darwin-arm64': '.dmg', 'darwin-amd64': '.dmg',
             'windows-amd64': '-setup.exe', 'linux-amd64': '.deb'}
+
+BRIDGE = 'catstv-browser-bridge'
+BRIDGE_FILES = (
+    'manifest.json', 'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png',
+    'creation-tabs.mjs', 'project-sessions.mjs', 'flow-music-page.mjs', 'flow-page.mjs',
+    'pages.mjs', 'popup.css', 'popup.html', 'popup.mjs', 'skill-page.mjs', 'worker.mjs',
+)
+
+
+def bridge_path(platform):
+    # Windows update helpers replace only known sidecars. Keep the extension
+    # inside agent-host on Windows and Linux, and preserve existing Mac bindings.
+    return Path('Contents/Resources' if platform.startswith('darwin-') else 'agent-host') / BRIDGE
+
+
+def bridge_files():
+    for name in BRIDGE_FILES:
+        source = ROOT / 'tools' / BRIDGE / name
+        if source.is_symlink() or not source.is_file() or not source.stat().st_size:
+            raise ValueError(f'Invalid browser bridge source: {name}')
+        yield name, source
+
+
+def check_bridge(platform, payload, stage=False):
+    target = payload / bridge_path(platform)
+    if target.is_symlink() or target.parent.is_symlink():
+        raise ValueError('Unexpected browser bridge link')
+    if stage:
+        target.mkdir(parents=True, exist_ok=True)
+    for name, source in bridge_files():
+        dest = target / name
+        if stage and not dest.is_symlink():
+            shutil.copyfile(source, dest)
+            dest.chmod(0o644)
+        if dest.is_symlink() or not dest.is_file() or dest.read_bytes() != source.read_bytes():
+            raise ValueError(f'Missing or stale browser bridge asset: {name}')
+    if set(entry.name for entry in target.iterdir()) != set(BRIDGE_FILES):
+        raise ValueError('Unexpected browser bridge files')
+
+
+def check_bridge_archive(platform, archive):
+    root = 'CatsTV.app/' if platform.startswith('darwin-') else 'CatsTV-linux/' if platform == 'linux-amd64' else ''
+    prefix = root + bridge_path(platform).as_posix() + '/'
+    with zipfile.ZipFile(archive) as bundle:
+        actual = sorted(f.filename for f in bundle.infolist() if f.filename.startswith(prefix) and not f.is_dir())
+        if actual != sorted(prefix + name for name in BRIDGE_FILES):
+            raise ValueError('Unexpected browser bridge layout in update archive')
+        for name, source in bridge_files():
+            if bundle.read(prefix + name) != source.read_bytes():
+                raise ValueError(f'Stale browser bridge asset in update archive: {name}')
 
 
 def installer_name(version, platform):
@@ -24,6 +75,7 @@ def package(version, platform, payload, output):
     exe = payload / ('Contents/MacOS/CatsTV' if platform.startswith('darwin-') else 'CatsTV.exe' if platform == 'windows-amd64' else 'CatsTV')
     if not exe.is_file():
         raise ValueError('Release payload executable is missing')
+    check_bridge(platform, payload)
     subprocess.run([sys.executable, str(ROOT / "scripts/privacy-check.py"), "payload", str(payload)], check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     if platform.startswith('darwin-'):
@@ -57,7 +109,7 @@ def package(version, platform, payload, output):
                 'Maintainer: BeefTV Contributors <58928515+glanderness@users.noreply.github.com>\n'
                 'Homepage: https://github.com/xiongrubing335100-beep/CatsTV\nSection: graphics\nPriority: optional\n'
                 'Depends: libgtk-3-0t64, libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, '
-                'gstreamer1.0-plugins-bad, gstreamer1.0-libav, ffmpeg, fonts-noto-cjk\n'
+                'gstreamer1.0-plugins-bad, gstreamer1.0-libav, ffmpeg, fonts-noto-cjk, xdg-utils\n'
                 'Description: Cat’s TV creative workspace (Ubuntu 24.04)\n')
             applications = stage / 'usr/share/applications'
             applications.mkdir(parents=True)
@@ -84,6 +136,9 @@ def main():
     parser.add_argument('--version', default=(ROOT / 'VERSION').read_text().strip())
     parser.add_argument('--platform', choices=SUFFIXES, required=True)
     parser.add_argument('--input', type=Path)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--stage-browser-bridge', action='store_true')
+    action.add_argument('--check-browser-bridge-archive', type=Path)
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'dist')
     args = parser.parse_args()
     payload = args.input or ROOT / 'backend/cmd/desktop/build/bin'
@@ -92,7 +147,12 @@ def main():
             payload /= 'CatsTV.app'
         elif args.platform == 'linux-amd64':
             payload /= 'CatsTV-linux'
-    package(args.version, args.platform, payload, args.output_dir / installer_name(args.version, args.platform))
+    if args.stage_browser_bridge:
+        check_bridge(args.platform, payload, stage=True)
+    elif args.check_browser_bridge_archive:
+        check_bridge_archive(args.platform, args.check_browser_bridge_archive)
+    else:
+        package(args.version, args.platform, payload, args.output_dir / installer_name(args.version, args.platform))
 
 
 if __name__ == '__main__':

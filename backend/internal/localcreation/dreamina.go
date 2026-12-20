@@ -55,13 +55,23 @@ func DreaminaStatus(ctx context.Context) (ProviderStatus, error) {
 			status.ImageEditModels = dreaminaModels(help)
 		}
 	})
+	checks.Go(func() {
+		if help, err := dreaminaHelp(ctx, binary, "image2video"); err == nil && strings.Contains(help, "--image ") {
+			status.FirstFrameModels = dreaminaModels(help)
+		}
+	})
+	// Login is a live read and does not depend on catalog discovery.
+	_, creditHelpErr := dreaminaHelp(ctx, binary, "user_credit")
+	var stdout, stderr []byte
+	if creditHelpErr == nil {
+		stdout, stderr, err = runDreaminaCommand(ctx, binary, 8*time.Second, "user_credit")
+	}
 	checks.Wait()
 	status.CatalogReady = len(status.ImageModels) > 0 && len(status.VideoModels) > 0
-	if _, err := dreaminaHelp(ctx, binary, "user_credit"); err != nil {
+	if creditHelpErr != nil {
 		status.Detail = "当前即梦 CLI 无法查询登录状态。请更新到官方版本。"
 		return status, nil
 	}
-	stdout, stderr, err := runDreaminaCommand(ctx, binary, 8*time.Second, "user_credit")
 	response := readDreaminaResponse(stdout)
 	status.Connected = err == nil && response.credit != nil && response.code == ""
 	if !status.Connected {
@@ -88,14 +98,28 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 		return Result{}, errors.New("即梦任务编号格式无效")
 	}
 	var command, resolutionFlag, defaultResolution string
+	references := req.AssistantImages
+	if req.ReferenceResourceID != "" || req.BrowserReference != nil {
+		if req.Kind != "image" || req.Model == "" || req.ReferenceResourceID == "" || req.BrowserReference == nil ||
+			len(req.BrowserReference.Data) == 0 || references != nil {
+			return result, ErrInvalidRequest
+		}
+		references = &AssistantImageBatch{Parts: []BrowserImageReference{*req.BrowserReference}}
+	}
 	switch req.Kind {
 	case "image":
 		command, resolutionFlag, defaultResolution = "text2image", "resolution_type", "2k"
-		if req.AssistantImages != nil {
+		if references != nil {
 			command = "image2image"
 		}
 	case "video":
 		command, resolutionFlag, defaultResolution = "text2video", "video_resolution", "720p"
+		if references != nil {
+			if len(references.Parts) != 1 || req.Ratio != "" {
+				return result, ErrInvalidRequest
+			}
+			command = "image2video"
+		}
 	default:
 		return result, errors.New("即梦 CLI 仅支持文生图和文生视频")
 	}
@@ -115,17 +139,21 @@ func RunDreamina(ctx context.Context, req Request, workDir string) (Result, erro
 		return result, errors.New("无法读取当前即梦生成命令，请在终端检查即梦 CLI 版本")
 	}
 	args := []string{command, "--prompt=" + prompt}
-	if req.AssistantImages != nil {
-		if command != "image2image" || !strings.Contains(help, "--images") || len(req.AssistantImages.Parts) == 0 {
+	if references != nil {
+		flag := "--images"
+		if command == "image2video" {
+			flag = "--image"
+		}
+		if !strings.Contains(help, flag+" ") || len(references.Parts) == 0 {
 			return result, ErrInvalidRequest
 		}
-		for i, img := range req.AssistantImages.Parts {
+		for i, img := range references.Parts {
 			path := filepath.Join(workDir, "reference-"+strconv.Itoa(i)+filepath.Ext(img.Name))
 			if err := os.WriteFile(path, img.Data, 0600); err != nil {
 				return result, err
 			}
 			defer os.Remove(path)
-			args = append(args, "--images="+path)
+			args = append(args, flag+"="+path)
 		}
 	}
 	settings := req.settings()
@@ -233,7 +261,7 @@ func queryDreamina(ctx context.Context, binary, kind string, result Result, work
 		return result, ctx.Err()
 	}
 	if err != nil || response.status != "success" {
-		return result, dreaminaError(response.errorText+" "+string(stderr), "无法取回即梦结果，请使用原任务编号重试查询。")
+		return result, receiptQueryError{dreaminaError(response.errorText+" "+string(stderr), "无法取回即梦结果，请使用原任务编号重试查询。")}
 	}
 	result.Path = downloadedDreaminaFile(downloadDir, kind)
 	if result.Path == "" {
@@ -265,7 +293,7 @@ func findDreamina() (string, error) {
 	return "", exec.ErrNotFound
 }
 
-func dreaminaHelp(ctx context.Context, binary, operation string) (string, error) {
+func readDreaminaHelp(ctx context.Context, binary, operation string) (string, error) {
 	args := []string{"-h"}
 	if operation != "" {
 		args = []string{operation, "-h"}

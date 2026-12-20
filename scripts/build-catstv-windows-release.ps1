@@ -475,6 +475,7 @@ if ($copied.Count -eq 0) {
 }
 
 Invoke-NativeExecutable -FilePath "bun" -ArgumentList @((Join-Path $repoRoot "scripts\package-agent-host.mjs"), "windows/amd64", (Join-Path $binDir "agent-host")) -FailureMessage "Agent host packaging failed" | Out-Null
+Invoke-NativeExecutable -FilePath "python" -ArgumentList @((Join-Path $repoRoot "scripts\package-desktop-installer.py"), "--stage-browser-bridge", "--platform", "windows-amd64", "--input", $binDir) -FailureMessage "Browser bridge packaging failed" | Out-Null
 Copy-BundledPluginDirectories -DestinationRoot (Join-Path $binDir "agent-host\bundled-plugins")
 
 # Keep media inside the sidecar tree accepted by already released updaters.

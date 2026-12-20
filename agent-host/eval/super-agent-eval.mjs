@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { createSuperAgentMeter, readSuperAgentModel, startSuperAgentModelProxy } from './super-agent-meter.mjs';
 import { reviewOpenCreation } from './fog-review.mjs';
 import { evaluateSuperAgentScenario, revisionDiagnostics, openCases, resolveSuperAgentScenarios } from './super-agent-scenarios.mjs';
@@ -77,7 +77,7 @@ async function startHost(config, proxy, model, maxPerTurn, used = 0) {
       CATSTV_AGENT_GOAL_MAX_TOKENS: '1536' } : {}) });
   delete env.CATSTV_AGENT_GOAL_REVIEWER_MODEL;
   delete env.CATSTV_AGENT_LOCAL_THINKING;
-  env.CATSTV_AGENT_LOCAL_RUNTIME = config.codex ? 'codex' : '';
+  env.CATSTV_AGENT_LOCAL_RUNTIME = config.codex ? (config.codex.runtime ?? 'codex') : '';
   const endpoint = `http://127.0.0.1:${config.port}`;
   const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { env, stdio: 'ignore' });
   const exited = new Promise(resolve => { child.once('exit', resolve); child.once('error', resolve); });
@@ -306,6 +306,69 @@ export function codexMeter(request, limit) {
   };
 }
 
+async function creativeTransportFixture({ request }) {
+  const empty = await request('/__eval/canvases/p4-creative-empty', { create: true });
+  const canvasId = 'p4-creative-board';
+  const route = '/__eval/canvases/' + canvasId;
+  const original = await request(route, { create: true, fixture: 'storyboard-40' });
+  const stream = await request('/api/assistant/chat', { canvasId, agentMode: 'super', permissionMode: 'canvas',
+    message: '只改第 33 镜的图片提示词并写回原分镜表，小猫缩小到画面四分之一，其余镜头和机位、时长都不变。' });
+  const end = terminalOf(stream, 'turn_end');
+  const board = await request(route);
+  const expected = structuredClone(original.nodes[0].metadata.storyboard.rows);
+  expected[32].imageGenerationPrompt = '紫猫回头，金色皇冠反光，乘着纸飞机，小猫占画面四分之一。';
+  return { pass: empty.nodes.length === 0 && board.revision > original.revision &&
+    isDeepStrictEqual(board.nodes[0]?.metadata?.storyboard?.rows, expected) &&
+    !end?.error && end?.reply === '仅供测试的私密答复' };
+}
+
+async function runCreativeTransport(values) {
+  const config = JSON.parse(await readFile(values.config, 'utf8'));
+  const { runtime, model, limit } = config.codex ?? {};
+  if (!['codex', 'antigravity'].includes(runtime) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/u.test(model ?? '') ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 24 || limit !== Number(values['max-requests']) ||
+      values.runs !== '1' || values['free-local'] || values['budget-cny'] || config.openReview || config.fogReview) {
+    throw new Error('eval_limits_invalid');
+  }
+  if (values.preflight) return;
+  const out = values.out;
+  const request = client(config);
+  const fixture = config.fixture === true;
+  const report = { scenario: 'creative-harness', mode: fixture ? 'fixture' : 'real', runtime, model, limit,
+    requestUnit: fixture ? 'evaluation_step' : 'cli_invocation', requestCount: null, tools: [], stop: '', pass: false };
+  await mkdir(out, { recursive: true, mode: 0o700 });
+  let stopHost;
+  try {
+    const run = fixture ? creativeTransportFixture : (await import('./creative-harness.mjs')).runCreativeHarness;
+    stopHost = await startHost(config, { baseUrl: 'https://catstv-local-model.invalid/v1', token: 'local-runtime' },
+      { model, api: 'openai-completions' }, limit);
+    const result = await run({ request, runtime, model, out, limit, fixture });
+    report.pass = result?.pass === true;
+  } catch (error) {
+    report.stop = publicSuperAgentStop(error?.message);
+  } finally {
+    await stopHost?.();
+    try {
+      const stats = await request('/__eval/cli');
+      if (stats.runtime !== runtime || stats.limit !== limit || !Number.isSafeInteger(stats.calls) ||
+          stats.calls < 0 || stats.calls > limit || stats.tools.length !== stats.calls) throw new Error();
+      report.tools = stats.tools.map(({ count, names }) => {
+        if (!Array.isArray(names) || names.length !== count || names.some(name =>
+          typeof name !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/u.test(name))) throw new Error();
+        return { count, names };
+      });
+      report.requestCount = stats.calls;
+      if (stats.stop) report.stop = publicSuperAgentStop(stats.stop);
+    } catch {
+      report.stop = 'eval_route_failed';
+    }
+    if (report.stop || !report.requestCount) report.pass = false;
+    await writeFile(path.join(out, 'creative-harness-transport.json'), JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+    console.log(`Creative harness ${runtime} ${report.requestCount ?? '?'}/${limit} ${report.stop || (report.pass ? 'pass' : 'fail')}`);
+    if (!report.pass) process.exitCode = 1;
+  }
+}
+
 async function main(argv) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string' }, scenario: { type: 'string', default: 'all' }, runs: { type: 'string', default: '1' },
@@ -313,6 +376,7 @@ async function main(argv) {
     'max-requests': { type: 'string', default: '300' }, 'preflight': { type: 'boolean' },
   } });
   if (!values.out) throw new Error('eval_output_required');
+  if (values.scenario === 'creative-harness') return runCreativeTransport(values);
   const scenarios = resolveSuperAgentScenarios(values.scenario);
   const requestedRuns = Number(values.runs);
   const maxRequests = Number(values['max-requests']);

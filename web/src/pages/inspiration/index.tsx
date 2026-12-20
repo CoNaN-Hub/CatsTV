@@ -1,3 +1,4 @@
+import { useLocation } from "react-router";
 import { PasteSkill } from "./paste";
 import { useState, type ReactNode } from "react";
 import { Button, Select } from "antd";
@@ -17,6 +18,7 @@ const filters = ["全部", "内置", "外部", "我的收藏", "已安装"];
 export default function Inspiration({ search, query, clear, scroll }: {
     search: ReactNode; query: string; clear: () => void; scroll: () => void;
 }) {
+    const searchParams = new URLSearchParams(useLocation().search);
     const state = useLibrary();
     const { ideas, library, busy, ready, skills } = state;
     const [mode, setMode] = useState("全部");
@@ -26,7 +28,7 @@ export default function Inspiration({ search, query, clear, scroll }: {
     const [page, setPage] = useState(1);
     const [item, setItem] = useState<Idea>();
     const [dialog, setDialog] = useState<"sources" | "upload" | "paste" | "page" | undefined>(() =>
-        new URLSearchParams(window.location.search).get("import") === "web" ? "page" : undefined);
+        searchParams.get("import") === "web" ? "page" : undefined);
     const categories = [...new Set(ideas.map(i => i.category))];
     const sources = [...new Set(ideas.map(i => i.repo))];
     const activeRepo = sources.includes(repo) ? repo : "";

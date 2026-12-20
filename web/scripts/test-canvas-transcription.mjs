@@ -22,12 +22,15 @@ try {
     page.on("pageerror", error => { errors.push(error.message); console.error("Browser error:", error.message); });
     page.on("requestfailed", request => console.error("Failed request:", request.url(), request.failure()?.errorText));
     const submissions = [];
+    let configured = [];
     let holdResult = false;
     const result = { segments: [{ startMs: 250, endMs: 1750, text: "你好，自动字幕" }], language: "zh" };
     await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         if (!path.startsWith("/api/")) return route.continue();
         const envelope = data => route.fulfill({ json: { code: 0, data, msg: "ok" } });
+        if (path === "/api/assistant/ui-session") return envelope({ token: "fixture", expiresAt: new Date(Date.now() + 60_000).toISOString() });
+        if (path === "/api/assistant/local-creation/transcription-tools") return envelope({ configured });
         if (path === "/api/catstv/connection/models") { await new Promise(resolve => setTimeout(resolve, 4500)); return envelope({ models: [
             { id: "hy-asr-3.0-preview", supportedEndpointTypes: ["audio.transcriptions"] },
             { id: "minimax-speech-2.8-hd", supportedEndpointTypes: ["audio.speech"] },
@@ -41,13 +44,25 @@ try {
         return route.fulfill({ status: 500, json: { code: 500, msg: `Unexpected test route ${path}` } });
     });
     await page.goto(`http://127.0.0.1:${address.port}/__transcription_test`);
-    await page.getByRole("toolbar", { name: "节点快捷工具" }).getByRole("button", { name: "字幕", exact: true }).click().catch(async error => { console.error("Toolbar DOM:", await page.locator("body").innerHTML()); throw error; });
+    const openSubtitles = async () => {
+        await page.getByRole("toolbar", { name: "节点快捷工具" }).getByRole("button", { name: "更多操作" }).click();
+        await page.getByRole("menuitem", { name: "字幕", exact: true }).click();
+    };
+    await openSubtitles();
     assert.equal(await page.getByTestId("selected-node").textContent(), "video-fixture");
     await page.getByTestId("toolbar-container").evaluate(element => { element.style.width = "380px"; });
-    await page.getByRole("toolbar", { name: "节点快捷工具" }).getByRole("button", { name: "字幕", exact: true }).click();
-    await page.getByRole("button", { name: "读取 CatsTV 转写模型" }).click();
-    await page.getByRole("combobox", { name: "转写模型" }).click();
-    await page.getByText("hy-asr-3.0-preview · CatsTV", { exact: true }).last().click();
+    await openSubtitles();
+    const start = page.getByRole("button", { name: "自动转写字幕" });
+    const picker = page.getByRole("button", { name: "转写模型", exact: true });
+    await page.getByText(/未配置本地 Whisper/).waitFor();
+    assert.equal(await start.isEnabled(), false);
+    assert.equal(await picker.isEnabled(), false);
+    await page.getByRole("button", { name: "刷新转写模型" }).click();
+    await page.getByText(/请选择云端转写模型/).waitFor();
+    assert.equal(await start.isEnabled(), false);
+    assert.equal(submissions.length, 0);
+    await picker.click();
+    await page.getByRole("option", { name: "hy-asr-3.0-preview" }).click();
     assert.equal(await page.getByText("minimax-speech-2.8-hd", { exact: true }).count(), 0);
     await page.getByRole("button", { name: "自动转写字幕" }).click();
     try { await page.getByText("已识别 1 条字幕，可编辑后保存或导出 SRT", { exact: true }).waitFor(); }
@@ -67,13 +82,23 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="running"]')?.textContent === "false");
     result.segments[0].text = "关闭后不能写入";
     holdResult = false;
+    configured = ["small"];
     await page.getByRole("button", { name: "重新打开" }).click();
+    assert.equal(await start.isEnabled(), false);
+    await page.getByRole("button", { name: "刷新转写模型" }).click();
+    await picker.filter({ hasText: "Whisper small" }).waitFor();
+    await page.waitForFunction(() => !document.querySelector('[aria-label="转写模型"]')?.disabled);
     assert.equal(await page.getByRole("button", { name: "自动转写字幕" }).isEnabled(), true);
     assert.deepEqual(JSON.parse(await page.getByTestId("subtitles").textContent()), entries);
     await page.getByRole("button", { name: "关闭测试窗口" }).click();
     await page.getByRole("button", { name: "切换音视频素材" }).click();
-    await page.getByRole("toolbar", { name: "节点快捷工具" }).getByRole("button", { name: "字幕", exact: true }).click();
+    await openSubtitles();
     assert.equal(await page.getByTestId("selected-node").textContent(), "audio-fixture");
+    await picker.filter({ hasText: "Whisper small" }).waitFor();
+    await start.click();
+    await page.getByText("已识别 1 条字幕，可编辑后保存或导出 SRT", { exact: true }).waitFor();
+    assert.equal(submissions.at(-1).localModel, "small");
+    assert.equal(submissions.at(-1).model, undefined);
     assert.equal(await page.getByRole("button", { name: "自动转写字幕" }).isVisible(), true);
     assert.deepEqual(errors, []);
     console.log("PASS: real video/audio CanvasNodeToolbar subtitle button clicks, cloud catalog selection, task submission, timed subtitle attachment, close/reopen; no paid requests");

@@ -19,6 +19,7 @@ import (
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/localcreation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/skills"
 )
@@ -242,23 +243,16 @@ func registerAgentProxyTurnRoutes(
 				preference.Resolution = strings.TrimSpace(preference.Resolution)
 				preference.Thinking = strings.TrimSpace(preference.Thinking)
 				preference.Voice = strings.TrimSpace(preference.Voice)
-				if len(preference.ModelParams) > 0 {
-					if !strings.HasPrefix(preference.Model, "local-lovart::") || len(preference.ModelParams) > 32 {
-						fail(c, http.StatusBadRequest, app.BadAuthRequest("模型参数无效"))
-						return
-					}
-					for k, v := range preference.ModelParams {
-						if len(k) > 48 || len(v) > 80 {
-							fail(c, http.StatusBadRequest, app.BadAuthRequest("模型参数过长"))
-							return
-						}
-					}
+				channel, _, _ := strings.Cut(preference.Model, "::")
+				if !localcreation.ValidModelParams(strings.TrimPrefix(channel, "local-"), preference.ModelParams) {
+					fail(c, http.StatusBadRequest, app.BadAuthRequest("模型参数无效"))
+					return
 				}
 				nativeOptions := len(preference.ModelParams) > 0 || preference.DurationSeconds != 0 || preference.Thinking != "" || preference.Voice != ""
 				if len(preference.Voice) > 512 || len(preference.Thinking) > 64 || preference.DurationSeconds < 0 || preference.DurationSeconds > 600 ||
 					(nativeOptions && !preference.IsNative(kind)) || (kind != "audio" && kind != "speech" && preference.Voice != "") ||
 					(strings.HasPrefix(preference.Model, "local-") && !preference.IsNative(kind)) ||
-					((kind == "music" || kind == "speech" || kind == "soundEffect") && (preference.Size != "" || preference.Resolution != "" || preference.Thinking != "" || preference.DurationSeconds != 0 || len(preference.ModelParams) > 0)) ||
+					((kind == "music" || kind == "speech" || kind == "soundEffect") && (preference.Size != "" || preference.Resolution != "" || preference.Thinking != "" || preference.DurationSeconds != 0)) ||
 					len(preference.Model) > 512 || len(preference.Size) > 64 || len(preference.Resolution) > 64 ||
 					(preference.Model == "" && (preference.Size != "" || preference.Resolution != "")) {
 					fail(c, http.StatusBadRequest, app.BadAuthRequest("对话生成偏好无效"))
@@ -382,6 +376,7 @@ func registerAgentProxyTurnRoutes(
 			// Display identity comes only from the backend worker's claimed receipt;
 			// never forward a client key ignored by struct decoding.
 			delete(trusted, "continuationId")
+			delete(trusted, "nativeReview")
 			delete(trusted, "goalAdjustment")
 			delete(trusted, "goalAdjustmentId")
 			delete(trusted, "goalProjectId")

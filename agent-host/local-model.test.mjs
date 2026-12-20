@@ -8,6 +8,9 @@ test('local assistant inference passes the selected model and reasoning through 
   const requests = [];
   const ops = { async opsRequest(...args) {
     requests.push(args);
+    args[6].onAnswerDelta(' \n');
+    args[6].onAnswerDelta('{');
+    args[6].onAnswerDelta('"tool":"canvas_get","arguments":{"canvasId":"current"}}');
     return { text: '{"tool":"canvas_get","arguments":{"canvasId":"current"}}' };
   } };
   const response = await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'codex',
@@ -19,8 +22,33 @@ test('local assistant inference passes the selected model and reasoning through 
   ]);
   expect(input.prompt).toContain('Summarize my canvas');
   const chunks = (await response.text()).split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+  expect(chunks).toHaveLength(2);
+  expect(chunks[0].choices[0].delta.content).toBeUndefined();
   expect(chunks[0].choices[0].delta.tool_calls[0].function).toEqual({ name: 'canvas_get', arguments: '{"canvasId":"current"}' });
   expect(chunks[1].choices[0].finish_reason).toBe('tool_calls');
+});
+
+test('streamed Antigravity chunks keep inner whitespace and omit the stripped terminal newline', async () => {
+  const ops = { async opsRequest(...args) {
+    for (const part of ['  一段', '\n ', '二段\n']) args[6].onAnswerDelta(part);
+    return { text: '一段\n 二段' };
+  } };
+  const response = await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'antigravity',
+    model: payload.model, budget: { turnId: 'test-turn' } });
+  const chunks = (await response.text()).split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+  expect(chunks.map(chunk => chunk.choices[0].delta.content).join('')).toBe('一段\n 二段');
+});
+
+test('a failed partial response never completes as a successful answer', async () => {
+  const budget = { turnId: 'test-turn' };
+  const ops = { async opsRequest(...args) {
+    args[6].onAnswerDelta('只有开头');
+    throw Object.assign(new Error('渠道已中断'), { reason: 'local_model_failed' });
+  } };
+  const response = await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'codex',
+    model: payload.model, budget });
+  await expect(response.text()).rejects.toThrow('渠道已中断');
+  expect(budget.failure.reason).toBe('local_model_failed');
 });
 
 test('local runtime cannot invoke tools omitted from the host request', async () => {
@@ -103,4 +131,40 @@ test('Codex can carry skill tool results past 100 KB while retaining a bounded p
   expect((await run('codex', 110000)).ok).toBe(true);
   expect((await run('antigravity', 110000)).ok).toBe(false);
   expect((await run('codex', 262144)).ok).toBe(false);
+});
+
+test('public prompt preview streams only the typed field of an offered media creation tool while tool execution remains atomic', async () => {
+  const previews = [];
+  const tool = 'canvas_nodes_create';
+  const body = JSON.stringify({ ...payload, tools: [{ type: 'function', function: { name: tool, parameters: {} } }] });
+  const ops = { async opsRequest(...args) {
+    const emit = args[6].onAnswerDelta;
+    const first = '{"tool":"canvas_nodes_create","arguments":{"expectedRevision":7,"nodes":[{"type":"image","title":"private metadata","prompt":"清晨雪山的顶峰，';
+    emit(first);
+    expect(previews.at(-1)).toEqual({ kind: 'image', index: 0, text: '清晨雪山的顶峰，' });
+    const end = '金色阳光勾勒一只猫的绒毛。"},{"type":"audio","prompt":"钢琴的尾音"}]}}';
+    emit(end);
+    return { text: first + end };
+  } };
+  const result = await dispatchLocalModel({ body, ops, runtime: 'codex', model: payload.model,
+    budget: { turnId: 'test-turn', onPromptPreview: p => previews.push(p) } });
+  expect(result.ok).toBe(true);
+  expect(previews).toContainEqual({ kind: 'image', index: 0, text: '清晨雪山的顶峰，金色阳光勾勒一只猫的绒毛。' });
+  expect(previews.at(-1)).toEqual({ kind: 'audio', index: 1, text: '钢琴的尾音' });
+  const stream = await result.text();
+  expect(stream).toContain('tool_calls');
+  expect(stream).not.toContain('"content":');
+});
+
+test('other tools, omitted tools, text nodes, system commentary, and untrusted nested arguments do not become prompt previews', async () => {
+  const seen = [];
+  for (const tool of ['canvas_get', 'canvas_nodes_create']) {
+    for (const node of [{ type: 'text', prompt: 'private' }, { type: 'image', metadata: { prompt: 'private' } }, { type: 'image', prompt: 'private' }]) {
+      const text = JSON.stringify({ tool, arguments: { nodes: [node] } });
+      const ops = { async opsRequest(...args) { args[6].onAnswerDelta(text); return { text }; } };
+      await dispatchLocalModel({ body: JSON.stringify(payload), ops, runtime: 'codex', model: payload.model,
+        budget: { turnId: 'test-turn', onPromptPreview: p => seen.push(p) } });
+    }
+  }
+  expect(seen).toHaveLength(0);
 });

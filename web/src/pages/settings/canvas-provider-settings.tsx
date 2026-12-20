@@ -3,11 +3,11 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { Button, Input, Select, Switch } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocalCreationStatus, localCreationStatusKey } from "@/hooks/use-local-creation-status";
-import { openAIBillingURL, webCreationProviders, type CanvasProviderSection, type CanvasWebProvider } from "@/lib/creation-channels";
+import { localCreationModelLabel, openAIBillingURL, webCreationProviders, type CanvasProviderSection, type CanvasWebProvider } from "@/lib/creation-channels";
 import { OpenProviderPage } from "@/pages/canvas/canvas-web-provider-handoff";
-import { beginCodexAuthorization, checkCodexAuthorization, beginDreaminaAuthorization, checkDreaminaAuthorization, beginMediaProviderAuthorization, type CodexChallenge, type DreaminaChallenge } from "@/services/api/local-creation";
+import { beginPippitAuthorization, refreshPippitStatus, beginCodexAuthorization, checkCodexAuthorization, beginDreaminaAuthorization, checkDreaminaAuthorization, beginMediaProviderAuthorization, type CodexChallenge, type DreaminaChallenge } from "@/services/api/local-creation";
 import { getTransportFailureKind } from "@/services/api/request";
 import { usdBalance, useCanvasProviderDisplay } from "@/stores/use-canvas-provider-display";
 import { BrowserCreationSettings } from "./browser-creation-settings";
@@ -20,24 +20,76 @@ export function CanvasProviderSettings({ provider, manageChannels }: {
     if (provider === "openai") return <OpenAIBillingSettings />;
     return <div className="canvas-provider-settings">
         {provider === "dreamina" ? <DreaminaSettings />
+            : provider === "pippit" ? <PippitSettings />
             : provider === "lovart" || provider === "libtv" ? <MediaProviderConnection key={provider} provider={provider} />
             : provider === "codex" || provider === "antigravity" ? <DesktopChatSettings provider={provider} />
             : <GoogleWebSettings provider={provider} manageChannels={manageChannels} />}
     </div>;
 }
 
+function PippitSettings() {
+    const { data: status, isFetching, isError } = useLocalCreationStatus("pippit", true, true);
+    const [authorizing, setAuthorizing] = useState(false);
+    const [error, setError] = useState("");
+    const client = useQueryClient();
+    const refresh = async () => {
+        setError("");
+        const queryKey = localCreationStatusKey("pippit");
+        try {
+            await client.cancelQueries({ queryKey });
+            await client.fetchQuery({ queryKey, queryFn: ({ signal }) => refreshPippitStatus(signal), staleTime: 0 });
+            await client.invalidateQueries({ queryKey: ["model-options", "pippit"] });
+        } catch {
+            setError("未能更新小云雀模型，请检查网络后刷新。");
+        }
+    };
+    const login = async () => {
+        setError("");
+        setAuthorizing(true);
+        try {
+            await beginPippitAuthorization();
+            await refresh();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "小云雀登录未完成，请重新授权。");
+        } finally {
+            setAuthorizing(false);
+        }
+    };
+    const models = (title: string, list?: string[]) => <ProviderRow title={title}
+        detail={list?.length ? list.map(id => localCreationModelLabel(id, status)).join(" · ") : "未读取到模型，请刷新状态。"}>
+        {list?.length ? `${list.length} 个模型` : null}
+    </ProviderRow>;
+    return <>
+        <ProviderRow title="小云雀账号" detail={<span role="status">{authorizing ? "请在浏览器完成登录，完成后会自动更新。" :
+            isError ? "无法刷新小云雀连接状态，请重试。" : status?.detail || (isFetching ? "正在检测…" : "使用本机 CLI 登录")}</span>}>
+            {isError ? "检测失败" : status?.connected ? "已连接" : authorizing ? "等待授权" : isFetching ? "检测中" : status?.available ? "待授权" : "未安装"}
+        </ProviderRow>
+        {status && !status.available && <ProviderRow title="安装小云雀 CLI" detail={<>
+            在终端运行以下命令，安装后刷新状态。<br /><code>npx @pippit-dev/cli@latest install</code>
+        </>} />}
+        {status?.connected && <>
+            <ProviderRow title="积分余额" detail="图片和视频生成使用小云雀账号的积分。">
+                {status.credits == null ? "暂未获取" : `${status.credits.toLocaleString("zh-CN")} 积分`}
+            </ProviderRow>
+            {models("图片模型", status.imageModels)}
+            {models("视频模型", status.videoModels)}
+        </>}
+        {error && <p role="alert">{error}</p>}
+        <div className="canvas-provider-buttons">
+            <Button loading={isFetching} disabled={authorizing} onClick={() => void refresh()}>刷新状态</Button>
+            {status?.available && !status.connected && <Button type="primary" loading={authorizing} onClick={() => void login()}>授权登录</Button>}
+        </div>
+    </>;
+}
+
 function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" }) {
     const name = provider === "lovart" ? "Lovart" : "LibTV";
-    const { data: status, refetch, isFetching } = useLocalCreationStatus(provider);
+    const { data: status, refetch, isFetching, isError } = useLocalCreationStatus(provider, true, true);
     const needsClient = provider === "lovart" && status?.available === false;
     const [busy, setBusy] = useState(false);
     const [authorizationUrl, setAuthorizationUrl] = useState("");
     const [error, setError] = useState("");
-    useEffect(() => {
-        if (!authorizationUrl || status?.connected) return;
-        const timer = window.setInterval(() => { void refetch(); }, 5000);
-        return () => window.clearInterval(timer);
-    }, [authorizationUrl, status?.connected, refetch]);
+    const names = (models?: string[]) => models?.map(model => localCreationModelLabel(model, status)).join(" · ");
     const authorize = async () => {
         setBusy(true);
         setError("");
@@ -51,8 +103,10 @@ function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" })
         }
     };
     return <>
-        <ProviderRow title={`${name} 账户`} detail={<span role="status">{status?.detail || (isFetching ? "正在检测…" : `等待连接 ${name}`)}</span>}>
-            {status?.connected ? "已连接" : needsClient ? "待配置" : "待授权"}
+        <ProviderRow title={`${name} 账户`} detail={<span role="status">{isError
+            ? `无法刷新 ${name} 的连接状态${status ? "，当前显示上次检测结果。" : "，请重试。"}`
+            : status?.detail || (isFetching ? "正在检测…" : `等待连接 ${name}`)}</span>}>
+            {isError ? "检测失败" : status?.connected ? "已连接" : isFetching ? "检测中" : needsClient ? "待配置" : "未连接"}
         </ProviderRow>
         {!status?.connected && (provider === "libtv" || status?.available) && <ProviderRow title="登录授权" detail={status?.usesOfficialPluginClient
             ? `Lovart 的授权页可能显示 Codex 插件名称。${PRODUCT_NAME} 会直接接收授权，并使用你的 Lovart 账号。`
@@ -62,8 +116,8 @@ function MediaProviderConnection({ provider }: { provider: "lovart" | "libtv" })
                 : <Button type="primary" loading={busy} onClick={() => void authorize()}>登录并授权 {name}</Button>}
         </ProviderRow>}
         {error && <p role="alert">{error}</p>}
-        {Boolean(status?.imageModels?.length) && <ProviderRow title="图片模型" detail={status?.imageModels?.join(" · ")} />}
-        {Boolean(status?.videoModels?.length) && <ProviderRow title="视频模型" detail={status?.videoModels?.join(" · ")} />}
+        {Boolean(status?.imageModels?.length) && <ProviderRow title={status?.connected && !isError ? "可用图片模型" : "已识别图片模型"} detail={names(status?.imageModels)} />}
+        {Boolean(status?.videoModels?.length) && <ProviderRow title={status?.connected && !isError ? "可用视频模型" : "已识别视频模型"} detail={names(status?.videoModels)} />}
         <div className="canvas-provider-buttons"><Button loading={isFetching} onClick={() => void refetch()}>刷新状态</Button></div>
     </>;
 }
@@ -79,14 +133,14 @@ function GoogleWebSettings({ provider, manageChannels }: { provider: CanvasWebPr
     const site = webCreationProviders[provider];
     const flow = provider === "google-flow";
     return <>
+        <BrowserCreationSettings key={provider} provider={provider} />
         <ProviderRow title="Google 网页账号" detail={flow ? "在 Google Flow 使用当前 Google 账号的项目与积分。" : "在 Gemini 网页使用当前 Google 账号。"}>
             <OpenProviderPage url={site.url}>打开 {site.name}</OpenProviderPage>
         </ProviderRow>
-        <BrowserCreationSettings provider={provider} />
         {flow && <ProviderRow title="Flow Music" detail="音频由 Flow Music 生成。在扩展中点击「允许自动打开 Flow Music」，登录过的浏览器可在提交时自动打开。">
             <OpenProviderPage url="https://www.flowmusic.app/">打开 Flow Music</OpenProviderPage>
         </ProviderRow>}
-        <ProviderRow title="Gemini Developer API" detail={flow ? "在 Google Gemini 渠道选用 Omni Flash 视频或 Lyria 音乐。用量按开发者项目计入。" : "在 Google Gemini 渠道选择对话、图片、Omni Flash 视频或 Lyria 音乐模型。用量按开发者项目计入。"}>
+        <ProviderRow title="Gemini Developer API（可选）" detail={flow ? "在 Google Gemini 渠道选用 Omni Flash 视频或 Lyria 音乐。用量按开发者项目计入。" : "在 Google Gemini 渠道选择对话、图片、Omni Flash 视频或 Lyria 音乐模型。用量按开发者项目计入。"}>
             <Button onClick={manageChannels}>管理 API 接入</Button>
         </ProviderRow>
     </>;
@@ -97,7 +151,7 @@ const codexAccounts: Readonly<Record<string, string>> = {
 };
 
 function DesktopChatSettings({ provider }: { provider: "codex" | "antigravity" }) {
-    const query = useLocalCreationStatus(provider);
+    const query = useLocalCreationStatus(provider, true, true);
     const status = query.data;
     const codex = provider === "codex";
     const selected = useConfigStore(state => state.config.assistantModel);
@@ -122,7 +176,7 @@ function DesktopChatSettings({ provider }: { provider: "codex" | "antigravity" }
             <Select aria-label={product + " 助手模型"} style={{ width: 238, maxWidth: "100%" }}
                 placeholder="选择助手模型" options={models} showSearch={{ optionFilterProp: "label" }}
                 value={models.find(option => option.value === selected)?.value}
-                disabled={query.isFetching || query.isError} onChange={setAssistantSelection} />
+                disabled={query.isError} onChange={setAssistantSelection} />
         </ProviderRow>}
         {codex && <ProviderRow title="图像生成" detail={status?.imageModels?.length ? status.imageModels.join(" · ") : "在画布的图像节点中选择可用的 Codex 渠道。"} />}
         {codex && status?.available && (status.connected ? <details className="canvas-provider-billing">
@@ -146,6 +200,7 @@ function CodexSignIn() {
                 const { status } = await checkCodexAuthorization();
                 if (!status) setMessage("正在等待 ChatGPT 网页授权。");
                 else {
+                    await queryClient.cancelQueries({ queryKey: localCreationStatusKey("codex") });
                     queryClient.setQueryData(localCreationStatusKey("codex"), status);
                     setChallenge(undefined);
                     setMessage("Codex 授权已完成。");
@@ -170,7 +225,7 @@ function CodexSignIn() {
 }
 
 function DreaminaSettings() {
-    const query = useLocalCreationStatus("dreamina");
+    const query = useLocalCreationStatus("dreamina", true, true);
     const status = query.data;
     const [challenge, setChallenge] = useState<DreaminaChallenge>();
     const [authBusy, setAuthBusy] = useState<"begin" | "check">();
@@ -190,6 +245,7 @@ function DreaminaSettings() {
         setAuthMessage("");
         try {
             const next = await checkDreaminaAuthorization();
+            await queryClient.cancelQueries({ queryKey: localCreationStatusKey("dreamina") });
             queryClient.setQueryData(localCreationStatusKey("dreamina"), next);
             if (next.connected) setChallenge(undefined);
             else setAuthMessage("正在等待即梦网页授权。完成后再检查。");

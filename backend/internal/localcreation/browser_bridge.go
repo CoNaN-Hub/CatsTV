@@ -21,21 +21,25 @@ import (
 const BrowserResultLimit int64 = 80 << 20
 
 const browserHeartbeatTTL = 75 * time.Second
-const browserMediaUnavailable = "网页已返回结果，但无法读取对应素材。"
-const browserDownloadPending = "成品已找到，但网页的原始下载控件未就绪。"
 const flowDownloadPollDelay = 5 * time.Second
 
 var (
-	ErrBrowserUnauthorized = errors.New("浏览器扩展尚未配对或配对已失效")
-	ErrBrowserUnavailable  = errors.New("请确认 Chrome 正在运行，浏览器扩展已配对，且 Google 账号已登录")
+	errBrowserMediaUnavailable = errors.New("网页已返回结果，但无法读取对应素材。")
+	errBrowserDownloadPending  = errors.New("成品已找到，但网页的原始下载控件未就绪。")
+	errBrowserTimeout          = errors.New("等待网页生成超时，请在原网页核对是否完成。")
+	ErrBrowserUpgrade          = errors.New("请在 Chrome 扩展管理页中重新加载 Cat’s TV 浏览器桥接，启用项目会话后再试。")
+	ErrBrowserUnauthorized     = errors.New("浏览器扩展尚未配对或配对已失效")
+	ErrBrowserUnavailable      = errors.New("请确认 Chrome 正在运行，浏览器扩展已配对，且 Google 账号已登录")
 )
 
 type BrowserTask struct {
-	ID        string                 `json:"id"`
-	Provider  string                 `json:"provider"`
-	Request   Request                `json:"request"`
-	Action    string                 `json:"action,omitempty"`
-	Reference *BrowserImageReference `json:"reference,omitempty"`
+	SessionScope string                 `json:"sessionScope,omitempty"`
+	JobKey       string                 `json:"jobKey,omitempty"`
+	ID           string                 `json:"id"`
+	Provider     string                 `json:"provider"`
+	Request      Request                `json:"request"`
+	Action       string                 `json:"action,omitempty"`
+	Reference    *BrowserImageReference `json:"reference,omitempty"`
 }
 
 type BrowserModelCatalog struct {
@@ -109,22 +113,23 @@ type browserTask struct {
 // BrowserBridge only brokers the work explicitly submitted from the local UI.
 // The browser's login, tab state and provider credentials stay in the browser.
 type BrowserBridge struct {
-	mu            sync.Mutex
-	pairingPath   string
-	pairing       [32]byte
-	pairingExpiry time.Time
-	secret        [32]byte
-	connected     bool
-	seen          time.Time
-	ready         map[string]bool
-	flowRecovery  bool
-	mediaRecovery bool
-	catalog       map[string]BrowserModelCatalog
-	queue         []*browserTask
+	mu               sync.Mutex
+	pairingPath      string
+	pairing          [32]byte
+	pairingExpiry    time.Time
+	secret           [32]byte
+	connected        bool
+	seen             time.Time
+	ready            map[string]bool
+	flowRecovery     bool
+	mediaRecovery    bool
+	extensionVersion string
+	catalog          map[string]BrowserModelCatalog
+	queue            []*browserTask
 }
 
 func NewBrowserBridge(dir string) *BrowserBridge {
-	b := &BrowserBridge{pairingPath: filepath.Join(dir, "browser-bridge", "paired-extension")}
+	b := &BrowserBridge{pairingPath: browserPairingPath(dir)}
 	raw, err := os.ReadFile(b.pairingPath)
 	if err == nil && len(raw) == 64 {
 		n, decodeErr := hex.Decode(b.secret[:], raw)
@@ -164,6 +169,7 @@ func (b *BrowserBridge) Pair(code string) (string, error) {
 		return "", err
 	}
 	b.pairingExpiry = time.Time{}
+	b.rememberDesktopPort()
 	b.secret, b.connected = digest, true
 	b.seen, b.ready, b.flowRecovery, b.mediaRecovery, b.catalog = time.Time{}, nil, false, false, nil
 	return secret, nil
@@ -179,6 +185,7 @@ func (b *BrowserBridge) Disconnect() error {
 		if err := os.Remove(b.pairingPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return errors.New("无法移除浏览器配对记录")
 		}
+		_ = os.Remove(filepath.Join(filepath.Dir(b.pairingPath), browserPortFile))
 	}
 	b.connected = false
 	b.pairingExpiry = time.Time{}
@@ -189,7 +196,11 @@ func (b *BrowserBridge) savePairing(digest [32]byte) error {
 	if b.pairingPath == "" {
 		return nil
 	}
-	parent := filepath.Dir(b.pairingPath)
+	return saveBrowserSetting(b.pairingPath, hex.EncodeToString(digest[:]))
+}
+
+func saveBrowserSetting(path, value string) error {
+	parent := filepath.Dir(path)
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		return errors.New("无法创建浏览器配对目录")
 	}
@@ -198,8 +209,8 @@ func (b *BrowserBridge) savePairing(digest [32]byte) error {
 		return errors.New("无法保存浏览器配对记录")
 	}
 	defer os.Remove(file.Name())
-	_, writeErr := file.WriteString(hex.EncodeToString(digest[:]))
-	if errors.Join(writeErr, file.Close()) != nil || os.Rename(file.Name(), b.pairingPath) != nil {
+	_, writeErr := file.WriteString(value)
+	if errors.Join(writeErr, file.Close()) != nil || os.Rename(file.Name(), path) != nil {
 		return errors.New("无法保存浏览器配对记录")
 	}
 	return nil
@@ -209,7 +220,19 @@ func (b *BrowserBridge) Status(provider string) ProviderStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	status := ProviderStatus{Available: true, Detail: "等待浏览器扩展连接。"}
-	if !b.connected || time.Since(b.seen) > browserHeartbeatTTL {
+	if !b.connected {
+		return status
+	}
+	if time.Since(b.seen) > browserHeartbeatTTL {
+		status.BrowserOffline = true
+		status.Detail = "已保存配对，尚未收到扩展连接。请先打开已绑定的浏览器，仍未连接时再点「一键绑定」。"
+		return status
+	}
+	status.ExtensionVersion = b.extensionVersion
+	status.ProjectSessions = b.ready["project-sessions"]
+	if !status.ProjectSessions {
+		status.BrowserUpgradeRequired = true
+		status.Detail = ErrBrowserUpgrade.Error()
 		return status
 	}
 	status.AudioConnected = provider == "google-flow" && browserCanRun(b.ready, "flow-music")
@@ -230,6 +253,7 @@ func (b *BrowserBridge) Status(provider string) ProviderStatus {
 	status.MediaRecovery = b.mediaRecovery
 	status.GeminiImageEdit = provider == "gemini-web" && b.ready["gemini-image-edit"]
 	status.GeminiVideoRecovery = provider == "gemini-web" && b.ready["gemini-video-recovery"]
+	status.FlowImageEdit = provider == "google-flow" && b.ready["flow-image-edit"]
 	status.FlowSettings = provider == "google-flow" && b.ready["flow-settings"]
 	if catalog, ok := b.catalog[provider]; ok {
 		status.CatalogReady = true
@@ -268,12 +292,13 @@ func (b *BrowserBridge) Executor(provider string) Executor {
 			req.ImageEdit = "motion"
 			req.ReferenceResourceID = ""
 		}
-		return b.run(ctx, BrowserTask{Provider: provider, Request: req, Reference: req.BrowserReference}, dir)
+		command := BrowserTask{Provider: provider, Request: req, Reference: req.BrowserReference, SessionScope: req.BrowserScope, JobKey: req.browserJobKey}
+		return b.run(ctx, command, dir)
 	}
 }
 
-// CheckTab opens the same route a generation would use, without submitting a prompt.
-func (b *BrowserBridge) CheckTab(ctx context.Context, channel string) error {
+// CheckTab probes access without generation. A workspace-level check has no project scope.
+func (b *BrowserBridge) CheckTab(ctx context.Context, channel, scope string) error {
 	provider, kind := channel, "text"
 	switch channel {
 	case "google-flow":
@@ -284,23 +309,59 @@ func (b *BrowserBridge) CheckTab(ctx context.Context, channel string) error {
 	default:
 		return ErrInvalidRequest
 	}
-	_, err := b.run(ctx, BrowserTask{Provider: provider, Request: Request{Kind: kind}, Action: "check"}, "")
+	_, err := b.run(ctx, BrowserTask{Provider: provider, Request: Request{Kind: kind}, Action: "check", SessionScope: scope}, "")
 	return err
 }
 
-func (b *BrowserBridge) DescribeFlowResult(ctx context.Context, kind, prompt string) (*CreationSettings, error) {
-	result, err := b.run(ctx, BrowserTask{Provider: "google-flow", Request: Request{Kind: kind, Prompt: prompt}, Action: "settings"}, "")
+func (b *BrowserBridge) DescribeFlowResult(ctx context.Context, job Job, scope string) (*CreationSettings, error) {
+	if job.Provider != "google-flow" || !job.browser.matches(scope) || job.Prompt == "" {
+		return nil, ErrJobNotFound
+	}
+	result, err := b.run(ctx, BrowserTask{Provider: job.Provider, Request: Request{Kind: job.Kind, Prompt: job.Prompt},
+		SessionScope: scope, JobKey: job.browser.JobKey, Action: "settings"}, "")
 	return result.Settings, err
 }
 
 func (b *BrowserBridge) taskReady(task BrowserTask) bool {
+	if !b.ready["project-sessions"] {
+		return false
+	}
 	request := task.Request
 	needsFlowSettings := task.Provider == "google-flow" && request.Kind != "audio" &&
 		(task.Action == "settings" || request.Model != "" || request.DurationSeconds > 0 || request.Thinking != "")
-	if request.ImageEdit != "" && !b.ready["gemini-image-edit"] {
+	if task.Reference != nil && task.Provider == "google-flow" &&
+		(!b.ready["flow-image-edit"] || !slices.Contains(b.catalog[task.Provider].ImageModels, request.Model)) {
+		return false
+	}
+	if (request.ImageEdit != "" || task.Provider == "gemini-web" && task.Reference != nil) && !b.ready["gemini-image-edit"] {
 		return false
 	}
 	return browserCanRun(b.ready, browserBinding(task.Provider, request.Kind)) && b.supportsRecovery(request) && (!needsFlowSettings || b.ready["flow-settings"])
+}
+
+// available is checked at admission and again immediately before queuing.
+func (b *BrowserBridge) available(command BrowserTask) error {
+	if b.connected && time.Since(b.seen) <= browserHeartbeatTTL && !b.ready["project-sessions"] {
+		return ErrBrowserUpgrade
+	}
+	if !b.connected || time.Since(b.seen) > browserHeartbeatTTL || !b.taskReady(command) {
+		return ErrBrowserUnavailable
+	}
+	return nil
+}
+
+func (b *BrowserBridge) Validate(provider string, request Request) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.available(BrowserTask{Provider: provider, Request: request, Reference: request.BrowserReference})
+}
+
+func (b *BrowserBridge) ValidateRecovery(job Job, scope string) error {
+	request, err := browserRecoveryRequest(job, scope)
+	if err != nil {
+		return err
+	}
+	return b.Validate(job.Provider, request)
 }
 
 func (b *BrowserBridge) run(ctx context.Context, command BrowserTask, dir string) (Result, error) {
@@ -309,11 +370,20 @@ func (b *BrowserBridge) run(ctx context.Context, command BrowserTask, dir string
 		return Result{}, err
 	}
 	command.ID = id
+	if command.Action != "check" {
+		// Agent inference has no durable job. It still requires an authorized project.
+		if command.JobKey == "" && command.Provider == "gemini-web" && command.Request.Kind == "text" && !command.Request.ExistingMedia {
+			command.JobKey = id
+		}
+		if !validBrowserKey(command.SessionScope) || !validBrowserKey(command.JobKey) {
+			return Result{}, ErrInvalidRequest
+		}
+	}
 	task := &browserTask{BrowserTask: command, dir: dir, done: make(chan browserResult, 1)}
 	b.mu.Lock()
-	if !b.connected || time.Since(b.seen) > browserHeartbeatTTL || !b.taskReady(command) {
+	if err := b.available(command); err != nil {
 		b.mu.Unlock()
-		return Result{}, ErrBrowserUnavailable
+		return Result{}, err
 	}
 	if command.Action != "" && len(b.queue) != 0 {
 		b.mu.Unlock()
@@ -330,28 +400,56 @@ func (b *BrowserBridge) run(ctx context.Context, command BrowserTask, dir string
 	}
 }
 
-func (b *BrowserBridge) PollCatalog(secret string, ready map[string]bool, flowRecovery, mediaRecovery bool, catalog map[string]BrowserModelCatalog) (*BrowserTask, error) {
+func (b *BrowserBridge) activeLocked() *browserTask {
+	for _, task := range b.queue {
+		if task.claimed {
+			return task
+		}
+	}
+	return nil
+}
+
+// VerifyActive never hands out a new command. An extension may wake with a
+// stale queued click after the application has restarted or the job stopped.
+func (b *BrowserBridge) VerifyActive(secret string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !b.valid(secret) {
-		return nil, ErrBrowserUnauthorized
+		return "", ErrBrowserUnauthorized
+	}
+	if task := b.activeLocked(); task != nil && !task.completing && b.ready["project-sessions"] {
+		return task.ID, nil
+	}
+	return "", nil
+}
+
+func (b *BrowserBridge) PollCatalog(secret string, ready map[string]bool, flowRecovery, mediaRecovery bool, catalog map[string]BrowserModelCatalog, version string) (*BrowserTask, string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.valid(secret) {
+		return nil, "", ErrBrowserUnauthorized
+	}
+	b.extensionVersion = ""
+	if len(version) <= 24 && strings.Trim(version, "0123456789.") == "" {
+		b.extensionVersion = version
 	}
 	b.seen, b.ready, b.flowRecovery = time.Now(), ready, flowRecovery
 	b.mediaRecovery, b.catalog = mediaRecovery, cleanBrowserCatalog(ready, catalog)
-	for _, task := range b.queue {
-		if task.claimed {
-			return nil, nil
-		}
+	if !ready["project-sessions"] {
+		return nil, "", nil
+	}
+	if active := b.activeLocked(); active != nil {
+		return nil, active.ID, nil
 	}
 	for _, task := range b.queue {
 		if !time.Now().Before(task.after) && b.taskReady(task.BrowserTask) {
 			task.claimed = true
 			claim := task.BrowserTask
 			claim.Request.Owner = ""
-			return &claim, nil
+			return &claim, claim.ID, nil
 		}
 	}
-	return nil, nil
+	return nil, "", nil
 }
 
 func (b *BrowserBridge) Finish(secret, id, outcome string, body io.Reader, settings ...*CreationSettings) error {
@@ -382,7 +480,7 @@ func (b *BrowserBridge) Finish(secret, id, outcome string, body io.Reader, setti
 	task.completing = true
 	b.mu.Unlock()
 	var receipt *CreationSettings
-	if len(settings) > 0 && settings[0] != nil && settings[0].valid() && task.Provider == "google-flow" && task.Request.Kind != "audio" {
+	if len(settings) > 0 && settings[0] != nil && settings[0].valid("google-flow") && task.Provider == "google-flow" && task.Request.Kind != "audio" {
 		receipt = settings[0]
 	}
 	if outcome == "completed" && task.Request.Model == GeminiFlowShotExplorer {
@@ -427,17 +525,20 @@ func receiveBrowserResult(task *browserTask, outcome string, body io.Reader) bro
 		}
 		return browserResult{err: errors.New("Google Flow 未确认受理这次图片生成。提示词仍在 Flow 草稿中。")}
 	case "reference_upload":
+		if task.Provider == "google-flow" {
+			return browserResult{err: errors.New("Flow 未确认参考图已添加到提示框，已停止提交。请检查图片上传和原有草稿。")}
+		}
 		return browserResult{err: errors.New("Gemini 未确认收到参考图片。")}
 	case "flow_template_unverified":
 		return browserResult{err: errors.New("Gemini 未提供可确认的 Google Flow 模板成品。")}
 	case "timeout":
-		return browserResult{err: errors.New("等待网页生成超时，请在原网页核对是否完成。")}
+		return browserResult{err: errBrowserTimeout}
 	case "media":
-		return browserResult{err: errors.New(browserMediaUnavailable)}
+		return browserResult{err: errBrowserMediaUnavailable}
 	case "existing_missing":
-		return browserResult{err: errors.New("绑定的网页没有唯一匹配的已有结果。请使用原任务的完整提示词。")}
+		return browserResult{err: errors.New("无法在原项目会话中确认这项任务的结果，未重新生成。")}
 	case "download_controls":
-		return browserResult{err: errors.New(browserDownloadPending)}
+		return browserResult{err: errBrowserDownloadPending}
 	case "rejected":
 		return browserResult{err: errors.New("Google 网页未完成请求，请查看网页中的任务状态。")}
 	case "completed":
@@ -551,4 +652,10 @@ func receiveShotGallery(task *browserTask, body io.Reader, sizes []int64) browse
 		return invalid
 	}
 	return browserResult{result: out}
+}
+
+func (b *BrowserBridge) Paired(secret string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.valid(secret)
 }

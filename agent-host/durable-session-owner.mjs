@@ -84,6 +84,7 @@ export function createDurableSessionStore({
   settings = {},
   skills = null,
   readCanvas = null,
+  nativeReviewRuntime = null,
   readGoalMedia = null,
   checkGoalRender = null,
   goalProjects = null,
@@ -161,7 +162,7 @@ export function createDurableSessionStore({
     return result;
   }
   async function refreshStudioDigest(entry, turnId = entry.turn.turnId,
-    { memoryQuery = entry.input?.userText, selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, captureMemory, computeDiff = false, signal } = {}) {
+    { reviewInput = entry.input, memoryQuery = entry.input?.userText, references = entry.input?.references, attachments = entry.input?.attachments, selectedNodeIds = [], continuation = Boolean(entry.input?.continuationId), textHandoff, captureMemory, computeDiff = false, signal } = {}) {
     delete entry.projectNote;
     if (typeof readCanvas !== 'function') return '';
     try {
@@ -169,13 +170,17 @@ export function createDurableSessionStore({
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
       captureMemory?.(canvas);
       if (textHandoff) {
-        const materials = buildTextHandoffMaterials(canvas, textHandoff.nodeId, textHandoff.explicitIds);
+        const materials = buildTextHandoffMaterials(canvas, textHandoff.nodeId, textHandoff.explicitIds, memoryQuery);
         entry.turn.textHandoffContext = materials.context;
         entry.turn.textHandoffReferences = materials.references;
         textHandoff.captureSnapshot(canvas);
       }
       const recentGoals = entry.goalHistory?.id === turnId ? entry.goalHistory?.recent : undefined;
-      const digest = buildStudioDigest(canvas, { memoryQuery, selectedNodeIds, continuation, recentGoals });
+      const stage = reviewInput?.creativeReview;
+      const binding = reviewInput?.reviewBinding;
+      const promptBoardIds = reviewInput?.turnId === turnId && stage?.phase === 'prompts' &&
+        !stage.hold && !binding?.invalid ? binding?.boards?.filter(board => board.rowIds?.length).map(board => board.nodeId) : undefined;
+      const digest = buildStudioDigest(canvas, { memoryQuery, selectedNodeIds, references, attachments, continuation, recentGoals, promptBoardIds });
       if (digest.memory) entry.projectNote = { turnId, memory: digest.memory };
       entry.turn.studioReadAvailable = true;
       let diffText = '';
@@ -273,6 +278,7 @@ export function createDurableSessionStore({
     skills,
     skillController,
     readCanvas,
+    nativeReviewRuntime,
     readGoalMedia,
     checkGoalRender,
     goalProjects,

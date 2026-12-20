@@ -207,8 +207,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         dataUrl={angleNode.metadata?.content || ""}
                         storageKey={angleNode.metadata?.storageKey}
                         onClose={() => setAngleNodeId(null)}
-                        onConfirm={(params) => {
-                            void generateAngleNode(angleNode, params);
+                        onConfirm={(params, model) => {
+                            void generateAngleNode(angleNode, params, model);
                         }}
                     />
                 </CanvasNodePanelOverlay>
@@ -220,8 +220,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         <CanvasNodeLightingPanel
                             dataUrl={lightingNode.metadata.content}
                             onClose={() => setLightingNodeId(null)}
-                            onConfirm={(options, prompt) => {
-                                generateLightingNode(lightingNode, options, prompt);
+                            onConfirm={(options, prompt, model) => {
+                                generateLightingNode(lightingNode, options, prompt, model);
                             }}
                         />
                     </Suspense>

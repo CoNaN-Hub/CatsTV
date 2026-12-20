@@ -1,10 +1,10 @@
 import { localCreationChannelId } from "@/lib/creation-channels";
-import { toolChannelModels, useToolModels, type ToolChannelModel } from "@/pages/tools/atelier-ai/tool-channels";
-import { readAtelierGeneration, submitAtelierGeneration } from "@/pages/tools/atelier-ai/bridge";
+import { toolChannelModels, useToolModels, type ToolChannelModel } from "@/services/tool-generation/tool-channels";
+import { readAtelierGeneration, submitAtelierGeneration } from "@/services/tool-generation/bridge";
 
 import { getDataUrlByteSize } from "@/lib/image-utils";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { availableToolModels, useEffectiveToolConfig } from "@/pages/tools/atelier-ai/model-policy";
+import { availableToolModels, useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import { requestImageQuestion, type AiTextContentPart } from "@/services/api/image";
 import { rebuildLocalSkill } from "@/services/api/local-creation";
 import { imageToDataUrl } from "@/services/image-storage";

@@ -37,10 +37,9 @@ export async function offlineEdit(source: Blob, edit: ImageEdit, signal: AbortSi
     try {
         signal.throwIfAborted();
         const { width: w, height: h } = image;
-        const mirror = edit.engine === "mirror";
+        if (edit.engine !== "edge" && edit.engine !== "resize2x") throw Error("请选择支持当前操作的模型。");
         const scale = edit.engine === "resize2x" ? 2 : 1;
-        const W = mirror ? edit.width : w * scale,
-            H = mirror ? edit.height : h * scale;
+        const W = w * scale, H = h * scale;
         if (W * H > 16777216 || W > 16384 || H > 16384) throw Error("本地编辑输出过大，请缩小尺寸后再试");
         canvas.width = W;
         canvas.height = H;
@@ -52,33 +51,14 @@ export async function offlineEdit(source: Blob, edit: ImageEdit, signal: AbortSi
             signal.throwIfAborted();
             return { blob, label };
         };
-        if (mirror) {
-            for (let y = Math.floor(-edit.top / h); y * h + edit.top < H; y++) {
-                for (let x = Math.floor(-edit.left / w); x * w + edit.left < W; x++) {
-                    const flipX = Math.abs(x % 2);
-                    const flipY = Math.abs(y % 2);
-                    ctx.setTransform(flipX ? -1 : 1, 0, 0, flipY ? -1 : 1, edit.left + (x + flipX) * w, edit.top + (y + flipY) * h);
-                    ctx.drawImage(image, 0, 0);
-                }
-            }
-            return [await save("镜像扩图")];
-        }
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(image, 0, 0, W, H);
         if (scale === 2) return [await save("本地放大 2×")];
         const pixels = ctx.getImageData(0, 0, w, h);
         const mask = edgeMask(pixels.data, w, h);
-        const outputs = [];
-        if (edit.action === "layers") {
-            const background = ctx.getImageData(0, 0, w, h);
-            for (let i = 0; i < mask.length; i++) if (!mask[i]) background.data[i * 4 + 3] = 0;
-            ctx.putImageData(background, 0, 0);
-            outputs.push(await save("背景（主体区域透明）"));
-        }
         for (let i = 0; i < mask.length; i++) if (mask[i]) pixels.data[i * 4 + 3] = 0;
         ctx.putImageData(pixels, 0, 0);
-        outputs.push(await save("纯色背景抠图"));
-        return outputs;
+        return [await save("纯色背景抠图")];
     } finally {
         image.close();
         canvas.width = 0;

@@ -1,6 +1,6 @@
 import { modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
 import { encodeChannelModel, type AiConfig } from "@/stores/use-config-store";
-import { availableToolModels } from "./atelier-ai/model-policy";
+import { availableToolModels } from "@/services/tool-generation/model-policy";
 
 export function imageToolModelConfig(config: AiConfig, imageCount: number, imageMask: boolean) {
     const requirements: ModelRequirements = {

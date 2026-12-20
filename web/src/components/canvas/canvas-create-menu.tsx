@@ -64,6 +64,7 @@ type MenuProps = {
         onUndo: () => void;
         onRedo: () => void;
         onPaste: () => void;
+        selectionAction?: Pick<CanvasCreateCommand, "label" | "icon" | "onClick">;
         canUndo: boolean;
         canRedo: boolean;
         canPaste: boolean;
@@ -107,6 +108,7 @@ export function CanvasCreateMenu({ onChoose, canvas, withUpload }: MenuProps) {
                 <CanvasMenuRow label="重做" icon={<Redo2 />} shortcut={mac ? "⇧⌘Z" : "Ctrl+Shift+Z"} disabled={!canvas.canRedo} onClick={canvas.onRedo} />
                 <hr />
                 <CanvasMenuRow label="粘贴" icon={<Clipboard />} shortcut={mac ? "⌘V" : "Ctrl+V"} disabled={!canvas.canPaste} onClick={canvas.onPaste} />
+                {canvas.selectionAction && <CanvasMenuRow {...canvas.selectionAction} />}
             </div>
         );
     }
@@ -119,6 +121,11 @@ export function CanvasCreateMenu({ onChoose, canvas, withUpload }: MenuProps) {
             {withUpload && <CanvasMenuRow {...uploadItem} onClick={() => onChoose("upload")} />}
         </div>
     );
+}
+
+export function canvasCreateMenuHeight(addOpen: boolean, hasSelectionAction: boolean) {
+    // 添加菜单含标题和行间距。操作菜单含两条分隔线。
+    return addOpen ? 32 + nodeItems.length * 38 : 28 + (hasSelectionAction ? 6 : 5) * 34;
 }
 
 export function CanvasMenuRow({ id, label, icon, hint, shortcut, disabled, disabledReason, onClick }: {

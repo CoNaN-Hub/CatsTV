@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/assistantruntime"
+	"infinite-canvas/backend/internal/childprocess"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 )
@@ -351,7 +352,7 @@ func (s *Service) ExecuteSkillScript(ctx context.Context, userID string, req Scr
 	cmd := exec.CommandContext(execCtx, validated.InterpreterPath, argv...)
 	cmd.Dir = skillDir
 	cmd.Env = BuildCleanScriptEnv(homeDir, tmpSubDir, outputDir, bundledNodePath, runtime.GOOS)
-	configureScriptProcess(cmd)
+	childprocess.ConfigureGroup(cmd)
 	if validated.Stdin != "" {
 		cmd.Stdin = strings.NewReader(validated.Stdin)
 	} else {

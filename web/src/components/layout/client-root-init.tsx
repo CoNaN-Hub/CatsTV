@@ -46,7 +46,8 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
             pending = true;
             try {
                 const route = await consume();
-                if (route.startsWith("/skills?")) window.location.assign(appHref(route));
+                if (route === "/tools?tab=inspiration&import=web") window.location.assign(appHref(route + "&delivery=" + Date.now()));
+                else if (route.startsWith("/skills?")) window.location.assign(appHref(route));
             } finally {
                 pending = false;
                 if (queued && !stopped) {

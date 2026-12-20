@@ -1,5 +1,7 @@
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 import { canvasMediaNodeOrigin, canvasMediaNodeRole } from "@/lib/canvas/canvas-node-semantics";
+import { visibleCanvasNodes } from "@/lib/canvas/canvas-selection";
+import { isNativeCanvasCreationActive } from "@/lib/canvas/canvas-node-task-state";
 
 type Size = {
     width: number;
@@ -113,14 +115,56 @@ export function findAvailableGenerationGroupPosition(nodes: CanvasNodeData[], pr
     return downDistance <= rightDistance ? down : right;
 }
 
-// 分别沿下方和右侧求出最近空位，再选择移动距离更短的方向，避免生成组覆盖已有节点。
-function resolveCollisions(nodes: CanvasNodeData[], preferred: Position, groupSize: Size, direction: "down" | "right"): Position {
+/** Standalone cards can also move left or up, e.g. when the card to their right is already placed. */
+export function placeCanvasCard(occupied: CanvasNodeData[], card: CanvasNodeData): CanvasNodeData {
+    const preferred = card.position;
+    let position = findAvailableGenerationGroupPosition(occupied, preferred, card);
+    if (position.x === preferred.x && position.y === preferred.y) return card;
+    const distance = (point: Position) => Math.abs(point.x - preferred.x) + Math.abs(point.y - preferred.y);
+    for (const direction of ["left", "up"] as const) {
+        const candidate = resolveCollisions(occupied, preferred, card, direction);
+        if (distance(candidate) < distance(position)) position = candidate;
+    }
+    return { ...card, position };
+}
+
+/** Only in-place automatic size changes own this placement. Moves, manual resizing
+ * and graphs with their own layout keep their exact coordinates. */
+export function placeGrowingMedia(previous: CanvasNodeData[], next: CanvasNodeData[], nativeOnly = false) {
+    if (previous === next || previous.length !== next.length) return next;
+    const growing = new Set<string>();
+    for (let i = 0; i < next.length; i++) {
+        const node = next[i];
+        const old = previous[i];
+        if (node === old || old.id !== node.id || (node.width <= old.width && node.height <= old.height)) continue;
+        if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) continue;
+        const meta = node.metadata;
+        if (node.parentId || meta?.manualSize || meta?.freeResize || meta?.locked ||
+            meta?.workflowSlot || meta?.isBatchRoot || meta?.batchRootId) continue;
+        if (nativeOnly && !isNativeCanvasCreationActive(meta?.nativeCreation)) continue;
+        growing.add(node.id);
+    }
+    if (!growing.size) return next;
+    const occupied = visibleCanvasNodes(next).filter(node => !growing.has(node.id));
+    return next.map(node => {
+        if (!growing.has(node.id)) return node;
+        const placed = placeCanvasCard(occupied, node);
+        occupied.push(placed);
+        return placed;
+    });
+}
+
+function resolveCollisions(nodes: CanvasNodeData[], preferred: Position, groupSize: Size, direction: "down" | "right" | "up" | "left"): Position {
     const candidate = { ...preferred };
     for (let attempt = 0; attempt <= nodes.length; attempt += 1) {
         const collisions = nodes.filter((node) => rectanglesOverlap(candidate, groupSize, node.position, node));
         if (!collisions.length) return candidate;
-        if (direction === "down") candidate.y = Math.max(...collisions.map((node) => node.position.y + node.height + NODE_CLEARANCE));
-        else candidate.x = Math.max(...collisions.map((node) => node.position.x + node.width + NODE_CLEARANCE));
+        for (const node of collisions) {
+            if (direction === "down") candidate.y = Math.max(candidate.y, node.position.y + node.height + NODE_CLEARANCE);
+            if (direction === "right") candidate.x = Math.max(candidate.x, node.position.x + node.width + NODE_CLEARANCE);
+            if (direction === "up") candidate.y = Math.min(candidate.y, node.position.y - groupSize.height - NODE_CLEARANCE);
+            if (direction === "left") candidate.x = Math.min(candidate.x, node.position.x - groupSize.width - NODE_CLEARANCE);
+        }
     }
     return candidate;
 }

@@ -15,6 +15,7 @@ import { GenerationHistorySurface } from "../src/pages/assets/assets-generation-
 import { saveUploadedModelFile } from "../src/pages/assets/assets-transfer-actions";
 import { localSavedRemotePendingMessage } from "../src/services/local-workspace-sync";
 import { isWorkspaceGeneratedHistoryAsset } from "../src/services/workspace-asset-read";
+import { createRuntimeSpies } from "./helpers/workspace-asset-read-fixtures";
 
 describe("asset view session controller", () => {
     test("query keys are rooted per view", () => {
@@ -57,6 +58,21 @@ describe("asset view session controller", () => {
 });
 
 describe("asset page and picker wiring", () => {
+    const { desktopBackend } = createRuntimeSpies();
+
+    test("桌面端只在支持节点检索的素材库提示按节点名搜索", () => {
+        desktopBackend();
+        const picker = (remoteLibrary: boolean) => renderToStaticMarkup(createElement(
+            QueryClientProvider, { client: new QueryClient() },
+            createElement(AssetLibraryPickerContent, {
+                open: true, remoteLibrary, items: [], categoryLabels: { all: "全部" },
+                onClose: () => {}, onConfirm: () => {},
+            }),
+        ));
+        expect(picker(true)).toContain("搜索素材名、节点名或标签");
+        expect(picker(false)).toContain("搜索素材名称或标签");
+    });
+
     test("assets page keeps history paging, permanent delete and 3D model save", async () => {
         const makeHistoryAsset = (id: string, title: string, updatedAt: string) => ({
             id,

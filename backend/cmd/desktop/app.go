@@ -50,6 +50,8 @@ type DesktopApp struct {
 	lastCrashDiagnosticPath string
 	wailsCtx                context.Context
 	pendingSkillLink        string
+	pendingBrowserSkill     string
+	pairingServer           *http.Server
 	boot                    desktopBootAttempt
 	openRuntime             func(ctx context.Context, dataDir string, onPhase func(phase, detail string)) (*bootstrap.Runtime, error)
 	chooseSavePath          func(ctx context.Context, fileName string) (string, error)
@@ -353,6 +355,7 @@ func (a *DesktopApp) copyEagle(baseURL, itemID, destPath string) error {
 func (a *DesktopApp) startup(ctx context.Context) {
 	a.mu.Lock()
 	a.wailsCtx = ctx
+	registerDesktopSkills(a.receiveBrowserSkill)
 	a.mu.Unlock()
 	if err := prepareDesktopApp(a); err != nil {
 		log.Printf("启动本地后端失败: %v", err)
@@ -374,6 +377,10 @@ func (a *DesktopApp) revealWindow() {
 func (a *DesktopApp) shutdown(_ context.Context) {
 	a.mu.Lock()
 	a.wailsCtx = nil
+	registerDesktopSkills(nil)
+	if a.pairingServer != nil {
+		a.pairingServer.Close()
+	}
 	a.closing = true
 	if a.migrationCancel != nil {
 		a.migrationCancel()

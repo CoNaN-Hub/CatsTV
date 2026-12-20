@@ -68,6 +68,8 @@ class WindowsInstallerContractTests(unittest.TestCase):
             payload.mkdir()
             (payload / 'CatsTV.exe').write_bytes(b'fixture')
             out_dir = root / 'dist'
+            subprocess.run(['python3', str(packager_path), '--platform', 'windows-amd64',
+                            '--input', str(payload), '--stage-browser-bridge'], check=True)
             result = subprocess.run(
                 ['python3', str(packager_path), '--platform', 'windows-amd64',
                  '--input', str(payload), '--output-dir', str(out_dir)],
@@ -95,6 +97,7 @@ class MacDiskImageTests(unittest.TestCase):
             binary = payload / 'Contents/MacOS/CatsTV'
             binary.parent.mkdir(parents=True)
             shutil.copyfile('/usr/bin/true', binary)
+            packager.check_bridge('darwin-amd64', payload, stage=True)
             binary.chmod(0o755)
             with (payload / 'Contents/Info.plist').open('wb') as info:
                 plistlib.dump({'CFBundleExecutable': 'CatsTV', 'CFBundleIdentifier': 'test.catstv.dmg',

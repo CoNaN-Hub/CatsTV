@@ -1,8 +1,55 @@
 import { generationTaskMode } from "@/lib/canvas/canvas-generation-task-sync";
+import type { LocalCreationHistoryItem } from "@/services/api/local-creation-history";
 import type { GenerationTask } from "@/services/api/task-center";
-import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
+import type { CanvasNodeData } from "@/types/canvas";
+import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey, resourceStorageKey, type RemoteResource } from "@/services/api/resources";
 
 const INSERTABLE_HISTORY_MODES = new Set(["image", "video", "audio"]);
+
+// Only a card identity. Local runs have no /tasks entry. Their original
+// provenance is carried through insertion without creating a task binding.
+export type CanvasHistoryTask = GenerationTask & { localCreation?: LocalCreationHistoryItem };
+
+export function localCreationHistoryTask(projectId: string, item: LocalCreationHistoryItem): CanvasHistoryTask {
+    return {
+        id: `local-media:${item.resourceId}`, projectId, localCreation: item,
+        type: `canvas_${item.kind}`, status: "succeeded", attempts: 1,
+        prompt: item.prompt, provider: item.provider, model: item.settings?.model,
+        createdAt: item.createdAt, completedAt: item.createdAt, updatedAt: item.createdAt,
+        outputs: [{ mediaType: item.kind, resourceId: item.resourceId, outputIndex: 0 }],
+    };
+}
+
+export function localCreationHistoryDetail(
+    summary: CanvasHistoryTask,
+    media: Pick<RemoteResource, "id" | "kind" | "status" | "width" | "height" | "durationMs" | "size" | "mimeType">,
+): CanvasHistoryTask {
+    const item = summary.localCreation;
+    if (!item || !item.runId || !item.resourceId || media.id !== item.resourceId || media.kind !== item.kind || media.status !== "ready") {
+        throw new Error("本机生成结果暂时不可用");
+    }
+    const info = { width: media.width, height: media.height, durationMs: media.durationMs, bytes: media.size, mimeType: media.mimeType };
+    const result = item.kind === "image" ? { images: [info] } : { [item.kind]: info };
+    return { ...summary, resultJson: JSON.stringify(result) };
+}
+
+export function localCreationSourceNodes(tasks: CanvasHistoryTask[], nodes: CanvasNodeData[]) {
+    const byRun = new Map<string, CanvasHistoryTask>();
+    for (const task of tasks) if (task.localCreation) byRun.set(task.localCreation.runId, task);
+    const matches = new Map<string, string>();
+    for (const node of nodes) {
+        const meta = node.metadata;
+        const run = meta?.nativeCreation;
+        if (run?.state !== "completed" || run.kind !== node.type || (meta?.resultOrigin && meta.resultOrigin !== "generated")) continue;
+        const task = byRun.get(run.id);
+        const item = task?.localCreation;
+        if (task && item && item.kind === node.type && item.provider === run.provider
+            && item.resourceId === resourceIdFromStorageKey(meta?.storageKey) && !matches.has(task.id)) {
+            matches.set(task.id, node.id);
+        }
+    }
+    return matches;
+}
 
 export function generationHistoryVideoSource(task: GenerationTask) {
     // Saved outputs outlive the provider's signed delivery URL in resultJson.
@@ -29,18 +76,27 @@ export type CanvasGenerationHistorySelectGate = {
 
 /** List filter for TaskSummary cards. Display uses previewUrl/previewKind; resultJson lives on detail. */
 export function insertableCanvasGenerationHistoryTasks(
-    tasks: GenerationTask[],
+    tasks: CanvasHistoryTask[],
     options: { projectId: string; keyword?: string },
 ) {
     const projectId = options.projectId.trim();
     if (!projectId) return [];
     const keyword = (options.keyword || "").trim().toLocaleLowerCase();
+    const seen = new Set<string>();
     return tasks
         .filter((task) => task.projectId === projectId)
         .filter((task) => task.status === "succeeded")
         .filter((task) => INSERTABLE_HISTORY_MODES.has(generationTaskMode(task)))
         .filter((task) => !keyword || `${task.prompt} ${task.model || ""}`.toLocaleLowerCase().includes(keyword))
-        .slice(0, 60);
+        .filter((task) => {
+            const id = task.outputs?.find(output => output.outputIndex === 0)?.resourceId
+                || ownedResourceIdFromMediaRef(undefined, task.previewUrl);
+            const key = id ? `media:${id}` : `task:${task.id}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        })
+        .sort((left, right) => Date.parse(right.completedAt || right.createdAt) - Date.parse(left.completedAt || left.createdAt));
 }
 
 /** Close / canvas switch / unmount after await must not apply the old detail. */

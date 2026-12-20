@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import { canGenerateImageInPlace } from "@/lib/canvas/canvas-generation-layout";
 import { createPortraitTextureNode, isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
@@ -106,7 +105,7 @@ describe("上传图片是输入素材", () => {
         expect(panelOverlayCalls).toHaveLength(0);
         expect(isCanvasImageSourceNode(makeCanvasNode("stored", CanvasNodeType.Image, { storageKey: "resource:stored" }))).toBe(true);
 
-        const editorHtml = renderToStaticMarkup(
+        const editorHtml = renderCanvasView(
             createElement(CanvasImageMaskEditor, {
                 imageDimensions: { width: 512, height: 512 },
                 scale: 1,

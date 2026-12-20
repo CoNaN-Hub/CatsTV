@@ -21,6 +21,8 @@ import {
     type UpscaleMode,
 } from "@/services/api/media-upscale";
 import { useCanvasNodeActions } from "../canvas-node-action-context";
+import { LocalImageUpscale } from "@/components/local-image-upscale";
+import { resizeRequest, type LocalResize } from "@/lib/canvas/image-edit";
 import { CanvasNodeGraphContext, useUpstreamNodes } from "../canvas-node-graph-context";
 
 const modeLabels: Partial<Record<UpscaleMode, string>> = { precision: "保真增强", generative: "细节重建" };
@@ -28,7 +30,7 @@ const batchLabels = { waiting: "等待提交", submitting: "提交中", accepted
 
 export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; theme: CanvasTheme }) {
     const actions = useCanvasNodeActions();
-    const { getNode } = useContext(CanvasNodeGraphContext);
+    const { getNode, runImageEdit } = useContext(CanvasNodeGraphContext);
     const upstream = useUpstreamNodes(node.id);
     const inputs = upstream.filter((item, index) => (item.type === CanvasNodeType.Image || item.type === CanvasNodeType.Video) && upstream.findIndex(other => other.id === item.id) === index);
     const imageCount = inputs.filter(item => item.type === CanvasNodeType.Image).length;
@@ -40,6 +42,9 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
         ? { ...savedSettings, image: { ...savedSettings.image, mode: "precision" as const, model: createDefaultUpscaleSettings().image.model } }
         : savedSettings;
     const [capabilities, setCapabilities] = useState<UpscaleCapabilities>();
+    const [retry, refresh] = useState(0);
+    const [loadError, setLoadError] = useState("");
+    const [progress, setProgress] = useState("");
     const settings = useMemo(() => ({
         ...baseSettings,
         image: normalizeUpscaleMediaSelection(capabilities, "image", baseSettings.image),
@@ -65,9 +70,10 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
             return;
         }
         const controller = new AbortController();
-        void getUpscaleCapabilities(controller.signal).then(value => { if (!controller.signal.aborted) setCapabilities(value); }).catch(cause => { if (!controller.signal.aborted) setNotice(cause instanceof Error ? cause.message : "读取超分能力失败"); });
+        setLoadError("");
+        void getUpscaleCapabilities(controller.signal).then(value => { if (!controller.signal.aborted) setCapabilities(value); }).catch(cause => { if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "读取超分能力失败"); });
         return () => { controller.abort(); };
-    }, [officialConnected]);
+    }, [officialConnected, retry]);
     const resolveCapabilityModel = (mediaType: "image" | "video", mode: UpscaleMode, desired: string) =>
         resolveUpscaleCapabilityModel(capabilities, mediaType, mode, desired);
     const hasImageInput = imageCount > 0;
@@ -116,11 +122,16 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
         return summaries.size === 1 ? [...summaries][0] : "账单核对完成后按实际费用结算，多扣的退回";
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [capabilities, imageCount, inputs.length, settings, videoCount]);
-    const run = async (result?: CanvasNodeData) => {
+    const run = async (result?: CanvasNodeData, local?: LocalResize) => {
         if (busyRef.current) return;
         busyRef.current = true; setBusy(true); setNotice("");
         try {
-            if (result) await actions.recoverUpscaleResult?.(result);
+            if (local && runImageEdit) {
+                for (const [index, source] of inputs.entries()) {
+                    const report = (detail: string) => setProgress((index + 1) + "/" + inputs.length + " " + detail);
+                    await runImageEdit(source, resizeRequest(local, source.metadata?.naturalWidth ?? source.width, source.metadata?.naturalHeight ?? source.height), report);
+                }
+            } else if (result) await actions.recoverUpscaleResult?.(result);
             else {
                 const nextSettings = {
                     ...settings,
@@ -132,7 +143,7 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
                 await actions.startUpscaleBatch?.({ ...node, metadata: { ...node.metadata, upscale: nextSettings } });
             }
         } catch (cause) { setNotice(cause instanceof Error ? cause.message : "处理失败，请查看原任务状态"); }
-        finally { busyRef.current = false; setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); setProgress(""); }
     };
     const renderMediaSettings = (mediaType: "image" | "video") => {
         const selected = settings[mediaType];
@@ -170,8 +181,10 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
 
         </div>
         <div className="absolute inset-x-0 top-full z-20 mt-3 w-full space-y-5 rounded-[var(--r-lg)] border p-4 text-[var(--fs-tiny)] shadow-lg" style={{ background: theme.node.panel, borderColor: theme.node.edge }} data-canvas-no-drag data-canvas-no-zoom onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+            {runImageEdit && hasImageInput && !hasVideoInput && !batchState.running && <LocalImageUpscale busy={busy} run={engine => void run(undefined, engine)} count={imageCount} />}
+            {progress && <p role="status">{progress}</p>}
             {!officialConnected ? <p role="status" style={{ color: theme.node.muted }}>
-                当前未配置云端超分服务。{!hasVideoInput || hasImageInput ? "图片可用「调整尺寸」在本机放大。" : ""}
+                当前未配置云端超分服务。{hasVideoInput ? "视频需连接云端超分服务。" : !hasImageInput ? "连接图片后可在本机放大。" : ""}
             </p> : <>
             <div className="flex items-center justify-between gap-3"><span>超分倍率</span><InputNumber aria-label="超分倍率" min={1} max={4} step={1} precision={0} value={settings.scale} onChange={value => patch({ scale: value || 2 })} /></div>
             {imageCount > 0 || !videoCount ? renderMediaSettings("image") : null}
@@ -186,6 +199,7 @@ export function UpscaleNodeContent({ node, theme }: { node: CanvasNodeData; them
                 {capabilities && !hasAvailableMode ? <p role="status" style={{ color: theme.node.muted }}>暂无可用超分模型，请刷新模型目录或更换输入素材类型。</p> : null}
             </div>
             </>}
+            {officialConnected && loadError && <p role="alert">{loadError} <button onClick={() => refresh(v => v+1)}>重试</button></p>}
             {notice ? <p role="alert" className="break-words" style={{ color: "var(--status-error)" }}>{notice}</p> : null}
             <Button type="primary" block loading={busy} disabled={!inputs.length || !channelId || !hasAvailableMode || !actions.startUpscaleBatch} onClick={() => void run()}>{batchButtonLabel}</Button>
         </div>

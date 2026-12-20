@@ -41,11 +41,12 @@ import "./channel-directory.css";
 type ChannelSettingsPaneProps = {
     onOpenDiagnostics?: () => void;
     onOpenModels?: () => void;
+    startOllama?: boolean;
     initialChannelId?: string;
     initialModel?: string;
 };
 
-export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialChannelId, initialModel }: ChannelSettingsPaneProps) {
+export function ChannelSettingsPane({ startOllama, onOpenDiagnostics, onOpenModels, initialChannelId, initialModel }: ChannelSettingsPaneProps) {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
     const replaceConfig = useConfigStore((state) => state.replaceConfig);
@@ -54,7 +55,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
     const [loadingChannelIds, setLoadingChannelIds] = useState<string[]>([]);
     const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
     const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(() =>
-        initialModel ? config.channels.find(channel => channel.id === initialChannelId && !isBuiltinCatsTVChannel(channel) && channel.scope !== "system" && !channel.credentialRef) : undefined);
+        startOllama ? null : initialModel ? config.channels.find(channel => channel.id === initialChannelId && !isBuiltinCatsTVChannel(channel) && channel.scope !== "system" && !channel.credentialRef) : undefined);
     const [focusedModel, setFocusedModel] = useState(initialModel);
     const [selectedChannelId, setSelectedChannelId] = useState(initialModel ? undefined : initialChannelId);
     const [savingId, setSavingId] = useState("");
@@ -332,7 +333,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, initialCh
         const close = () => setServiceEditor(undefined);
         return <>
             {alerts}
-            <ModelServiceEditor onBack={hasChannels ? close : undefined} onClose={close} onSave={saveService} />
+            <ModelServiceEditor startOllama={startOllama} onBack={hasChannels ? close : undefined} onClose={close} onSave={saveService} />
         </>;
     }
 

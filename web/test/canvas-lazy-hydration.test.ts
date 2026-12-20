@@ -420,6 +420,28 @@ describe("canvas lazy hydration", () => {
         expect(projects.filter((item) => item.summaryOnly === true)).toHaveLength(63);
     });
 
+    it("restores generation activity from a later summary page and opens only the selected canvas", async () => {
+        const run = {
+            id: "local-receipt-1234", provider: "pippit", kind: "video", state: "pending",
+            startedAt: 1_750_000_000_000, modelLabel: "影片模型",
+        };
+        const hint = { ...run, nodeId: "in-progress" };
+        remotePages = [[summaryItem(0)], [{ ...summaryItem(1), summaryPendingCreations: [hint] }]];
+        remoteDetailsById.set("canvas-1", fullProject("canvas-1", {
+            nodes: [{ id: hint.nodeId, type: "video", metadata: { nativeCreation: run } }],
+            connections: [],
+        }));
+        expect(await repository.hydrateLocalCanvasProjectsFromBackend()).toBe(true);
+        expect(projects[1].summaryPendingCreations).toEqual([hint]);
+        expect(projects[1].nodes[0].type).toBe("image");
+        expect(detailGetIds).toEqual([]);
+        const opened = await repository.openLocalCanvasProjectFromBackend("canvas-1");
+        expect(detailGetIds).toEqual(["canvas-1"]);
+        expect(opened?.summaryPendingCreations).toBeUndefined();
+        expect(opened?.nodes[0]).toMatchObject({ id: hint.nodeId, metadata: { nativeCreation: run } });
+        expect(writeRequests).toEqual([]);
+    });
+
     it("preserves real journal.inFlight.payload.document edits on open (200 and 500) and never returns summaryOnly", async () => {
         remotePages = [[summaryItem(0), summaryItem(1), summaryItem(2)]];
         const staleBackend0 = fullProject("canvas-0", { revision: 2, title: "服务端旧版本" });

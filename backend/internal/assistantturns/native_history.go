@@ -48,6 +48,20 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 	if origin.TurnID != current.TurnID && origin.effectiveState() != StateSettled {
 		return Scope{}, errNotFound()
 	}
+	// Review previews are transient. A review cannot load an older media
+	// pin, nor can a later turn register or replay a review's preview.
+	if current.PermissionMode == PermissionReadOnly || origin.PermissionMode == PermissionReadOnly {
+		var reviews int64
+		err := s.store.DB().Model(&model.AssistantContinuation{}).
+			Where("user_id = ? AND kind = ? AND turn_id IN ?", userID, nativeImageReview, []string{current.TurnID, origin.TurnID}).
+			Count(&reviews).Error
+		if err != nil {
+			return Scope{}, err
+		}
+		if reviews > 0 {
+			return Scope{}, errNotFound()
+		}
+	}
 	return Scope{PermissionMode: Mode(origin.PermissionMode), CanvasID: origin.CanvasID, AssetIDs: uniqueSorted(append(append([]string{}, origin.ReferencedAssetIDs...), origin.AssociatedAssetIDs...)), CanvasIDs: origin.ReferencedCanvasIDs}, nil
 }
 

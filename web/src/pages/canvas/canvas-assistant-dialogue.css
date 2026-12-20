@@ -170,9 +170,105 @@ button.canvas-assistant-thinking-status:focus-visible {
     overflow-wrap: anywhere;
 }
 
-.canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-status > svg:first-child {
-    animation: canvas-assistant-thinking-breathe 2s ease-in-out infinite;
+.canvas-assistant-thinking {
+    --progress-accent: var(--product-accent-violet, var(--user-ink, var(--foreground)));
+    --progress-caption: var(--user-ink-muted, var(--muted-foreground));
+    color: var(--progress-caption);
+    font-size: 12px;
+    line-height: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
+
+.canvas-assistant-thinking .canvas-assistant-thinking-status {
+    color: inherit;
+    font: inherit;
+}
+
+.canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-status {
+    min-height: 32px;
+    color: var(--user-ink, var(--foreground));
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 500;
+}
+
+.canvas-assistant-thinking[data-state="attention"] .canvas-assistant-thinking-status > svg:first-child {
+    color: var(--status-warning);
+}
+
+.canvas-assistant-thinking .canvas-assistant-thinking-time {
+    color: var(--progress-caption);
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.assistant-dot-matrix {
+    display: grid;
+    grid-template-columns: repeat(5, 3px);
+    gap: 2px;
+    flex: none;
+    color: var(--progress-accent);
+}
+
+.assistant-dot-matrix i {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: var(--density);
+    animation: assistant-dot-wave 1.8s ease-in-out var(--ripple) infinite;
+}
+
+.canvas-assistant-thinking[data-state="working"] .assistant-dot-matrix i {
+    animation-delay: var(--sweep);
+    animation-duration: 1.12s;
+}
+
+.canvas-assistant-thinking[data-state="waiting"] .assistant-dot-matrix i {
+    color: var(--progress-caption);
+    animation-delay: var(--orbit);
+    animation-duration: 2.6s;
+}
+
+@keyframes assistant-dot-wave {
+    0%, 66%, 100% { opacity: calc(var(--density) * 0.27); transform: scale(0.72); }
+    30% { opacity: var(--density); transform: scale(1.22); }
+}
+
+.assistant-progress-completed,
+.assistant-progress-plan,
+.assistant-progress-plan span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.assistant-progress-completed,
+.assistant-progress-plan {
+    padding: 2px 8px 2px 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.assistant-progress-plan { flex-wrap: wrap; gap: 3px 12px; }
+.assistant-progress-completed svg,
+.assistant-progress-plan svg { flex: none; }
+
+.assistant-progress-context:not(:empty),
+.assistant-progress-quiet {
+    display: grid;
+    gap: 3px;
+    margin: 2px 8px 5px 39px;
+}
+
+.assistant-progress-context > span:not(.assistant-progress-next) {
+    color: var(--user-ink, var(--foreground));
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.assistant-progress-quiet button { justify-self: start; }
 
 .canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-label {
     animation: canvas-assistant-thinking-arrive 180ms ease-out;
@@ -186,6 +282,14 @@ button.canvas-assistant-thinking-status:focus-visible {
     font-size: 12px;
     line-height: 18px;
     overflow-wrap: anywhere;
+}
+
+.assistant-live-prompt {
+    color: var(--user-ink, var(--foreground));
+    margin-top: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.65;
 }
 
 .canvas-assistant-thinking-details ol {
@@ -203,6 +307,36 @@ button.canvas-assistant-thinking-status:focus-visible {
     justify-content: space-between;
 }
 
+.canvas-assistant-thinking-details .canvas-assistant-thinking-time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.canvas-assistant-thinking-details li[data-state="attention"] > span:first-child {
+    color: var(--status-warning);
+}
+
+.assistant-log-mode {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 2px 8px;
+    margin-bottom: 6px;
+}
+
+.assistant-log-mode button {
+    border: 0;
+    background: transparent;
+    color: var(--user-ink, var(--foreground));
+    font: inherit;
+    cursor: pointer;
+    padding: 3px 0;
+}
+
+.assistant-log-mode button:hover,
+.assistant-log-mode button:focus-visible { text-decoration: underline; }
+
 .canvas-assistant-thinking-details p {
     margin: 8px 0 0;
     font-size: 13px;
@@ -219,9 +353,6 @@ button.canvas-assistant-thinking-status:focus-visible {
     from { opacity: 0.6; transform: translateY(2px); }
 }
 
-@keyframes canvas-assistant-thinking-breathe {
-    50% { opacity: 0.55; }
-}
 
 .canvas-assistant-delivery-chips {
     display: flex;
@@ -283,6 +414,6 @@ button.canvas-assistant-thinking-status:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-status > svg:first-child,
+    .canvas-assistant-thinking[data-live="true"] .assistant-dot-matrix i,
     .canvas-assistant-thinking[data-live="true"] .canvas-assistant-thinking-label { animation: none; }
 }

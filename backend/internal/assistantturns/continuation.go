@@ -24,9 +24,11 @@ type ContinuationManifest struct {
 }
 type ContinuationView struct {
 	model.AssistantContinuation
-	TaskIDs         []string `json:"taskIds"`
-	SelectedNodeIDs []string `json:"nodeIds"`
-	Message         string   `json:"message"`
+	ReviewOnly      bool               `json:"reviewOnly,omitempty"`
+	NativeReview    *NativeImageReview `json:"-"`
+	TaskIDs         []string           `json:"taskIds"`
+	SelectedNodeIDs []string           `json:"nodeIds"`
+	Message         string             `json:"message"`
 }
 
 const ContinuationMessage = "【自动继续】本次生成状态已更新。先看制作现场摘要核对原任务与实际结果（仅在需要完整长文或时间线细节时才调 canvas_get），不把旧媒体当成本次产物。单批生成完成或用户要求生成后复查时，用 media_overview / media_inspect 检查新生成画面质量（如手部畸形、五官崩坏、文字错乱等），发现问题则修改提示词并重新提交生成提议。整片授权内的素材已由任务调度按就绪依赖推进；素材齐后直接完成声音、字幕、剪辑、成片和可编辑工程。成功绑定节点的durationMs是实际时长，顺序剪辑无需逐份审片，集中检查最终成片。失败或结果未知时检查并恢复原任务，不重复购买。新增或修改已确认的付费内容才重新确认。不要改动或发送我的未发送草稿。"
@@ -44,6 +46,11 @@ func continuationError(reason string) error {
 	return &Error{Reason: "continuation_" + reason, Message: "暂不能自动继续，请查看本次生成或手动继续"}
 }
 func continuationView(row model.AssistantContinuation) ContinuationView {
+	if row.Kind == nativeImageReview {
+		var ids []string
+		_ = json.Unmarshal([]byte(row.SourceNodeIDs), &ids)
+		return ContinuationView{AssistantContinuation: row, ReviewOnly: true, TaskIDs: []string{}, SelectedNodeIDs: ids, Message: nativeReviewMessage}
+	}
 	ids := []string{}
 	_ = json.Unmarshal([]byte(row.TaskIDsJSON), &ids)
 	var manifests map[string]ContinuationManifest
@@ -54,7 +61,7 @@ func continuationView(row model.AssistantContinuation) ContinuationView {
 			selected = append(selected, submission.OutputNodeIDs...)
 		}
 	}
-	return ContinuationView{row, ids, uniqueSorted(selected), ContinuationMessage}
+	return ContinuationView{AssistantContinuation: row, TaskIDs: ids, SelectedNodeIDs: uniqueSorted(selected), Message: ContinuationMessage}
 }
 
 func (s *Service) ArmContinuation(userID string, input ContinuationInput) (*ContinuationView, error) {
@@ -132,7 +139,7 @@ func (s *Service) continuationScope(tx *gorm.DB, row *model.AssistantContinuatio
 	if err != nil {
 		return err
 	}
-	if source.Undone || source.DurableSessionID != row.SessionID {
+	if source.Undone || source.UserID != row.UserID || source.CanvasID != row.CanvasID || source.DurableSessionID != row.SessionID || (row.Kind == nativeImageReview && source.ContinuationInvalidated) {
 		return continuationError("scope_changed")
 	}
 	ctx, err := s.getContext(tx, row.UserID, row.CanvasID, row.SessionID)
@@ -156,6 +163,9 @@ func (s *Service) RegisterContinuationManifest(userID, id string, manifest Conti
 		}
 		if err := s.continuationScope(tx, &row); err != nil {
 			return err
+		}
+		if row.Kind == nativeImageReview {
+			return continuationError("invalid")
 		}
 		var sources []string
 		_ = json.Unmarshal([]byte(row.SourceNodeIDs), &sources)
@@ -328,7 +338,7 @@ func (s *Service) ListContinuations(userID, canvasID, sessionID string) ([]Conti
 	}
 	views := []ContinuationView{}
 	for _, row := range rows {
-		if row.State == "waiting" {
+		if row.State == "waiting" && row.Kind != nativeImageReview {
 			ids, _, readErr := s.continuationResults(s.store.DB(), &row)
 			var expected *Error
 			if readErr != nil && !errors.As(readErr, &expected) {
@@ -356,19 +366,25 @@ type ContinuationPreparation func(*gorm.DB, *model.AssistantContinuation) (bool,
 // Retries forward this exact turn/request pair into the existing Durable owner.
 func (s *Service) ClaimContinuation(userID, id string, observe func(*model.AssistantContinuation) (ContinuationPreparation, error)) (*ContinuationView, error) {
 	var prepare ContinuationPreparation
-	if observe != nil {
-		var pending model.AssistantContinuation
-		result := s.store.DB().Where("id = ? AND user_id = ? AND state = ?", id, userID, "waiting").Find(&pending)
-		if result.Error != nil {
-			return nil, result.Error
+	var review *NativeImageReview
+	var pending model.AssistantContinuation
+	result := s.store.DB().Where("id = ? AND user_id = ?", id, userID).Find(&pending)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	// Observe files before the claim transaction. Reviews never run the
+	// production scheduler, including when a worker reattaches after restart.
+	if pending.Kind == nativeImageReview && (pending.State == "waiting" || pending.State == "claimed" || pending.State == "running") {
+		var err error
+		review, err = s.observeNativeReview(&pending)
+		if err != nil {
+			return nil, err
 		}
-		if result.RowsAffected == 1 {
-			var err error
-			// Take file observations before starting the claim transaction.
-			prepare, err = observe(&pending)
-			if err != nil {
-				return nil, err
-			}
+	} else if observe != nil && pending.State == "waiting" {
+		var err error
+		prepare, err = observe(&pending)
+		if err != nil {
+			return nil, err
 		}
 	}
 	var row model.AssistantContinuation
@@ -380,6 +396,14 @@ func (s *Service) ClaimContinuation(userID, id string, observe func(*model.Assis
 		}
 		if err := s.continuationScope(tx, &row); err != nil {
 			return err
+		}
+		if row.State == "prepared" {
+			return continuationError("waiting")
+		}
+		if row.Kind == nativeImageReview && row.State != "done" {
+			if err := s.checkNativeReview(tx, &row, review); err != nil {
+				return err
+			}
 		}
 		if row.State == "claimed" || row.State == "running" || row.State == "done" {
 			return nil
@@ -406,26 +430,38 @@ func (s *Service) ClaimContinuation(userID, id string, observe func(*model.Assis
 				return nil
 			}
 		}
-		ids, selected, err := s.continuationResults(tx, &row)
-		if err != nil {
-			return err
+		var ids []string
+		rec := Record{TurnID: row.TurnID, UserID: userID, CanvasID: row.CanvasID, DurableSessionID: row.SessionID,
+			PermissionMode: row.PermissionMode, CreatedAt: s.now(), State: StateOpen}
+		if row.Kind == nativeImageReview {
+			// Read-only preview turns cannot mutate the document, so there is
+			// no undo snapshot and no need to copy unrelated canvas references.
+			rec.SelectedNodeIDs = review.NodeIDs
+			rec.RevisionBefore = review.canvasRevision
+		} else {
+			var err error
+			ids, rec.SelectedNodeIDs, err = s.continuationResults(tx, &row)
+			if err != nil {
+				return err
+			}
+			raw, err := s.canvas.BoundTo(tx).UserCanvasProject(userID, row.CanvasID)
+			if err != nil {
+				return err
+			}
+			var doc map[string]any
+			if err = json.Unmarshal(raw, &doc); err != nil {
+				return err
+			}
+			rec.Document, rec.RevisionBefore = raw, DocumentRevision(doc)
+			assets, tasks := AssociatedReferences(raw)
+			rec.AssociatedAssetIDs, rec.AssociatedTaskIDs = assets, uniqueSorted(append(tasks, ids...))
+			var source model.AssistantTurn
+			if err := tx.First(&source, "turn_id = ?", row.SourceTurnID).Error; err != nil {
+				return err
+			}
+			rec.GenerationAuthorizationJSON = source.GenerationAuthorizationJSON
 		}
-		raw, err := s.canvas.BoundTo(tx).UserCanvasProject(userID, row.CanvasID)
-		if err != nil {
-			return err
-		}
-		var doc map[string]any
-		if err = json.Unmarshal(raw, &doc); err != nil {
-			return err
-		}
-		assets, tasks := AssociatedReferences(raw)
-		rec := Record{TurnID: row.TurnID, UserID: userID, CanvasID: row.CanvasID, DurableSessionID: row.SessionID, PermissionMode: row.PermissionMode, RevisionBefore: DocumentRevision(doc), CreatedAt: s.now(), State: StateOpen, Document: raw, SelectedNodeIDs: selected, AssociatedAssetIDs: assets, AssociatedTaskIDs: uniqueSorted(append(tasks, ids...))}
-		var source model.AssistantTurn
-		if err := tx.First(&source, "turn_id = ?", row.SourceTurnID).Error; err != nil {
-			return err
-		}
-		rec.GenerationAuthorizationJSON = source.GenerationAuthorizationJSON
-		if _, err = s.store.Insert(tx, recordToModel(rec, s.now())); err != nil {
+		if _, err := s.store.Insert(tx, recordToModel(rec, s.now())); err != nil {
 			return err
 		}
 		encoded, _ := json.Marshal(ids)
@@ -434,7 +470,11 @@ func (s *Service) ClaimContinuation(userID, id string, observe func(*model.Assis
 		row.State = "claimed"
 		row.Revision++
 		row.RevisionBefore = rec.RevisionBefore
-		result := tx.Model(&model.AssistantContinuation{}).Where("id = ? AND revision = ? AND state = ?", row.ID, previous, "waiting").Updates(map[string]any{"state": row.State, "revision": row.Revision, "revision_before": row.RevisionBefore, "task_ids_json": row.TaskIDsJSON, "updated_at": s.now()})
+		updates := map[string]any{"state": row.State, "revision": row.Revision, "revision_before": row.RevisionBefore, "task_ids_json": row.TaskIDsJSON, "updated_at": s.now()}
+		if row.Kind == nativeImageReview {
+			updates["manifest_json"] = row.ManifestJSON
+		}
+		result := tx.Model(&model.AssistantContinuation{}).Where("id = ? AND revision = ? AND state = ?", row.ID, previous, "waiting").Updates(updates)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -453,10 +493,24 @@ func (s *Service) ClaimContinuation(userID, id string, observe func(*model.Assis
 		return nil, stopped
 	}
 	view := continuationView(row)
+	view.NativeReview = review
 	return &view, nil
 }
 
 func (s *Service) VerifyContinuation(userID, id, turnID, sessionID string) error {
+	var review *NativeImageReview
+	var native model.AssistantContinuation
+	query := s.store.DB().Where("id = ? AND user_id = ? AND turn_id = ? AND session_id = ? AND kind = ? AND state IN ?", id, userID, turnID, sessionID, nativeImageReview, []string{"claimed", "running"}).Find(&native)
+	if query.Error != nil {
+		return query.Error
+	}
+	if query.RowsAffected == 1 {
+		var err error
+		review, err = s.observeNativeReview(&native)
+		if err != nil {
+			return err
+		}
+	}
 	return s.store.DB().Transaction(func(tx *gorm.DB) error {
 		var row model.AssistantContinuation
 		if err := tx.First(&row, "id = ? AND user_id = ?", id, userID).Error; err != nil {
@@ -468,7 +522,11 @@ func (s *Service) VerifyContinuation(userID, id, turnID, sessionID string) error
 		if err := s.continuationScope(tx, &row); err != nil {
 			return err
 		}
-		if _, _, err := s.continuationResults(tx, &row); err != nil {
+		if row.Kind == nativeImageReview {
+			if err := s.checkNativeReview(tx, &row, review); err != nil {
+				return err
+			}
+		} else if _, _, err := s.continuationResults(tx, &row); err != nil {
 			return err
 		}
 		return tx.Model(&row).Update("state", "running").Error
@@ -502,7 +560,7 @@ func (s *Service) cancelContinuations(tx *gorm.DB, userID, canvasID, sessionID, 
 	if err := sources.Update("continuation_invalidated", true).Error; err != nil {
 		return err
 	}
-	states := []string{"waiting", "claimed"}
+	states := []string{"prepared", "waiting", "claimed"}
 	if !pendingOnly {
 		states = append(states, "running")
 	}
@@ -524,7 +582,7 @@ func (s *Service) cancelContinuations(tx *gorm.DB, userID, canvasID, sessionID, 
 		if err := tx.Model(&model.AssistantContinuation{}).Where("id = ? AND state IN ?", row.ID, states).Updates(map[string]any{"state": "cancelled", "revision": gorm.Expr("revision + 1")}).Error; err != nil {
 			return err
 		}
-		if row.State != "waiting" {
+		if row.State != "waiting" && row.State != "prepared" {
 			if err := tx.Model(&model.AssistantTurn{}).Where("turn_id = ?", row.TurnID).Update("state", StateSettled).Error; err != nil {
 				return err
 			}
@@ -535,13 +593,18 @@ func (s *Service) cancelContinuations(tx *gorm.DB, userID, canvasID, sessionID, 
 
 // Used by every operation authorization and recovery, not merely by the UI.
 func (s *Service) continuationTurnAllowed(tx *gorm.DB, turnID string) error {
+	_, err := s.authorizedContinuation(tx, turnID)
+	return err
+}
+
+func (s *Service) authorizedContinuation(tx *gorm.DB, turnID string) (*model.AssistantContinuation, error) {
 	var row model.AssistantContinuation
 	err := tx.First(&row, "turn_id = ?", turnID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.continuationScope(tx, &row)
+	return &row, s.continuationScope(tx, &row)
 }

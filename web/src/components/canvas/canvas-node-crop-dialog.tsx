@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useInlineImageControls } from "./use-inline-image-controls";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowUp, LoaderCircle, X } from "lucide-react";
 
 export type CanvasImageCropRect = { x: number; y: number; width: number; height: number };
@@ -16,7 +17,7 @@ type CanvasImageCropEditorProps = {
 };
 
 export function CanvasImageCropEditor({ imageUrl, imageDimensions, onCancel, onConfirm }: CanvasImageCropEditorProps) {
-    const frameRef = useRef<HTMLDivElement>(null);
+    const frameRef = useInlineImageControls();
     const [crop, setCrop] = useState<CanvasImageCropRect>(defaultCrop);
     const [isSubmitting, setIsSubmitting] = useState(false);
 

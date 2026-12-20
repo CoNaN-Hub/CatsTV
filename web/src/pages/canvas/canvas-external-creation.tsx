@@ -1,24 +1,27 @@
 import { Button, Checkbox, Input, Tabs } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { nativeCreationStage } from "@/lib/canvas/canvas-node-task-state";
 import { createClientId } from "@/lib/client-id";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { ApiError } from "@/services/api/request";
 import {
-    confirmLocalCreation, stopLocalCreation, getLocalCreation, retrieveLocalCreation, submitLocalCreation,
+    canReadLocalReceipt, canRecoverLocalCreation, confirmLocalCreation, stopLocalCreation, getLocalCreation, localCreationReadDelay, localCreationReadRetry, retrieveLocalCreation, submitLocalCreation,
     type LocalCreationJob, type LocalCreationKind, type LocalCreationOptions, type LocalCreationProvider,
 } from "@/services/api/local-creation";
 import type { CanvasWebProvider } from "./canvas-web-provider-handoff";
 import type { CanvasCreationSettings } from "@/types/canvas";
-import { localCreationConnected, localCreationModelLabel, localCreationModels, externalProviderLabel, flowTemplateProjectUrl, geminiFlowShotExplorer, isLocalMediaCLI, type ExternalCreationProvider } from "@/lib/creation-channels";
+import { browserCreationCatalogDetail, disconnectedCatalogDetail, localCreationConnected, localCreationModelLabel, localCreationModels, externalProviderLabel, flowTemplateProjectUrl, geminiFlowShotExplorer, isLocalMediaCLI, type ExternalCreationProvider } from "@/lib/creation-channels";
 import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
-import { ChannelModelOptions } from "./canvas-native-generation-settings";
-import { CanvasDreaminaGenerationOptions } from "./canvas-dreamina-generation-options";
+import { NativeGenerationCost } from "./native-generation-cost";
+import { NativeModelForm } from "./canvas-native-generation-settings";
+import { changeImagePromptOption, imagePromptOptions } from "@/lib/canvas/image-prompt-ratio";
+import { settingsForNativeModel, useNativeModelSettings } from "./use-native-model-settings";
 import "./canvas-external-creation.css";
 
 export type { ExternalCreationProvider } from "@/lib/creation-channels";
 const providers = Object.keys(externalProviderLabel) as ExternalCreationProvider[];
-const kinds = { antigravity: ["text"], codex: ["text", "image"], dreamina: ["image", "video"], lovart: ["image", "video"], libtv: ["image", "video", "audio"],
+const kinds = { antigravity: ["text"], codex: ["text", "image"], dreamina: ["image", "video"], pippit: ["image", "video"], lovart: ["image", "video"], libtv: ["image", "video", "audio"],
     "google-flow": ["video", "image", "audio"], "gemini-web": ["text", "image", "video"] } as const;
 const kindLabel = { text: "文字", image: "图片", video: "视频", audio: "音频" };
 const pending = (job?: LocalCreationJob) => job?.state === "pending" || job?.state === "running";
@@ -72,7 +75,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     const key = `local-creation:${canvasId}:${sessionId}:${provider}`;
     const [options, setOptions] = useState(() => cli && target ? readOptions(`${key}:options:${target.kind}`, provider, target.kind) : readOptions(`${key}:options`, provider));
     const [draft, setDraft] = useState(prompt);
-    const statusQuery = useLocalCreationStatus(provider);
+    const statusQuery = useLocalCreationStatus(provider, true, true);
     const status = statusQuery.data;
     const flowAudio = provider === "google-flow" && options.kind === "audio";
     const connected = localCreationConnected(status, provider, options.kind);
@@ -81,6 +84,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         ((provider === "google-flow" && options.kind === "image") || (provider === "gemini-web" && options.kind === "text")));
     const checking = statusQuery.isFetching;
     const [job, setJob] = useState<LocalCreationJob>();
+    const lastWait = useRef<{ id: string; started: number } | undefined>(undefined);
     const [jobId, setJobId] = useState(() => scopedLocalStorage.getItem(`${key}:job`) || "");
     const [jobTarget, setJobTarget] = useState(() => scopedLocalStorage.getItem(`${key}:target`) || "");
     const [createNewNode, setCreateNewNode] = useState(false);
@@ -93,10 +97,15 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     const [submitRetry, setSubmitRetry] = useState(false);
     const [polling, setPolling] = useState(true);
     const models = localCreationModels(status, options.kind);
-    const selectedModel = options.model && models?.includes(options.model) ? options.model : provider === "libtv" ? models?.[0] || "" : "";
+    // A partial refresh must never silently route a saved choice to another model.
+    const selectedModel = options.model || (connected && provider === "libtv" ? models[0] || "" : "");
+    const catalogWarning = status && !connected && models.length > 0 ? disconnectedCatalogDetail(provider, status) : undefined;
+    const aspect = imagePromptOptions(status, options.kind, selectedModel, draft);
+    const modelMissing = Boolean(selectedModel && !models.includes(selectedModel));
     const flowTemplate = provider === "gemini-web" && options.kind === "image" && selectedModel === geminiFlowShotExplorer;
     const referenceNodeId = flowTemplate && target?.hasReferenceImage ? target.id : undefined;
-    const canRecover = flowTemplate ? status?.mediaRecovery && job?.state === "failed" && job.settings?.model === geminiFlowShotExplorer : generalRecovery;
+    const canRecover = flowTemplate ? status?.mediaRecovery && (job?.state === "failed" || job?.state === "interrupted") &&
+        job.settings?.model === geminiFlowShotExplorer : generalRecovery;
     const templateProject = flowTemplateProjectUrl(job?.settings);
     const canTarget = cli && onSubmitToNode && target?.kind === options.kind;
     const firstFrame = provider === "lovart" && options.kind === "video" ? target?.lovartFirstFrame : undefined;
@@ -116,20 +125,64 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         scopedLocalStorage.setItem(`${key}:options:${next.kind}`, JSON.stringify(next));
     };
 
+    const audioTools = status?.audioTools?.[selectedModel] ?? [];
+    const control = useNativeModelSettings({
+        provider, kind: options.kind, enabled: connected, settings: { ...options, model: selectedModel || undefined }, flags: aspect,
+        hasFirstFrame: Boolean(includeFirstFrame && firstFrame),
+        allowVoice: provider === "libtv" && options.kind === "audio" && (!audioTools.length || audioTools.includes("speech")),
+        onPromptOptionChange: (key, value) => setDraft(changeImagePromptOption(draft, key, value)),
+        onChange: next => persistOptions({ ...next, kind: options.kind }),
+    });
+    const needsVoice = control.voiceInput && audioTools.includes("speech") && !audioTools.includes("music") && !options.voice?.trim();
+    const invalidSettings = Boolean(control.error || control.loading || needsVoice || (provider === "libtv" && !selectedModel) ||
+        (provider === "pippit" && (!selectedModel || modelMissing || control.unavailable)));
+
+    const refreshBalance = useEffectEvent(() => statusQuery.refetch());
+    const missingBrowserReceipt = (failure: unknown) => {
+        if (!browser || !(failure instanceof ApiError && failure.status === 404)) return false;
+        scopedLocalStorage.removeItem(`${key}:job`);
+        setJob(undefined);
+        setJobId("");
+        setSubmitRetry(false);
+        setError("找不到原网页任务，已停止取回，未重新提交。");
+        return true;
+    };
+    const restoreDelivery = useEffectEvent((next: LocalCreationJob) => {
+        if (autoDeliver && !jobTarget && !isDelivered?.(next.id) && (pending(next) || next.state === "completed")) {
+            onAutoDeliverJob(next.id);
+        }
+    });
     useEffect(() => {
         if (!jobId || !polling || busy || (job && job.id === jobId && !pending(job))) return;
         const controller = new AbortController();
+        let failures = 0;
         const read = async () => {
             try {
-                const next = await getLocalCreation(canvasId, jobId, controller.signal);
+                const wait = job?.id === jobId && job.state === "running";
+                const started = Date.now();
+                let next = await getLocalCreation(canvasId, jobId, controller.signal, wait);
                 if (controller.signal.aborted) return;
-                setJob(next);
-                setError("");
-                if (next.state === "pending" && !autoDeliver && !jobTarget) {
-                    await retrieveLocalCreation(canvasId, jobId);
+                if (next.id !== jobId || next.provider !== provider) throw new Error("返回的任务与当前渠道不匹配。");
+                lastWait.current = wait ? { id: jobId, started } : undefined;
+                if (canReadLocalReceipt(next) && !autoDeliver && !jobTarget) {
+                    next = await retrieveLocalCreation(canvasId, jobId, controller.signal);
+                    if (controller.signal.aborted) return;
+                    lastWait.current = undefined;
                 }
+                if (!job && next.id === jobId && next.provider === provider) restoreDelivery(next);
+                if (!jobTarget && cli && (next.state === "completed" || next.state === "failed")) void refreshBalance();
+                setJob(next);
+                setSubmitRetry(false);
+                setError("");
             } catch (failure) {
                 if (controller.signal.aborted) return;
+                const retry = localCreationReadRetry(failure, ++failures);
+                if (retry) {
+                    setError(retry.detail);
+                    timer = window.setTimeout(() => void read(), retry.delay);
+                    return;
+                }
+                if (missingBrowserReceipt(failure)) return;
                 if (!jobTarget && failure instanceof ApiError && failure.status === 404) {
                     setSubmitRetry(true);
                 }
@@ -137,16 +190,25 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
                 setError(jobTarget ? "暂时无法读取原任务。请回原节点核对任务状态。" : "暂时无法读取原任务。可以刷新状态或重试同一次提交。");
             }
         };
-        const timer = window.setTimeout(() => void read(), job ? 4000 : 0);
+        const previous = lastWait.current;
+        const delay = job?.id === jobId ? localCreationReadDelay(job, previous?.id === jobId ? previous.started : undefined) : 0;
+        let timer = window.setTimeout(() => void read(), delay);
         return () => { controller.abort(); window.clearTimeout(timer); };
-    }, [autoDeliver, busy, canvasId, job, jobId, jobTarget, polling]);
+    }, [autoDeliver, busy, canvasId, cli, job, jobId, jobTarget, polling, provider]);
 
     const submit = async (retrieveExisting = false) => {
         if (admission.current || !connected || !draft.trim() || awaiting || (flowTemplate && !referenceNodeId) ||
-            (provider === "libtv" && !selectedModel) || (retrieveExisting && !canRecover)) return;
+            (retrieveExisting ? !canRecover : invalidSettings)) return;
         admission.current = true;
         const id = submitRetry && jobId ? jobId : createClientId();
         const destination = canTarget && !createNewNode && !retrieveExisting && !submitRetry ? target.id : "";
+        // A retry has its own receipt. Keep the original identity even across a page reload.
+        const originalKey = `${key}:original`;
+        const originalJobId = !retrieveExisting ? undefined : submitRetry ? scopedLocalStorage.getItem(originalKey) || undefined
+            : job && job.id === jobId && job.provider === provider && job.kind === options.kind && job.prompt?.trim() === draft.trim()
+                ? job.id : undefined;
+        if (originalJobId) scopedLocalStorage.setItem(originalKey, originalJobId);
+        else scopedLocalStorage.removeItem(originalKey);
         scopedLocalStorage.setItem(`${key}:job`, id);
         scopedLocalStorage.setItem(`${key}:target`, destination);
         scopedLocalStorage.setItem(`${key}:existing-video`, String(retrieveExisting));
@@ -156,9 +218,9 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         setBusy(true);
         setError("");
         try {
-            const request = retrieveExisting ? { kind: options.kind, ...(options.kind === "video" && provider === "google-flow" ? { existingVideo: true } : { existingMedia: true }),
+            const request = retrieveExisting ? { kind: options.kind, originalJobId, ...(options.kind === "video" && provider === "google-flow" ? { existingVideo: true } : { existingMedia: true }),
                 ...(flowTemplate ? { model: selectedModel, referenceNodeId } : {}), prompt: draft } : {
-                ...options, model: selectedModel || undefined, ratio: provider === "gemini-web" ? undefined : options.ratio, prompt: draft,
+                ...control.settings, kind: options.kind, prompt: draft,
                 firstFrame: includeFirstFrame ? firstFrame : undefined,
                 referenceNodeId,
             };
@@ -179,7 +241,27 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
             setImported(false);
             setSubmitRetry(false);
             setPolling(true);
-        } catch {
+        } catch (failure) {
+            setJob(undefined);
+            const retry = localCreationReadRetry(failure);
+            if (retry) {
+                setSubmitRetry(false);
+                setPolling(true);
+                setError(retry.detail);
+                if (autoDeliver && !destination) onAutoDeliverJob(id);
+                return;
+            }
+            if (browser && failure instanceof ApiError && (failure.status === 400 || failure.status === 404)) {
+                if (job) scopedLocalStorage.setItem(`${key}:job`, job.id);
+                else scopedLocalStorage.removeItem(`${key}:job`);
+                scopedLocalStorage.setItem(`${key}:existing-video`, String(existingVideo));
+                setExistingVideo(existingVideo);
+                setJob(job);
+                setJobId(job?.id || "");
+                setSubmitRetry(false);
+                setError(failure.message);
+                return;
+            }
             setPolling(false);
             setSubmitRetry(!destination);
             setError(destination ? "提交结果暂未确认。请回原节点核对任务状态。" : "提交结果暂未确认，请先刷新状态。重试会沿用本次提交编号。");
@@ -196,16 +278,17 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
         setError("");
         try {
             const found = await getLocalCreation(canvasId, jobId);
-            const canResume = (found.state === "failed" && (found.providerJobId || found.canRetryMedia)) ||
-                (found.state === "awaiting_confirmation" && found.providerJobId);
-            const next = !jobTarget && canResume ? await retrieveLocalCreation(canvasId, jobId) : found;
+            if (found.provider !== provider) throw new Error("原任务与当前渠道不匹配。");
+            const next = !jobTarget && canRecoverLocalCreation(found) ? await retrieveLocalCreation(canvasId, jobId) : found;
+            if (next.provider !== provider || next.kind !== found.kind) throw new Error("返回的结果与原任务不匹配。");
             setJob(next);
             if (autoDeliver && !jobTarget) onAutoDeliverJob(jobId);
             setSubmitRetry(false);
             setPolling(true);
         } catch (failure) {
+            if (missingBrowserReceipt(failure)) return;
             setSubmitRetry(!jobTarget && failure instanceof ApiError && failure.status === 404);
-            setError("暂时无法查到原任务，请稍后再试。");
+            setError(failure instanceof Error ? failure.message : "暂时无法查到原任务，请稍后再试。");
         } finally {
             admission.current = false;
             setBusy(false);
@@ -221,8 +304,14 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
             setJob(await confirmLocalCreation(canvasId, job.id, job.confirmationCredits));
             if (!jobTarget) onAutoDeliverJob(job.id);
             setPolling(true);
-        } catch {
-            setError("暂时无法确认费用，请刷新任务状态后再试。");
+        } catch (failure) {
+            const retry = localCreationReadRetry(failure);
+            if (retry) {
+                setJob(undefined);
+                setPolling(true);
+                if (!jobTarget) onAutoDeliverJob(job.id);
+            }
+            setError(retry?.detail ?? "暂时无法确认费用，请刷新任务状态后再试。");
         } finally {
             admission.current = false;
             setBusy(false);
@@ -249,7 +338,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
     return <div className="canvas-external-creation">
         {!embedded && <div className="canvas-external-status">
             <div><strong>{externalProviderLabel[provider]}</strong>
-                <p role="status">{checking ? "正在检测本机渠道…" : flowAudio ? (connected ? "Flow Music 已连接。" : "请在浏览器扩展中允许自动打开 Flow Music，并确认 Chrome 已登录。") : status?.detail || "请在官方工具完成登录。"}</p>
+                <p role="status">{statusQuery.isError ? "无法刷新渠道状态，请重试。" : checking && !status ? "正在检测本机渠道…" : flowAudio ? (connected ? "Flow Music 已连接。" : browserCreationCatalogDetail(provider, options.kind, status)) : status?.detail || "请在官方工具完成登录。"}</p>
             </div>
             <Button loading={checking} onClick={() => void statusQuery.refetch()}>检测连接</Button>
             {!checking && !connected && onOpenProviderSettings && <Button onClick={() => onOpenProviderSettings(provider)}>连接渠道</Button>}
@@ -260,34 +349,32 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
             <label>结果类型<select value={options.kind} onChange={event => selectKind(event.target.value as LocalCreationKind)}>
                 {kinds[provider].map(kind => <option key={kind} value={kind}>{kindLabel[kind]}</option>)}
             </select></label>
-            {Boolean(models?.length) &&
-                <label>模型<select value={selectedModel} onChange={event => persistOptions({ ...options, model: event.target.value, modelParams: undefined, ratio: undefined, resolution: undefined, durationSeconds: undefined })}>
-                    {provider !== "libtv" && <option value="">渠道默认模型</option>}{models.map(model => <option key={model} value={model}>{localCreationModelLabel(model, status)}</option>)}
+            {(modelMissing || models.length > 0) &&
+                <label>模型<select disabled={!connected} value={selectedModel} onChange={event => persistOptions({ kind: options.kind, ...settingsForNativeModel(provider, options.kind, event.target.value, options) })}>
+                    {(!connected || provider !== "libtv") && <option value="">{browser ? "网页当前模型" : "选择模型"}</option>}
+                    {modelMissing && <option value={selectedModel}>{selectedModel}（{checking ? "检测中" : "当前目录未返回"}）</option>}
+                    {models.map(model => <option key={model} value={model}>{localCreationModelLabel(model, status)}</option>)}
                 </select></label>}
-            {provider === "libtv" && options.kind === "audio" && <label>音色 ID<input aria-label="LibTV 音色 ID" maxLength={128}
-                value={options.voice ?? ""} onChange={event => persistOptions({ ...options, voice: event.target.value })} /></label>}
             {firstFrame && <Checkbox checked={includeFirstFrame} onChange={event => setIncludeFirstFrame(event.target.checked)}>
                 使用「{target?.title}」作首帧
             </Checkbox>}
             {flowTemplate && <p>{referenceNodeId ? `参考图 · ${target?.title}` : "请先在画布中选中一张已保存的参考图片。"}</p>}
-            {(provider === "lovart" || provider === "libtv") && (options.kind === "video" || options.kind === "image") &&
-                <ChannelModelOptions kind={options.kind} provider={provider} settings={{ ...options, model: selectedModel }}
-                    onChange={value => persistOptions({ ...options, ...value })} />}
-            {provider === "dreamina" && (options.kind === "image" || options.kind === "video") &&
-                <CanvasDreaminaGenerationOptions kind={options.kind} settings={{ ...options, model: selectedModel }} onChange={value => persistOptions({ ...options, ...value })} />}
-            {options.kind !== "text" && (provider === "codex" || (provider === "google-flow" && options.kind === "video")) && (
-                <label>画幅<select value={options.ratio || ""} onChange={event => persistOptions({ ...options, ratio: event.target.value })}>
-                    <option value="">渠道默认</option>{(browser ? ["16:9", "9:16"] : ["1:1", "16:9", "9:16"]).map(value => <option key={value}>{value}</option>)}
-                </select></label>
-            )}
+            {options.kind !== "text" && <div className="canvas-native-node-selectors">
+                <NativeModelForm control={control} />
+            </div>}
             {canTarget && <label>回填到<select value={createNewNode ? "new" : "target"} onChange={event => setCreateNewNode(event.target.value === "new")}>
                 <option value="target">原节点 · {target.title}</option><option value="new">新建结果节点</option>
             </select></label>}
         </fieldset>
+        {catalogWarning && <p role="status">{catalogWarning}</p>}
+        {control.error && <p role="alert">{control.error}</p>}
+        {needsVoice && <p role="status">请填写 LibTV 官方音色 ID。</p>}
+        <NativeGenerationCost provider={provider} canvasId={canvasId} kind={options.kind} settings={control.settings} run={job} status={status} checkingChannel={statusQuery.isLoading}
+            control={control} hasReference={Boolean(referenceNodeId || (includeFirstFrame && firstFrame))} invalid={Boolean(statusQuery.isError || modelMissing)} />
         <div className="canvas-external-actions">
             <Button type="primary" onClick={() => void submit(submitRetry && existingVideo)} loading={busy}
-                disabled={!connected || !draft.trim() || pending(job) || awaiting || (flowTemplate && !referenceNodeId) ||
-                    (provider === "libtv" && !selectedModel) || Boolean(jobId && !job && !submitRetry) || Boolean(submitRetry && existingVideo && !canRecover)}>
+                disabled={!connected || !draft.trim() || pending(job) || awaiting || (!(submitRetry && existingVideo) && invalidSettings) || (flowTemplate && !referenceNodeId) ||
+                    Boolean(jobId && !job && !submitRetry) || Boolean(submitRetry && existingVideo && !canRecover)}>
                 {submitRetry ? (existingVideo ? "重试取回已有结果" : "重试本次提交") : "提交到渠道"}
             </Button>
             {canRecover && !submitRetry &&
@@ -298,8 +385,7 @@ function LocalCreationPane({ canvasId, canvasTitle, sessionId, provider, prompt,
             </Button>}
         </div>
         {job && <section className="canvas-external-result">
-            <strong>{job.state === "running" ? (existingVideo ? "正在取回已有结果" : "渠道正在执行")
-                : job.state === "pending" ? "已受理，等待渠道交付"
+            <strong>{pending(job) ? (existingVideo ? "正在取回已有结果" : nativeCreationStage(job))
                     : job.state === "completed" ? (autoDeliver ? (isDelivered?.(job.id) ? (jobTarget ? "已回填原节点" : "已添加到画布") : "结果已返回，正在同步画布") : "结果可导入")
                         : awaiting ? "Lovart 等待确认费用" : "任务需要处理"}</strong>
             {job.state === "running" && <Button onClick={() => {

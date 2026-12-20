@@ -7,7 +7,7 @@ import {
     readAtelierGeneration,
     submitAtelierGeneration,
     type AtelierGenerationRequest,
-} from "../atelier-ai/bridge";
+} from "@/services/tool-generation/bridge";
 import type { ToolRelay } from "./frame";
 
 function generationMode(value: unknown) {

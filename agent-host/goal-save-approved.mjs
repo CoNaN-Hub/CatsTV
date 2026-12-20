@@ -1,12 +1,13 @@
+import { saveInstructions } from './creative-intent.mjs';
 import { approvedGoalTask, completeGoalScriptRows, goalTaskBindings, parseScriptGoalDraft, pendingCanvasDeliveries,
   verifyDelivery, GOAL_DELIVERY_TOOL, GOAL_SCRIPT_SAVE_TOOL } from './goal-delivery.mjs';
 
 // Explicit version binding requires synchronous task receipts for later edits.
 export function versionedDraft(input) {
-  if (input?.agentMode !== 'super' || input.goalNodeScope || input.goalAdjustment || input.goalSummaryId || input.nativeMedia) return false;
-  if (input.goalRevision?.editedNode || input.goalRevision?.scope === 'task' || /(?:生成|制作)(?:图片|视频|音频|成片)/u.test(input.userText || '')) return false;
-  const text = input.userText || '';
-  if (/(?:不要|不必|暂不|无需|禁止|先别|不[可得]|别|不能|不允许|仅讨论|只讨论)/u.test(text)) return false;
+  if (input?.agentMode !== 'super' || input.goalNodeScope || input.goalAdjustment || input.goalSummaryId ||
+      input.creativeReview || input.continuationId || input.goalRevision?.editedNode || input.goalRevision?.scope === 'task') return false;
+  const text = saveInstructions(input.userText);
+  if (/(?:生成|制作)(?:图片|视频|音频|成片)|(?:只|仅)讨论|(?:等|待|确认后|点头后|通过后|批准后)[^。；\n]{0,32}(?:写回|写入|更新|保存|绑定)|(?:不要|不必|暂不|无需|禁止|先别|不[可得]|别|不能|不允许|先不|勿)[^，,。；\n]{0,12}(?:保存|写入|写回|修改|更新|绑定|关联|动.{0,3}画布)|[?？]/u.test(text)) return false;
   return input.goalRevision ? /(?:更新|修改|沿用|写回).{0,10}原节点/u.test(text)
     : /(?:保存|写入|写回).{0,10}画布.{0,10}(?:绑定|关联).{0,12}(?:稿次|审核版本|已审版本)/u.test(text);
 }

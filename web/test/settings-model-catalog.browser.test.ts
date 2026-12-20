@@ -39,8 +39,12 @@ beforeAll(async () => {
         if (path.startsWith("/api/assistant/local-creation/providers/")) {
             const provider = path.split("/").at(-1);
             if (provider === "video-options") return Response.json({ code: 0, data: path.includes("/lovart/")
-                ? { ratios: ["16:9"], resolutions: ["4k"], durations: [5, 10] }
-                : { ratios: ["9:16"], resolutions: ["720p"], durations: [4, 6] } });
+                ? { ratios: ["16:9"], resolutions: ["4k"], durations: [5, 10], defaults: { ratio: "16:9", resolution: "4k", durationSeconds: 5 } }
+                : path.includes("/libtv/") ? { voiceInput: false, extra: [
+                    { key: "speed", label: "语速", default: "1", range: { min: 0.5, max: 2, step: 0.1 }, values: [] },
+                    { key: "language", label: "语言", default: "auto", values: ["auto", "zh"] },
+                ] }
+                : { ratios: ["9:16"], resolutions: ["720p"], durations: [4, 6], defaults: { ratio: "9:16", resolution: "720p", durationSeconds: 4 } } });
             if (provider === "lovart" || provider === "dreamina") return Response.json({ code: 0, data: {
                 ...(provider === "lovart" ? { audioModels: ["mureka/song", "seed"], audioTools: { "mureka/song": ["music"], seed: ["soundEffect"] } } : {}),
                 connected: true, videoModels: ["shared-video"], imageModels: ["shared-image"],
@@ -179,11 +183,11 @@ test("external media defaults keep the chosen channel per kind after reload and 
         };
         await select("image", "Gemini 网页");
         await select("video", "即梦 CLI");
-        await page.getByRole("button", { name: "高级设置：渠道默认" }).click();
+        await page.getByRole("button", { name: "高级设置：9:16 · 720p · 4 秒" }).click();
         await page.getByLabel("即梦视频时长").selectOption("6");
         await page.keyboard.press("Escape");
         await select("video", "Lovart");
-        await page.getByRole("button", { name: "高级设置：渠道默认" }).click();
+        await page.getByRole("button", { name: "高级设置：16:9 · 4k · 5 秒" }).click();
         await page.getByLabel("时长（秒）").selectOption("10");
         await page.getByLabel("画幅", { exact:true }).selectOption("16:9");
         await page.getByLabel("分辨率", { exact:true }).selectOption("4k");
@@ -197,13 +201,17 @@ test("external media defaults keep the chosen channel per kind after reload and 
         expect(await catalog.getByRole("button", { name: "设为默认" }).count()).toBe(0);
         await select("soundEffect", "LibTV");
         await select("speech", "LibTV");
+        await page.getByRole("button", { name: /高级设置：语速 1/ }).click();
+        await page.getByLabel("语速", { exact: true }).fill("1.2");
+        await page.getByLabel("语言", { exact: true }).selectOption("zh");
+        await page.keyboard.press("Escape");
         await page.reload();
         const defaults = async () => JSON.parse(await page.getByLabel("对话默认值").innerText());
         expect(await defaults()).toEqual({
             image: { model: "local-gemini-web::Nano Banana 3" },
             video: { model: "local-lovart::shared-video", durationSeconds: 10, resolution: "4k", size: "16:9" },
             music: { model: "local-google-flow::Lyria" },
-            speech: { model: "local-libtv::Seed Audio 1.5" },
+            speech: { model: "local-libtv::Seed Audio 1.5", modelParams: { speed: "1.2", language: "zh" } },
             soundEffect: { model: "local-libtv::Seed Audio 1.5" },
         });
         await page.getByRole("button", { name: "video", exact: true }).click();

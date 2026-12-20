@@ -10,6 +10,30 @@ const fixture = (count = 23) => ({ result: { canvasId: 'canvas', canvas: {
 } } });
 
 describe('bounded authenticated canvas read view', () => {
+  test('credentials are redacted even when reading an exact field or crossing a text pagination boundary', () => {
+    const data = fixture(1);
+    const node = data.result.canvas.nodes[0];
+    node.title = '演示 apiKey=fixture-private';
+    node.metadata.provider = { headers: { Authorization: 'fixture-private', 'x-goog-api-key': 'fixture-private' },
+      apiKey: 'fixture-private', apiToken: 'fixture-private', credentials: { value: 'fixture-private' } };
+    node.metadata.prompt = '长'.repeat(7995) + 'Bearer fixture-private\n主角在船上';
+    node.metadata.url = 'https://example.invalid/ref?signature=fixture-private';
+    const original = structuredClone(data);
+    for (const request of [{}, { nodeId: 'node-0' }, { nodeId: 'node-0', fieldPath: '/metadata' },
+      { nodeId: 'node-0', fieldPath: '/metadata/provider/headers/Authorization' },
+      { nodeId: 'node-0', fieldPath: '/metadata/provider/headers/x-goog-api-key' },
+      { nodeId: 'node-0', fieldPath: '/metadata/provider/apiToken' },
+      { nodeId: 'node-0', fieldPath: '/metadata/provider/credentials/value' },
+      { section: 'canvas', fieldPath: '/nodes/0/metadata/provider/apiKey' },
+      { nodeId: 'node-0', fieldPath: '/metadata/prompt', textOffset: 8000 },
+      { nodeId: 'node-0', fieldPath: '/metadata/url' }]) {
+      const { result } = canvasReadView(data, request);
+      expect(JSON.stringify(result)).not.toContain('fixture-private');
+      expect(result.readView.complete).toBe(false);
+      expect(result.readView.redactedFields).toBeGreaterThan(0);
+    }
+    expect(data).toEqual(original);
+  });
   test('one oversized record stays discoverable and every original small field can be read', () => {
     const data = fixture(2);
     data.result.canvas.nodes[0].metadata = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`field-${i}`, 'x'.repeat(1900)]));

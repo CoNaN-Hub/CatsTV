@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { NativeRunCredits } from "@/pages/canvas/native-generation-cost";
 import { getLocalCreation } from "@/services/api/local-creation";
 import { useContext, useState, type SyntheticEvent } from "react";
 import { ChevronRight, Copy, X } from "lucide-react";
@@ -119,6 +120,12 @@ export function ResultSettings({ node, close, readOnly, recall }: { node: Canvas
                 </div>
             )}
             {!!prompt && <p>{prompt}</p>}
+            {canvasId && runId && external?.provider === "pippit" && (
+                <div className="result-pair">
+                    <span>小云雀账单</span>
+                    <NativeRunCredits canvasId={canvasId} id={runId} />
+                </div>
+            )}
             {details.map(([k, v]) => (
                 <div className="result-pair" key={k}>
                     <span>{k}</span>

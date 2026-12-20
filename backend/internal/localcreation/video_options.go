@@ -4,86 +4,101 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-type VideoFields struct {
-	Extra       []modelField `json:"extra,omitempty"`
-	Ratios      []string     `json:"ratios"`
-	Resolutions []string     `json:"resolutions"`
-	Durations   []int        `json:"durations"`
+type modelDefaults struct {
+	Ratio           string `json:"ratio,omitempty"`
+	Resolution      string `json:"resolution,omitempty"`
+	DurationSeconds int    `json:"durationSeconds,omitempty"`
+	DurationAuto    bool   `json:"durationAuto,omitempty"`
 }
 
+type VideoFields struct {
+	MaxImages   int                                       `json:"maxImages,omitempty"`
+	LoopRatios  []string                                  `json:"loopRatios,omitempty"`
+	LoopFrames  bool                                      `json:"loopFrames,omitempty"`
+	VoiceInput  *bool                                     `json:"voiceInput,omitempty"`
+	Extra       []modelField                              `json:"extra,omitempty"`
+	Ratios      []string                                  `json:"ratios"`
+	Resolutions []string                                  `json:"resolutions"`
+	Durations   []int                                     `json:"durations"`
+	Defaults    modelDefaults                             `json:"defaults"`
+	Limits      map[string]map[string]map[string][]string `json:"limits,omitempty"`
+}
+
+// LibTV sometimes exposes its only ratio selector as ratio_auto. Keep the
+// same precedence for the UI and the wire keys when both are present.
+var aspectRatioKeys = []string{"aspect_ratio", "ratio", "aspectRatio", "ratio_auto"}
+
 func videoFields(properties map[string]json.RawMessage) VideoFields {
-	type spec struct {
-		Enum                         []any
-		Minimum, Maximum, MultipleOf int
-		Min, Max, Step               int
-	}
-	field := func(keys ...string) spec {
+	field := func(keys ...string) optionSpec {
 		for _, key := range keys {
-			var v spec
-			if json.Unmarshal(properties[key], &v) == nil {
-				// LibTV CLI wraps some options in {value, displayName}.
-				for i, item := range v.Enum {
-					if obj, ok := item.(map[string]any); ok {
-						v.Enum[i] = obj["value"]
-					}
-				}
-				return v
+			if raw, ok := properties[key]; ok {
+				return readOption(raw)
 			}
 		}
-		return spec{}
+		return optionSpec{}
 	}
-	stringsOf := func(v spec) []string {
-		var values []string
-		for _, item := range v.Enum {
-			if s, ok := item.(string); ok && s != "" && len(s) <= 20 {
-				values = append(values, s)
-			}
-		}
-		return values
-	}
-	result := VideoFields{Ratios: stringsOf(field("aspect_ratio", "ratio", "aspectRatio")), Resolutions: stringsOf(field("resolution", "quality"))}
+	ratio := field(aspectRatioKeys...)
+	resolution := field("resolution", "quality")
 	d := field("duration", "duration_seconds", "durationSeconds")
+	result := VideoFields{Ratios: ratio.strings(), Resolutions: resolution.strings()}
+	result.Defaults.Ratio = ratio.choiceDefault(result.Ratios)
+	result.Defaults.Resolution = resolution.choiceDefault(result.Resolutions)
 	for _, item := range d.Enum {
-		var seconds int
-		switch n := item.(type) {
-		case float64:
-			if n != float64(int(n)) {
-				continue
-			}
-			seconds = int(n)
-		case string:
-			seconds, _ = strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(n), "s"))
-		}
-		if seconds > 0 && seconds <= 60 {
+		seconds := durationValue(item)
+		if seconds > 0 && seconds <= 60 && !slices.Contains(result.Durations, seconds) {
 			result.Durations = append(result.Durations, seconds)
 		}
 	}
 	if len(d.Enum) == 0 {
-		if d.Max > 0 {
-			for i := max(1, d.Min); i <= min(60, d.Max); i++ {
-				if (i-d.Min)%max(1, d.Step) == 0 {
-					result.Durations = append(result.Durations, i)
-				}
-			}
-			return result
-		}
-		for i := max(1, d.Minimum); i <= min(60, d.Maximum); i++ {
-			if i%max(1, d.MultipleOf) == 0 {
+		for i := 1; i <= 60; i++ {
+			if d.allowsDuration(i) {
 				result.Durations = append(result.Durations, i)
 			}
 		}
 	}
+	if seconds := durationValue(d.Default); slices.Contains(result.Durations, seconds) {
+		result.Defaults.DurationSeconds = seconds
+	} else if seconds == -1 {
+		result.Defaults.DurationAuto = true
+	}
 	return result
+}
+
+func durationValue(item any) int {
+	text, _ := choiceText(item)
+	v, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(text), "s"))
+	return v
+}
+
+func (s optionSpec) allowsDuration(n int) bool {
+	if s.Max == nil || !s.within(float64(n)) {
+		return false
+	}
+	if len(s.AnyOf) == 0 {
+		return true
+	}
+	for _, r := range s.AnyOf {
+		if len(r.Enum) > 0 {
+			if slices.ContainsFunc(r.Enum, func(v any) bool { return durationValue(v) == n }) {
+				return true
+			}
+		} else if (r.Minimum != nil || r.Maximum != nil) && (r.Minimum == nil || float64(n) >= *r.Minimum) && (r.Maximum == nil || float64(n) <= *r.Maximum) {
+			return true
+		}
+	}
+	return false
 }
 
 // Read only the selected model. Fetching every schema during connection checks
 // would make catalog availability depend on the slowest model.
 func (p *MediaProviders) ModelOptions(ctx context.Context, provider, owner, name, kind string) (VideoFields, error) {
-	if (kind != "image" && kind != "video") || (provider != "dreamina" && strings.TrimSpace(name) == "") || len(name) > 100 {
+	edit := kind == "image-edit" && provider == "dreamina"
+	if (!edit && kind != "image" && kind != "video" && !(kind == "audio" && provider == "libtv")) || (provider != "dreamina" && strings.TrimSpace(name) == "") || len(name) > 100 {
 		return VideoFields{}, ErrInvalidRequest
 	}
 	var model struct {
@@ -91,14 +106,24 @@ func (p *MediaProviders) ModelOptions(ctx context.Context, provider, owner, name
 		Modality string
 	}
 	switch provider {
+	case "pippit":
+		options, err := describePippit(ctx, name, kind)
+		return options.VideoFields, err
 	case "dreamina":
 		binary, err := findDreamina()
 		if err != nil {
 			return VideoFields{}, err
 		}
-		help, err := dreaminaHelp(ctx, binary, "text2"+kind)
+		command := "text2" + kind
+		if edit {
+			command = "image2image"
+		}
+		help, err := dreaminaHelp(ctx, binary, command)
 		if err != nil {
 			return VideoFields{}, err
+		}
+		if edit && (!strings.Contains(help, "--images") || !slices.Contains(dreaminaModels(help), name)) {
+			return VideoFields{}, ErrInvalidRequest
 		}
 		return dreaminaFields(help, name), nil
 	case "lovart":
@@ -117,7 +142,7 @@ func (p *MediaProviders) ModelOptions(ctx context.Context, provider, owner, name
 			defer s.close()
 			contract, err := libTVModelContract(ctx, s, server, name)
 			if err == nil {
-				return videoFields(contract.Schemas), nil
+				return libTVFields(contract.Schemas, kind), nil
 			}
 		}
 		cli, err := findLibTV(os.TempDir())
@@ -136,17 +161,12 @@ func (p *MediaProviders) ModelOptions(ctx context.Context, provider, owner, name
 				if model.Modality != kind {
 					return VideoFields{}, ErrInvalidRequest
 				}
-				return videoFields(model.Schema.Properties), nil
+				return libTVFields(model.Schema.Properties, kind), nil
 			}
 		}
 		return VideoFields{}, ErrInvalidRequest
 	default:
 		return VideoFields{}, ErrInvalidRequest
 	}
-	fields := videoFields(model.Schema.Properties)
-	fields.Extra = model.Schema.options(name)
-	if model.Schema.Properties["resolution"] == nil {
-		fields.Resolutions = nil
-	}
-	return fields, nil
+	return model.Schema.fields(name), nil
 }

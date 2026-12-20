@@ -211,7 +211,7 @@ class MirrorTest(unittest.TestCase):
                     "state": "uploaded",
                     "size": 64,
                     "digest": "sha256:" + "c" * 64,
-                    "browser_download_url": f"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v2/{name}",
+                    "browser_download_url": f"https://github.com/xiongrubing335100-beep/CatsTV/releases/download/depth-runtime-v2/{name}",
                 }
                 for name in depth_names
             ],
@@ -226,7 +226,7 @@ class MirrorTest(unittest.TestCase):
                 "state": "uploaded",
                 "size": cnb.DEPTH_MODEL_SIZE,
                 "digest": None,
-                "browser_download_url": f"https://github.com/glanderness/BeefTV/releases/download/v1.5.5/{cnb.DEPTH_MODEL_NAME}",
+                "browser_download_url": f"https://github.com/xiongrubing335100-beep/CatsTV/releases/download/v1.5.5/{cnb.DEPTH_MODEL_NAME}",
             }],
         }
         expected = cnb.expected_depth_assets(depth_release, model_release)
@@ -255,7 +255,10 @@ class MirrorTest(unittest.TestCase):
             verify_zips=lambda ver, items: verified_items.extend((ver, len(items))),
         )
         self.assertEqual(verified_items, ["depth-runtime-v2", 6])
-        #Tampered model digest or size must fail closed
+        foreign = {**model_release["assets"][0], "browser_download_url": f"https://github.com/other/project/releases/download/v1.5.5/{cnb.DEPTH_MODEL_NAME}"}
+        with self.assertRaisesRegex(RuntimeError, "Invalid official depth asset metadata"):
+            cnb.expected_depth_assets(depth_release, {**model_release, "assets": [foreign]})
+        # Tampered model digest or size must fail closed
         bad_model = {**model_release, "assets": [{**model_release["assets"][0], "size": 999}]}
         with self.assertRaisesRegex(RuntimeError, "Invalid official depth model size"):
             cnb.expected_depth_assets(depth_release, bad_model)

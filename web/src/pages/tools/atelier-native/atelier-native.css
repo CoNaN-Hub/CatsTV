@@ -248,6 +248,14 @@
 .atelier-character-parts { grid-area: parts; }
 .atelier-character-parts .atelier-native-layers { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 
+.atelier-artwork-stack {
+    position: relative;
+    overflow: hidden;
+    background: repeating-conic-gradient(var(--user-surface-muted) 0 25%, var(--user-surface) 0 50%) 0 0 / 24px 24px;
+}
+.atelier-artwork .atelier-native-panel .ant-select { width: 100%; min-width: 0; }
+.atelier-artwork .atelier-native-layer-row button { overflow-wrap: anywhere; }
+
 .atelier-psd-editor {
     grid-template-columns: minmax(175px, 244px) minmax(290px, 1fr);
     grid-template-areas: "tree stage" "tree replace";

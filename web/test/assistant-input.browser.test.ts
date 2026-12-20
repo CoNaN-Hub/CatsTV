@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { chromium, type Browser, type Page } from "playwright";
 import { readZip } from "../src/lib/zip";
 import { buildAssistantBrowserHarness } from "./helpers/build-assistant-browser-harness";
+import { checkParallelImages } from "./helpers/check-parallel-images";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let scratch: string;
@@ -63,9 +64,11 @@ beforeAll(async () => {
         if (pathname === "/harness.css") return new Response(css, { headers: { "content-type": "text/css" } });
         const image = images.get(pathname);
         if (image) return new Response(image, { headers: { "content-type": image.type } });
+        if (pathname === "/api/agent-clients" && req.method === "GET") return ok({ cli: { available: true }, clients: [], integrations: [] });
         if (pathname === "/api/agent-clients" && req.method === "POST") {
-            externalConnections.push(await req.json());
-            return ok({ client: { id: "external-fixture", kind: "codex", label: "Codex", mode: "read-write" }, setup: { kind: "codex", title: "Codex", command: "catstv connect fixture-only" } });
+            const request = await req.json();
+            externalConnections.push(request);
+            return ok({ client: { id: "external-fixture", kind: "codex", label: "Codex", mode: request.mode }, setup: { kind: "codex", title: "Codex", command: "catstv connect fixture-only" } });
         }
         if (pathname === "/api/resources" && req.method === "POST") {
             uploadKeys.push(req.headers.get("X-Idempotency-Key") || "");
@@ -120,6 +123,14 @@ beforeAll(async () => {
                 }))) } });
         }
         if (pathname.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1800000).toISOString() });
+        if (pathname.endsWith("/providers/pippit/video-options")) return ok({
+            ratios: ["16:9", "9:16"], resolutions: ["1K", "2K"], defaults: { ratio: "16:9", resolution: "1K" },
+            extra: [{ key: "effort", label: "推理强度", values: ["high", "low"], default: "low" }],
+        });
+        if (pathname.endsWith("/providers/dreamina/video-options")) return ok({
+            ratios: ["16:9", "9:16"], resolutions: ["720p", "1080p"], durations: [5, 8], defaults: { ratio: "16:9", durationSeconds: 5 },
+        });
+        if (pathname.endsWith("/providers/libtv/video-options")) return ok({ extra: [{ key: "speed", label: "语速", range: { min: 0.5, max: 2, step: 0.1 }, default: "1" }] });
         if (pathname.endsWith("/assistant/status")) { statusCalls += 1; return ok(statusPayload); }
         if (pathname.endsWith("/assistant/sessions") && req.method === "GET") return ok({ currentSessionId: "s1", sessions: sessionSummaries });
         if (pathname.includes("/assistant/sessions/") && req.method === "DELETE") {
@@ -878,6 +889,68 @@ async function saveAudioPreference(page: Page) {
     await prefs.waitFor({ state: "hidden" });
 }
 
+test("saved native media prefetch only selected models, share audio specs and never block on a slow provider", async () => {
+    const page = await browser.newPage();
+    const chatCount = chats.length;
+    const turnCount = turns.length;
+    let release!: () => void;
+    const slow = new Promise<void>(resolve => { release = resolve; });
+    try {
+        const reads: string[] = [];
+        await page.route("**/providers/*/video-options?*", async route => {
+            const url = new URL(route.request().url());
+            const kind = url.searchParams.get("kind");
+            reads.push(kind + "/" + url.searchParams.get("model"));
+            if (kind === "audio") await slow;
+            return route.fulfill({ json: { code: 0, data: kind === "image" ? { ratios: ["16:9"], defaults: { ratio: "16:9" } } : {
+                ratios: ["16:9", "9:16"], durations: [5], resolutions: ["720p"], defaults: { ratio: "16:9", resolution: "720p", durationSeconds: 5 },
+            } } });
+        });
+        const loaded = page.waitForResponse(r => r.url().includes("/providers/dreamina/video-options"), { timeout: 5000 });
+        await page.goto(new URL("?savedMedia", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        await (await loaded).finished();
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.fill("生成一段5秒的视频，海边灯塔。");
+        const posted = page.waitForResponse(r => r.url().endsWith("/assistant/chat"), { timeout: 4000 });
+        await editor.press("Enter");
+        await posted;
+        expect(reads.sort()).toEqual(["audio/sound", "image/studio/art", "video/movie"]);
+        expect(chats.at(-1)?.generationPreferences).toMatchObject({
+            image: { model: "local-lovart::studio/art", size: "16:9" },
+            video: { model: "local-dreamina::movie", size: "9:16", resolution: "720p", durationSeconds: 5 },
+            music: { model: "local-libtv::sound" }, speech: { model: "local-libtv::sound", voice: "speaker" },
+        });
+    } finally {
+        release();
+        await page.close();
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+    }
+}, 15000);
+
+test("an existing 2K conversation loads omitted defaults without reopening preferences", async () => {
+    const page = await browser.newPage();
+    const chatCount = chats.length;
+    const turnCount = turns.length;
+    try {
+        const loaded = page.waitForResponse(r => r.url().includes("/providers/pippit/video-options"), { timeout: 4000 });
+        await page.goto(new URL("?savedImage", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        await (await loaded).finished();
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.fill("帮我画一张 16:9 2K 的图片，清晨的海港");
+        const posted = page.waitForResponse(r => r.url().endsWith("/assistant/chat"));
+        await editor.press("Enter");
+        await posted;
+        expect(chats.at(-1)?.generationPreferences?.image).toEqual({
+            model: "local-pippit::图片模型 2.5 Pro", size: "16:9", resolution: "2K", modelParams: { effort: "low" },
+        });
+    } finally {
+        await page.close();
+        chats.splice(chatCount);
+        turns.splice(turnCount);
+    }
+}, 15000);
+
 test("canvas conversation keeps independent image, video and audio choices through reload and includes them on each turn", async () => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const chatCount = chats.length;
@@ -992,6 +1065,62 @@ test("Chat routes three audio roles in one turn and only sends voice for speech"
     }
 }, 20000);
 
+test("the canvas Super Agent shows the returned image in the same turn without another request", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const history = turns.splice(0);
+    turns.push({
+        agentMode: "super", turnId: "poster", userText: "生成一张雨夜海报", reply: "",
+        metrics: { totalMs: 240 },
+        selectedNodeIds: [], toolCalls: [], proposals: [], error: null, cancelled: false,
+        nativeMedia: { image: { model: "local-codex::@default" } },
+        change: { revisionBefore: 1, revisionAfter: 2, createdEdgeIds: [], updatedNodeIds: [], createdNodeIds: ["n1", "replaced"] },
+    });
+    try {
+        await page.goto(new URL("?nativeDraft", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        const results = page.getByRole("group", { name: "本轮作品" });
+        const poster = results.getByRole("img", { name: "雨夜海报" });
+        await poster.waitFor({ timeout: 5000 });
+        expect(await poster.evaluate(async (img: HTMLImageElement) => { await img.decode(); return img.naturalWidth; })).toBe(64);
+        expect(await results.getByRole("figure").count()).toBe(1);
+        expect(await page.getByText("已回填画布", { exact: true }).count()).toBe(1);
+        expect(await page.getByText("生成用时 1 分 27 秒", { exact: true }).count()).toBe(1);
+        expect(await page.getByText("本轮处理结束", { exact: true }).count()).toBe(0);
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.nativeCalls())).toEqual([]);
+    } finally {
+        turns.splice(0, turns.length, ...history);
+        await page.close();
+    }
+}, 20000);
+
+test("Super Agent tracks confirmation and native generation after its draft turn settles", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const history = turns.splice(0);
+    turns.push({
+        agentMode: "super", turnId: "native-progress", userText: "生成视频", reply: "", metrics: { totalMs: 170 },
+        selectedNodeIds: [], toolCalls: [], proposals: [], error: null, cancelled: false,
+        nativeMedia: { video: { model: "local-dreamina::seedance", size: "9:16", resolution: "720p", durationSeconds: 5 } },
+        change: { revisionBefore: 1, revisionAfter: 2, createdEdgeIds: [], updatedNodeIds: [], createdNodeIds: ["n2"] },
+    });
+    try {
+        page.setDefaultTimeout(4500);
+        await page.goto(new URL("?nativeDraft", server.url.toString().replace("localhost", "127.0.0.1")).toString());
+        const header = page.locator(".canvas-assistant-thinking");
+        const card = page.getByRole("region", { name: "视频生成确认" });
+        await card.waitFor();
+        expect(await header.innerText()).toContain("等待确认生成");
+        await card.getByRole("button", { name: "生成视频" }).click();
+        await header.getByText("等待确认费用").waitFor();
+        await card.getByRole("button", { name: "确认预计 12 积分" }).click();
+        await header.getByText("生成中").waitFor();
+        expect(await header.locator(".assistant-dot-matrix").count()).toBe(1);
+        expect(await header.innerText()).not.toContain("本轮处理结束");
+        expect(await page.evaluate(() => (window as any).assistantInputFixture.nativeCalls().map((c: { action: string }) => c.action))).toEqual(["submit", "confirm"]);
+    } finally {
+        turns.splice(0, turns.length, ...history);
+        await page.close();
+    }
+}, 20000);
+
 test("Chat limits native drafts to new nodes on this canvas and waits for explicit credit confirmation", async () => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const history = turns.splice(0);
@@ -1020,24 +1149,29 @@ test("Chat limits native drafts to new nodes on this canvas and waits for explic
         const card = page.getByRole("region", { name: "视频生成确认" });
         await card.getByText("雨夜中的霓虹缓慢亮起").waitFor();
         expect(await page.getByRole("region", { name: /生成确认$/ }).count()).toBe(1);
+        await card.getByRole("button", { name: /高级设置：9:16.*720p.*5 秒/ }).click({ timeout: 3500 });
+        await page.getByLabel("即梦画幅").selectOption("16:9");
+        await page.getByLabel("即梦视频时长").selectOption("8");
+        await card.getByText("雨夜中的霓虹缓慢亮起").click();
         expect(await calls()).toEqual([]);
         await card.getByRole("button", { name: "生成视频" }).click();
         const approve = card.getByRole("button", { name: "确认预计 12 积分" });
         await approve.waitFor();
         const submitted = { action: "submit", nodeId: "n2", input: {
-            provider: "dreamina", kind: "video", model: "seedance", ratio: "9:16", resolution: "720p", durationSeconds: 5,
+            provider: "dreamina", kind: "video", model: "seedance", ratio: "16:9", resolution: "720p", durationSeconds: 8,
             request: { prompt: "雨夜中的霓虹缓慢亮起" },
         } };
         const pending = await calls();
         expect(pending).toHaveLength(1);
         expect(pending[0]).toMatchObject(submitted);
+        expect(await card.getByRole("button", { name: /高级设置/ }).count()).toBe(0);
         // A follow-up retires old draft actions but must not hide the existing quote.
         turns[1].proposalsInvalidated = true;
         turns.push({ ...base, turnId: "note", userText: "写一段文案", reply: "灯光，点亮了长街。" });
         await page.evaluate(() => (window as any).assistantInputFixture.reloadHistory());
         await page.getByText("灯光，点亮了长街。", { exact: true }).waitFor();
         await approve.click();
-        await card.getByRole("status").filter({ hasText: "正在生成" }).waitFor();
+        await card.getByRole("status").filter({ hasText: "生成中" }).waitFor();
         expect(await calls()).toMatchObject([submitted, { action: "confirm", nodeId: "n2", run: {
             id: "video-quote", state: "awaiting_confirmation", confirmationCredits: 12,
         } }]);
@@ -1094,16 +1228,19 @@ test("canvas conversation edits its skill package and reimports the exported ref
     }
 }, 25000);
 
-test("external Agent connection has no permission chooser and submits only the client kind", async () => {
+test("external Agent connection sends only the selected client kind and permission mode", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1") + "?externalAgent=1");
     await page.getByRole("button", { name: "连接外部 Agent", exact: true }).click();
+    await page.getByRole("navigation", { name: "选择 Agent" }).getByRole("button", { name: /Codex/ }).click();
+    const access = page.getByRole("checkbox", { name: "允许生成与编辑" });
+    expect(await access.isChecked()).toBe(true);
+    await access.uncheck();
+    await page.getByText("只读模式下，Agent 只能查看画布和素材。", { exact: true }).waitFor();
+    const connected = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/agent-clients"));
+    await page.getByRole("button", { name: "生成连接配置", exact: true }).click(); await connected;
+    expect(externalConnections.at(-1)).toEqual({ kind: "codex", mode: "read-only" });
     const panel = page.locator(".agent-connect-panel");
-    await panel.getByText("连接后可使用 CatsTV 的全部创作工具。每次操作的审批由 Codex 负责。", { exact: true }).waitFor();
-    expect(await panel.getByRole("radio").count()).toBe(0);
-    const connected = page.waitForResponse(response => response.url().endsWith("/agent-clients"));
-    await panel.getByRole("button", { name: "生成连接配置", exact: true }).click(); await connected;
-    expect(externalConnections.at(-1)).toEqual({ kind: "codex" });
     await panel.getByRole("status").filter({ hasText: "等待工具连接" }).waitFor();
     await page.screenshot({ path: "/tmp/catstv-external-agent-connect.png" });
     await page.close();
@@ -1696,3 +1833,145 @@ test("Chat forwards only the chosen photo to an image draft", async () => {
         expect(calls[0].input.referenceResourceId).toBe("second");
     } finally { turns.splice(0, turns.length, ...history); await page.close(); }
 }, 20000);
+
+test("Super Agent dispatches independent shots concurrently and binds out-of-order results once per node", async () => {
+    await checkParallelImages(browser, server.url, "out-of-order");
+}, 25000);
+
+test("Super Agent dispatches independent images with two live cats and keeps both simultaneous results", async () => {
+    await checkParallelImages(browser, server.url, "together");
+}, 25000);
+
+test("Super Agent submits one authorized local image without a card click, shows the same progress throughout, and never replays history", async () => {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 580 } });
+    page.setDefaultTimeout(4900);
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const start = turns.length, before = chats.length;
+    const sent: Record<string, any>[] = [];
+    let release!: () => void, quote!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const pricing = new Promise<void>(resolve => { quote = resolve; });
+    const prompt = "晨雾金色逆光，云朵在山间流动。".repeat(100);
+    let completePrompt!: () => void, finishTurn!: () => void;
+    const comment = "从山腰望向海港，让朝阳勾出帆船的轮廓。";
+    const model = "图片模型 2.5 Pro";
+    onGoalChat = message => {
+        const session = { sessionId: "s1", turnId: "direct" };
+        const turn = { ...session, userText: message, agentMode: "super", selectedNodeIds: [], permissionMode: "canvas",
+            nativeMedia: chats.at(-1).generationPreferences, nativeExecution: { kind: "image", nodeIds: ["draw"], prompts: [prompt] },
+            change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["draw"], createdEdgeIds: [], updatedNodeIds: [] },
+            reply: "用金色轮廓光突出山峰。尚未提交生成，请点击生成。", nextStep: "请在生成卡确认生成。", proposals: [],
+            metrics: { totalMs: 2100 }, toolCalls: [], createdAt: "2026-12-18", cancelled: false, error: null };
+        turns.push(turn);
+        return new Response(new ReadableStream({
+            start(controller) {
+                const emit = (event: unknown) => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + "\n"));
+                const at = Date.now();
+                const draft = (text: string) => emit({ type: "progress", progress: { updatedAt: Date.now(), steps:
+                    [{ phase: "model", stage: "output", startedAt: at }], updates: [comment], note: comment,
+                    draftPrompt: { kind: "image", index: 0, text } } });
+                emit({ type: "session", ...session });
+                draft(prompt.slice(0, 6));
+                completePrompt = () => draft(prompt);
+                finishTurn = () => { emit({ type: "turn_end", ...turn }); controller.close(); };
+            },
+        }), { headers: { "content-type": "application/x-ndjson" } });
+    };
+    try {
+        await page.route("**/api/**", async route => {
+            const path = new URL(route.request().url()).pathname;
+            const ok = (data: object) => route.fulfill({ json: { code: 0, data } });
+            if (path.endsWith("/providers/pippit")) return ok({ connected: true, available: true, catalogReady: true, imageModels: [model] });
+            if (path.endsWith("/pippit/credit-estimate")) {
+                await pricing;
+                return ok({ credits: { low: 3, high: 3 }, sourceUrl: "https://example.invalid/cost", checkedOn: "2026-12-18", detail: "测试估算" });
+            }
+            if (path.endsWith("/jobs")) {
+                const job = route.request().postDataJSON();
+                sent.push(job);
+                return ok({ id: job.id, provider: "pippit", kind: "image", state: "running" });
+            }
+            if (sent.length && path.endsWith("/jobs/" + sent[0].id)) return ok({ id: sent[0].id, provider: "pippit", kind: "image", state: "completed", resourceId: "sky" });
+            if (path === "/api/resources/sky") {
+                await held;
+                return ok({ resource: { id: "sky", kind: "image", status: "ready", mimeType: "image/png", width: 2048, height: 1152, size: 1024 } });
+            }
+            return route.continue();
+        });
+        const loaded = page.waitForResponse(r => r.url().includes("/providers/pippit/video-options"));
+        await page.goto(new URL("?savedImage&directImage", server.url).href);
+        await (await loaded).finished();
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await editor.fill("帮我画一张 16:9 2K 的图片，清晨的海港");
+        await editor.press("Enter");
+        const worker = page.locator(".canvas-crew-rows").filter({ hasText: "美术猫" });
+        await page.getByText(comment).first().waitFor();
+        const draft = page.getByLabel("正在编写的提示词");
+        await draft.waitFor();
+        expect(await draft.textContent()).toEqual(prompt.slice(0, 6));
+        expect(await worker.isVisible()).toBe(true);
+        completePrompt();
+        await draft.filter({ hasText: prompt }).waitFor();
+        expect(sent).toHaveLength(0);
+        finishTurn();
+        await draft.waitFor({ state: "detached" });
+        await worker.waitFor();
+        expect(sent).toHaveLength(0);
+        expect(await page.getByRole("button", { name: "生成图片", exact: true }).count()).toBe(0);
+        await page.getByText("切换面板").click();
+        const resource = page.waitForRequest("**/api/resources/sky");
+        quote();
+        await resource;
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ canvasId: "input-canvas", provider: "pippit", kind: "image", model, prompt,
+            ratio: "16:9", resolution: "2K", modelParams: { effort: "low" } });
+        await page.getByText("切换面板").click();
+        await worker.waitFor();
+        const log = page.locator(".canvas-assistant-log");
+        for (const position of [1, 0.5, 0]) {
+            await log.evaluate((el, p) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * p; }, position);
+            const rect = await log.boundingBox(), row = await worker.boundingBox();
+            expect(row!.y).toBeGreaterThanOrEqual(rect!.y - 1);
+            expect(row!.y + row!.height).toBeLessThanOrEqual(rect!.y + rect!.height + 1);
+        }
+        expect(await log.textContent()).not.toContain("已回填画布");
+        expect(await log.textContent()).not.toContain("尚未提交");
+        release();
+        await page.getByTestId("direct-output").filter({ hasText: "resource:sky" }).waitFor();
+        await log.getByText("已回填画布").first().waitFor();
+        expect(await log.textContent()).not.toMatch(/尚未提交|点击生成|请在生成卡/);
+        expect(await log.textContent()).toContain("用金色轮廓光突出山峰");
+        await page.reload();
+        await page.getByRole("button", { name: "生成图片", exact: true }).waitFor();
+        expect(sent).toHaveLength(1);
+        expect(errors).toEqual([]);
+    } finally {
+        quote(); release(); onGoalChat = undefined;
+        await page.close(); turns.splice(start); chats.splice(before);
+    }
+}, 24000);
+
+test("Super Agent shows complete reviewed prompts in the existing narrow sidebar without authorizing images", async () => {
+    const history = turns.splice(0);
+    const page = await browser.newPage({ viewport: { width: 910, height: 720 } });
+    const prompts = ["午夜高架桥上的银色车身，冰蓝灯影沿着腰线伸向车尾。".repeat(3), "SilverCarWithIndigoRimLight".repeat(6)];
+    turns.push({
+        turnId: "review", agentMode: "super", userText: "分镜没问题，写完提示词等我审核", selectedNodeIds: [],
+        creativeReview: {phase: "prompts", sourceTurnId: "prior"}, metrics: {totalMs: 23000},
+        reply: prompts.map((text,i) => "镜头 " + (i+1) + "\n\n```text\n" + text + "\n```").join("\n\n"),
+        change: null, toolCalls: [], proposals: [], error: null, cancelled: false,
+    });
+    try {
+        await page.goto(new URL("?savedImage&directImage", server.url).href);
+        await page.getByText("等你确认提示词", {exact: true}).waitFor({timeout:5000});
+        const lines = await page.locator(".canvas-assistant-reply pre").evaluateAll(nodes =>
+            nodes.map(node => ({ text: node.textContent?.trim(), overflow: node.scrollWidth > node.clientWidth + 1 })));
+        expect(lines).toEqual(prompts.map(text => ({text, overflow:false})));
+        expect(await page.getByRole("button", {name:"生成图片", exact:true}).count()).toBe(0);
+        expect(await page.getByTestId("direct-output").textContent()).toBe("");
+    } finally {
+        await page.close();
+        turns.splice(0, turns.length, ...history);
+    }
+}, 14000);

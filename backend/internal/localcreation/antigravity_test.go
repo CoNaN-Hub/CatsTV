@@ -76,6 +76,35 @@ type agyTestInput struct{ bytes.Buffer }
 
 func (input *agyTestInput) Close() error { return nil }
 
+func TestAntigravityProgressOnlyStreamsAnswerFromVerifiedProcess(t *testing.T) {
+	var stages, deltas []string
+	output := &antigravityOutput{activity: &ModelActivity{
+		OnStage:       func(stage string) { stages = append(stages, stage) },
+		OnAnswerDelta: func(text string) { deltas = append(deltas, text) },
+	}}
+	startup := "{\"event\":\"init\",\"init\":{\"permission_mode\":\"strict\"}}\n"
+	data := startup + `{"event":"step_update","step_update":{"step_type":"reasoning","text_delta":"private"}}
+{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"开头"}}
+`
+	if err := relayAntigravityInput(bufio.NewReader(strings.NewReader(data)), &agyTestInput{}, strings.NewReader("test"), output); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stages, []string{"started", "reasoning", "output"}) || !slices.Equal(deltas, []string{"开头"}) {
+		t.Fatalf("before result: stages=%v deltas=%v", stages, deltas)
+	}
+	for _, b := range []byte(`{"event":"step_update","step_update":{"step_type":"agent_response","state":"DONE","text_delta":"结尾"}}
+{"event":"result","result":{"status":"SUCCESS","response":"开头结尾"}}
+`) {
+		if _, err := output.Write([]byte{b}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := readAntigravityResult(output.buf.Bytes())
+	if err != nil || result.Text != "开头结尾" || !slices.Equal(deltas, []string{"开头", "结尾"}) || len(stages) != 3 {
+		t.Fatalf("result=%v err=%v stages=%v deltas=%v", result, err, stages, deltas)
+	}
+}
+
 func TestAntigravityVerifiesPermissionsBeforeSendingPrompt(t *testing.T) {
 	for _, mode := range []string{"strict", "auto"} {
 		startup := "{\"event\":\"init\",\"init\":{\"permission_mode\":\"" + mode + "\"}}\n"

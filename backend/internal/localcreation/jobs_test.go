@@ -4,11 +4,126 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// A local CLI process submits a job or reads one receipt. It should never
+// hold a slot for the rest of the remote generation, or reject other nodes.
+func TestLocalCreationBatchAdmissionAndReceiptFanout(t *testing.T) {
+	const count = 12
+	submitted, queried := make(chan string, count*2), make(chan string, count*2)
+	releaseSubmit, releaseRead := make(chan struct{}), make(chan struct{})
+	runner := func(ctx context.Context, req Request, _ string) (Result, error) {
+		if req.JobID == "" {
+			submitted <- req.Prompt
+			select {
+			case <-releaseSubmit:
+				return Result{Pending: true, JobID: req.Prompt}, nil
+			case <-ctx.Done():
+				return Result{}, ctx.Err()
+			}
+		}
+		queried <- req.JobID
+		select {
+		case <-releaseRead:
+			return Result{JobID: req.JobID, Path: req.JobID}, nil
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		}
+	}
+	jobs := NewJobs(t.TempDir(), func(_, _, _, _, path string) (string, error) { return "resource-" + path, nil }, map[string]Executor{"pippit": runner})
+	ids := make([]string, count)
+	for i := range ids {
+		id := "parallel-image-node-" + strconv.Itoa(i)
+		ids[i] = id
+		defer func() {
+			jobs.Stop("owner", "canvas", id)
+			jobs.ReadProgress(t.Context(), "owner", "canvas", id)
+		}()
+		for range 2 {
+			if _, err := jobs.Submit("owner", "canvas", id, "pippit", Request{Kind: "image", Model: "studio", Prompt: id, Ratio: "16:9", Resolution: "1K"}); err != nil {
+				t.Fatalf("admission %d: %v", i+1, err)
+			}
+		}
+	}
+	overlap := func(events <-chan string) {
+		t.Helper()
+		seen := map[string]bool{}
+		for range 2 {
+			select {
+			case id := <-events:
+				if seen[id] {
+					t.Fatal("duplicate order", id)
+				}
+				seen[id] = true
+			case <-time.After(2 * time.Second):
+				t.Fatal("workers serialized")
+			}
+		}
+	}
+	overlap(submitted)
+	close(releaseSubmit)
+	for _, id := range ids {
+		if job := waitLocalCreationState(t, jobs, id, "pending"); job.ProviderJobID != id {
+			t.Fatalf("wrong receipt: %+v", job)
+		}
+	}
+	for _, id := range ids {
+		if _, err := jobs.SyncPending("owner", "canvas", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := jobs.Retrieve("owner", "canvas", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	overlap(queried)
+	close(releaseRead)
+	for _, id := range ids {
+		if job := waitLocalCreationState(t, jobs, id, "completed"); job.ResourceID != "resource-"+id {
+			t.Fatalf("wrong resource: %+v", job)
+		}
+	}
+	if len(submitted) != count-2 || len(queried) != count-2 {
+		t.Fatal("duplicate submission or concurrent receipt read")
+	}
+}
+
+func TestLocalCreationBatchQueuedCancelNeverCallsProvider(t *testing.T) {
+	const id = "queued-local-image"
+	var calls atomic.Int32
+	jobs := NewJobs(t.TempDir(), nil, map[string]Executor{"pippit": func(context.Context, Request, string) (Result, error) {
+		calls.Add(1)
+		return Result{JobID: "unexpected", Pending: true}, nil
+	}})
+	// Hold all local launch capacity. The order must be visible and cancellable.
+	jobs.workers = make(chan struct{}, 1)
+	jobs.workers <- struct{}{}
+	request := Request{Kind: "image", Prompt: "valley", Model: "studio"}
+	for range 2 {
+		job, err := jobs.Submit("owner", "canvas", id, "pippit", request)
+		if err != nil || !job.LocalQueue {
+			t.Fatalf("expected queue receipt: %+v %v", job, err)
+		}
+	}
+	if job, err := jobs.Read("owner", "canvas", id); err != nil || !job.LocalQueue {
+		t.Fatalf("missing queue: %+v %v", job, err)
+	}
+	if _, err := jobs.Stop("owner", "canvas", id); err != nil {
+		t.Fatal(err)
+	}
+	stopped := waitLocalCreationState(t, jobs, id, "failed")
+	<-jobs.workers
+	if stopped.LocalQueue || stopped.ProviderJobID != "" || calls.Load() != 0 || !strings.Contains(stopped.Detail, "未提交") {
+		t.Fatal(stopped)
+	}
+	if job, err := jobs.Submit("owner", "canvas", id, "pippit", request); err != nil || job.State != "failed" || calls.Load() != 0 {
+		t.Fatalf("replayed stopped id: %+v %v", job, err)
+	}
+}
 
 func TestCanvasTextFormattingLeavesReceiptAndToolInputUntouched(t *testing.T) {
 	const prompt = "制作咖啡厅拍摄计划"
@@ -29,6 +144,54 @@ func TestCanvasTextFormattingLeavesReceiptAndToolInputUntouched(t *testing.T) {
 		if job.Prompt != prompt || !strings.HasSuffix(job.Text, prompt) || (canvasText && !strings.Contains(job.Text, "Markdown")) || (!canvasText && job.Text != prompt) {
 			t.Fatalf("unexpected prompt or output for canvas text %t: %+v", canvasText, job)
 		}
+	}
+}
+
+func TestReadProgressWakesOnPersistedJobWithoutRestartingIt(t *testing.T) {
+	const id = "watch-running-local-job"
+	finish := make(chan struct{})
+	var submits atomic.Int32
+	jobs := NewJobs(t.TempDir(), nil, map[string]Executor{"codex": func(ctx context.Context, _ Request, _ string) (Result, error) {
+		submits.Add(1)
+		select {
+		case <-finish:
+			return Result{Text: "landed"}, nil
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		}
+	}})
+	if _, err := jobs.Submit("owner", "canvas", id, "codex", Request{Kind: "text", Prompt: "read current job"}); err != nil {
+		t.Fatal(err)
+	}
+	defer jobs.Stop("owner", "canvas", id)
+	aborted, cancel := context.WithCancel(t.Context())
+	cancel()
+	if job, err := jobs.ReadProgress(aborted, "owner", "canvas", id); err != nil || job.State != "running" {
+		t.Fatalf("closing the observer affected job: %+v %v", job, err)
+	}
+	if _, err := jobs.ReadProgress(t.Context(), "owner", "elsewhere", id); !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("observer crossed canvas: %v", err)
+	}
+	done := make(chan Job, 1)
+	ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
+	defer stop()
+	go func() {
+		job, _ := jobs.ReadProgress(ctx, "owner", "canvas", id)
+		done <- job
+	}()
+	select {
+	case <-done:
+		t.Fatal("returned while the same execution was still running")
+	case <-time.After(35 * time.Millisecond):
+	}
+	close(finish)
+	select {
+	case job := <-done:
+		if job.State != "completed" || job.Text != "landed" || submits.Load() != 1 {
+			t.Fatalf("wrong delivery: %+v (%d submissions)", job, submits.Load())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("watcher did not wake on receipt")
 	}
 }
 
@@ -94,7 +257,7 @@ func TestLocalCreationGeminiVideoRecoversOriginalRequest(t *testing.T) {
 	runner := func(_ context.Context, request Request, dir string) (Result, error) {
 		requests <- request
 		if !request.ExistingMedia {
-			return Result{}, errors.New(browserMediaUnavailable)
+			return Result{}, errBrowserMediaUnavailable
 		}
 		return Result{Path: filepath.Join(dir, "result.mp4")}, nil
 	}
@@ -102,14 +265,14 @@ func TestLocalCreationGeminiVideoRecoversOriginalRequest(t *testing.T) {
 	save := func(_, _, _, _, _ string) (string, error) { return "recovered-video", nil }
 	runners := map[string]Executor{"gemini-web": runner}
 	jobs := NewJobs(root, save, runners)
-	if _, err := jobs.Submit("owner", "canvas", id, "gemini-web", Request{Kind: "video", Prompt: prompt}); err != nil {
+	if _, err := jobs.Submit("owner", "canvas", id, "gemini-web", Request{BrowserScope: testBrowserScope, Kind: "video", Prompt: prompt}); err != nil {
 		t.Fatal(err)
 	}
 	if failed := waitLocalCreationState(t, jobs, id, "failed"); !failed.CanRetryMedia {
 		t.Fatalf("missing recovery on the failed video: %+v", failed)
 	}
 	jobs = NewJobs(root, save, runners)
-	if _, err := jobs.Retrieve("owner", "canvas", id); err != nil {
+	if _, err := jobs.RetrieveBrowser("owner", "canvas", id, testBrowserScope); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitLocalCreationState(t, jobs, id, "completed")
@@ -129,18 +292,18 @@ func TestLocalCreationFlowVideoRetrievesWithoutGeneratingAgain(t *testing.T) {
 	runner := func(_ context.Context, request Request, dir string) (Result, error) {
 		requests <- request
 		if !request.ExistingVideo {
-			return Result{}, errors.New("成品已找到，但网页的原始下载控件未就绪。")
+			return Result{}, errBrowserDownloadPending
 		}
 		return Result{Path: filepath.Join(dir, "red-boat.mp4")}, nil
 	}
 	jobs := NewJobs(t.TempDir(), func(_, _, _, _, _ string) (string, error) { return "red-boat-resource", nil }, map[string]Executor{"google-flow": runner})
-	if _, err := jobs.Submit("owner", "canvas", id, "google-flow", Request{Kind: "video", Prompt: prompt, Model: "Omni 1.2 Flash", Ratio: "16:9", Resolution: "360p", DurationSeconds: 3}); err != nil {
+	if _, err := jobs.Submit("owner", "canvas", id, "google-flow", Request{BrowserScope: testBrowserScope, Kind: "video", Prompt: prompt, Model: "Omni 1.2 Flash", Ratio: "16:9", Resolution: "360p", DurationSeconds: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if job := waitLocalCreationState(t, jobs, id, "failed"); !job.CanRetryMedia {
 		t.Fatal("original Flow video cannot be retrieved after the download controls failed")
 	}
-	if _, err := jobs.Retrieve("owner", "canvas", id); err != nil {
+	if _, err := jobs.RetrieveBrowser("owner", "canvas", id, testBrowserScope); err != nil {
 		t.Fatal(err)
 	}
 	job := waitLocalCreationState(t, jobs, id, "completed")
@@ -169,5 +332,26 @@ func waitLocalCreationState(t *testing.T, jobs *Jobs, id, state string) Job {
 			t.Fatalf("expected %s, got %+v", state, job)
 		case <-ticker.C:
 		}
+	}
+}
+
+func TestLibTVSettingsReachExecutorButNotOtherProviders(t *testing.T) {
+	seen := make(chan Request, 1)
+	runner := func(_ context.Context, r Request, _ string) (Result, error) {
+		seen <- r
+		return Result{}, errors.New("test end")
+	}
+	jobs := NewJobs(t.TempDir(), nil, map[string]Executor{"libtv": runner, "lovart": runner})
+	req := Request{Model: "video", Prompt: "scene", Kind: "video", ModelParams: map[string]string{"enableSound": "off"}}
+	if _, err := jobs.Submit("owner", "canvas", "invalid-model-option", "lovart", req); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("wrong provider accepted: %v", err)
+	}
+	job, err := jobs.Submit("owner", "canvas", "libtv-video-settings", "libtv", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLocalCreationState(t, jobs, job.ID, "failed")
+	if job.Settings.ModelParams["enableSound"] != "off" || (<-seen).ModelParams["enableSound"] != "off" {
+		t.Fatal("missing sound selection")
 	}
 }

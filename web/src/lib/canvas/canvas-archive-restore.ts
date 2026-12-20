@@ -18,6 +18,7 @@ import { uniqueMissingExportFiles, type MissingExportFile } from "@/lib/export-i
 import { createCanvasLibraryFolder, deleteCanvasLibraryFolder, persistCanvasFolderCover } from "@/lib/canvas/canvas-folder-storage";
 import { loadCanvasDrawing, saveCanvasDrawing, type CanvasDrawingRenderDraft } from "@/lib/canvas/canvas-drawing-storage";
 import { canvasWorkspaceProjectId } from "@/lib/canvas/canvas-workspace-project";
+import { copyCanvasNodes } from "@/lib/canvas/canvas-copy-creation";
 import { normalizeLocalCanvasProject } from "@/lib/local-workspace-migration";
 import { http } from "@/services/api/request";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
@@ -255,11 +256,14 @@ async function restoreCanvasArchiveContents(input: Blob | OpenCanvasArchive, hos
             for (const reference of remapMissing) {
                 skippedFiles.push({ owner: projectTitle, reference });
             }
-            const remappedNodes = remappedProject.nodes || [];
+            // Media binding writes the nodes again after import. Both writes must
+            // discard requests that belong to the source canvas.
+            const remappedNodes = copyCanvasNodes(remappedProject.nodes || []);
             const remappedTimeline = remappedProject.timeline;
             const sourceWorkspaceProjectId = canvasWorkspaceProjectId(item.project);
             const importedProjectId = restoreHost.importProject({
                 ...remappedProject,
+                nodes: remappedNodes,
                 projectId: undefined,
                 folderId: item.project.folderId ? folderIdMap.get(item.project.folderId) : undefined,
                 title: projectTitle,

@@ -45,7 +45,7 @@ const builtin = createModelChannel({
     modelProfiles: Object.entries(builtinNames).map(([model, displayName]) => ({ ...channel.modelProfiles[0]!, model, displayName })),
 });
 const config = { ...defaultConfig, channels: mode === "video" ? [channel, second, builtin] : [channel], imageModel: "fixture::image-a", videoModel: "fixture::video-a" };
-useConfigStore.setState({ config, isAiConfigReady: true });
+useConfigStore.setState({ config });
 useCreationPreferencesStore.setState(({ preferences }) => ({ preferences: { ...preferences, [mode]: { model: `fixture::${mode}-a`, ratio: "16:9" } } }));
 const initial: CanvasNodeData = { id: "source", type: mode === "image" ? CanvasNodeType.Image : CanvasNodeType.Video, title: "Fixture", width: 500, height: 300, position: { x: 0, y: 0 }, metadata: { model: `fixture::${mode}-a`, size: "16:9", seconds: "10", count: 2, generateAudio: "false", watermark: "false", prompt: "Fixture prompt" } };
 

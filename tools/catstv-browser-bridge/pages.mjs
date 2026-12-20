@@ -10,241 +10,14 @@ export function channelForURL(raw) {
     return "";
 }
 
-// Runs in the isolated world of the selected Flow project. It uses the same
-// visible composer, settings, and result elements that a person uses.
-export async function flowPage(action, request, previous = []) {
-    const visible = (element) => element && element.getClientRects().length > 0;
-    const buttons = (selector = "button") => [...document.querySelectorAll(selector)].filter(visible);
-    const label = (element) => element.getAttribute("aria-label") || element.textContent?.trim() || "";
-    const byLabel = (expression, selector) => buttons(selector).find(element => expression.test(label(element)));
-    const editor = () => [...document.querySelectorAll('[role="textbox"][contenteditable="true"]')].find(visible);
-    const trigger = () => byLabel(/^(设置触发器|Settings trigger|Open settings)$/i);
-    const submit = () => byLabel(/^(开始生成|Generate|Start generation)$/i);
-    const rows = () => [...document.querySelectorAll("flow-batch-info")].map(info => ({ info, row: info.parentElement })).filter(({ row }) => row);
-    const mediaOf = (row) => [...row.querySelectorAll("[data-media-id], video, audio")].filter(element => element.matches("img[data-media-id], video, audio"));
-    const keyOf = (element) => element.getAttribute("data-media-id") || element.closest("[data-media-id]")?.getAttribute("data-media-id") || element.currentSrc || element.src;
-    const resultKeys = row => [
-        ...mediaOf(row).map(keyOf),
-        ...[...row.querySelectorAll('flow-grid-tile-container[aria-label]')].flatMap(tile => {
-            const kind = tile.querySelector('flow-video-tile') ? 'video' : tile.querySelector('flow-image-tile') ? 'image' : '';
-            return kind ? [`${kind}:${tile.getAttribute('aria-label')}`] : [];
-        }),
-    ].filter(Boolean);
-    const baseline = () => [...new Set(rows().flatMap(({ row }) => resultKeys(row)))];
-    const nextPaint = () => new Promise(resolve => setTimeout(resolve, 120));
-    const compact = (text) => String(text || "").replace(/\s+/g, " ").trim();
-    const matchedRows = () => rows().filter(({ info }) => {
-        const prompt = info.querySelector("flow-expandable-prompt");
-        return Boolean(compact(request.prompt)) && compact((prompt?.querySelector(".prompt-text") || prompt)?.textContent) === compact(request.prompt);
-    });
-    const cleanLabel = (element) => {
-        const copy = element.cloneNode(true);
-        copy.querySelectorAll('[aria-hidden="true"], mat-icon, svg').forEach(icon => icon.replaceWith(" "));
-        return compact(copy.textContent);
-    };
-    const thinkingLabels = { low: /^(低|Low)$/i, medium: /^(中|Medium)$/i, high: /^(高|High)$/i };
-    const modelMenu = () => byLabel(/^(选择模型系列|(?:Choose|Select) model family)$/i);
-    const modelItems = () => buttons('[role="menuitem"], [role="option"]');
-    const radios = () => buttons('button[role="radio"]');
-    const radioLabel = (element) => {
-        const named = element.getAttribute("aria-label") || element.querySelector(".toggle-text")?.textContent;
-        return named ? compact(named) : cleanLabel(element);
-    };
-    const modelModes = { image: /^(图片|Image)$/i, video: /^(视频|Video)$/i };
-    const findMode = kind => radios().find(element => modelModes[kind]?.test(radioLabel(element)));
-    if (action === "catalog") {
-        if (!editor() || !trigger() || !submit() || modelMenu()) return {};
-        const anchor = trigger();
-        anchor.click();
-        await nextPaint();
-        const original = Object.keys(modelModes).find(kind => findMode(kind)?.getAttribute("aria-checked") === "true");
-        const catalog = {};
-        try {
-            if (!original) return catalog;
-            for (const [kind, key] of [["image", "imageModels"], ["video", "videoModels"]]) {
-                const radio = findMode(kind);
-                if (!radio || radio.disabled) continue;
-                if (radio.getAttribute("aria-checked") !== "true") {
-                    // Catalog reads can use the current mode with a draft, but
-                    // changing modes must not affect the user's existing input.
-                    if (compact(editor()?.textContent)) continue;
-                    radio.click();
-                    await nextPaint();
-                }
-                const menu = modelMenu();
-                if (findMode(kind)?.getAttribute("aria-checked") !== "true" || !menu || menu.disabled) continue;
-                menu.click();
-                await nextPaint();
-                catalog[key] = [...new Set(modelItems().filter(item => !item.disabled && item.getAttribute("aria-disabled") !== "true")
-                    .map(cleanLabel).filter(name => name && name.length <= 100))];
-                if (menu.getAttribute("aria-expanded") === "true") {
-                    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-                    await nextPaint();
-                }
-                if (modelMenu()?.getAttribute("aria-expanded") === "true") {
-                    modelMenu().click();
-                    await nextPaint();
-                }
-                if (modelMenu()?.getAttribute("aria-expanded") === "true") {
-                    anchor.click();
-                    await nextPaint();
-                    if (!modelMenu()) { anchor.click(); await nextPaint(); }
-                }
-            }
-        } finally {
-            const originalMode = original && findMode(original);
-            if (originalMode && originalMode.getAttribute("aria-checked") !== "true" && !compact(editor()?.textContent)) originalMode.click();
-            if (anchor.isConnected && modelMenu()) anchor.click();
-        }
-        return catalog;
-    }
-
-
-    if (action === "settings") {
-        const matches = matchedRows().filter(({ row }) => !previous.length || resultKeys(row).some(key => !previous.includes(key)));
-        if (matches.length !== 1) return {};
-        const metadata = matches[0].info.querySelector(".metadata-row:last-child");
-        if (!metadata) return {};
-        const [model, ...details] = [...metadata.querySelectorAll(':scope > span:not([aria-hidden="true"])')]
-            .map(element => compact(element.textContent)).filter(Boolean);
-        if (!model || !details.length || model.length > 100) return {};
-        const description = details.join(" ");
-        const ratio = description.match(/\b\d{1,2}:\d{1,2}\b/)?.[0];
-        const resolution = description.match(/\b(?:\d{3,4}p|[1-9]\d?(?:\.\d)?k)(?=\s|$|\d{1,2}:)/i)?.[0];
-        const duration = description.match(/\b(\d{1,2})\s*(?:秒|s\b|seconds?\b)/i)?.[1];
-        const level = description.match(/(?:思考等级|Thinking level)\s*(低|中|高|Low|Medium|High)/i)?.[1];
-        const thinking = Object.keys(thinkingLabels).find(key => thinkingLabels[key].test(level || ""));
-        return { settings: { model, ratio, resolution: resolution?.toLowerCase(), durationSeconds: duration ? Number(duration) : undefined, thinking } };
-    }
-
-    if (action === "health") return Boolean(editor() && trigger() && submit());
-    if (!editor() || !submit()) return { outcome: "sign_in" };
-    if (action === "prepare") {
-        if (compact(editor().textContent)) return { outcome: "controls" };
-        return { previous: baseline() };
-    }
-    if (action === "submit") {
-        // Protect existing work: don't replace a draft typed on the bound tab.
-        if (request.existingVideo || request.existingMedia || compact(editor().textContent) || !trigger() || !["video", "image"].includes(request.kind)) return { outcome: "controls" };
-        const wanted = modelModes[request.kind];
-        const radioMatch = (pattern) => radios().find(element => pattern.test(radioLabel(element)));
-        if (!radioMatch(wanted)) {
-            trigger().click();
-            await nextPaint();
-        }
-        const choose = async (element) => {
-            if (!element || element.disabled) return false;
-            if (element.getAttribute("aria-checked") !== "true") element.click();
-            await nextPaint();
-            return radios().some(radio => radio.getAttribute("aria-checked") === "true" && radioLabel(radio) === radioLabel(element));
-        };
-        if (!await choose(radioMatch(wanted))) return { outcome: "controls" };
-        if (request.model) {
-            const modelButton = modelMenu();
-            if (!modelButton) return { outcome: "controls" };
-            if (cleanLabel(modelButton) !== request.model) {
-                modelButton.click();
-                await nextPaint();
-                const option = modelItems().find(item => cleanLabel(item) === request.model);
-                if (!option || option.disabled || option.getAttribute("aria-disabled") === "true") return { outcome: "controls" };
-                option.click();
-                await nextPaint();
-                if (!modelMenu() || cleanLabel(modelMenu()) !== request.model) return { outcome: "controls" };
-            }
-        }
-        if (request.ratio) {
-            const ratio = radios().find(radio => radioLabel(radio) === request.ratio);
-            if (ratio) {
-                if (!await choose(ratio)) return { outcome: "controls" };
-            } else {
-                const aspectButton = () => byLabel(/^(宽高比|Aspect ratio)\s*[:：]/i);
-                const aspect = aspectButton();
-                if (!aspect) return { outcome: "controls" };
-                if (cleanLabel(aspect) !== request.ratio) {
-                    aspect.click();
-                    await nextPaint();
-                    const option = buttons('[role="radio"], [role="menuitem"], [role="menuitemradio"], [role="option"]').find(item => cleanLabel(item) === request.ratio);
-                    if (!option || option.disabled) return { outcome: "controls" };
-                    option.click();
-                    await nextPaint();
-                    if (!aspectButton() || cleanLabel(aspectButton()) !== request.ratio) return { outcome: "controls" };
-                }
-            }
-        }
-        if (request.resolution) {
-            const resolution = request.resolution.toLowerCase();
-            const resolutionRadios = radios().filter(radio => /^(?:\d{3,4}p|\d+(?:\.\d+)?k)\b/i.test(radioLabel(radio)));
-            const control = resolutionRadios.find(radio => cleanLabel(radio).toLowerCase() === resolution ||
-                radioLabel(radio).split(/\s+/)[0].toLowerCase() === resolution);
-            const selectedModel = modelMenu();
-            // Flow reports 1K for Nano Banana 2 Lite even though its image composer has no resolution selector.
-            const fixedSize = request.kind === "image" && resolution === "1k" &&
-                selectedModel && cleanLabel(selectedModel) === "🍌 Nano Banana 2 Lite";
-            if (control ? !await choose(control) : resolutionRadios.length || !fixedSize) return { outcome: "controls" };
-        }
-        if (request.thinking && !await choose(radioMatch(thinkingLabels[request.thinking] || /$^/))) return { outcome: "controls" };
-        if (request.durationSeconds) {
-            const slider = [...document.querySelectorAll('input[type="range"]')].find(input => visible(input) && /^(时长|Duration)$/i.test(label(input)));
-            if (!slider || slider.disabled) return { outcome: "controls" };
-            const displayedSeconds = () => Number(compact(slider.parentElement?.parentElement?.textContent).match(/(\d{1,2})\s*(?:秒|s\b|seconds?\b)/i)?.[1]);
-            if (displayedSeconds() !== request.durationSeconds) {
-                const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-                const max = Number(slider.max);
-                for (let value = Number(slider.min); value <= max && value <= 60; value++) {
-                    setValue.call(slider, value);
-                    slider.dispatchEvent(new Event("input", { bubbles: true }));
-                    slider.dispatchEvent(new Event("change", { bubbles: true }));
-                    await nextPaint();
-                    if (displayedSeconds() === request.durationSeconds) break;
-                }
-                if (displayedSeconds() !== request.durationSeconds) return { outcome: "controls" };
-            }
-        }
-        if (!await choose(radioMatch(/^x1$/i))) return { outcome: "controls" };
-        trigger()?.click();
-        await nextPaint();
-        const input = editor();
-        if (!input || compact(input.textContent)) return { outcome: "controls" };
-        input.focus();
-        // insertText goes through the page editor's normal input events.
-        if (!document.execCommand("insertText", false, request.prompt)) return { outcome: "controls" };
-        await nextPaint();
-        const button = submit();
-        if (!button || button.disabled || compact(input.textContent) !== compact(request.prompt)) return { outcome: "controls" };
-        const imageBatchCount = request.kind === "image" ? matchedRows().length : 0;
-        button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-        button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
-        button.click();
-        if (request.kind === "image") {
-            // Flow can ignore a scripted click on its image composer. Wait for an
-            // acknowledgement without clicking a second time or overwriting the draft.
-            const deadline = Date.now() + 3000;
-            while (Date.now() < deadline && compact(editor()?.textContent) === compact(request.prompt)) {
-                if (matchedRows().length > imageBatchCount) return { submitted: true };
-                await nextPaint();
-            }
-            if (compact(editor()?.textContent) === compact(request.prompt) && matchedRows().length <= imageBatchCount) {
-                return { outcome: "flow_image_unacknowledged" };
-            }
-        }
-        return { submitted: true };
-    }
-    const tag = request.kind === "image" ? "IMG" : "VIDEO";
-    for (const { row } of matchedRows()) {
-        for (const media of mediaOf(row)) {
-            const identity = keyOf(media);
-            if (media.tagName !== tag || !identity || previous.includes(identity)) continue;
-            const source = media.currentSrc || media.src || media.querySelector("source")?.src;
-            if (source) return { source };
-        }
-    }
-    return {};
-}
+export { flowPage } from './flow-page.mjs';
+export { flowMusicPage } from './flow-music-page.mjs';
 
 // Flow players can stream media without exposing a readable source element.
 // Run the matched result's download action in the page world to see the Blob handed to
 // the official download anchor, even if Flow revokes its URL immediately.
-export async function downloadPageMedia(prompt, previous = [], existing = false, kind = 'video', provider = 'google-flow', trackPath) {
+export async function downloadPageMedia(prompt, previous = [], existing = false, kind = 'video', provider = 'google-flow', trackPath, match = {}) {
+    if (match.url && match.url !== location.href) return { outcome: 'existing_missing' };
     const clean = text => String(text || '').replace(/\s+/g, ' ').trim();
     const expected = clean(prompt);
     if (!expected) return { outcome: 'existing_missing' };
@@ -253,20 +26,36 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
         if (clean((promptElement?.querySelector('.prompt-text') || promptElement)?.textContent) !== expected) return [];
         const tile = kind === 'image' ? 'flow-image-tile' : 'flow-video-tile';
         return [...(info.parentElement?.querySelectorAll(`flow-grid-tile-container[aria-label]:has(${tile})`) || [])];
-    }).filter(tile => !previous.includes(`${kind}:${tile.getAttribute('aria-label')}`)) : [];
+    }).filter(tile => !previous.includes(`${kind}:${tile.getAttribute('aria-label')}`) &&
+        (!match.flowTile || tile.getAttribute('aria-label') === match.flowTile) &&
+        (!match.mediaId || [...tile.querySelectorAll('[data-media-id]')].some(e => e.getAttribute('data-media-id') === match.mediaId))) : [];
     const geminiResponses = provider === 'gemini-web' ? [...document.querySelectorAll('model-response, [data-message-author-role="assistant"]')] : [];
     const queries = provider === 'gemini-web' ? [...document.querySelectorAll('user-query, [data-message-author-role="user"]')] : [];
     const queryText = query => clean(query && ([...query.querySelectorAll('.query-text-line')].map(line => line.textContent).join(' ') || query.textContent));
-    const pairedQueries = existing ? queries.filter(query => queryText(query) === expected) : queries.slice(-1).filter(query => queryText(query) === expected);
+    const pairedQueries = Number.isInteger(match.previousQueries)
+        ? [queries[match.previousQueries]].filter(query => query && queryText(query) === expected)
+        : existing ? queries.filter(query => queryText(query) === expected) : queries.slice(-1).filter(query => queryText(query) === expected);
     const query = pairedQueries.length === 1 ? pairedQueries[0] : null;
     const scopedResponse = query?.closest('.conversation-container')?.querySelector('model-response');
-    const response = query && geminiResponses.length > previous.length && (scopedResponse || (query === queries.at(-1) && geminiResponses.at(-1)));
+    const response = query && (existing || geminiResponses.length > previous.length) &&
+        (scopedResponse || (!existing && query === queries.at(-1) && geminiResponses.at(-1)));
     if (response) matches.push(response);
     const music = provider === 'flow-music' && kind === 'audio';
-    if (music && /^\/song\/[0-9a-f-]{36}$/i.test(trackPath || '')) {
-        const track = [...document.querySelectorAll('main a[href^="/song/"]')].find(link => link.getAttribute('href') === trackPath);
-        const card = track?.closest('[role="button"][aria-label^="Open details for "]');
-        if (card) matches.push(card);
+    if (music && /^\/song\/[0-9a-f-]{36}$/i.test(trackPath || '') && !previous.includes(trackPath)) {
+        const parts = [...document.querySelectorAll('main .chat-history-part')];
+        const user = part => part.matches('.user-part, [data-quote-role="user" i]') || part.querySelector('[data-user-bubble]');
+        const turns = parts.filter(user);
+        const candidates = Number.isInteger(match.previousQueries) ? [turns[match.previousQueries]].filter(Boolean) : turns;
+        const prompts = candidates.filter(turn => clean((turn.querySelector('[data-user-bubble]') || turn).innerText) === expected);
+        if (prompts.length !== 1) return { outcome: 'existing_missing' };
+        for (const part of parts.slice(parts.indexOf(prompts[0]) + 1)) {
+            if (user(part)) break;
+            if (!part.matches('.producer-part, [data-quote-role="producer" i]')) continue;
+            const songs = new Set([...part.querySelectorAll('a[href^="/song/"]')].map(link => link.getAttribute('href')));
+            if (songs.size === 1 && songs.has(trackPath) && part.querySelectorAll('button[aria-label^="More options for " i]').length === 1) {
+                matches.push(part);
+            }
+        }
     }
     if (matches.length !== 1) return existing ? { outcome: 'existing_missing' } : {};
     const buttons = [...matches[0].querySelectorAll('button[aria-label]')];
@@ -406,7 +195,15 @@ export async function geminiPage(action, request, previous = []) {
     });
     const closeMenu = button => button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     const paint = () => new Promise(resolve => setTimeout(resolve, 180));
-    const attachmentImages = () => visible('img.gem-attachment-style-img');
+    const waitForMenu = async read => {
+        for (let i = 0; i < 16; i++) {
+            await paint();
+            if (read()) return true;
+        }
+        return false;
+    };
+    const attachmentImages = () => visible('img.gem-attachment-style-img').filter(image =>
+        !image.closest('user-query, model-response, .conversation-container, [data-message-author-role]'));
     const attached = () => {
         const images = attachmentImages();
         return images.length === 1 && images[0].complete && images[0].naturalWidth > 0;
@@ -431,7 +228,20 @@ export async function geminiPage(action, request, previous = []) {
         return attached();
     }
 
-    if (action === "health") return Boolean(editor);
+    if (request.expectedURL && location.href !== request.expectedURL) return { outcome: 'controls' };
+    if (action === "health") {
+        if (request.opening) {
+            const needsPicker = request.catalog || (request.kind === "text" && request.model && request.model !== "web-default");
+            if (document.readyState !== "complete" || (needsPicker && !modelPicker()) ||
+                ((request.catalog || mediaMode) && !tools())) return false;
+        }
+        if (!request.project) return Boolean(editor);
+        if (visible('[role="alert"], .error-message, .mat-mdc-snack-bar-label')
+            .some(e => /(?:conversation|chat) (?:not found|was deleted|does not exist)|找不到此对话|此对话已删除/i.test(e.innerText))) return 'expired';
+        if (!editor) return false;
+        // A saved Gemini URL briefly displays a blank composer during hydration.
+        return location.pathname === '/app' ? userQueries().length === 0 : userQueries().length > 0;
+    }
     // A submitted Gemini turn can replace the composer while the conversation loads.
     if (!editor && action !== "observe") return { outcome: "sign_in" };
     if (action === "catalog") {
@@ -441,7 +251,7 @@ export async function geminiPage(action, request, previous = []) {
         const toolMenu = tools();
         if (toolMenu) {
             toolMenu.click();
-            await paint();
+            await waitForMenu(() => availableTool("image") || availableTool("video"));
             result.imageModels = availableTool("image") ? [mediaModels.image] : [];
             result.videoModels = availableTool("video") ? [mediaModels.video] : [];
             closeMenu(toolMenu);
@@ -454,7 +264,7 @@ export async function geminiPage(action, request, previous = []) {
         const picker = modelPicker();
         if (picker) {
             picker.click();
-            await paint();
+            await waitForMenu(() => textOptions().length);
             const rows = textOptions();
             result.models = rows.map(row => row.id);
             result.modelNames = Object.fromEntries(rows.map(row => [row.id, row.label]));
@@ -464,7 +274,8 @@ export async function geminiPage(action, request, previous = []) {
         }
         return result;
     }
-    if (action === "prepare") return editor.textContent.trim() ? { outcome: "controls" } : { previous: (mediaMode ? turns() : responses()).map(() => ''), previousQueries: userQueries().length };
+    if (action === "prepare") return editor.textContent.trim() || attachmentImages().length ||
+        visible("button[aria-label]").some(b => /^(停止(?:生成|回答)?|Stop (generating|response))$/i.test(b.getAttribute('aria-label'))) ? { outcome: "controls" } : { previous: (mediaMode ? turns() : responses()).map(() => ''), previousQueries: userQueries().length };
     if (action === "submit") {
         if (request.existingMedia || editor.textContent.trim() || (!mediaMode && request.kind !== "text")) return { outcome: "controls" };
         if (flowTemplate || editing) {
@@ -475,7 +286,7 @@ export async function geminiPage(action, request, previous = []) {
             if (request.model && request.model !== mediaModels[request.kind]) return { outcome: "controls" };
             const trigger = tools();
             if (trigger?.getAttribute("aria-expanded") !== "true") trigger?.click();
-            await paint();
+            await waitForMenu(() => availableTool(request.kind));
             const control = availableTool(request.kind);
             if (!control) return { outcome: 'controls' };
             if (control.getAttribute('aria-checked') !== 'true') control.click();
@@ -485,11 +296,13 @@ export async function geminiPage(action, request, previous = []) {
             const activeTool = visible('button[aria-label]').find(button =>
                 /^(取消选择[“"']?(?:图片|视频|音乐)|Deselect\s+(?:Images?|Videos?|Music))/i.test(button.getAttribute("aria-label")));
             activeTool?.click();
-            if (request.model && request.model !== "web-default") {
+            const alreadyAuto = request.model === "gemini-web-auto" &&
+                /(?:当前模式为[“"]?自动|current (?:mode|model)(?: is|:)? [“"]?auto\b)/i.test(modelPicker()?.getAttribute('aria-label') || '');
+            if (request.model && request.model !== "web-default" && !alreadyAuto) {
                 const picker = modelPicker();
                 if (!picker) return { outcome: "controls" };
                 if (picker.getAttribute("aria-expanded") !== "true") picker.click();
-                await paint();
+                await waitForMenu(() => textOptions().length);
                 const selected = textOptions().find(row => row.id === request.model);
                 if (!selected) { closeMenu(picker); return { outcome: "controls" }; }
                 if (selected.item.getAttribute("aria-checked") !== "true") selected.item.click();
@@ -498,7 +311,7 @@ export async function geminiPage(action, request, previous = []) {
                 const appliedPicker = modelPicker();
                 if (!appliedPicker) return { outcome: "controls" };
                 if (appliedPicker.getAttribute("aria-expanded") !== "true") appliedPicker.click();
-                await paint();
+                await waitForMenu(() => textOptions().length);
                 const verified = textOptions().find(row => row.id === request.model)?.item.getAttribute("aria-checked") === "true";
                 closeMenu(appliedPicker);
                 await paint();
@@ -535,11 +348,14 @@ export async function geminiPage(action, request, previous = []) {
             liveEditor = currentEditor();
             if (!attached()) return { outcome: "reference_upload" };
         }
+        if (!sendButton() || sendButton().disabled) await waitForMenu(() => sendButton() && !sendButton().disabled);
         const button = sendButton();
         if (!button || button.disabled || (flowTemplate
             ? !flowChip() || tokens(liveEditor.innerText) !== tokens(submittedPrompt)
             : clean(liveEditor.innerText) !== clean(submittedPrompt))) return { outcome: "controls" };
         const sentQueryCount = userQueries().length;
+        if ((request.expectedURL && location.href !== request.expectedURL) ||
+            (Number.isInteger(request.previousQueries) && sentQueryCount !== request.previousQueries)) return { outcome: "controls" };
         button.click();
         if (request.kind === "text" && request.bridgeTaskId) {
             for (let attempt = 0; attempt < 9; attempt++) {
@@ -574,14 +390,24 @@ export async function geminiPage(action, request, previous = []) {
             displayed.includes(expected.slice(third, third + 24)) &&
             displayed.includes(expected.slice(-28));
     };
-    const matched = (request.existingMedia ? queries : queries.slice(-1)).filter(matchesPrompt);
+    const indexed = Number.isInteger(request.previousQueries);
+    const candidates = indexed ? [queries[request.previousQueries]].filter(Boolean) : request.existingMedia ? queries : queries.slice(-1);
+    const matched = candidates.filter(matchesPrompt);
+    const marker = query => query?.closest('.conversation-container')?.getAttribute('id') || '';
+    if (action === 'identity') {
+        const turnId = marker(matched[0]);
+        return { matched: indexed && matched.length === 1 && queries.length === request.previousQueries + 1,
+            turnId: /^[a-zA-Z0-9_-]{6,128}$/.test(turnId) ? turnId : undefined };
+    }
+    if (request.turnId && marker(matched[0]) !== request.turnId) return { outcome: 'existing_missing' };
+    if (indexed && !request.existingMedia && queries.length !== request.previousQueries + 1) return {};
     if (matched.length !== 1) return request.existingMedia ? { outcome: 'existing_missing' } : {};
     const query = matched[0];
     const scopedResponse = query.closest('.conversation-container')?.querySelector('model-response');
     if (mediaMode) {
         const candidates = turns();
-        if ((!request.existingMedia && busy) || candidates.length <= previous.length) return {};
-        const output = scopedResponse || (query === queries.at(-1) ? candidates.at(-1) : null);
+        if (!request.existingMedia && (busy || candidates.length <= previous.length)) return {};
+        const output = scopedResponse || (!request.existingMedia && query === queries.at(-1) ? candidates.at(-1) : null);
         if (!output) return request.existingMedia ? { outcome: 'existing_missing' } : {};
         const flowProjectURL = flowTemplate ? [...output.querySelectorAll('a[href]')].map(link => link.href)
             .find(url => /^https:\/\/(?:flow\.google\.com\/project|labs\.google\/fx\/(?:[^/]+\/)?tools\/flow\/project)\/[a-z\d_-]+\/?(?:[?#].*)?$/i.test(url)) : undefined;
@@ -597,117 +423,11 @@ export async function geminiPage(action, request, previous = []) {
         return source || hasDownload ? { source, download: hasDownload, ...(flowProjectURL || layerMode ? { flowProjectURL, submittedPrompt, sources } : {}) } : {};
     }
     const replies = responses();
-    const next = request.existingMedia && scopedResponse
-        ? scopedResponse.querySelector('.markdown')?.innerText.trim()
+    const next = request.existingMedia
+        ? scopedResponse?.querySelector('.markdown')?.innerText.trim()
         : query === queries.at(-1) ? (scopedResponse?.querySelector('.markdown') ||
             (replies.length > previous.length ? replies.at(-1) : undefined))?.innerText.trim() : '';
     return next && !busy ? { text: next } : {};
-}
-
-export async function flowMusicPage(action, request, previous = []) {
-    const clean = text => String(text || '').replace(/\s+/g, ' ').trim();
-    const controls = selector => [...document.querySelectorAll(selector)].filter(element => element.getClientRects().length);
-    const editor = controls('textarea[aria-label="Chat message"]').at(0);
-    const findButton = pattern => controls('button, a').find(button => pattern.test(button.getAttribute('aria-label') || clean(button.textContent)));
-    const loggedIn = Boolean(editor && findButton(/^New session$/i) && !findButton(/^Log in$/i));
-    const musicModelMenu = () => findButton(/^Chat settings$/i);
-    const musicOptions = () => controls('[role="menuitem"]').flatMap(item => {
-        if (item.getAttribute("aria-disabled") === "true" || item.hasAttribute("data-disabled")) return [];
-        const name = item.innerText.split("\n")[0].trim();
-        return /^Lyria\s/i.test(name) ? [{ item, name }] : [];
-    });
-    const close = element => element?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    const paint = () => new Promise(resolve => setTimeout(resolve, 160));
-    const openInstrument = async () => {
-        const trigger = musicModelMenu();
-        if (!trigger) return {};
-        if (trigger.getAttribute("aria-expanded") !== "true") {
-            trigger.dispatchEvent(new PointerEvent("pointerdown", {
-                bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true,
-            }));
-            await paint();
-            if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
-        }
-        await paint();
-        const instrument = controls('[role="menuitem"]').find(item => /^Instrument(?:\s|$)/i.test(item.innerText));
-        if (!instrument) return { trigger };
-        if (instrument.getAttribute("aria-expanded") !== "true") instrument.click();
-        await paint();
-        if (!musicOptions().length) {
-            instrument.focus();
-            instrument.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true, cancelable: true }));
-            await paint();
-        }
-        return { trigger, instrument };
-    };
-
-    const outputs = () => [...document.querySelectorAll('main audio, main a[download]')].flatMap(media => {
-        const src = media.currentSrc || media.src || media.querySelector('source')?.src || media.href;
-        if (!src || (media.tagName === 'A' && !/\.(?:mp3|wav|m4a|ogg|flac)$/i.test(media.download || ''))) return [];
-        return [src];
-    });
-    if (action === 'health') return loggedIn;
-    if (!loggedIn) return { outcome: 'sign_in' };
-    if (action === "catalog") {
-        if (musicModelMenu()?.getAttribute("aria-expanded") === "true") return {};
-        const { trigger, instrument } = await openInstrument();
-        const audioModels = musicOptions().map(option => option.name);
-        const current = instrument?.innerText.split("\n").map(line => line.trim()).find(line => /^Lyria\s/i.test(line));
-        if (current && !audioModels.includes(current)) audioModels.unshift(current);
-        close(instrument);
-        close(trigger);
-        return { audioModels };
-    }
-    const trackPaths = root => [...new Set([...root.querySelectorAll('a[href^="/song/"]')].flatMap(link => {
-        const href = link.getAttribute('href');
-        return /^\/song\/[0-9a-f-]{36}$/i.test(href) ? [href] : [];
-    }))];
-    if (action === 'prepare') return editor.value.trim() ? { outcome: 'controls' } : { previous: [...outputs(), ...trackPaths(document)] };
-    if (action === 'submit') {
-        if (request.existingMedia || request.kind !== 'audio' || editor.value.trim()) return { outcome: 'controls' };
-        if (request.model) {
-            const { instrument, trigger } = await openInstrument();
-            const option = musicOptions().find(item => item.name === request.model);
-            if (!option) { close(instrument); close(trigger); return { outcome: 'controls' }; }
-            option.item.click();
-            await paint();
-            // Verify the selected instrument before sending the prompt.
-            if (trigger?.getAttribute("aria-expanded") !== "true") trigger?.click();
-            await paint();
-            const current = controls('[role="menuitem"]').find(item => /^Instrument(?:\s|$)/i.test(item.innerText));
-            const applied = current?.innerText.split("\n").some(line => line.trim() === request.model);
-            close(current);
-            close(trigger);
-            if (!applied) return { outcome: 'controls' };
-        }
-        editor.focus();
-        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-        setValue?.call(editor, request.prompt);
-        editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: request.prompt, inputType: 'insertText' }));
-        await new Promise(resolve => setTimeout(resolve, 250));
-        const send = findButton(/^Send message$/i);
-        if (!send || send.disabled || clean(editor.value) !== clean(request.prompt)) return { outcome: 'controls' };
-        send.click();
-        return { submitted: true };
-    }
-    const main = document.querySelector('main');
-    if (!main || !clean(main.innerText).includes(clean(request.prompt))) return {};
-    const parts = [...main.querySelectorAll('[data-mono-thread] > .chat-history-part')];
-    const input = parts.filter(part => clean(part.querySelector('[data-user-bubble]')?.textContent) === clean(request.prompt));
-    if (request.existingMedia && input.length !== 1) return { outcome: 'existing_missing' };
-    const matchedPart = input.at(-1);
-    if (matchedPart) {
-        const possible = new Set();
-        for (let part = matchedPart.nextElementSibling; part && !part.classList.contains('user-part'); part = part.nextElementSibling) {
-            if (part.classList.contains('producer-part')) {
-                for (const path of trackPaths(part)) if (!previous.includes(path)) possible.add(path);
-            }
-        }
-        if (possible.size === 1) return { trackPath: [...possible][0] };
-        if (request.existingMedia && possible.size > 1) return { outcome: 'existing_missing' };
-    }
-    const source = outputs().find(src => !previous.includes(src));
-    return source ? { source } : {};
 }
 
 // Retrieve the asset already exposed by the result element in this tab.

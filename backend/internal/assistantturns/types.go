@@ -92,6 +92,7 @@ type Input struct {
 
 // Scope is the backend-verified read/write range for an open round.
 type Scope struct {
+	NativeReviewOutputs   []NativeReviewOutput
 	GenerationPreferences model.AssistantGenerationPreferences
 	PermissionMode        string
 	CanvasID              string

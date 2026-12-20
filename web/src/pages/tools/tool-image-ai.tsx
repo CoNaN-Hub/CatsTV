@@ -5,9 +5,9 @@ import { Brush, WandSparkles } from "lucide-react";
 import { ImageMaskSelectionDialog } from "@/components/canvas/canvas-node-mask-edit-dialog";
 import { ModelPicker } from "@/components/model-picker";
 import { TRY_ON_BATCH_PROMPT } from "@/lib/canvas/canvas-batch-table";
-import { configuredModelDisplayName, resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
-import { useToolModels } from "./atelier-ai/tool-channels";
-import { useEffectiveToolConfig } from "./atelier-ai/model-policy";
+import { resolveModelGenerationDefaults } from "@/lib/model-selection";
+import { useVisualToolModels } from "@/services/tool-generation/visual-models";
+import { useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import { imageToolModelConfig } from "./tools-ai-models";
 import { ToolImageEditIngredients, type ToolImageReferenceDraft } from "./tool-image-ai-ingredients";
 import { removeToolImageReferenceMention, runToolImageEdit, toolImageReferenceError, TOOL_IMAGE_REFERENCE_LIMIT } from "./tool-image-ai-runtime";
@@ -46,10 +46,11 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const limit = mode?.limit ?? TOOL_IMAGE_REFERENCE_LIMIT;
     const imageCount = 1 + (masked ? 0 : Math.max(mode ? 1 : 0, references.length));
     const { pickerConfig, requirements } = useMemo(() => imageToolModelConfig(config, imageCount, masked), [config, imageCount, masked]);
-    const { models: channels, loading } = useToolModels("image", imageCount, !masked);
-    const preferred = resolveCompatibleModel(config, preferredModel.startsWith("tool-local:") ? "" : preferredModel || config.imageModel || config.model, requirements);
-    const model = channels.find(item => item.id === preferredModel)?.id ??
-        (pickerConfig.models.includes(preferred) ? preferred : pickerConfig.models[0] ?? channels[0]?.id ?? "");
+    const { models, loading } = useVisualToolModels(masked ? "mask" : "redraw", imageCount);
+    const choices = models.filter(item => item.id.startsWith("tool-local:") || (masked && !item.supportsMask) || pickerConfig.models.includes(item.id));
+    const selected = preferredModel ? choices.find(item => item.id === preferredModel) : loading ? undefined : choices[0];
+    const model = selected?.id ?? "";
+    const guided = masked && selected && !selected.supportsMask;
     const validSource = source?.kind === "image" && Boolean(previewUrl);
     const missingReference = !masked && toolImageReferenceError(prompt, imageCount);
     const productInputError = mode && (references.length < 1 ? `请添加${mode.reference}` : references.length > limit ? `当前模式最多使用 ${limit} 张${mode.reference}` : "");
@@ -59,13 +60,13 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
         if (!source || !canRun) return;
         const generationConfig = {
             ...config,
-            ...(model.startsWith("tool-local:") ? {} : resolveModelGenerationDefaults(config, model, "image", { count: "1" }, config)),
+            ...(guided || model.startsWith("tool-local:") ? {} : resolveModelGenerationDefaults(config, model, "image", { count: "1" }, config)),
             model,
             imageModel: model,
         };
         run((context) => runToolImageEdit({
             source, prompt: mode ? [mode.prompt, prompt.trim()].filter(Boolean).join("\n") : prompt,
-            config: generationConfig, maskDataUrl, originCanvasId, sourceNodeId, taskSource: mode ? "tool-product-composite" : undefined,
+            config: generationConfig, toolModel: selected, maskDataUrl, originCanvasId, sourceNodeId, taskSource: mode ? "tool-product-composite" : undefined,
             references: masked ? [] : references.map((reference) => reference.source),
         }, context));
     };
@@ -73,15 +74,13 @@ export function ToolImageAi({ source, previewUrl, originCanvasId, sourceNodeId, 
     const modelPicker = (
         <div className="tools-number-field">
             <span className={masked ? undefined : "tools-instruction-model-label"}>图片模型</span>
-            {channels.length ? <Select showSearch optionFilterProp="label" style={{ width: "100%" }}
-                value={model} onChange={setPreferredModel} options={[
-                    ...pickerConfig.models.map(id => ({ value: id, label: configuredModelDisplayName(config, id) })),
-                    ...channels.map(item => ({ value: item.id, label: item.label })),
-                ]} /> : <ModelPicker config={pickerConfig} showConfiguredModelName value={model} onChange={setPreferredModel} capability="image"
+            {choices.some(item => !pickerConfig.models.includes(item.id)) ? <Select showSearch optionFilterProp="label" style={{ width: "100%" }}
+                value={model || undefined} placeholder="选择图片模型" disabled={busy} onChange={setPreferredModel}
+                options={choices.map(item => ({ value:item.id, label:item.label }))} /> : <ModelPicker config={pickerConfig} showConfiguredModelName value={model} onChange={setPreferredModel} capability="image"
                 requirements={requirements} fullWidth placeholder="选择图片模型" />}
-            {!model ? <small role="status">{loading ? "正在检测可用的改图模型…" : masked
-                ? "请在模型设置中添加支持蒙版编辑的图片模型。"
-                : imageCount > 1 ? `当前没有支持 ${imageCount} 张输入图片的模型，请检查模型设置。` : "请在模型设置中添加支持参考图的图片模型。"}</small> : null}
+            {guided && <small>选区将标注在参考图上，完成后还原选区外的像素。</small>}
+            {!model ? <small role="status">{loading ? "正在检测可用的改图模型…" : preferredModel && choices.length ? "原模型不适用于当前输入，请重新选择。"
+                : imageCount > 1 ? `当前没有支持 ${imageCount} 张输入图片的模型，请检查模型设置。` : "请接入支持参考图编辑的模型。"}</small> : null}
         </div>
     );
     const promptField = (

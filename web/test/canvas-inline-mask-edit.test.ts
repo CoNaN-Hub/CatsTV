@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -39,13 +40,13 @@ beforeEach(() => {
 describe("inline canvas mask editing", () => {
     test("renders inline mask editor with prompt input, settings, and semantic theme tokens", () => {
         const html = renderToStaticMarkup(
-            createElement(CanvasImageMaskEditor, {
+            createElement(QueryClientProvider, { client: new QueryClient() }, createElement(CanvasImageMaskEditor, {
                 imageDimensions: { width: 512, height: 512 },
                 scale: 1,
                 config: defaultConfig,
                 onCancel: () => undefined,
                 onConfirm: () => undefined,
-            }),
+            })),
         );
         expect(html).toContain('data-image-mask-edit-inline="true"');
         expect(html).toContain("<input");

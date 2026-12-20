@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { priorGoalDraft, reviseTiming, rowChanges, saveApproved, finalDeliveryIssue, timingIssue } from './goal-save-approved.mjs';
+import { versionedDraft, priorGoalDraft, reviseTiming, rowChanges, saveApproved, finalDeliveryIssue, timingIssue } from './goal-save-approved.mjs';
 import { parseScriptGoalDraft } from './goal-delivery.mjs';
 
 test('rework patches just the changed row field and preserves media bindings', () => {
@@ -80,4 +80,21 @@ test('failed revision keeps the original bound draft available for review and sa
   assert.equal(priorGoalDraft(turns, 'b', retry, { ...ref, nodeId: 'other' }), undefined);
   turns[0].undone = true;
   assert.equal(priorGoalDraft(turns, 'b', retry, ref), undefined);
+});
+
+test('a selected media preference cannot disable a written manuscript review or turn it into media production',()=>{
+  const check=userText=>versionedDraft({agentMode:'super',userText,nativeMedia:{image:{model:'local-x::image'}}});
+  assert.equal(check('独立审核，保存到画布，绑定审核版本，不要捏造情节。'), true);
+  assert.equal(check('不要保存到画布，绑定审核版本。'),false);
+  assert.equal(check('讨论「保存到画布，绑定审核版本」。'),false);
+  assert.equal(check('先给我看，等确认后保存到画布并绑定审核版本。'),false);
+  assert.equal(check('写完立即生成视频，保存到画布并绑定审核版本。'),false);
+});
+
+test('a requested internal quality check can precede saving, but must never stand in for a human decision',()=>{
+  const check = userText=>versionedDraft({agentMode:'super',userText});
+  assert.equal(check('请派工和独立质检，审核通过后保存到当前画布，并绑定已审核稿次。'),true);
+  assert.equal(check('先让美术独立质检，等客户审核通过后保存到画布并绑定稿次。'),false);
+  assert.equal(check('请先内部审核，质检通过后等我确认再保存到画布并绑定审核版本。'),false);
+  assert.equal(check('等我看完后写回画布并关联稿次。'),false);
 });

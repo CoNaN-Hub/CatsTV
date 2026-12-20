@@ -21,7 +21,7 @@ function goalTaskTools(ops, job, request, imageEnabled, author, reviewer, budget
   const authorToolNames = auditResearch || job.task.kind === 'image' || job.task.mediaMode === 'confirm' ? evidenceTools : researchTools;
   const build = (toolNames, model) => ops.buildTools(job.canvasId, [], { permissionMode: job.permissionMode || 'canvas' },
     { turnId: job.runId }, job.runId, {
-      goalLease: job.lease, toolNames, ...(model ? { mediaModel: { api: model.api, modelId: model.id } } : {}),
+      goalLease: job.lease, toolNames, ...(model ? { mediaModel: { api: model.api, modelId: model.id, localRuntime: model.localRuntime } } : {}),
     });
   return {
     authorTools: [...build(authorToolNames, author).map(tool => tool.name === 'skill_get' ? {

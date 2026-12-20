@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { localCreationStatusKey } from "@/hooks/use-local-creation-status";
 import { appQueryClient } from "@/lib/query-client";
-import { channelOptions } from "./tool-channels";
-import { submitToolTask } from "./tool-jobs";
+import { channelOptions } from "@/services/tool-generation/tool-channels";
+import { submitToolTask } from "@/services/tool-generation/tool-jobs";
 
 const status = { available: true, connected: true, detail: "", imageModels: ["shared", "prompt"], imageEditModels: ["shared"] };
 
 test("tool catalogs distinguish same-named models, unavailable accounts and reference support", () => {
-    const edits = channelOptions("dreamina", "image", status);
+    const edits = channelOptions("dreamina", "image", { ...status, toolReferences: [{ kind: "image", model: "shared", maxImages: 10, priority: 1 }] });
     const mcp = channelOptions("lovart", "image", status);
     assert.notEqual(edits[0].id, mcp[0].id);
     assert.deepEqual(edits.map(item => item.supportsImageReference), [true, false]);
     assert.equal(mcp[0].supportsImageReference, false);
     assert.deepEqual(channelOptions("libtv", "image", { ...status, connected: false }), []);
-    assert.equal(channelOptions("gemini-web", "image", { ...status, geminiImageEdit: true, imageModels: ["Nano Banana 3"] })[0].supportsImageLayers, true);
+    assert.equal(channelOptions("gemini-web", "image", { ...status, geminiImageEdit: true, imageModels: ["Nano Banana 3"], toolReferences: [{ kind: "image", model: "Nano Banana 3", maxImages: 1, priority: 3, layers: true }] })[0].supportsImageLayers, true);
     assert.deepEqual(channelOptions("codex", "video", status), []);
 });
 

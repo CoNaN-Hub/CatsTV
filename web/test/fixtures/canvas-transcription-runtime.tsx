@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasTranscriptionControls } from "@/components/canvas/canvas-transcription-controls";
 import type { SrtEntry } from "@/types/timeline";
 import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
@@ -26,4 +27,4 @@ function Fixture() {
         <button onClick={() => setAudio(value => !value)}>切换音视频素材</button><output data-testid="selected-node">{selectedNode}</output>
         <button onClick={() => setOpen(value => !value)}>{open ? "关闭测试窗口" : "重新打开"}</button><output data-testid="running">{String(running)}</output>{open && <CanvasTranscriptionControls projectId="project-fixture" nodeId={node.id} resourceId="resource-fixture" disabled={running} onRunningChange={setRunning} onResult={setEntries} />}<output data-testid="subtitles">{JSON.stringify(entries)}</output></>;
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

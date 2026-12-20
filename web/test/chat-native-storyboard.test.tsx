@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NativeChatDrafts, nativeTurnNodes, type ChatNativeGeneration } from "@/pages/chat/chat-native-drafts";
 import type { AssistantAttachment, AssistantTurn } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -28,8 +29,10 @@ function scene() {
             createdNodeIds: ["f-alice", "f-bob", "v-alice", "v-bob", "poster"] },
     } as AssistantTurn;
     const drafts = () => nativeTurnNodes("canvas", turn, nodes);
-    const html = (latest = true) => renderToStaticMarkup(<NativeChatDrafts canvasId="canvas" nodes={nodes} turn={turn}
-        generation={{ enabled: true } as ChatNativeGeneration} latest={latest} disabled={false} onLocate={() => {}}/>);
+    const html = (latest = true) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>
+        <NativeChatDrafts canvasId="canvas" drafts={drafts()} turn={turn}
+            generation={{ enabled: true } as ChatNativeGeneration} latest={latest} disabled={false} onLocate={() => {}}/>
+    </QueryClientProvider>);
     return { rows, nodes, turn, drafts, html };
 }
 
@@ -106,4 +109,10 @@ test("合拍草稿只显示一次，按组时长和第一镜授权首帧提交�
     rows.reverse();
     expect(drafts()[0].ambiguous).toBe(true);
     expect(drafts()[0].firstFrame).toBeUndefined();
+});
+
+test("从聊天提交本机分镜前可见结算渠道，避免把待报价理解为免费", () => {
+    const { html } = scene();
+    expect(html()).toContain("无法估算");
+    expect(html()).toContain("Lovart");
 });

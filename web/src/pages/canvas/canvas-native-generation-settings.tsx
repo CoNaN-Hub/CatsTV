@@ -1,177 +1,118 @@
-import { useQuery } from "@tanstack/react-query";
-import { getModelOptions } from "@/services/api/local-creation";
+import { useState } from "react";
 import { Popover } from "antd";
-import { Settings2 } from "lucide-react";
+import { Settings2, RefreshCw } from "lucide-react";
+import { commonLabels, valueLabel, type CommonKey } from "@/lib/canvas/native-model-settings";
+import type { ModelField } from "@/services/api/local-creation";
+import { useNativeModelSettings, type NativeModelControls, type NativeOptionsProps } from "./use-native-model-settings";
+import "./canvas-native-node-controls.css";
 
-import type { LocalCreationKind, LocalCreationProvider } from "@/services/api/local-creation";
-import type { CanvasCreationSettings, CanvasNodeMetadata } from "@/types/canvas";
-import { CanvasDreaminaGenerationOptions, dreaminaGenerationFields } from "./canvas-dreamina-generation-options";
+const dreaminaLabels = { ratio: "即梦画幅", resolution: "即梦分辨率", durationSeconds: "即梦视频时长" };
 
-const imageRatios = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"];
-const videoRatios = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
-const imageResolutions = ["1K", "2K", "4K"];
-const videoResolutions = ["360p", "480p", "720p", "1080p", "4K"];
+function CommonSelect({ control, name }: { control: NativeModelControls; name: CommonKey }) {
+    const { provider, options, current, lists, flags, update } = control;
+    const values = lists[name];
+    if (!values.length) return null;
+    const selected = current[name];
+    const automatic = name === "durationSeconds" && options?.defaults?.durationAuto;
+    const initial = options?.defaults?.[name];
+    const fromPrompt = name === "ratio" && flags?.ratio;
+    const label = commonLabels[name];
+    const exact = name === "ratio" && control.settings.modelParams?.size;
+    const placeholder = exact ? "随尺寸 " + (valueLabel(exact).split(" · ")[1] ?? exact) :
+        automatic ? "自动时长" : provider === "google-flow" ? "沿用网页设置" :
+        provider === "codex" ? "不限定" : "未指定";
+    return <label>{label}
+        <select aria-label={provider === "dreamina" ? dreaminaLabels[name] : label}
+            value={selected} onChange={event => update(name, event.target.value || undefined)}>
+            {(!initial || fromPrompt || !selected) && <option value="">{fromPrompt ? "清除提示词画幅" : placeholder}</option>}
+            {selected && !values.includes(selected) && <option disabled value={selected}>{selected}（不支持）</option>}
+            {values.map(value => <option key={value} value={value}>{name === "durationSeconds" ? value + " 秒" : valueLabel(value)}</option>)}
+        </select>
+    </label>;
+}
 
-function mediaFields(provider: LocalCreationProvider, kind: LocalCreationKind) {
-    const image = kind === "image";
-    if (provider === "gemini-web" || (kind !== "image" && kind !== "video")) return undefined;
-    if (provider === "google-flow") {
-        return image
-            ? { ratios: imageRatios, resolutions: imageResolutions, duration: false }
-            : { ratios: videoRatios.slice(0, 2), resolutions: videoResolutions, duration: true };
+function ExtraControl({ control, field }: { control: NativeModelControls; field: ModelField }) {
+    const [cleared, setCleared] = useState(false);
+    const { key, range, label, values } = field;
+    const value = control.current[key];
+    const update = (v: string) => control.update(key, v || undefined);
+    if (range) {
+        const bounds = `${range.min} – ${range.max}`;
+        return <label className="canvas-native-field">
+            <span>{label}</span>
+            <input type="number" aria-label={label} min={range.min} max={range.max} step={range.step || "any"}
+                placeholder={key === "seed" ? "随机" : bounds}
+                value={control.settings.modelParams?.[key] ?? (cleared ? "" : field.default ?? "")}
+                onBlur={() => setCleared(false)}
+                onChange={event => {
+                    setCleared(event.target.value === "");
+                    update(event.target.value);
+                }} />
+            <small>{key === "seed" && range.min === -1 ? "-1 随机，最大 " + range.max : bounds}</small>
+        </label>;
     }
-    return {
-        ratios: image ? imageRatios : videoRatios,
-        resolutions: image ? imageResolutions : videoResolutions,
-        duration: !image,
-    };
+    return <label className={values.some(v => /^\d+[×x*]\d+$/i.test(v)) ? "canvas-native-wide" : undefined}>
+        {label}
+        <select aria-label={label} value={value} onChange={event => update(event.target.value)}>
+            {(!field.default || !value) && <option value="">{field.labels?.[""] || "未指定"}</option>}
+            {value && !values.includes(value) && <option disabled value={value}>{value}（不支持）</option>}
+            {values.map(v => <option key={v} value={v}>{valueLabel(v, field)}</option>)}
+        </select>
+    </label>;
 }
 
-export function settingsForNativeModel(provider: LocalCreationProvider, kind: LocalCreationKind, model: string | undefined,
-    previous: CanvasCreationSettings, metadata?: CanvasNodeMetadata, supportsVoice = false): CanvasCreationSettings {
-    if (model && previous.model === model) return previous;
-    if (provider === "libtv" && kind === "audio") return { model, voice: supportsVoice ? previous.voice : undefined };
-    if ((kind === "video" || kind === "image") && (provider === "libtv" || provider === "lovart" || provider === "dreamina") && previous.model && previous.model !== model) return { model };
-    const fields = mediaFields(provider, kind);
-    if (!fields) return { model };
-    const dreamina = provider === "dreamina" && (kind === "image" || kind === "video") ? dreaminaGenerationFields(kind, model) : undefined;
-    const size = metadata?.size ?? "";
-    const firstExplicitRatio = previous.ratio ?? size.match(/\d{1,2}:\d{1,2}/)?.[0];
-    const firstExplicitResolution = previous.resolution ?? (kind === "video" ? metadata?.vquality : size.match(/\d{1,2}K\b/i)?.[0]);
-    const ratio = (dreamina?.ratios ?? fields.ratios).find(value => value === firstExplicitRatio);
-    const resolution = (dreamina?.sizes ?? fields.resolutions).find(value => value.toLowerCase() === firstExplicitResolution?.toLowerCase());
-    const duration = previous.durationSeconds ?? Number(metadata?.seconds);
-    return {
-        model, ratio, resolution,
-        durationSeconds: fields.duration && Number.isInteger(duration) && duration >= (dreamina ? 4 : 1) &&
-            duration <= (dreamina?.maximum ?? 60) ? duration : undefined,
-        thinking: provider === "google-flow" && kind === "image" ? previous.thinking : undefined,
-    };
-}
-
-type Props = {
-    provider: LocalCreationProvider;
-    kind: LocalCreationKind;
-    settings: CanvasCreationSettings;
-    allowVoice: boolean;
-    onChange: (settings: CanvasCreationSettings) => void;
-};
-
-function optionText(key: string, value: string) {
-    if (key === "mode" && value === "normal") return "标准";
-    if (key === "mode" && value === "draft") return "草稿";
-    if (key === "render_speed" && value === "fast") return "快速";
-    if (key === "render_speed" && value === "turbo") return "极速";
-    return value === "true" ? "开启" : value === "false" ? "关闭" : value;
-}
-
-export function ChannelModelOptions({ provider, kind, settings, onChange }: Pick<Props, "settings" | "onChange"> & { provider: "libtv" | "lovart"; kind: "image" | "video" }) {
-    const model = settings.model || "";
-    const query = useQuery({
-        queryKey: ["model-options", provider, kind, model],
-        enabled: !!model, staleTime: 300_000, retry: 1,
-        queryFn: ({ signal }) => getModelOptions(provider, kind, model, signal),
-    });
-    const { ratios, resolutions, durations } = query.data || {};
-    const select = (label: string, key: "ratio" | "resolution" | "durationSeconds", values: (number | string)[]) => {
-        const selected = settings[key];
-        return <label>{label}<select aria-label={label} value={selected ?? ""} onChange={e => onChange({
-            ...settings, [key]: !e.target.value ? undefined : key === "durationSeconds" ? Number(e.target.value) : e.target.value,
-        })}>
-            <option value="">渠道默认</option>
-            {selected && !values.includes(selected) && <option disabled value={selected}>{selected}（请重新选择）</option>}
-            {values.map(value => <option key={value} value={value}>{value}{key === "durationSeconds" && " 秒"}</option>)}
-        </select></label>;
-    };
-    if (!model) return <p>请先选择模型，使用渠道默认模型时由渠道决定规格。</p>;
-    if (!query.data && query.isFetching) return <p role="status">正在读取模型规格…</p>;
-    const fields = query.data?.extra ?? [];
-    const choices = (field: typeof fields[number], params: Record<string, string> = {}) => {
-        const current = (key: string) => params[key] ?? fields.find(item => item.key === key)?.default ?? "";
-        if (Object.entries(field.hiddenWhen ?? {}).some(([key, values]) => values.includes(current(key)))) return [];
-        const allowed = field.byVersion?.[current("model")];
-        return allowed ? field.values.filter(value => allowed.includes(value)) : field.values;
-    };
-    function changeOption(key: string, value: string) {
-        const modelParams = { ...settings.modelParams };
-        if (value) modelParams[key] = value;
-        else delete modelParams[key];
-        for (const field of fields) {
-            if (field.byVersion && !choices(field, modelParams).includes(modelParams[field.key])) delete modelParams[field.key];
-        }
-        for (const field of fields) {
-            if (!choices(field, modelParams).length) delete modelParams[field.key];
-        }
-        onChange({ ...settings, modelParams: Object.keys(modelParams).length ? modelParams : undefined });
-    }
-    const missing = !ratios?.length && !resolutions?.length && !durations?.length && !query.data?.extra?.length;
+export function NativeModelForm({ control }: { control: NativeModelControls }) {
+    const { dynamic, provider, kind, settings, options, voiceInput, fields, lists, flags, refresh, update } = control;
+    const hasOptions = fields.length || Object.values(lists).some(list => list.length);
+    const promptKeys = [
+        flags?.ratio && "画幅",
+        ...fields.filter(field => flags?.modelParams?.[field.key]).map(field => field.label),
+    ].filter(Boolean);
     return <>
-        {Boolean(ratios?.length) && select("画幅", "ratio", ratios!)}
-        {Boolean(resolutions?.length) && select("分辨率", "resolution", resolutions!)}
-        {kind === "video" && Boolean(durations?.length) && select("时长（秒）", "durationSeconds", durations!)}
-        {fields.map(field => {
-            const values = choices(field, settings.modelParams);
-            if (!values.length) return null;
-            return <label key={field.key}>{field.label}
-                <select aria-label={field.label} value={settings.modelParams?.[field.key] ?? field.default ?? ""}
-                    onChange={event => changeOption(field.key, event.target.value)}>
-                    {!field.default && <option value="">渠道默认</option>}
-                    {values.map(value => <option key={value} value={value}>{optionText(field.key, value)}{field.default === value && "（默认）"}</option>)}
-                </select>
-            </label>;
-        })}
-        {query.isFetching ? <p role="status">正在读取模型规格…</p> :
-            (missing || query.isError) &&
-            <p className="canvas-native-settings-note">{query.isError ? "规格读取失败。" : "模型未提供可选规格，使用渠道默认。"}
-                {model && <button type="button" onClick={() => void query.refetch()}>重新读取</button>}</p>}
+        {control.loading && <p className="canvas-native-settings-note" role="status">正在读取模型规格…</p>}
+        {control.unavailable && <p className="canvas-native-settings-note" role="alert">暂时读不到该模型的规格。<button type="button" onClick={refresh}>重新读取</button></p>}
+        {!options && !control.loading && !control.unavailable && <p className="canvas-native-settings-note">
+            {dynamic ? "选择具体模型后可以设置参数。" : kind === "audio" ? "音频规格由网页控制，可在提示词中说明风格和时长。" : "网页未开放这些选项，可在提示词里说明构图和比例。"}
+        </p>}
+        {options && !hasOptions && !voiceInput && <p className="canvas-native-settings-note">该模型未返回可调参数。</p>}
+        {promptKeys.length > 0 && <p className="canvas-native-settings-note">{promptKeys.join("、")}来自提示词，修改时会同步更新提示词。</p>}
+        {control.adjustment && <p className="canvas-native-settings-note" role="status">{control.adjustment}</p>}
+        {lists.ratio.length > 0 && fields.some(field => field.key === "size") && <p className="canvas-native-settings-note">画幅和像素尺寸选一项即可，以最后选择为准。</p>}
+        {(["ratio", "resolution", "durationSeconds"] as const).map(key => <CommonSelect key={key} control={control} name={key} />)}
+        {voiceInput && <label className="canvas-native-wide">音色 ID<input aria-label="LibTV 音色 ID" maxLength={128} value={settings.voice ?? ""}
+            onChange={e => update("voice", e.target.value)} /></label>}
+        {fields.map(field => <ExtraControl key={field.key} control={control} field={field} />)}
+        {provider === "google-flow" && kind === "image" && <label>思考等级<select aria-label="思考等级" value={settings.thinking ?? ""}
+            onChange={e => update("thinking", e.target.value || undefined)}>
+            <option value="">沿用网页设置</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option>
+        </select></label>}
+        {provider === "codex" && kind === "image" && <p className="canvas-native-settings-note">画幅和分辨率会写入 Codex 的创作指令，实际像素以成图为准。</p>}
+        {provider === "google-flow" && kind !== "audio" && <p className="canvas-native-settings-note">提交时在 Flow 网页核对选项，不支持的组合会停止提交。</p>}
+        {dynamic && options && <button className="canvas-native-refresh" type="button" onClick={refresh} disabled={control.refreshing}>
+            <RefreshCw size={13} aria-hidden/>{control.refreshing ? "正在更新…" : "刷新规格"}
+        </button>}
     </>;
 }
 
-export function CanvasNativeGenerationSettings({ provider, kind, settings, allowVoice, onChange }: Props) {
-    if (kind === "text") return null;
-    const fields = mediaFields(provider, kind);
-    const flowImage = provider === "google-flow" && kind === "image";
-    const summary = [
-        settings.ratio, settings.resolution?.toUpperCase(), ...Object.entries(settings.modelParams || {}).map(([key, value]) => key === "hd" ? (value === "true" ? "高清" : "普通清晰度") : optionText(key, value)), settings.durationSeconds ? `${settings.durationSeconds} 秒` : undefined,
-        settings.thinking ? ({ low: "低", medium: "中", high: "高" } as Record<string, string>)[settings.thinking] : undefined,
-        allowVoice && settings.voice ? "已指定音色" : undefined,
-    ].filter(Boolean).join(" · ") || "渠道默认";
-    const select = (label: string, key: "ratio" | "resolution" | "thinking", values: string[], labels?: string[]) =>
-        <label>{label}<select aria-label={label} value={settings[key] ?? ""}
-            onChange={event => onChange({ ...settings, [key]: event.target.value || undefined })}>
-            <option value="">渠道默认</option>
-            {settings[key] && !values.includes(settings[key]) && <option value={settings[key]}>{settings[key]}</option>}
-            {values.map((value, index) => <option key={value} value={value}>{labels?.[index] ?? value}</option>)}
-        </select></label>;
-    const controls = provider === "dreamina" && (kind === "image" || kind === "video") ? (
-        <CanvasDreaminaGenerationOptions kind={kind} settings={settings} onChange={onChange} />
-    ) : (provider === "libtv" || provider === "lovart") && (kind === "video" || kind === "image") ? (
-        <ChannelModelOptions kind={kind} provider={provider} settings={settings} onChange={onChange} />
-    ) : fields ? <>
-        {select("画幅", "ratio", fields.ratios)}
-        {select("分辨率", "resolution", fields.resolutions)}
-        {fields.duration && <label>时长（秒）<input type="number" aria-label="时长（秒）" min={1} max={60} step={1}
-            placeholder="渠道默认" value={settings.durationSeconds ?? ""} onChange={event => {
-                const seconds = event.target.valueAsNumber;
-                if (!event.target.value || Number.isInteger(seconds) && seconds >= 1 && seconds <= 60) {
-                    onChange({ ...settings, durationSeconds: seconds || undefined });
-                }
-            }} /></label>}
-        {flowImage && select("思考等级", "thinking", ["low", "medium", "high"], ["低", "中", "高"])}
-        {(provider === "lovart" || provider === "libtv" || provider === "google-flow") &&
-            <p className="canvas-native-settings-note">可用规格随模型变化，由渠道校验。</p>}
-    </> : allowVoice ? (
-        <label>音色 ID<input aria-label="LibTV 音色 ID" maxLength={128} value={settings.voice ?? ""}
-            onChange={event => onChange({ ...settings, voice: event.target.value })} /></label>
-    ) : <p className="canvas-native-settings-note">{kind === "audio"
-        ? "音频规格由当前模型决定。"
-        : "Gemini 网页当前模型决定生成规格。可以在提示词中描述画面比例。"}</p>;
-
-    return <Popover trigger="click" placement="topRight" destroyOnHidden
-        content={<div className="canvas-native-node-selectors" data-canvas-no-zoom onPointerDown={event => event.stopPropagation()}>{controls}</div>}>
-        <button type="button" aria-label={`高级设置：${summary}`} title={`高级设置 · ${summary}`}
-            className="canvas-node-composer-settings-trigger canvas-node-composer-model-parameters">
-            <Settings2 size={14} aria-hidden /><span className="truncate">{summary}</span>
-        </button>
+export function NativeSettingsButton({ control, locked = false }: { control: NativeModelControls; locked?: boolean }) {
+    if (control.kind === "text" || (locked && !control.summary)) return null;
+    const { caption, error } = control;
+    const trigger = <button type="button" disabled={locked} aria-label={`高级设置：${caption}`}
+        title={locked ? `本次提交 · ${caption}` : `高级设置 · ${caption}`}
+        className="canvas-node-composer-settings-trigger canvas-node-composer-model-parameters">
+        <Settings2 size={14} aria-hidden /><span className="truncate">{caption}</span>
+    </button>;
+    if (locked) return trigger;
+    const content = <div className="canvas-native-node-selectors" data-canvas-no-zoom data-canvas-wheel-scroll onPointerDown={event => event.stopPropagation()}>
+        <NativeModelForm control={control} />
+        {error && <p className="canvas-native-settings-note" role="alert">{error}</p>}
+    </div>;
+    return <Popover trigger="click" placement="topRight" destroyOnHidden content={content}>
+        {trigger}
     </Popover>;
+}
+
+export function CanvasNativeGenerationSettings(props: NativeOptionsProps) {
+    const control = useNativeModelSettings(props);
+    return <NativeSettingsButton control={control} />;
 }

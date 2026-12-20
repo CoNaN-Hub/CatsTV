@@ -1,6 +1,8 @@
 import { getCanvasStarterSize, getNodeSpec, NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { canShowCanvasMediaStarter, canShowCanvasTextStarter, hasMediaResource } from "@/lib/canvas/canvas-node-semantics";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { isNativeCanvasCreationActive } from "./canvas-node-task-state";
+import { nativeMediaFrame } from "./native-model-settings";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export const MEDIA_NODE_MIN_SIZE = { width: 420, height: 236 } as const;
@@ -26,7 +28,7 @@ function isDamagedMediaSize(width: number, height: number) {
 export function getLegacyCanvasStarterSize(node: CanvasNodeData) {
     const size = getCanvasStarterSize(node.type);
     if (!size || node.parentId || node.metadata?.manualSize || node.metadata?.freeResize) return undefined;
-    if (node.metadata?.locked || node.metadata?.workflowSlot) return undefined;
+    if (node.metadata?.locked || node.metadata?.workflowSlot || node.metadata?.nativeCreation) return undefined;
     if (node.type === CanvasNodeType.Audio && node.width === 320 && node.height === 320) return size;
     if (!canShowCanvasTextStarter(node) && !canShowCanvasMediaStarter(node)) return undefined;
     const legacy = getNodeSpec(node.type as CanvasNodeType);
@@ -92,7 +94,7 @@ export function nodeSizeFromRatio(size: string, baseWidth: number, baseHeight: n
     if (!raw || raw.toLowerCase() === "auto") return null;
     let width = 0;
     let height = 0;
-    const match = raw.match(/^(\d+(?:\.\d+)?)(?:x|:)(\d+(?:\.\d+)?)/i);
+    const match = raw.match(/^(\d+(?:\.\d+)?)\s*[x:×*]\s*(\d+(?:\.\d+)?)/i);
     if (match) {
         width = Number(match[1]);
         height = Number(match[2]);
@@ -125,6 +127,19 @@ export function nodeSizeFromRatio(size: string, baseWidth: number, baseHeight: n
     return fitNodeSize(candidateSize.width, candidateSize.height, baseWidth, baseHeight);
 }
 
+export function fitNativeMediaPlaceholder(node: CanvasNodeData) {
+    const meta = node.metadata;
+    const run = meta?.nativeCreation;
+    if (!run || !isNativeCanvasCreationActive(run) || run.kind !== node.type ||
+        (run.kind !== "image" && run.kind !== "video") || hasMediaResource(node) ||
+        meta.manualSize || meta.freeResize || meta.locked || meta.workflowSlot || meta.isBatchRoot || meta.batchRootId) return node;
+    const frame = nativeMediaFrame(run);
+    if (!frame) return node;
+    const stage = NODE_DEFAULT_SIZE[run.kind];
+    const size = nodeSizeFromRatio(frame, stage.width, stage.height);
+    return size ? centeredMediaNode(node, size.width, size.height) : node;
+}
+
 export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
     // Workflow cards own their layout, including empty upload and output slots.
     if (node.metadata?.workflowSlot) return node;
@@ -135,6 +150,7 @@ export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
     let height = node.height;
     const keepGeometry = node.metadata?.manualSize || node.metadata?.freeResize || node.metadata?.locked;
     const damagedSize = isDamagedMediaSize(width, height);
+    if (!damagedSize && isNativeCanvasCreationActive(node.metadata?.nativeCreation)) return fitNativeMediaPlaceholder(node);
 
     const placeholder = !hasMediaResource(node);
     const starter = getCanvasStarterSize(type);
@@ -177,7 +193,12 @@ export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
             height *= scale;
         }
     }
+    return centeredMediaNode(node, width, height, title);
+}
+
+function centeredMediaNode(node: CanvasNodeData, width: number, height: number, title = node.title) {
     if (width === node.width && height === node.height && title === node.title) return node;
+    const damagedSize = isDamagedMediaSize(node.width, node.height);
     // 损坏的旧尺寸不能用来算中心点，否则节点会被挪到很远的地方。
     const savedWidth = damagedSize ? width : node.width;
     const savedHeight = damagedSize ? height : node.height;

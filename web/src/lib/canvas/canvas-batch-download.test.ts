@@ -581,5 +581,16 @@ describe("canvas-batch-download", () => {
             }),
         );
         assert.equal(canvasMenuMarkup.includes("批量下载素材 (2)"), true);
+        for (const props of [
+            { selectedCount: 1, downloadableSelectionCount: 1 },
+            { downloadableSelectionCount: 0 },
+            { onBatchDownloadSelection: undefined },
+        ]) {
+            const markup = renderToStaticMarkup(createElement(CanvasNodeContextMenu, {
+                ...baseProps, ...props,
+                menu: { type: "canvas", x: 100, y: 100, position: { x: 0, y: 0 } },
+            }));
+            assert.equal(markup.includes("批量下载素材"), false);
+        }
     });
 });

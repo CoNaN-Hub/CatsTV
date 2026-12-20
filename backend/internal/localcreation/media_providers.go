@@ -20,6 +20,8 @@ import (
 
 type MediaProviders struct {
 	codexLovart    bool
+	lovartReaders  lovartReceiptReaders
+	pippitLogin    sync.Mutex
 	root           string
 	mu             sync.Mutex
 	logins         map[string]*mediaOAuthLogin
@@ -135,6 +137,9 @@ func (p *MediaProviders) Status(ctx context.Context, provider, owner string) (Pr
 }
 
 func (p *MediaProviders) Executor(provider string) Executor {
+	if provider == "pippit" {
+		return runPippit
+	}
 	return func(ctx context.Context, req Request, workDir string) (Result, error) {
 		if provider == "lovart" {
 			return p.runLovartMCP(ctx, req, workDir)
@@ -149,7 +154,7 @@ func (p *MediaProviders) Executor(provider string) Executor {
 		session, server, err := p.startLibTV(ctx, req.Owner)
 		if err != nil {
 			if req.JobID == "" {
-				if status, _ := LibTVStatus(ctx); status.Connected {
+				if status, _ := probeLibTVCLI(ctx, false); status.Connected {
 					return RunLibTV(ctx, req, workDir)
 				}
 			}
@@ -157,6 +162,6 @@ func (p *MediaProviders) Executor(provider string) Executor {
 		}
 		defer session.close()
 
-		return runLibTVPlugin(ctx, session, server, req, workDir)
+		return executeMediaPlugin(ctx, session, server, req, workDir, runLibTVPlugin)
 	}
 }

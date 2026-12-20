@@ -1,3 +1,4 @@
+import { imageAspectWarning } from "@/lib/canvas/canvas-result-settings";
 import { SaveSkillImage } from "./save-skill-image";
 import { Input } from "antd";
 import { ArrowUpRight, AtSign, FileText, Film, Image, Music2, Search } from "lucide-react";
@@ -9,7 +10,7 @@ import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-refer
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 import { resolveMediaUrl } from "@/services/file-storage";
 import type { CanvasNodeData } from "@/types/canvas";
-import { nativeTurnNodes } from "./chat-native-drafts";
+import { nativeOutput, type NativeTurnDrafts } from "./chat-native-drafts";
 import { assistantProposalProgress } from "../canvas/canvas-assistant-copy";
 
 export function ChatReferencePicker({ references, onPick, onClose }: {
@@ -68,8 +69,8 @@ function Playback({ node }: { node: CanvasNodeData }) {
         : <audio src={src} controls preload="none" aria-label={node.title}/>;
 }
 
-export function ChatMediaResults({ canvasId, turn, nodes, onPick, onLocate }: {
-    canvasId: string;
+export function ChatMediaResults({ drafts, turn, nodes, onPick, onLocate }: {
+    drafts: NativeTurnDrafts;
     turn: AssistantTurn;
     nodes: CanvasNodeData[];
     onPick?: (id: string) => void;
@@ -77,16 +78,13 @@ export function ChatMediaResults({ canvasId, turn, nodes, onPick, onLocate }: {
 }) {
     const media = useMemo(() => {
         const outputs = new Set(turn.deliveredNodes?.map(item => item.nodeId));
-        for (const { node, provider } of nativeTurnNodes(canvasId, turn, nodes)) {
-            const run = node.metadata?.nativeCreation;
-            if (run?.state === "completed" && run.provider === provider && node.metadata?.externalCreation?.runId === run.id) outputs.add(node.id);
-        }
+        for (const draft of drafts) if (nativeOutput(draft)) outputs.add(draft.node.id);
         for (const proposal of turn.proposals ?? []) {
             for (const id of assistantProposalProgress(proposal, nodes).nodeIds) outputs.add(id);
         }
         return nodes.filter(node => outputs.has(node.id) && ["image", "video", "audio"].includes(node.type)
             && node.metadata?.status === "success" && (node.metadata.storageKey || node.metadata.content));
-    }, [canvasId, nodes, turn]);
+    }, [drafts, nodes, turn]);
     if (!media.length) return null;
     return <div className="chat-media" role="group" aria-label="本轮作品">
         {media.map(node => <figure key={node.id} className={node.type === "image" ? "chat-image-figure" : undefined}>
@@ -96,6 +94,7 @@ export function ChatMediaResults({ canvasId, turn, nodes, onPick, onLocate }: {
                 {node.type === "image" && <SaveSkillImage turn={turn} node={node}/>}
                 {onPick && <button type="button" onClick={() => onPick(node.id)}><AtSign size={13}/>引用</button>}
             </figcaption>
+            {imageAspectWarning(node) && <span className="canvas-assistant-meta" role="status">{imageAspectWarning(node)}</span>}
         </figure>)}
     </div>;
 }

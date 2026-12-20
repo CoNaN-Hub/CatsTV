@@ -1,3 +1,5 @@
+import { useInlineImageControls } from "./use-inline-image-controls";
+import { useImageStroke } from "./use-image-stroke";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } from "lucide-react";
 
@@ -7,12 +9,18 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { defaultImageParamsForModel, initialMaskEditConfig } from "@/lib/model-selection";
+import type { EditRoute } from "@/lib/canvas/image-edit";
+import { useVisualToolModels } from "@/services/tool-generation/visual-models";
+import { routeFor } from "@/services/tool-generation/visual-routing";
+import { imageToolModelConfig } from "@/pages/tools/tools-ai-models";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export type CanvasImageMaskEditPayload = {
     prompt: string;
     maskDataUrl: string;
+    route?: EditRoute;
+    onProgress?: (text: string) => void;
     generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "count" | "transparentBackground">>;
 };
 
@@ -28,11 +36,27 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     onCancel: () => void;
     onConfirm: (payload: CanvasImageMaskEditPayload) => void | Promise<void>;
 }) {
+    const editorRef = useInlineImageControls();
     const [prompt, setPrompt] = useState("");
     const [error, setError] = useState("");
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [generationConfig, setGenerationConfig] = useState<AiConfig>(() => initialMaskEditConfig(config));
+    const { pickerConfig, requirements } = imageToolModelConfig(config, 1, true);
+    const { models, loading } = useVisualToolModels("mask");
+    const compatible = models.filter(m => !m.supportsMask || pickerConfig.models.includes(m.id));
+    const [chosen, choose] = useState<string>();
+    const current = generationConfig.imageModel || generationConfig.model;
+    const selected = chosen ?? (loading ? "" : compatible[0]?.id ?? pickerConfig.models[0] ?? "");
+    const selectedModel = compatible.find(item => item.id === selected);
+    const guided = selectedModel && !selectedModel.supportsMask;
+    const ready = !!selectedModel || pickerConfig.models.includes(selected);
+    const selectModel = (model: string) => {
+        choose(model);
+        setError("");
+        if (pickerConfig.models.includes(model)) setGenerationConfig({ ...config, model, imageModel: model, ...defaultImageParamsForModel(config, model) });
+    };
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [progress, setProgress] = useState("");
     const theme = canvasThemes[useActiveTheme()];
     const drawing = useImageMaskDrawing(imageDimensions, theme, "", () => setError(""));
 
@@ -40,44 +64,58 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
         setPrompt(""); setError(""); setSettingsOpen(false);
     }, [imageDimensions.height, imageDimensions.width]);
     useEffect(() => {
-        const keydown = (event: KeyboardEvent) => { if (event.key === "Escape") settingsOpen ? setSettingsOpen(false) : onCancel(); };
+        const keydown = (event: KeyboardEvent) => { if (!isSubmitting && event.key === "Escape") settingsOpen ? setSettingsOpen(false) : onCancel(); };
         window.addEventListener("keydown", keydown);
         return () => window.removeEventListener("keydown", keydown);
-    }, [onCancel, settingsOpen]);
+    }, [onCancel, settingsOpen, isSubmitting]);
 
     const submit = async () => {
         if (isSubmitting) return;
+        if (!ready) return setError(loading ? "正在检测可用模型…" : "请在设置中选择支持局部重绘的图片模型。");
         const nextPrompt = prompt.trim();
         if (!nextPrompt) return setError("请输入修改要求");
         const maskDataUrl = drawing.exportMask();
         if (!maskDataUrl) return setError("请先涂抹局部区域");
+        setError("");
+        setSettingsOpen(false);
+        setProgress("正在读取原图…");
         setIsSubmitting(true);
         try {
-            await onConfirm({ prompt: nextPrompt, maskDataUrl, generationConfig: { model: generationConfig.model, imageModel: generationConfig.imageModel, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } });
-        } finally { setIsSubmitting(false); }
+            await onConfirm({ prompt: nextPrompt, maskDataUrl, onProgress: setProgress, route: guided ? routeFor(selectedModel, "mask", imageDimensions.width, imageDimensions.height) : undefined, generationConfig: {
+                model: selected, imageModel: selected,
+                ...(!guided && current === selected ? { size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } : {}),
+            } });
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "局部重绘失败，请重试。");
+        } finally { setIsSubmitting(false); setProgress(""); }
     };
     const inverseScale = 1 / Math.max(scale, 0.01);
     const screenTransform = `translateX(-50%) scale(var(--canvas-live-inverse-scale, ${inverseScale}))`;
     const barStyle = { background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text };
 
-    return <div data-canvas-keyboard-scope data-image-mask-edit-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-        {drawing.canvases}
+    return <div ref={editorRef} data-canvas-keyboard-scope data-image-mask-edit-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        <div inert={isSubmitting} className="contents">{drawing.canvases}</div>
 
-        <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center bottom" }}>
+        <div inert={isSubmitting} data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center bottom" }}>
             <ToolButton title="关闭局部重绘" theme={theme} onClick={onCancel}><X /></ToolButton><Divider theme={theme} />
             {drawing.tools}
         </div>
 
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute left-1/2 top-[calc(100%+14px)] flex w-[min(520px,90vw)] items-center gap-1.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center top" }}>
             <div className="relative min-w-0 flex-1">
-                <input aria-label="局部重绘要求" type="text" value={prompt} placeholder="描述选中区域需要如何修改…" onChange={(event) => { setPrompt(event.target.value); setError(""); }} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") void submit(); }} className="block h-9 w-full rounded-xl border px-3 text-sm outline-none placeholder:opacity-50" style={{ background: theme.toolbar.itemHover, borderColor: theme.node.stroke, color: theme.node.text }} />
-                {error ? <div className="absolute left-1 top-[calc(100%+8px)] whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-medium shadow-lg" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.accent.danger }}>{error}</div> : null}
+                <input aria-label="局部重绘要求" disabled={isSubmitting} type="text" value={prompt} placeholder="描述选中区域需要如何修改…" onChange={(event) => { setPrompt(event.target.value); setError(""); }} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") void submit(); }} className="block h-9 w-full rounded-xl border px-3 text-sm outline-none placeholder:opacity-50" style={{ background: theme.toolbar.itemHover, borderColor: theme.node.stroke, color: theme.node.text }} />
+                {error || progress ? <div role={error ? "alert" : "status"} className="absolute left-1 top-[calc(100%+8px)] w-max max-w-full rounded-lg border px-2 py-1 text-xs font-medium shadow-lg" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: error ? theme.accent.danger : theme.node.text }}>{error || progress}</div> : null}
             </div>
             <div className="relative">
-                <button type="button" aria-label="局部重绘设置" title="局部重绘设置" onClick={() => setSettingsOpen((value) => !value)} className="grid size-9 place-items-center rounded-xl transition hover:opacity-85" style={{ background: settingsOpen ? theme.toolbar.activeBg : "transparent", color: settingsOpen ? theme.toolbar.activeText : theme.toolbar.item }}><Settings2 className="size-4" /></button>
+                <button type="button" aria-label="局部重绘设置" disabled={isSubmitting} title="局部重绘设置" onClick={() => setSettingsOpen((value) => !value)} className="grid size-9 place-items-center rounded-xl transition hover:opacity-85" style={{ background: settingsOpen ? theme.toolbar.activeBg : "transparent", color: settingsOpen ? theme.toolbar.activeText : theme.toolbar.item }}><Settings2 className="size-4" /></button>
                 {settingsOpen ? <div className="absolute bottom-11 right-0 w-80 space-y-3 rounded-2xl border p-3 shadow-2xl" style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()}>
-                    <ModelPicker variant="canvas" config={generationConfig} value={generationConfig.imageModel || generationConfig.model} capability="image" fullWidth onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))} />
-                    <ImageSettingsPanel config={generationConfig} showTitle={false} showCount={false} className="space-y-3" theme={theme} onConfigChange={(key, value) => setGenerationConfig((current) => ({ ...current, [key]: value }))} />
+                    {compatible.some(model => !model.supportsMask) ? <select aria-label="局部重绘模型" disabled={isSubmitting} value={ready ? selected : ""} className="h-9 w-full rounded-lg px-2 text-sm" style={{ background: theme.toolbar.itemHover }} onChange={event => selectModel(event.target.value)}>
+                        {!ready && <option value="">选择图片模型</option>}
+                        {compatible.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    </select> : <ModelPicker variant="canvas" config={pickerConfig} value={ready ? selected : ""} requirements={requirements} capability="image" fullWidth onChange={selectModel} />}
+                    {!ready ? <small role="status">{loading ? "正在检测可用模型…" : "请接入支持参考图编辑的模型。"}</small>
+                        : guided ? <small>将选区标在参考图上交给 {selectedModel.label}，完成后还原选区外像素。可能消耗渠道额度。</small>
+                        : <ImageSettingsPanel config={generationConfig} showTitle={false} showCount={false} className="space-y-3" theme={theme} onConfigChange={(key, value) => setGenerationConfig((current) => ({ ...current, [key]: value }))} />}
                 </div> : null}
             </div>
             <button type="button" aria-label={isSubmitting ? "正在修改" : "AI 修改"} title={isSubmitting ? "正在修改" : "AI 修改"} disabled={isSubmitting} onClick={() => void submit()} className="grid size-9 place-items-center rounded-xl transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60" style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <WandSparkles className="size-4" />}</button>
@@ -90,7 +128,7 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
 function useImageMaskDrawing(imageDimensions: { width: number; height: number } | undefined, theme: CanvasTheme, initialMask: string, onInteraction: () => void) {
     const maskCanvasRef = useRef<HTMLCanvasElement>(null);
     const previewCanvasRef = useRef<HTMLCanvasElement>(null);
-    const drawingRef = useRef<{ active: boolean; last: { x: number; y: number } | null }>({ active: false, last: null });
+    const lastPoint = useRef<{ x: number; y: number } | null>(null);
     const [brushSize, setBrushSize] = useState(defaultBrushSize);
     const [mode, setMode] = useState<DrawMode>("paint");
     const width = imageDimensions?.width;
@@ -130,20 +168,15 @@ function useImageMaskDrawing(imageDimensions: { width: number; height: number } 
         context.lineCap = "round"; context.lineJoin = "round"; context.lineWidth = brushSize;
         context.globalCompositeOperation = mode === "paint" ? "source-over" : "destination-out";
         context.strokeStyle = "#000"; context.fillStyle = "#000";
-        drawMaskStroke(context, drawingRef.current.last || point, point, brushSize);
+        drawMaskStroke(context, lastPoint.current || point, point, brushSize);
         if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current);
-        drawingRef.current.last = point;
+        lastPoint.current = point;
         onInteraction();
     };
-    const startDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-        event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
-        drawingRef.current = { active: true, last: null }; draw(event);
-    };
-    const moveDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => { if (drawingRef.current.active) { event.preventDefault(); draw(event); } };
-    const stopDraw = () => {
-        drawingRef.current = { active: false, last: null };
+    const stroke = useImageStroke(draw, draw, () => {
+        lastPoint.current = null;
         if (maskCanvasRef.current) renderMaskPreview(maskCanvasRef.current, previewCanvasRef.current, canvasHasPaint(maskCanvasRef.current));
-    };
+    });
     const resetMask = () => { clearCanvas(maskCanvasRef.current); clearCanvas(previewCanvasRef.current); onInteraction(); };
 
     return {
@@ -154,7 +187,7 @@ function useImageMaskDrawing(imageDimensions: { width: number; height: number } 
         },
         canvases: imageDimensions ? <>
             <canvas ref={maskCanvasRef} width={imageDimensions.width} height={imageDimensions.height} className="hidden" />
-            <canvas ref={previewCanvasRef} width={imageDimensions.width} height={imageDimensions.height} aria-label="局部重绘蒙版" className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-[inherit]" onPointerDown={restoring ? undefined : startDraw} onPointerMove={moveDraw} onPointerUp={stopDraw} onPointerCancel={stopDraw} />
+            <canvas ref={previewCanvasRef} width={imageDimensions.width} height={imageDimensions.height} aria-label="局部重绘蒙版" className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-[inherit]" {...(restoring ? {} : stroke)} />
         </> : null,
         tools: <>
             <ToolButton title="画笔" active={mode === "paint"} theme={theme} onClick={() => setMode("paint")}><Brush /></ToolButton>

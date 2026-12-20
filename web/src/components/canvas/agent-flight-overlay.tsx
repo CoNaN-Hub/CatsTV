@@ -417,7 +417,22 @@ function CanvasNodeAgentBadge(props: BadgeProps) {
             schedule();
         }
 
-        wake.current = schedule;
+        wake.current = () => {
+            // A retry may keep the same task and revision. A terminal frame
+            // removes its host, but React can still reuse this badge.
+            if (current.current.item.phase !== "done" && (finished || awaitingDeliveryAt !== undefined)) {
+                completionAt = awaitingDeliveryAt = undefined;
+                if (finished) {
+                    finished = hasWorked = false;
+                    settled = lastTarget = flight = undefined;
+                    source = undefined;
+                    availableAt = windupUntil = cameraUntil = 0;
+                    setLanded(false);
+                }
+                host.dataset.motionState = settled ? "landed" : "waiting";
+            }
+            schedule();
+        };
         const stopViewport = subscribeCanvasGraphicsViewportPreview(layers.canvas, updateAnchor);
         const stopDrag = subscribeCanvasNodeDragPreview(layers.canvas, preview => {
             drag = preview;

@@ -112,7 +112,7 @@ beforeAll(async () => {
                     return Response.json({ code: 502, msg: "测试推荐源暂不可用" }, { status: 502 });
                 }
                 return ok({
-                    items: [{ id: "catstv-plugin-comfyui", name: "ComfyUI", description: "用于验证冷启动加载态", version: "0.1.0", recommended: true }],
+                    items: [{ id: "catstv-plugin-eagle-asset-connector", name: "Eagle 资源连接器", description: "用于验证冷启动加载态", version: "0.1.0", recommended: true }],
                 });
             }
             if (path === "/api/plugins/market/search") {
@@ -187,18 +187,18 @@ test("local settings retain diagnostics, task sound and changelog without sign-i
         await openSettings(page);
         const modal = page.locator(".account-settings-modal");
         await modal.getByRole("heading", { name: "通用设置" }).waitFor();
-        expect(await modal.getByRole("button", { name: /登录|账号|余额/ }).count()).toBe(0);
+        expect(await modal.getByRole("button", { name: /登录|账号(?!与订阅)|余额/ }).count()).toBe(0);
         expect(await modal.getByText(/^(外观|语言|界面语言)$/).count()).toBe(0);
         expect(await modal.getByRole("button", { name: "API 接入" }).count()).toBe(1);
         const soundSwitch = modal.getByRole("switch", { name: "任务完成提示音" });
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("false");
         await soundSwitch.click();
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("true");
-        expect(await modal.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
+        expect(await modal.innerText()).toContain(version === "v1.0.0" ? "v1.0.0beta" : version);
         await modal.getByRole("button", { name: /查看更新日志/ }).click();
         const changelogDialog = page.locator(".app-changelog-modal .ant-modal");
         await changelogDialog.waitFor();
-        expect(await changelogDialog.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
+        expect(await changelogDialog.innerText()).toContain(version === "v1.0.0" ? "v1.0.0beta" : version);
         await changelogDialog.locator(".ant-modal-close").click();
         await changelogDialog.waitFor({ state: "hidden" });
 
@@ -366,19 +366,44 @@ test("a project keeps its plus button visible and creates the canvas under that 
     }
 }, 20000);
 
-test("canvas provider settings offer connection controls without a generation or import form", async () => {
+test("CLI connections follow API connections, separate from canvas settings and without generation or import forms", async () => {
     const page = await newPage();
     try {
+        let signedIn = false;
+        await page.route(/\/providers\/pippit(\?refresh=1)?$/, route => route.fulfill({ json: { code: 0, data: signedIn && route.request().url().endsWith("?refresh=1")
+            ? { available: true, connected: true, credits: 0, imageModels: ["图片模型 2.5 Pro"], videoModels: ["vid"], modelNames: { vid: "Video Pro" }, catalogReady: true }
+            : { available: true, connected: false } } }));
+        await page.route("**/providers/pippit/authorize", route => {
+            signedIn = route.request().method() === "POST";
+            return route.fulfill({ json: { code: 0, data: { connected: signedIn } } });
+        });
         await page.goto(server.url.toString());
         await openSettings(page);
         const modal = page.locator(".account-settings-modal");
         await modal.getByRole("button", { name: "画布功能", exact: true }).click();
-        const nav = modal.getByRole("navigation", { name: "画布功能分类" });
+        const canvasNav = modal.getByRole("navigation", { name: "画布功能分类" });
+        expect(await canvasNav.getByRole("button").allTextContents()).toEqual(["连线", "画布", "交互", "节点", "模型渠道", "提示音", "超清", "清理缓存"]);
+        const main = modal.getByRole("navigation", { name: "全局设置分类" });
+        const labels = await main.getByRole("button").allTextContents();
+        expect(labels[labels.indexOf("API 接入") + 1]).toBe("CLI 接入");
+        await main.getByRole("button", { name: "CLI 接入", exact: true }).click();
+        const nav = modal.getByRole("navigation", { name: "CLI 接入分类" });
+        expect(await nav.getByRole("button").allTextContents()).toEqual(["即梦 CLI", "小云雀 CLI", "Lovart", "LibTV", "Codex", "Antigravity", "OpenAI", "Gemini 网页", "Google Flow"]);
+        expect(await nav.getByRole("button", { name: "即梦 CLI" }).getAttribute("aria-current")).toBe("page");
+        await nav.getByRole("button", { name: "小云雀 CLI", exact: true }).click();
+        await modal.getByRole("button", { name: "授权登录", exact: true }).click({ timeout: 3500 });
+        await modal.getByText("图片模型 2.5 Pro", { exact: true }).waitFor({ timeout: 3500 });
+        expect(await modal.getByText("Video Pro", { exact: true }).isVisible()).toBeTrue();
+        expect(await modal.getByText("0 积分", { exact: true }).isVisible()).toBeTrue();
+        for (const label of ["Lovart", "LibTV", "OpenAI"]) {
+            await nav.getByRole("button", { name: label, exact: true }).click();
+            await modal.getByRole("heading", { name: label, exact: true }).waitFor();
+        }
 
         for (const [label, url] of [["Gemini 网页", "https://gemini.google.com/"], ["Google Flow", "https://flow.google.com/"]]) {
             await nav.getByRole("button", { name: label, exact: true }).click();
             expect(await modal.getByRole("link", { name: `打开 ${label}` }).getAttribute("href")).toBe(url);
-            await modal.getByRole("button", { name: "连接浏览器", exact: true }).waitFor();
+            await modal.getByRole("button", { name: "一键绑定", exact: true }).waitFor();
             expect(await modal.getByRole("button", { name: "管理 API 接入", exact: true }).isEnabled()).toBe(true);
             expect(await modal.getByRole("heading", { name: /画布工作台|在当前画布使用/ }).count()).toBe(0);
             expect(await modal.getByRole("button", { name: /导入素材|导入文本|复制提示词/ }).count()).toBe(0);
@@ -463,7 +488,7 @@ test("plugin market keeps loading on empty cache, clears curated error after rec
         expect(await page.locator(".plugin-market").innerText()).not.toContain("暂无推荐插件");
 
         curatedGate.release();
-        await page.getByText("ComfyUI", { exact: true }).waitFor();
+        await page.getByText("Eagle 资源连接器", { exact: true }).waitFor();
         expect(await page.getByRole("combobox", { name: "安装下载源" }).count()).toBe(0);
         expect(await page.getByTestId("market-tab-npm").count()).toBe(0);
         await page.getByTestId("market-more").click();
@@ -477,7 +502,7 @@ test("plugin market keeps loading on empty cache, clears curated error after rec
         await page.getByRole("combobox", { name: "安装下载源" }).click();
         await page.locator(".ant-select-item-option-content").filter({ hasText: /npmmirror/ }).click();
         await page.waitForFunction(() => !document.querySelector('[role="alert"]'));
-        expect(await page.locator(".plugin-market").innerText()).toContain("ComfyUI");
+        expect(await page.locator(".plugin-market").innerText()).toContain("Eagle 资源连接器");
 
         failNpmSearch = true;
         await page.getByTestId("market-tab-npm").click();
@@ -486,8 +511,92 @@ test("plugin market keeps loading on empty cache, clears curated error after rec
 
         await page.getByTestId("market-tab-curated").click();
         await page.waitForFunction(() => !document.querySelector('[role="alert"]'));
-        expect(await page.locator(".plugin-market").innerText()).toContain("ComfyUI");
+        expect(await page.locator(".plugin-market").innerText()).toContain("Eagle 资源连接器");
     } finally {
         await page.close();
     }
 }, 30000);
+
+test("Gemini API management opens from both Google web settings without browser pairing", async () => {
+    const page = await newPage({ viewport: { width: 1100, height: 800 }, reducedMotion: "reduce" });
+    try {
+        await page.goto(server.url.toString());
+        await openSettings(page);
+        const modal = page.locator(".account-settings-modal");
+        for (const name of ["Gemini 网页", "Google Flow"]) {
+            await modal.getByRole("button", { name: "CLI 接入", exact: true }).click();
+            await modal.getByRole("button", { name, exact: true }).click();
+            await modal.getByRole("button", { name: "管理 API 接入", exact: true }).click();
+            await modal.getByRole("heading", { name: "API 接入", exact: true }).waitFor({ timeout: 3000 });
+            await modal.getByText("Google Gemini", { exact: true }).first().click({ timeout: 3000 });
+            const editor = page.locator(".model-service-connection-modal");
+            await editor.locator('input[type="password"]').first().waitFor({ timeout: 3000 });
+            await editor.locator(".ant-modal-close").click();
+            await editor.waitFor({ state: "hidden" });
+        }
+    } finally {
+        await page.close();
+    }
+}, 30000);
+
+test("desktop pairing waits for extension confirmation and checks Gemini only on request", async () => {
+    const page = await newPage();
+    let connected = false, checks = 0;
+    try {
+        await page.route("**/assistant/local-creation/**", async route => {
+            const path = new URL(route.request().url()).pathname;
+            if (path.endsWith("/browser/check/gemini-web")) checks++;
+            const data = path.endsWith("/browser/begin") ? { code: "a".repeat(64) } : {
+                available: true, connected, browserOffline: !connected, detail: "已保存配对，尚未收到扩展连接。",
+            };
+            await route.fulfill({ json: { code: 0, data } });
+        });
+        await page.goto(server.url.toString());
+        await openSettings(page);
+        await page.evaluate(() => {
+            Object.assign(window, { go: { main: { DesktopApp: { OpenBrowserPairing: async (code: string) => {
+                if (code === "a".repeat(64)) document.body.dataset.opened = "yes";
+            } } } } });
+        });
+        const modal = page.locator(".account-settings-modal");
+        await modal.getByRole("button", { name: "CLI 接入", exact: true }).click();
+        await modal.getByRole("button", { name: "Gemini 网页", exact: true }).click();
+        await modal.getByText(/已保存配对，尚未收到扩展连接/).waitFor();
+        await modal.getByRole("button", { name: "一键绑定" }).click();
+        await page.locator('body[data-opened="yes"]').waitFor();
+        expect(checks).toBe(0);
+        connected = true;
+        await modal.getByText("浏览器已绑定。请在本地客户端选择模型。").waitFor({ timeout: 11000 });
+        expect(checks).toBe(0);
+        await modal.getByRole("button", { name: "检查网页", exact: true }).click();
+        await modal.getByText("网页检查通过，可以开始创作。").waitFor({ timeout: 11000 });
+        expect(checks).toBe(1);
+    } finally { await page.close(); }
+}, 20000);
+
+test("connections center shows accounts, local models and one shared browser binding", async () => {
+    const page = await newPage();
+    try {
+        await page.goto(server.url.toString());
+        await openSettings(page);
+        await page.evaluate(() => Object.assign(window, { go: { main: { DesktopApp: {
+            LocalOllamaModels: async () => ["fixture-local"],
+            RevealBrowserExtension: async () => { document.body.dataset.revealed = "yes"; },
+        } } } }) && true);
+        const modal = page.locator(".account-settings-modal");
+        await modal.getByRole("button", { name: "账号与订阅" }).click();
+        await modal.getByText(/fixture-local/).waitFor({timeout:3000});
+        expect(await modal.getByRole("button", { name: "一键绑定" }).count()).toBe(1);
+        for (const name of ["Codex", "Antigravity"]) {
+            const row = modal.locator("button.connection-row").filter({ hasText: name });
+            await row.filter({ hasText: "已连接" }).click({ timeout: 3500 });
+            await modal.getByText(new RegExp("fixture-" + name.toLowerCase())).first().waitFor({timeout:3000});
+            await row.click();
+        }
+        await modal.getByText("还没安装扩展？").click();
+        await modal.getByRole("button", { name: "定位扩展" }).click();
+        await page.locator('body[data-revealed="yes"]').waitFor({timeout:2000});
+        await modal.getByRole("button", { name: "配置 Ollama" }).click();
+        await page.locator(".model-service-connection-modal").locator('input[value="http://127.0.0.1:11434/v1"]').first().waitFor({timeout:4000});
+    } finally { await page.close(); }
+}, 20000);

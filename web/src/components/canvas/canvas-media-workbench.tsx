@@ -1,3 +1,4 @@
+import type { ReferenceEditModel } from "@/services/tool-generation/reference-draft";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { App } from "antd";
 import { Box, ChevronRight, Crop, Expand, Layers, LoaderCircle, Plus, RectangleHorizontal, RotateCw, Spotlight, Trash2, Waves } from "lucide-react";
@@ -6,7 +7,7 @@ import { activeImageHistoryIndex, resolveCanvasNodeImageHistory } from "@/lib/ca
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { SmartImageEditor } from "./smart-image-editor";
-import type { ImageTool } from "@/lib/canvas/image-edit";
+import { resizeRequest, type ImageTool, type LocalResize } from "@/lib/canvas/image-edit";
 import type { RunImageEdit } from "@/services/canvas-image-edit";
 import { MediaEditorShell, MediaFrame, MediaInspector, type MediaView } from "./media-editor-shell";
 import { VideoWorkbench } from "./media-video-workbench";
@@ -25,8 +26,8 @@ export type WorkbenchProps = {
     save?: (node: CanvasNodeData, url: string, name: string, sources?: string[]) => Promise<void>;
     removeHistory?: (id: string, item: string) => void;
     enhance: (node: CanvasNodeData, settings: CanvasUpscaleSettings) => void;
-    lighting: (node: CanvasNodeData, options: CanvasImageLightingOptions, prompt: string) => void;
-    angle: (node: CanvasNodeData, params: CanvasImageAngleParams) => void;
+    lighting: (node: CanvasNodeData, options: CanvasImageLightingOptions, prompt: string, model?: ReferenceEditModel) => void;
+    angle: (node: CanvasNodeData, params: CanvasImageAngleParams, model?: ReferenceEditModel) => void;
     extend?: (node: CanvasNodeData, options: ExtendOptions) => void;
     audio: Action;
     download: Action;
@@ -49,7 +50,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
     const [tool, open] = useState<"打光" | "多角度" | "高清放大">();
     const [busy, progress] = useState("");
     const rail = useRef<HTMLDivElement>(null);
-    const [measured, measure] = useState<{ key?: string; w: number; h: number }>();
+    const [measured, measure] = useState<{ key?: string; w: number; h: number; src: string }>();
     const key = node.metadata?.storageKey || node.metadata?.content;
     const w = (measured && measured.key === key ? measured.w : node.metadata?.naturalWidth) || node.width;
     const h = (measured && measured.key === key ? measured.h : node.metadata?.naturalHeight) || node.height;
@@ -75,12 +76,12 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
         close();
         fn(node);
     };
-    const resize = async () => {
+    const resize = async (engine: LocalResize) => {
         if (!runEdit || busy || changed.current) return;
         changed.current = true;
         progress("正在放大…");
         try {
-            const result = await runEdit(node, { action: "resize", engine: "resize2x", width: w, height: h, left: 0, top: 0, limit: 6, resolution: 768, marks: [], prompt: "" }, progress);
+            const result = await runEdit(node, resizeRequest(engine, w, h), progress);
             if (result.length) close();
         } catch (err) {
             message.error(err instanceof Error ? err.message : "放大失败");
@@ -173,6 +174,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
         ) : tool === "多角度" ? (
             <AnglePanel
                 node={node}
+                preview={measured && measured.key === key ? measured.src : undefined}
                 back={back}
                 angle={(...args) => {
                     close();
@@ -185,7 +187,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                 width={w}
                 height={h}
                 back={back}
-                localResize={editable ? () => void resize() : undefined}
+                localResize={editable ? resize : undefined}
                 resizing={!!busy}
                 enhance={(...args) => {
                     close();
@@ -282,7 +284,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                 alt={node.title}
                 fallback={<span role="alert">无法读取图片</span>}
                 loadingFallback={<LoaderCircle className="animate-spin" />}
-                onLoad={(e) => measure({ key, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+                onLoad={(e) => measure({ key, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight, src: e.currentTarget.currentSrc || e.currentTarget.src })}
             />
             {busy && (
                 <span className="mw-status" role="status">

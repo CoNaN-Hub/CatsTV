@@ -1,6 +1,7 @@
 """Contract tests for scripts/package-desktop-release.sh across all 4 desktop platforms."""
 
 import json
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -8,9 +9,47 @@ import stat
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 
 SCRIPT_SOURCE = Path(__file__).with_name("package-desktop-release.sh")
+
+
+class BrowserBridgePackagingTests(unittest.TestCase):
+    def test_staged_assets_and_update_archive_match_the_release_for_every_platform(self):
+        spec = importlib.util.spec_from_file_location('installer_packager', SCRIPT_SOURCE.with_name('package-desktop-installer.py'))
+        installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(installer)
+        for platform, root, location in [
+            ('darwin-arm64', 'CatsTV.app', 'Contents/Resources'),
+            ('darwin-amd64', 'CatsTV.app', 'Contents/Resources'),
+            ('windows-amd64', '', 'agent-host'),
+            ('linux-amd64', 'CatsTV-linux', 'agent-host'),
+        ]:
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                payload = Path(directory) / '安装 测试'
+                installer.check_bridge(platform, payload, stage=True)
+                installer.check_bridge(platform, payload)
+                bridge = payload / location / 'catstv-browser-bridge'
+                manifest = json.loads((bridge / 'manifest.json').read_text(encoding='utf-8'))
+                for entry in [manifest['background']['service_worker'], manifest['action']['default_popup'],
+                              *manifest['icons'].values(), 'flow-music-page.mjs', 'project-sessions.mjs']:
+                    self.assertGreater((bridge / entry).stat().st_size, 0)
+                self.assertFalse((bridge / 'README.md').exists())
+                archive = Path(directory) / 'update.zip'
+                for valid in (True, False):
+                    if not valid:
+                        (bridge / 'project-sessions.mjs').unlink()
+                    with zipfile.ZipFile(archive, 'w') as bundle:
+                        for entry in bridge.iterdir():
+                            bundle.write(entry, Path(root) / entry.relative_to(payload))
+                    if valid:
+                        installer.check_bridge_archive(platform, archive)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'browser bridge asset'):
+                            installer.check_bridge(platform, payload)
+                        with self.assertRaisesRegex(ValueError, 'browser bridge layout'):
+                            installer.check_bridge_archive(platform, archive)
 
 
 class PackageDesktopReleaseScriptTests(unittest.TestCase):
@@ -114,6 +153,8 @@ class PackageDesktopReleaseScriptTests(unittest.TestCase):
                 )
                 self.assertEqual(go_calls[1][:3], ["run", "./cmd/update-release", "verify"])
                 self.assertEqual(go_calls[2][:3], ["run", "./cmd/update-release", "build-delta"])
+                self.assertIn(["--platform", platform, "--check-browser-bridge-archive", f"../dist/CatsTV-v2.4.0-{platform}.zip"],
+                              [c["argv"] for c in calls if c["tool"] == "package-desktop-installer.py"])
                 smoke_calls = [c for c in calls if c["tool"] in ("smoke-packaged-cli_test.py", "smoke-packaged-cli.py")]
                 self.assertEqual([c["tool"] for c in smoke_calls], ["smoke-packaged-cli_test.py", "smoke-packaged-cli.py"])
 

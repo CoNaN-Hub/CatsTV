@@ -229,7 +229,10 @@ export function assistantProductionProposalParts(
     const images = targets.filter(t => t.kind === "image").length;
     const videos = targets.filter(t => t.kind === "video");
     const audio = targets.filter(t => t.kind === "audio");
-    const priceSummary = awaitingConfirmation ? proposal.production.estimate?.text : "";
+    const priceSummary = awaitingConfirmation
+        ? proposal.production.estimate?.text?.trim() || (targets.length === 1 ? targets[0].estimate?.text?.trim() : "") ||
+            (targets.length > 1 ? "合计费用无法估算" : "费用无法估算")
+        : "";
     const title = singleMedia ? `${singleMedia.label}生成方案` : `整片制作方案：${images} 张图片、${videos.length} 段视频、${audio.length} 段配音`;
     const targetLines = targets.map((t) => formatProposalTargetLine(t, targets, proposal.model, awaitingConfirmation));
     const confirmationNotice = singleMedia ? `确认后生成这${singleMedia.unit}${singleMedia.label}，按所选渠道计费。`
@@ -258,8 +261,8 @@ export function assistantProposalText(
     const target = proposal.kind === "video" ? "视频" : proposal.kind === "audio" ? "音频" : "图片";
     const modelLabel = modelDisplayLabel?.trim() || proposal.model;
     const title = `为 ${count} 个节点生成${target} · ${modelLabel}`;
-    const prices = proposal.estimate?.text ? [proposal.estimate.text] : priceLines;
-    return awaitingConfirmation ? `${title}\n${prices.length ? prices.join("\n") + "\n" : ""}确认后开始，按所选渠道计费。` : title;
+    const prices = proposal.estimate?.text?.trim() || priceLines.join("\n").trim() || "费用无法估算";
+    return awaitingConfirmation ? `${title}\n${prices}\n确认后开始，按所选渠道计费。` : title;
 }
 
 /** Match the submitted proposal, including fan-out images; old results on the source node are not receipts. */
@@ -339,10 +342,22 @@ export function appendAssistantDraft(draft: string, prompt: string) {
 }
 
 const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
+    plan_update: ["正在安排制作步骤。", "已更新制作计划"],
+    goal_team_run: ["正在分配创作任务。", "已收到任务回执"],
+    goal_project_start: ["正在启动制作计划。", "已启动制作计划"],
+    canvas_generation_submit: ["正在提交生成任务。", "已收到生成回执"],
+    canvas_script_prepare: ["正在准备分镜表。", "已准备分镜表"],
     media_overview: ["正在读取素材概要。", "已读取素材概要"],
     media_inspect: ["正在检查选定素材。", "已读取选定素材"],
     media_check: ["正在检查黑屏、音轨和文件信息。", "已检查媒体文件信息"],
     canvas_get: ["正在读取画布。", "已读取画布"],
+    canvas_nodes_get: ["正在读取选定节点。", "已读取选定节点"],
+    canvas_nodes_configure: ["正在配置生成参数。", "已配置生成参数"],
+    canvas_node_bind_asset: ["正在将素材放入节点。", "已将素材放入节点"],
+    canvas_node_move: ["正在移动画布节点。", "已移动画布节点"],
+    canvas_node_delete: ["正在移除画布节点。", "已移除画布节点"],
+    canvas_nodes_align: ["正在对齐画布节点。", "已对齐画布节点"],
+    canvas_edge_delete: ["正在移除连线。", "已移除连线"],
     model_catalog: ["正在查看可用模型和报价。", "已读取模型目录"],
     canvas_nodes_create: ["正在创建画布节点。", "已创建画布节点"],
     canvas_node_configure: ["正在配置生成参数。", "已配置生成参数"],
@@ -365,6 +380,8 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
             if (!event || typeof event === "string") return null;
             switch (event.stage) {
                 case "started": return "模型已开始处理";
+                case "planning": return "正在梳理制作步骤";
+                case "retrying": return "模型暂未完成，正在重试";
                 case "reasoning": return "正在思考";
                 case "output": return "模型正在输出";
                 default: return null;
@@ -393,9 +410,11 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
         }
         case "tool": case "tool_end": {
             const tool = typeof event === "string" ? "" : event?.toolName?.replaceAll(".", "_") || "";
-            if (!Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool)) return null;
+            const failed = phase === "tool_end" && typeof event !== "string" && event?.success === false;
+            if (!Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool)) return failed ? "操作未成功。" : null;
             const activity = ASSISTANT_TOOL_ACTIVITY[tool];
             if (phase === "tool") return activity[0];
+            if (failed) return `操作未成功 · ${activity[0].replace(/^正在/, "")}`;
             return typeof event !== "string" && event?.success === true
                 ? `${activity[1]}，正在继续制作。` : "正在核对操作结果，继续处理。";
         }

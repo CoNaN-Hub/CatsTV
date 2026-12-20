@@ -450,7 +450,7 @@ test("live dispatch stays out of the project tree and existing task addresses st
         await page.goto(new URL("/canvas/stream?stream&dispatchFixture&treeFixture", server.url).href);
         const main = page.getByRole("complementary", { name: "Cat’s TV Agent" });
         await page.getByRole("button", { name: "启动测试回合" }).click();
-        await main.getByRole("status", { name: "助手正在思考" }).waitFor();
+        await main.getByRole("status", { name: "助手工作进度" }).waitFor();
         const workspace = page.getByRole("navigation", { name: "工作区" });
         const legacyBadge = page.getByRole("button", { name: "进行中，查看任务讨论" });
         await legacyBadge.waitFor();
@@ -741,7 +741,7 @@ test("a completed goal summary refreshes main history without replacing the draf
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/assistant/chat"),
             page.getByRole("button", { name: "启动测试回合" }).click(),
         ]);
-        const thinking = main.getByRole("status", { name: "助手正在思考" });
+        const thinking = main.getByRole("status", { name: "助手工作进度" });
         await thinking.waitFor();
         const reads = engineHistoryReads;
         engineProject = { ...engineProject, summaryStatus: "completed", summaryTurnId: "auto-summary" };

@@ -157,6 +157,7 @@ if [[ "$AGENT_TARGET" == linux/amd64 ]]; then
   sh "$ROOT_DIR/plugin-packages/build-packages.sh" "$LINUX_BUNDLE/plugin-packages"
   cp "$ROOT_DIR/docs/linux-install.md" "$LINUX_BUNDLE/README.md"
   bun "$ROOT_DIR/scripts/package-agent-host.mjs" "$AGENT_TARGET" "$LINUX_BUNDLE/agent-host"
+  python3 "$ROOT_DIR/scripts/package-desktop-installer.py" --stage-browser-bridge --platform linux-amd64 --input "$LINUX_BUNDLE"
   copy_bundled_plugin_dirs "$LINUX_BUNDLE/agent-host/bundled-plugins"
   bun "$ROOT_DIR/scripts/distribution-notices.mjs" "${AGENT_TARGET/\//-}" "$LINUX_BUNDLE/agent-host/licenses" "$VERSION_VALUE"
   (
@@ -171,6 +172,7 @@ fi
 # Official protocol packages are runtime dependencies. Finder launches use the
 # bundle Resources directory and must never depend on the caller's cwd.
 APP_BUNDLE="$DESKTOP_DIR/build/bin/CatsTV.app"
+python3 "$ROOT_DIR/scripts/package-desktop-installer.py" --stage-browser-bridge --platform "${AGENT_TARGET/\//-}" --input "$APP_BUNDLE"
 PLUGIN_RESOURCE_DIR="$APP_BUNDLE/Contents/Resources/plugin-packages"
 mkdir -p "$PLUGIN_RESOURCE_DIR"
 sh "$ROOT_DIR/plugin-packages/build-packages.sh" "$PLUGIN_RESOURCE_DIR"

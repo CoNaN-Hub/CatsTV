@@ -22,13 +22,17 @@ type assistantTurnFinalizer interface {
 func AssistantContinuationSubmitter(svc assistantTurnFinalizer, host *assistantruntime.Host) func(context.Context, assistantturns.ContinuationView) error {
 	client := assistantChatClient(host, assistantChatHeaderTimeout)
 	return func(ctx context.Context, row assistantturns.ContinuationView) error {
-		body, err := json.Marshal(map[string]any{
+		payload := map[string]any{
 			"canvasId": row.CanvasID, "sessionId": row.SessionID,
 			"continuationId": row.ID, "turnId": row.TurnID, "sourceTurnId": row.SourceTurnID,
 			"requestId": row.RequestID, "revisionBefore": row.RevisionBefore,
 			"permissionMode": row.PermissionMode, "message": row.Message,
 			"selectedNodeIds": row.SelectedNodeIDs,
-		})
+		}
+		if row.NativeReview != nil {
+			payload["nativeReview"] = row.NativeReview
+		}
+		body, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}

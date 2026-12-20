@@ -28,7 +28,8 @@ import { reconcileStoryboardTargetConnections, storyboardComposerContent, storyb
 import { generationErrorMessage } from "@/lib/generation-error";
 import { isNodeRegenerateBlocked, nodeRequiresRegenerateConfirmation } from "@/lib/task-outcome";
 import { promptModelSetup } from "./model-setup";
-import { estimateGenerationCost, type CostEstimateTarget } from "@/services/api/cost-estimate";
+import { estimateBatchCostSummaryText } from "@/lib/generation-cost-estimate";
+import type { CostEstimateTarget } from "@/services/api/cost-estimate";
 import type { Skill } from "@/services/api/skills";
 import { createGenerationTask, waitForGenerationTask } from "@/services/api/task-center";
 import { skillRuntime } from "@/services/skill-runtime";
@@ -90,9 +91,9 @@ export function useCanvasStoryboard({
     const confirmGenerationSubmission = useCallback(async (count: number, model: string, taskLabel: string, costTargets: CostEstimateTarget[] = [], note = "") => {
         if (!count) return false;
         const models = [...new Set(costTargets.length ? costTargets.map((target) => target.modelKey) : [model])];
-        const cost = costTargets.length
-            ? await estimateGenerationCost(costTargets, storyboardLifetime.current.signal).then((estimate) => estimate.summary.text, () => "预计费用：暂时算不出，按所选渠道实际计费")
-            : "";
+        const signal = storyboardLifetime.current.signal;
+        const cost = await estimateBatchCostSummaryText(costTargets, signal);
+        if (signal.aborted) return false;
         return new Promise<boolean>((resolve) => {
             modal.confirm({
                 title: `确认提交 ${count} 个${taskLabel}任务`,

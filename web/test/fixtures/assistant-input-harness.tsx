@@ -1,9 +1,14 @@
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { useCanvasNodeState } from "@/pages/canvas/use-canvas-document-state";
+import { CanvasCrewContext } from "@/pages/canvas/canvas-crew-context";
+import { CanvasCrewOverlay } from "@/pages/canvas/canvas-crew-overlay";
+import { CanvasCrewProvider } from "@/pages/canvas/canvas-crew-provider";
+import { useCanvasNativeNodeGeneration } from "@/pages/canvas/use-canvas-native-node-generation";
 import { App } from "antd";
-import { AgentConnectPanel } from "@/pages/agents/agent-connect-panel";
+import AgentConnections from "@/pages/agents";
 import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-context";
 import { CanvasNodeStarter } from "@/components/canvas/canvas-node-starter";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
@@ -21,10 +26,12 @@ import { appQueryClient } from "@/lib/query-client";
 import { assetLibraryQueryKey } from "@/components/assets/asset-view-session";
 import { isNativeDesktopRuntime } from "@/lib/runtime-mode";
 import { readAssistantInputDraft } from "@/services/assistant-attachments";
+import { saveAssistantGenerationPreferences } from "@/lib/canvas/assistant-generation-preferences";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { createModelChannel, defaultConfig, useConfigStore } from "@/stores/use-config-store";
 import "@/pages/canvas/canvas-assistant-sidebar.css";
+import "@/pages/canvas/canvas-crew.css";
 import "@/components/canvas/canvas-workbench-controls.css";
 
 configureApiRuntime(location.origin + "/api", "synthetic-desktop-preview");
@@ -68,12 +75,12 @@ function useNativeDraftFixture(enabled: boolean) {
         async resume(nodeId, run) { nativeCalls.push({ action: "resume", nodeId, run }); },
         async confirm(nodeId, run) {
             nativeCalls.push({ action: "confirm", nodeId, run });
-            setRun({ ...run, state: "running" });
+            setRun({ ...run, state: "running", startedAt: Date.now() });
         },
     };
     const completed: CanvasNodeData = { ...handoffNodes[0], title: "雨夜海报", metadata: {
         status: "success", storageKey: resourceStorageKey("existing"),
-        nativeCreation: { id: "poster", provider: "codex", kind: "image", state: "completed", sourceMedia: "" },
+        nativeCreation: { id: "poster", provider: "codex", kind: "image", state: "completed", sourceMedia: "", startedAt: 1000, completedAt: 88000 },
         externalCreation: { provider: "codex", runId: "poster" },
     } };
     const nodes: CanvasNodeData[] = [
@@ -90,6 +97,20 @@ function useNativeDraftFixture(enabled: boolean) {
     return { nodes, nativeGeneration };
 }
 appQueryClient.setQueryData(initialAssetQuery, { total: 0 });
+if (new URLSearchParams(location.search).has("savedImage")) {
+    saveAssistantGenerationPreferences("input-canvas", "s1", { image: { model: "local-pippit::图片模型 2.5 Pro", resolution: "2K" } });
+}
+if (new URLSearchParams(location.search).has("aesthetic")) {
+    saveAssistantGenerationPreferences("input-canvas", "s1", { image: { model: "local-pippit::图片美学模型 V8.2", size: "16:9", resolution: "1K" } });
+}
+if (new URLSearchParams(location.search).has("savedMedia")) {
+    saveAssistantGenerationPreferences("input-canvas", "s1", {
+        image: { model: "local-lovart::studio/art" },
+        video: { model: "local-dreamina::movie", size: "9:16" },
+        music: { model: "local-libtv::sound" },
+        speech: { model: "local-libtv::sound", voice: "speaker" },
+    });
+}
 Object.assign(window, { assistantInputFixture: {
     assets: () => useAssetStore.getState().assets.map(asset => ({ id: asset.id, title: asset.title, kind: asset.kind, data: asset.data })),
     draft: () => readAssistantInputDraft("input-canvas"),
@@ -100,6 +121,44 @@ Object.assign(window, { assistantInputFixture: {
     locatedNodes: () => [...locatedNodes],
     nativeCalls: () => nativeCalls,
 } });
+function ImageResults({ nodes }: { nodes: CanvasNodeData[] }) {
+    const crew = useContext(CanvasCrewContext)?.state;
+    const containerRef = useRef<HTMLDivElement>(null);
+    const viewport = { x: 5, y: 110, k: 0.68 / Math.max(2, nodes.length) };
+    const viewportRef = { current: viewport };
+    return <div ref={containerRef} style={{ position: "relative", width: 540, height: 400 }}>
+        {nodes.map(n => <output key={n.id} data-testid={n.id} data-state={n.metadata?.nativeCreation?.state}>{n.metadata?.storageKey}</output>)}
+        {crew && <CanvasCrewOverlay crew={crew} nodes={nodes} cards={[]}
+            viewportState={{ containerRef, viewportRef, viewport, size: { width: 540, height: 400 } }}/>}
+    </div>;
+}
+
+function DirectImage({ assistant }: { assistant: ReturnType<typeof useCanvasAssistant> }) {
+    const { nodes, nodesRef, setNodes } = useCanvasNodeState();
+    useEffect(() => {
+        if (nodesRef.current.length) return;
+        const batch = assistant.turns.find(t => t.change?.createdNodeIds?.includes("frame1"))?.nativeExecution;
+        if (batch) {
+            setNodes(batch.prompts.map((prompt, i) => ({ ...handoffNodes[0], id: batch.nodeIds[i],
+                title: "首帧 0" + (i + 1), width: 720, height: 405, position: { x: 780 * i, y: 0 }, metadata: { prompt } })));
+        } else if (assistant.turns.some(t => t.change?.createdNodeIds?.includes("draw"))) {
+            setNodes([{ ...handoffNodes[0], id: "draw", title: "晨雾", metadata: { prompt: "晨雾金色逆光，云朵在山间流动。".repeat(100) } }]);
+        }
+    }, [assistant.turns, nodesRef, setNodes]);
+    const generation = useCanvasNativeNodeGeneration({ enabled: true, canvasId: "input-canvas", nodesRef, setNodes });
+    return <div style={{ height: "100vh", display: "flex" }}>
+        <CanvasCrewProvider enabled local editable nativeGeneration={generation} assistant={assistant} connections={[]}
+            projects={[]} nodes={nodes} nodeById={new Map(nodes.map(node => [node.id, node]))} runningProposalIds={new Set()}>
+            <CanvasAssistantSidebar hidden={!assistant.open} assistant={assistant} canvasTitle="晨雾" dockable readOnly={false}
+                nodes={nodes} nativeGeneration={generation} selectedNodeIds={[]} references={[]}
+                onLocateNodes={() => {}} onRunProposal={() => {}} onOpenModelSettings={() => {}} />
+            <button onClick={() => assistant.setOpen(!assistant.open)}>切换面板</button>
+            <output data-testid="direct-output">{nodes[0]?.metadata?.storageKey}</output>
+            <ImageResults nodes={nodes} />
+        </CanvasCrewProvider>
+    </div>;
+}
+
 function Harness() {
     const [externalOpen, setExternalOpen] = useState(false);
     const [selection, setSelection] = useState<string[]>([]);
@@ -122,10 +181,11 @@ function Harness() {
         Object.assign((window as any).assistantInputFixture, { reloadHistory, sendIfIdle: (sessionId: string) =>
             send("核对已绑定节点", [], [], { agentMode: "super" }, { onlyWhenIdleInSession: sessionId }) });
     }, [reloadHistory, send]);
+    if (params.has("directImage")) return <App><DirectImage assistant={assistant}/></App>;
     if (params.has("externalAgent")) {
         return <App>
             <button type="button" onClick={() => setExternalOpen(true)}>连接外部 Agent</button>
-            {externalOpen ? <AgentConnectPanel kind="codex" onClose={() => setExternalOpen(false)} onConfigured={() => {}} verifiedClientIds={[]} onBusyChange={() => {}} /> : null}
+            {externalOpen ? <AgentConnections onClose={() => setExternalOpen(false)} /> : null}
         </App>;
     }
     const launcher = <CanvasAssistantLauncher {...launch.composer} assistant={assistant} references={references} onOpen={open}

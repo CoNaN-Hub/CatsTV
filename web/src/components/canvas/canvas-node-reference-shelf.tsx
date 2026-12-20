@@ -212,6 +212,7 @@ export function ConnectedReferenceShelf({
     onReplaceReference,
     onReplaceReferenceFiles,
     videoModeState,
+    linkedImageRole,
     onVideoMetadataChange,
 }: {
     targetNodeId?: string;
@@ -223,6 +224,7 @@ export function ConnectedReferenceShelf({
     onReplaceReference?: (oldReference: CanvasResourceReference, sourceNodeId: string) => void;
     onReplaceReferenceFiles?: (oldReference: CanvasResourceReference, files: File[]) => void;
     videoModeState?: VideoReferenceModeState;
+    linkedImageRole?: "reference" | "first_frame";
     onVideoMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
 }) {
     const hideThumbnails = useCanvasBehaviorStore((state) => state.settings.hideInputPreviews);
@@ -305,6 +307,14 @@ export function ConnectedReferenceShelf({
     };
 
     const renderVideoRoleAction = (reference: CanvasResourceReference) => {
+        if (linkedImageRole && reference.kind === "image" && imageReferences.length === 1) {
+            const first = linkedImageRole === "first_frame";
+            return <span className="mr-1.5 inline-flex shrink-0 items-center self-center px-1.5 text-xs"
+                data-reference-frame-role={linkedImageRole} style={{ color: theme.node.text }}
+                title={first ? "本次作为视频首帧提交" : "本次作为参考图提交"}>
+                {first ? "首帧" : "参考图"}
+            </span>;
+        }
         if (!videoModeState) return null;
         if (videoModeState.mode === "frames") {
             if (reference.kind !== "image") return null;

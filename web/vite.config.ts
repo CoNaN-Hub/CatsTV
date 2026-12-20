@@ -4,6 +4,7 @@ import { previewProxy } from "./preview-owner";
 import { dirname, resolve } from "node:path";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, searchForWorkspaceRoot } from "vite";
@@ -24,6 +25,21 @@ const desktopLaunchToken = process.env.VITE_DESKTOP_LAUNCH_TOKEN?.trim();
 const localPreview = previewProxy(apiProxyTarget, process.env.CATSTV_PREVIEW_OWNER_FILE);
 const apiProxyHeaders = desktopLaunchToken ? { "X-Desktop-Token": desktopLaunchToken } : {};
 const heavyMediaEnabled = resolveHeavyMediaEnabled(process.env.CATSTV_FULL_MEDIA_RESOURCES);
+
+// Ship the exact pinned core. Only the media worker needs the decompressed bytes.
+function compressedMediaPlugin(): Plugin {
+    return {
+        name: "catstv-compress-media",
+        apply: "build",
+        enforce: "pre",
+        load(id) {
+            if (!id.endsWith("/@ffmpeg/core/dist/esm/ffmpeg-core.wasm?url")) return;
+            const data = readFileSync(id.slice(0, -4));
+            const ref = this.emitFile({ type: "asset", name: "ffmpeg-core.gzip", source: gzipSync(data, { level: 9 }) });
+            return `export default import.meta.ROLLUP_FILE_URL_${ref}`;
+        },
+    };
+}
 
 function pruneOptionalMediaPlugin(): Plugin {
     let outputDirectory: string;
@@ -77,7 +93,7 @@ function licenseNoticesPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => ({
     base: "./",
-    plugins: [previsStudio(webDir), atelierImagePreview(webDir), react(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
+    plugins: [previsStudio(webDir), atelierImagePreview(webDir), react(), compressedMediaPlugin(), pruneOptionalMediaPlugin(), licenseNoticesPlugin()],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __CATSTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),

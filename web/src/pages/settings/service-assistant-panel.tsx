@@ -4,7 +4,7 @@ import { Pencil, Sparkles } from "lucide-react";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { CAPABILITY_LABELS } from "@/lib/model-service-presets";
 import type { ModelProtocolDefinition } from "@/lib/model-protocols";
-import { availableToolModels, useEffectiveToolConfig } from "@/pages/tools/atelier-ai/model-policy";
+import { availableToolModels, useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import { runBackendGenerationTask } from "@/services/api/generation-task";
 import { modelOptionLabel, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { assistantPrompt, parseAssistantReply, proposeConnection, type ConnectionProposal } from "@/lib/service-assistant";

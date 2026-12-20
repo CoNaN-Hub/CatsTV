@@ -7,6 +7,7 @@ import type { CanvasProjectChapterPayload } from "@/components/canvas/canvas-pro
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import {
     applyDecodedUploadPlaceholder,
+    type UploadPlacement,
     applyInitialReplacementUploadPlaceholder,
     buildSettledUploadedCanvasNode,
     CANVAS_UPLOAD_ACCEPT,
@@ -222,7 +223,7 @@ export function useCanvasUpload({
     }, [canvasId, domainProjectId, lifetime, mountedRef, queryClient, setNodes]);
 
     const activeUploadsRef = useRef(new Set<string>());
-    const createFileNode = useCallback(async (file: File, position: Position, replaceId?: string) => {
+    const createFileNode = useCallback(async (file: File, position: Position, replaceId?: string, placement?: UploadPlacement) => {
         const original = replaceId ? nodesRef.current.find((node) => node.id === replaceId) : undefined;
         if (replaceId && (!original || activeUploadsRef.current.has(replaceId))) return null;
         const id = replaceId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -255,7 +256,7 @@ export function useCanvasUpload({
             );
             if (!guard.alive()) return null;
             const applyPlaceholder = (current: CanvasNodeData[]) =>
-                applyDecodedUploadPlaceholder(current, placeholder, uploadAttemptId, replaceId);
+                applyDecodedUploadPlaceholder(current, placeholder, uploadAttemptId, replaceId, placement);
             placeholderApplied = true;
             nodesRef.current = applyPlaceholder(nodesRef.current);
             setNodes(applyPlaceholder);

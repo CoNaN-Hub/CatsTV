@@ -9,7 +9,12 @@ import (
 func linuxFixture(t *testing.T, root, version string) string {
 	t.Helper()
 	bundle := filepath.Join(root, linuxBundleName)
-	for _, name := range []string{"CatsTV", "cli/catstv", "plugin-packages/core.catstv-plugin", "agent-host/server.mjs", "agent-host/session-identity.mjs", "agent-host/canvas-turn.mjs", "agent-host/request-budget.mjs", "agent-host/package.json", "agent-host/node_modules/@earendil-works/pi-coding-agent/package.json", "agent-host/runtime/bin/node"} {
+	for _, name := range []string{
+		"CatsTV", "cli/catstv", "plugin-packages/core.catstv-plugin", "agent-host/server.mjs",
+		"agent-host/session-identity.mjs", "agent-host/canvas-turn.mjs", "agent-host/request-budget.mjs",
+		"agent-host/package.json", "agent-host/node_modules/@earendil-works/pi-coding-agent/package.json",
+		"agent-host/runtime/bin/node", "agent-host/catstv-browser-bridge/manifest.json",
+	} {
 		file := filepath.Join(bundle, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -37,7 +42,8 @@ func TestLinuxWholeBundleReplacementAndRollback(t *testing.T) {
 	if err := SwapInstall(req); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CatsTV", "cli/catstv", "agent-host/runtime/bin/node", "plugin-packages/core.catstv-plugin"} {
+	files := []string{"CatsTV", "cli/catstv", "agent-host/runtime/bin/node", "plugin-packages/core.catstv-plugin", "agent-host/catstv-browser-bridge/manifest.json"}
+	for _, name := range files {
 		data, err := os.ReadFile(filepath.Join(installed, name))
 		if err != nil || string(data) != "new" {
 			t.Fatalf("incomplete replacement of %s", name)
@@ -46,7 +52,7 @@ func TestLinuxWholeBundleReplacementAndRollback(t *testing.T) {
 	if err := RestoreBackup(req); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CatsTV", "cli/catstv", "agent-host/runtime/bin/node", "plugin-packages/core.catstv-plugin"} {
+	for _, name := range files {
 		data, err := os.ReadFile(filepath.Join(installed, name))
 		if err != nil || string(data) != "old" {
 			t.Fatalf("incomplete rollback of %s", name)

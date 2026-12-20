@@ -1,0 +1,14 @@
+.connection-center h3 { margin: 22px 0 6px; font-size: 15px; font-weight: 600; }
+.connection-service, .connection-center > .connection-row { border-bottom: 1px solid var(--account-dialog-border); }
+.connection-row { display:flex; align-items:center; width:100%; gap:12px; padding:10px 6px; text-align:start; font-size:14px; color:inherit; flex-wrap:wrap; }
+.connection-row > span:first-of-type { flex:1; min-width:120px; overflow-wrap:anywhere; }
+.connection-row small { display:block; color:var(--muted-foreground); font-size:12px; }
+button.connection-row { cursor:pointer; border-radius:8px; }
+button.connection-row:hover, button.connection-row[aria-expanded=true] { background:color-mix(in srgb,currentColor 5%,transparent); }
+.connection-row[aria-expanded=true] > svg:last-child { transform:rotate(180deg); }
+.connection-state { font-size:13px; color:var(--muted-foreground); }
+.connection-state[data-ready=true]::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:#41ba86; margin-right:7px; }
+.connection-service .canvas-provider-settings { padding:0 12px 14px; }
+.bridge-help { font-size:13px; margin-top:8px; }
+.bridge-help summary { cursor:pointer; }
+@media(max-width:760px){.connection-center .canvas-provider-row { grid-template-columns:1fr; }}

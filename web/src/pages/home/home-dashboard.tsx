@@ -11,6 +11,7 @@ import { beginLocalCanvasProject } from "@/services/local-workspace-repository";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { HomeHorizon } from "./home-horizon";
+import { homeCreationKind, homeCreationPath, HomeGenerationActivity, type HomeActivity } from "./home-generation-activity";
 import { folderCovers, HomeCover, HomePreview, previewPair } from "./home-preview";
 import { blankCanvas, RecentCanvases } from "./recent-canvases";
 
@@ -40,7 +41,7 @@ function ResumeHint({ id, title, nodes }: { id: string; title: string; nodes: Ca
         {(photo || video) && <span className="catstv-home-kinds">中的{photo && <span>图片</span>}{photo && video && "和"}{video && <span>视频</span>}</span>}</>;
 }
 
-export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySummary[]; loading: boolean }) {
+export function HomeDashboard({ projects, activity = [], loading }: { projects: CanvasLibrarySummary[]; activity?: HomeActivity[]; loading: boolean }) {
     const navigate = useNavigate();
     const english = useInterfaceLanguage(state => state.language === "en-US");
     const [selectionId, setSelectionId] = useState<string>();
@@ -51,7 +52,8 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
     const gallery = useRef<HTMLDivElement>(null);
     const selected = projects.find(project => project.id === selectionId) ?? projects[0];
     const id = selected?.id ?? "";
-    const selectedPath = id ? `/canvas/${encodeURIComponent(id)}` : blankCanvas;
+    const selectedActivity = !isEmbeddedRuntime() && activity.find(item => item.canvasId === id);
+    const selectedPath = selectedActivity ? homeCreationPath(selectedActivity) : id ? `/canvas/${encodeURIComponent(id)}` : blankCanvas;
     const title = selected?.title || (english ? "Untitled canvas" : "未命名画布");
     const nodes = useMemo(() => previewPair(selected), [selected]);
     const displayNodes = useMemo(() => {
@@ -118,13 +120,16 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
                 <RecentCanvases projects={projects} gallery={gallery} selected={projects.indexOf(selected)}
                     disabled={saving || loading} onSelect={next => { setSelectionId(next); setDraftError(false); }} />
                 <div className="catstv-home-resume-copy" key={id}>
-                    <div className="catstv-home-status" aria-live="polite">
+                    {!loading && activity.length > 0 && !isEmbeddedRuntime() ? <HomeGenerationActivity activity={activity} selected={id} english={english} /> : <div className="catstv-home-status" aria-live="polite">
                         {selected ? <time dateTime={selected.updatedAt}>{lastEdited(selected.updatedAt, english)}</time>
                             : loading ? (english ? "Loading recent canvases" : "正在读取最近画布")
                                 : (english ? "Create your first canvas" : "创建第一张画布")}
-                    </div>
+                    </div>}
                     <div className="catstv-home-prompt">
-                        {!draft && !voicePreview && <h1><ResumeHint id={id} title={label} nodes={nodes} /></h1>}
+                        {!draft && !voicePreview && <h1>{selectedActivity
+                            ? english ? <>View the {homeCreationKind(selectedActivity, true).toLowerCase()} task in <span><b>{title}</b></span></>
+                                : <>查看<span><b>{title}</b></span>的{homeCreationKind(selectedActivity, false)}任务</>
+                            : <ResumeHint id={id} title={label} nodes={nodes} />}</h1>}
                         {!isEmbeddedRuntime() && <textarea ref={promptRef} aria-label={prompt} rows={1} disabled={loading || saving}
                             placeholder={prompt} readOnly={listening} value={[draft, voicePreview].filter(Boolean).join(" ")} onChange={event => updateDraft(event.target.value)}
                             onKeyDown={event => {

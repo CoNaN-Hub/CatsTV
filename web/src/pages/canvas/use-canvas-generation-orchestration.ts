@@ -3,6 +3,9 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { nanoid } from "nanoid";
+import { localCreationStatusOptions } from "@/hooks/use-local-creation-status";
+import { localCreationChannelId } from "@/lib/creation-channels";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -90,6 +93,11 @@ export function useCanvasGenerationOrchestration({
     const { lifetime } = useCanvasOwnerLifetime(projectId);
     const nativeGeneration = useCanvasNativeNodeGeneration({ canvasId: projectId,
         enabled: !readOnly && localOnly && projectLoaded, nodesRef, setNodes });
+    const lovartHidden = useCreationPreferencesStore(state => state.preferences.modelChannels?.hiddenChannelIds.includes(localCreationChannelId("lovart")));
+    useEffect(() => {
+        // Start the cold plugin handshake once per workspace view, not per node.
+        if (nativeGeneration.enabled && !lovartHidden) void queryClient.prefetchQuery(localCreationStatusOptions("lovart"));
+    }, [nativeGeneration.enabled, lovartHidden, queryClient]);
 
     const {
         applyGenerationTaskResult,
@@ -283,7 +291,7 @@ export function useCanvasGenerationOrchestration({
                         storedNodes: useCanvasStore.getState().openProject(owner.canvasId)?.nodes,
                     }),
                     persist: (persisted) => persistCanvasDocument(owner.canvasId, { nodes: persisted }),
-                    ensureAsset: (item) => ensureCanvasNodeAsset({ canvasId: owner.canvasId, domainProjectId, node: item, source: "canvas-generation", taskId: task.id }),
+                    ensureAsset: (item) => ensureCanvasNodeAsset({ canvasId: owner.canvasId, domainProjectId, node: item, source: "canvas-generation", taskId: item.metadata?.taskId }),
                     onCommit: (node, insertedNodes) => {
                         setNodes((current) => insertedNodes.reduce((nodes, inserted) => rebaseInsertedCanvasNode(nodes, inserted), current));
                         pageUi.getState().setSelectedNodeIds(new Set([node.id]));

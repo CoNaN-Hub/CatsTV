@@ -112,6 +112,7 @@ function canvasProjectFromLibrarySummary(summary: RawCanvasLibrarySummary): Canv
         summaryOnly: true,
         summaryNodeCount: nodeCount,
         summaryCover: summary.summaryCover,
+        summaryPendingCreations: summary.summaryPendingCreations,
         summaryMediaKeys: Array.isArray(summary.localMediaKeys) && summary.localMediaKeys.length ? summary.localMediaKeys : undefined,
     };
 }

@@ -162,7 +162,7 @@ export async function runOwnedTimelineRender(input: {
 
 export async function runOwnedTimelineTranscription(input: {
     model?: string;
-    localModel?: "base" | "small";
+    localModel?: "base" | "small" | "large-v3-turbo";
     session: LocalExecutorSession;
     resourceId: string;
     projectId?: string;

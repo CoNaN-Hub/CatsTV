@@ -2,6 +2,10 @@
 // 统一收敛 busyState、submit 陈旧回合两阶段结算、停止意图记账与运行中补充输入。
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { resetTurnAccumulator } from './canvas-turn.mjs';
+import { bindingFor, bindingIsCurrent, refreshBinding } from './creative-binding.mjs';
+import { bindNativeReview } from './native-review.mjs';
+import { shotScope, shotEditQuery } from './shot-scope.mjs';
+import { creativeReview, framesForVideo, approvedReviewPrompts } from './creative-review.mjs';
 import { skillsToLoad } from './skill-resource.mjs';
 import { publicPlan } from './plan.mjs';
 import { prependStudioChanges, supplementContent } from './durable-extensions.mjs';
@@ -33,7 +37,7 @@ function nativeMediaReceipt(input) {
       if (typeof item[key] === 'string' && item[key]) preference[key] = item[key];
     }
     if (Number.isSafeInteger(item.durationSeconds) && item.durationSeconds > 0) preference.durationSeconds = item.durationSeconds;
-    if (item.model.startsWith('local-lovart::') && item.modelParams) preference.modelParams = item.modelParams;
+    if (/^local-(lovart|libtv|pippit)::/.test(item.model) && item.modelParams) preference.modelParams = item.modelParams;
     receipt[kind] = preference;
   }
   if (Object.keys(receipt).length) return receipt;
@@ -157,18 +161,23 @@ export function createDurableTurnAdmission({
       }
       // Only the Go background submitter supplies a continuation receipt and its source turn.
       // Restore the mode from the same session's authoritative history.
-      if (Object.hasOwn(input, 'goalSourceTurnId')) {
-        input = { ...input };
-        delete input.goalSourceTurnId;
-      }
+      input = { ...input };
+      delete input.goalSourceTurnId;
+      delete input.nativeReviewModel;
+      if (!input.continuationId) delete input.nativeReview;
       if (input.continuationId) {
         const source = existing.turns.find(turn => turn.turnId === input.sourceTurnId);
-        input = { ...input };
+        if (input.nativeReview) {
+          const review = bindNativeReview(input,source,entry.canvasId,input.permissionMode);
+          if (!review) throw fail('continuation_scope_changed');
+          for (const name of ['goalSummaryId','goalAdjustment','goalRevision','nodeHandoff','attachments','skills','nativeMedia','references']) delete input[name];
+          input.nativeReview = review;
+        }
         delete input.goalRevision;
         delete input.agentMode;
         if (source?.agentMode === 'super') {
           input.agentMode = 'super';
-          input.goalSourceTurnId = source.goalTeam?.tasks?.length
+          if (!input.nativeReview) input.goalSourceTurnId = source.goalTeam?.tasks?.length
             ? source.turnId : source.goalSourceTurnId || source.goalRevision?.sourceTurnId || source.turnId;
         }
       }
@@ -212,10 +221,14 @@ export function createDurableTurnAdmission({
           if (input.continuationId && continuationRevoked(error)) return stoppedRequest(entry, existing.active || { ...input, requestId });
           throw error;
         }
+        if (input.nativeReview && auth?.permissionMode !== 'read-only') throw fail('continuation_scope_changed');
         const scoped = input.goalRevision?.scope === 'task' ? goalRevisionSource(existing.turns, input.goalRevision.sourceTurnId) : undefined;
         const nodeScope = bindGoalNode(input, scoped?.goalTeam.tasks.find(task => task.id === input.goalRevision.taskIds[0]));
         const modelRef = await turnModel(entry, existing.active, input, nodeScope);
         const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas' };
+        if (!input.continuationId && input.agentMode==='super' && input.nativeMedia?.image && entry.nativeReviewRuntime?.ref) {
+          admittedInput.nativeReviewModel = existing.active ? existing.active.nativeReviewModel : entry.nativeReviewRuntime.ref;
+        }
         delete admittedInput.goalAdjustmentId;
         if (input.goalAdjustment) admittedInput.goalAdjustmentId = input.goalAdjustment.id;
         if (nodeScope) admittedInput.goalNodeScope = nodeScope;
@@ -225,6 +238,25 @@ export function createDurableTurnAdmission({
         delete admittedInput.clarification;
         delete admittedInput.dispatchOpening;
         delete admittedInput.clarifiedGoal;
+        delete admittedInput.nativeExecution;
+        delete admittedInput.creativeReview;
+        delete admittedInput.approvedPrompts;
+        delete admittedInput.shotScope;
+        delete admittedInput.reviewBinding;
+        delete admittedInput.creativeOptions;
+        delete admittedInput.reviewedOutput;
+        const history = input.agentMode === 'super' && existing.turns.at(-1)?.creativeReview
+          ? await state(entry, { goalTurnId: input.turnId }) : existing;
+        const review = creativeReview(admittedInput, history.turns);
+        const reviewed = review?.sourceTurnId && history.turns.find(turn => turn.turnId === review.sourceTurnId);
+        if (review) admittedInput.creativeReview = review;
+        const binding = bindingFor(review,history.turns);
+        if (binding) admittedInput.reviewBinding = binding;
+        if (review?.phase === 'images' && !review.hold && review.sourceTurnId) {
+          const prompts = approvedReviewPrompts(review, reviewed);
+          if (prompts) admittedInput.approvedPrompts = prompts;
+          else admittedInput.creativeReview = { phase: 'prompts', reformat: true };
+        }
         if (input.agentMode === 'super' && !input.goalSummaryId) {
           const clarifiedGoal = clarifiedGoalRequest(existing.turns, input.userText);
           if (clarifiedGoal) admittedInput.clarifiedGoal = clarifiedGoal;
@@ -244,7 +276,7 @@ export function createDurableTurnAdmission({
             : stopBeforeSubmit(entry, { ...admittedInput, requestId, createdAt: new Date().toISOString() });
         }
         if (!existing.active) {
-          if (skills && !admittedInput.goalSummaryId) {
+          if (skills && !admittedInput.goalSummaryId && !admittedInput.nativeReview) {
             await flushPendingSkillRollback(entry);
             await resetPendingScope(entry, await readSkillContext(entry, admittedInput.turnId));
           }
@@ -262,6 +294,12 @@ export function createDurableTurnAdmission({
             pendingInputError: null,
             skillContextFailure: null,
             preparedRequests: new Set(),
+            mediaDraft: null,
+            approvedBatch: null,
+            creationInputs: null,
+            boundBoards: null,
+            promptFormatReminder: false,
+            consultationReminder: false,
             planTouchedInTurn: false,
             toolCalledSinceYield: false,
             planContinuations: 0,
@@ -272,7 +310,7 @@ export function createDurableTurnAdmission({
           entry.turnProjection = null;
           entry.turnProjectionTurnId = null;
           entry.turnProjectionReady = null;
-          const expansion = await expandSelectedSkills(entry, existing, admittedInput.skills, admittedInput.content, admittedInput.turnId);
+          const expansion = admittedInput.nativeReview ? { records:[], content:admittedInput.content } : await expandSelectedSkills(entry, existing, admittedInput.skills, admittedInput.content, admittedInput.turnId);
           const scope = admittedInput.goalNodeScope;
           const textHandoff = isTextGoalNode(scope) ? {
             nodeId: scope.nodeId,
@@ -289,9 +327,32 @@ export function createDurableTurnAdmission({
           delete entry.turn.textHandoffReferences;
           delete admittedInput.memoryBaseHash;
           const memory = memoryRequest(admittedInput);
-          const captureMemory = memory ? canvas => { admittedInput.memoryBaseHash = memoryFingerprint(canvas, memory); } : undefined;
-          const studioDiff = admittedInput.goalSummaryId ? '' : await refreshStudioDigest(entry, admittedInput.turnId,
-            { memoryQuery: admittedInput.userText || '', selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, captureMemory, computeDiff: true });
+          const checkImages = review?.phase === 'video' && reviewed;
+          let frames, matches;
+          const editing = (!review || (review.phase==='storyboard' && !review.hold && !review.sourceTurnId)) && shotEditQuery(admittedInput);
+          if (editing) admittedInput.shotScope = { rows:[], fields:[] };
+          const captureMemory = memory || checkImages || editing || binding ? canvas => {
+            if (binding) {
+              matches = bindingIsCurrent(binding,canvas,review?.shots);
+              if (!matches) admittedInput.reviewBinding = refreshBinding(admittedInput.turnId,canvas,binding);
+            }
+            if (editing) {
+              const scope = shotScope(admittedInput,canvas);
+              if (scope) admittedInput.shotScope = scope;
+              else delete admittedInput.shotScope;
+            }
+            if (memory) admittedInput.memoryBaseHash = memoryFingerprint(canvas, memory);
+            if (checkImages) frames = framesForVideo(review, reviewed, canvas, history.turns);
+          } : undefined;
+          const studioDiff = admittedInput.goalSummaryId || admittedInput.nativeReview ? '' : await refreshStudioDigest(entry, admittedInput.turnId,
+            { reviewInput: admittedInput, memoryQuery: admittedInput.userText || '', references: admittedInput.references || [], attachments: admittedInput.attachments || [],
+              selectedNodeIds: admittedInput.selectedNodeIds || [], continuation: Boolean(admittedInput.continuationId), textHandoff, captureMemory, computeDiff: true });
+          if (checkImages) admittedInput.creativeReview = frames ? { ...review, frames }
+            : { phase: 'images', hold: true, missingImages: true };
+          if (binding && !matches) {
+            admittedInput.creativeReview = {phase:'storyboard',hold:true,changed:true};
+            delete admittedInput.approvedPrompts;
+          }
           const textHandoffContext = entry.turn.textHandoffContext;
           let submittedContent = prependStudioChanges(expansion.content, studioDiff);
           if (admittedInput.clarifiedGoal) {
@@ -343,7 +404,7 @@ export function createDurableTurnAdmission({
         }
         const prepared = await state(entry);
         if (stopIntended(entry, prepared, requestId)) return stoppedRequest(entry, prepared.active);
-        await activateTurnSkills(entry);
+        if (!admittedInput.nativeReview) await activateTurnSkills(entry);
         const current = await state(entry);
         const admitted = current.active;
         hydrate(entry, admitted);
@@ -417,6 +478,7 @@ export function createDurableTurnAdmission({
         const subStatus = sub ? await sub.status(CTX).catch(() => null) : null;
         if (sub && isTerminalSubmissionStatus(subStatus?.status)) throw fail('session_not_running');
       }
+      if (active.nativeReview) throw fail('session_busy');
       await authorization(entry, active.turnId);
       if (entry.generation.aborted || entry.pendingCompleteRetry) throw fail('session_not_running');
       const submitSteer = async (steerContent) => {

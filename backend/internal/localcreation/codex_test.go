@@ -180,13 +180,19 @@ func TestCodexCancelsTheActiveTurn(t *testing.T) {
 	}
 }
 
-func TestCodexProgressIsTurnScopedAndContainsOnlyActivityCodes(t *testing.T) {
+func TestCodexProgressIsTurnScopedAndSeparatesFinalAnswerFromActivity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	command, work := codexFixture(t, "text")
-	var stages []string
+	var stages, deltas []string
 	result, err := runCodex(ctx, command, Request{Kind: "text", Prompt: "Write a sentence", Model: "model-a",
-		Activity: &ModelActivity{OnStage: func(stage string) { stages = append(stages, stage) }}}, work)
+		Activity: &ModelActivity{
+			OnStage:       func(stage string) { stages = append(stages, stage) },
+			OnAnswerDelta: func(text string) { deltas = append(deltas, text) },
+		}}, work)
+	if !reflect.DeepEqual(deltas, []string{"完成", "的文字"}) {
+		t.Fatalf("unexpected answer deltas: %v", deltas)
+	}
 	if err != nil || result.Text != "完成的文字" || !reflect.DeepEqual(stages, []string{"started", "reasoning", "output"}) {
 		t.Fatalf("result = %v, stages = %v, err = %v", result, stages, err)
 	}
@@ -348,8 +354,22 @@ func TestCodexServerFixture(t *testing.T) {
 				notify("item/started", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn, "item": map[string]string{"type": "reasoning", "text": "not public"}})
 				notify("item/agentMessage/delta", map[string]any{"threadId": "another-thread", "turnId": fixtureTurn, "delta": "private"})
 				notify("item/reasoning/summaryPartAdded", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn})
-				notify("item/agentMessage/delta", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn, "delta": "完成的文字"})
+				delta := func(turn, id, text string) {
+					notify("item/agentMessage/delta", map[string]any{"threadId": fixtureThread, "turnId": turn, "itemId": id, "delta": text})
+				}
+				for _, phase := range []string{"commentary", "", "final_answer"} {
+					notify("item/started", map[string]any{"threadId": fixtureThread, "turnId": fixtureTurn,
+						"item": map[string]string{"type": "agentMessage", "id": "msg", "phase": phase}})
+					if phase != "final_answer" {
+						delta(fixtureTurn, "msg", "not final")
+					}
+				}
+				delta("another-turn", "msg", "private")
+				delta(fixtureTurn, "other", "private")
+				delta(fixtureTurn, "msg", "完成")
+				delta(fixtureTurn, "msg", "的文字")
 				item(fixtureTurn, map[string]any{"type": "agentMessage", "id": "msg", "text": "完成的文字"})
+				delta(fixtureTurn, "msg", "late")
 			} else {
 				imageItem := map[string]any{"type": "imageGeneration", "id": "ig_fixture", "status": "completed", "generationId": "ig_fixture", "fileId": "file_fixture"}
 				switch scenario {

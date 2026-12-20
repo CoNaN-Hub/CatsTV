@@ -11,6 +11,7 @@ import { defaultImageParamsForModel } from "@/lib/model-selection";
 import type { LocalCreationProvider } from "@/services/api/local-creation";
 import { selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import { AssistantLocalMediaSettings, localMediaPreference, useAssistantLocalMediaOptions } from "./assistant-local-media-options";
+import { resolvedTurnPreferences, useNativeModelOptions } from "./use-native-model-settings";
 
 function mediaLabel({ channelLabel, label }: { channelLabel: string; label: string }) {
     return label.startsWith(channelLabel + " ") || label === channelLabel ? label : channelLabel + " · " + label;
@@ -49,13 +50,15 @@ export function CanvasAssistantGenerationPreferences({ canvasId, sessionId, onCl
         soundEffect: localOptions("soundEffect", preferences.soundEffect?.model ?? defaults?.soundEffect?.model),
         speech: localOptions("speech", preferences.speech?.model ?? defaults?.speech?.model),
     };
-    const voiceMissing = preferences.speech && local.speech.selected?.needsVoice && !preferences.speech?.voice?.trim();
+    const speech = local.speech.selected?.disabledReason ? undefined : local.speech.selected;
+    const { options: speechOptionsForModel } = useNativeModelOptions(speech?.provider, "audio", speech?.settings.model, !!speech?.needsVoice);
+    const voiceMissing = preferences.speech && speech?.needsVoice && speechOptionsForModel?.voiceInput !== false && !preferences.speech.voice?.trim();
     const setKind = (kind: keyof AssistantGenerationPreferences, value?: AssistantMediaPreference) => {
         setPreferences(current => ({ ...current, [kind]: value }));
     };
 
     return <AppModal open scrollBody title="本对话生成偏好" okText="保存偏好" okButtonProps={{ disabled: voiceMissing }} cancelText="取消" onCancel={onClose} onOk={() => {
-        saveAssistantGenerationPreferences(canvasId, sessionId, preferences);
+        saveAssistantGenerationPreferences(canvasId, sessionId, resolvedTurnPreferences(preferences));
         message.success("已保存本对话的生成偏好");
         onClose();
     }}>
@@ -72,17 +75,18 @@ export function CanvasAssistantGenerationPreferences({ canvasId, sessionId, onCl
                 const effective = choice ?? defaults?.[kind];
                 const { options, emptyChannels, selected } = local[kind];
                 const profile = choice && models.includes(choice.model) ? modelCapabilityConfigFor(config, choice.model) : undefined;
-                const automatic = [...options, ...modelOptions].find(item => item.value === defaults?.[kind]?.model);
-                const fallback = automatic ? "自动 · " + mediaLabel(automatic) :
+                const allOptions = [...modelOptions, ...options];
+                const automatic = allOptions.find(item => item.value === defaults?.[kind]?.model);
+                const fallback = automatic?.disabledReason ? mediaLabel(automatic) + "（暂不可用）" : automatic ? "自动 · " + mediaLabel(automatic) :
                     defaults?.[kind] ? `默认 · ${defaults[kind].model}（检测中或未连接）` : "沿用节点设置";
-                const available = options.length || modelOptions.length;
+                const available = allOptions.some(item => !item.disabledReason);
                 return <section key={kind}>
                     <div className="flex items-center justify-between gap-2">
                         <span className="shrink-0">{label}模型</span>
-                        {selected && effective && <AssistantLocalMediaSettings kind={mediaKind(kind)} option={selected} value={effective} onChange={value => setKind(kind, value)} />}
+                        {selected && !selected.disabledReason && effective && <AssistantLocalMediaSettings kind={mediaKind(kind)} option={selected} value={effective} onChange={value => setKind(kind, value)} />}
                     </div>
-                    <ChannelModelMenu label={`${label}模型`} resetLabel={fallback} options={[...modelOptions, ...options]} value={choice?.model}
-                        selectedOption={choice && selected && { ...selected, label: mediaLabel(selected) }}
+                    <ChannelModelMenu label={`${label}模型`} resetLabel={fallback} options={allOptions} value={choice?.model}
+                        selectedOption={choice && selected && { ...selected, label: mediaLabel(selected) + (selected.disabledReason ? "（暂不可用）" : "") }}
                         onManage={manage} emptyChannels={emptyChannels}
                         placeholder={choice && !models.includes(choice.model) ? `${choice.model}（当前不可用）` :
                             available || defaults?.[kind] ? fallback : "暂无可用模型"} onSelect={model => {

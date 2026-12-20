@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { localModelCapabilities } from './local-model-protocol.mjs';
 
 const MARKER = 'CATSTV_MEDIA_PART_V1:';
 const REFERENCE_MARKER = 'CATSTV_MEDIA_REF_V1:';
@@ -6,18 +7,24 @@ const MAX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 const MIME = new Set(['image/jpeg', 'image/png', 'video/mp4', 'audio/wav']);
 
-function nativeVideoField({ api, modelId }) {
-  if (api !== 'openai-completions') return null;
-  if (needsVegaMediaCompletion({ api, modelId })) return 'video_url';
-  return /^gemini-/i.test(modelId) ? 'image_url' : null;
+// A CLI model can have the same id as a remote multimodal model. Only the
+// selected transport determines which bytes it will actually receive.
+export function textOnlyLocalModel(model) {
+  return Boolean(model?.localRuntime && !localModelCapabilities(model.localRuntime)?.images);
+}
+
+function nativeVideoField(model) {
+  if (model.localRuntime || model.api !== 'openai-completions') return null;
+  if (needsVegaMediaCompletion(model)) return 'video_url';
+  return /^gemini-/i.test(model.modelId ?? model.id) ? 'image_url' : null;
 }
 
 export function supportsNativeMedia(model) {
   return Boolean(nativeVideoField(model));
 }
 
-export function needsVegaMediaCompletion({ api, modelId }) {
-  return api === 'openai-completions' && modelId === 'wand-vega-vl-1.0-flash';
+export function needsVegaMediaCompletion({ api, modelId, id, localRuntime }) {
+  return !localRuntime && api === 'openai-completions' && (modelId ?? id) === 'wand-vega-vl-1.0-flash';
 }
 
 function wireMediaPart(part, videoField) {
@@ -27,6 +34,7 @@ function wireMediaPart(part, videoField) {
 }
 
 export function nativeMediaParts(entries, model) {
+  if (textOnlyLocalModel(model)) throw new Error('media_input_unsupported');
   const videoField = nativeVideoField(model);
   if (!videoField && (model.api !== 'openai-completions' || entries.some(({ part }) => part.type !== 'image' || !part.mimeType?.startsWith('image/')))) throw new Error('media_input_unsupported');
   let bytes = 0;
@@ -38,6 +46,8 @@ export function nativeMediaParts(entries, model) {
 }
 
 export function mediaCapabilityContext(model, { allowDelegate = true } = {}) {
+  const local = localModelCapabilities(model.localRuntime);
+  if (local) return local.guidance;
   const supportsNativeMedia = Boolean(nativeVideoField(model));
   if (!allowDelegate && !supportsNativeMedia) {
     const input = model.input;
@@ -62,19 +72,26 @@ function validatePart(part) {
   return bytes.length;
 }
 
-export function mediaToolResult(data, operation, { api, modelId, nativePartStore, originTurnId }) {
+export function mediaToolResult(data, operation, model) {
   if (!operation.startsWith('media.')) return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+  const { nativePartStore, originTurnId } = model;
   const parts = data?.result?.content || [];
   const native = parts.some((p) => p.type === 'media');
-  if (native && !nativeVideoField({ api, modelId })) {
+  const textOnly = textOnlyLocalModel(model);
+  if (textOnly && parts.length && (operation !== 'media.overview' || data.result.evidence || native)) {
+    throw new Error('media_input_unsupported: 当前对话渠道只接收文字，无法查看画面或听取声音，相关内容未核实。');
+  }
+  if (native && !nativeVideoField(model)) {
     throw new Error('media_input_unsupported: 当前模型连接不能读取原生音视频，请使用画面检查或受支持的多模态模型');
   }
   const { content: ignored, ...result } = data.result;
+  if (textOnly && parts.length) result.note = '当前渠道只接收文字，仅提供素材记录。画面与声音未核实。';
   const content = [{ type: 'text', text: JSON.stringify({ ...data, result }) }];
   let size = 0;
   for (const part of parts) {
     size += validatePart(part);
     if (size > MAX_PART_BYTES) throw new Error('media_content_too_large');
+    if (textOnly && part.type === 'image' && part.mimeType.startsWith('image/')) continue;
     content.push({ type: 'text', text: JSON.stringify({ source: part.source }) });
     if (part.type === 'image' && part.mimeType.startsWith('image/')) {
       content.push({ type: 'image', mimeType: part.mimeType, data: part.data });
@@ -90,7 +107,8 @@ export function mediaToolResult(data, operation, { api, modelId, nativePartStore
 
 // Public facts are a bounded projection of a successful Go result. Call only
 // after mediaToolResult validates/converts the content; arguments are not proof.
-export function mediaFacts(result, operation) {
+export function mediaFacts(result, operation, model) {
+  if (operation !== 'media.check' && textOnlyLocalModel(model)) return undefined;
   if (!['media.overview', 'media.inspect', 'media.check'].includes(operation)) return undefined;
   const source = result?.source;
   const time = value => Number.isSafeInteger(value) && value >= 0;
@@ -156,9 +174,10 @@ function markerPart(line, nativePartStore) {
   }
   return null;
 }
-export function trustedMediaSources(payload, { api, modelId, nativePartStore }) {
-  if (api !== 'openai-completions') return [];
-  const videoField = nativeVideoField({ api, modelId });
+export function trustedMediaSources(payload, model) {
+  if (model.api !== 'openai-completions') return [];
+  const { nativePartStore } = model;
+  const videoField = nativeVideoField(model);
   const tools = new Map(), sources = [];
   let bytes = 0;
   for (const message of payload.messages || []) {
@@ -256,12 +275,13 @@ function adaptAnthropicRequest(payload, unpinnedSignatures) {
   return next;
 }
 
-export function adaptMediaRequest(payload, { api, modelId, nativePartStore, unpinnedSignatures }, extra = {}) {
+export function adaptMediaRequest(payload, model, extra = {}) {
+  let { api, nativePartStore, unpinnedSignatures } = model;
   nativePartStore ||= extra.nativePartStore || (typeof extra.read === 'function' ? extra : undefined);
   unpinnedSignatures ||= extra.unpinnedSignatures;
   if (api === 'anthropic-messages') return adaptAnthropicRequest(payload, unpinnedSignatures);
   if (api !== 'openai-completions') return payload;
-  const videoField = nativeVideoField({ api, modelId });
+  const videoField = nativeVideoField(model);
   const toolNames = new Map();
   const messages = [];
   let pending = [];

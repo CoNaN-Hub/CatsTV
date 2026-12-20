@@ -24,7 +24,7 @@ export async function modelFixture(directory, selected, available, onRequest = (
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const runtime = await ModelRuntime.create({ authPath: path.join(directory, 'auth.json'), modelsPath: null, refreshOnCreate: false });
   runtime.registerProvider('catstv', { api: 'openai-completions', apiKey: 'synthetic', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
-    models: available.map(id => ({ id, name: id, reasoning: false, input: ['text'], contextWindow: 200000, maxTokens: 100,
+    models: available.map(id => ({ id, name: id, reasoning: false, input: overrides.supportedInput || ['text'], contextWindow: 200000, maxTokens: 100,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })) });
   const models = createModels(); models.setProvider(runtime.getProvider('catstv'));
   const completed = [];

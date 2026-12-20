@@ -1,3 +1,5 @@
+import { useReferenceEditModel } from "./reference-edit-model";
+import type { ReferenceEditModel } from "@/services/tool-generation/reference-draft";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Slider } from "antd";
 
@@ -115,7 +117,8 @@ function buildLightingPrompt(input: {
     });
 }
 
-export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataUrl: string; onClose: () => void; onConfirm: (options: CanvasImageLightingOptions, prompt: string) => void }) {
+export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataUrl: string; onClose: () => void; onConfirm: (options: CanvasImageLightingOptions, prompt: string, model?: ReferenceEditModel) => void }) {
+    const editor = useReferenceEditModel();
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const copyText = useCopyText();
@@ -163,7 +166,7 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
         });
     }, [options, promptTemplate, smartDesc]);
 
-    const handleApply = () => onConfirm(options, buildPrompt());
+    const handleApply = () => onConfirm(options, buildPrompt(),editor.current);
     const handleReset = () => {
         setOptions(defaultLightingOptions);
         setSmartDesc("");
@@ -300,7 +303,7 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
 
             <div className="flex h-12 items-center gap-2 border-t px-3" style={{ borderColor: theme.toolbar.border }}>
                 <button type="button" className={secondaryButtonClass} style={{ color: theme.node.muted }} onClick={handleReset}><RotateCcw className="size-3.5" />重置参数</button>
-                <span className="flex-1" />
+                <div className="min-w-0 flex-1">{editor.picker}</div>
                 <Tooltip title="复制当前生成的打光提示词">
                     <button type="button" className={secondaryButtonClass} onClick={() => copyText(buildPrompt(), "打光提示词已复制")}>复制提示词</button>
                 </Tooltip>
@@ -311,9 +314,9 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     className="flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] border px-3 text-[var(--fs-label)] font-semibold transition-colors"
                     style={{ borderColor: theme.node.activeStroke, color: theme.node.activeStroke, background: "transparent" }}
-                    onClick={handleApply}
+                    disabled={!editor.current} onClick={handleApply}
                 >
-                    <Send className="size-3.5" />生成打光效果
+                    <Send className="size-3.5" />创建打光节点
                 </motion.button>
             </div>
 

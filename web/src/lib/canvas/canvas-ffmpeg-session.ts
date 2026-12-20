@@ -1,3 +1,5 @@
+import { loadMediaCore } from "../load-media-core";
+
 // Shared browser FFmpeg worker lifetime for canvas merge/trim/crop/audio.
 // One executing owner at a time. warmFFmpeg may park a single idle worker;
 // it must not hand the in-flight filesystem to a second owner.
@@ -49,7 +51,7 @@ async function defaultSpawn(onProgress?: (progress: CanvasFFmpegProgress) => voi
     const ffmpeg = new FFmpeg();
     onProgress?.({ phase: "loading", progress: 0 });
     try {
-        await ffmpeg.load({ coreURL: ffmpegCoreURL, wasmURL: ffmpegWasmURL });
+        await loadMediaCore(ffmpeg, ffmpegCoreURL, ffmpegWasmURL);
     } catch (cause) {
         ffmpeg.terminate();
         throw new Error("视频合并工具加载失败，请刷新页面后重试", { cause });

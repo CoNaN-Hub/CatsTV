@@ -1,7 +1,28 @@
 /** 应用内只记录 Cat’s TV 的产品更新。发布流程使用仓库根目录的 CHANGELOG.md。 */
 export const appChangelogZh: { version: string; changes: { title: string; text: string }[] }[] = [
     {
-        version: "v2.4.2",
+        version: "v1.0.1",
+        changes: [
+            {
+                title: "图层拆分",
+                text: "在「工具 → 图像创作」打开图层拆分。可以分别选择看图模型与拆分模型，也可以手填前景清单，核对生成任务数后再拆分。",
+            },
+            {
+                title: "项目会话",
+                text: "同项目的画布共享 Gemini、Google Flow 和 Flow Music 的网页会话。切回项目后可以继续。保持浏览器运行，关闭网页后下次任务会尝试重新打开原会话。",
+            },
+            {
+                title: "Flow Music",
+                text: "适配新版音乐模型选择和歌曲回填。取回结果时只查找原任务，找不到时不会再次生成。",
+            },
+            {
+                title: "扩展升级",
+                text: "请在浏览器中重新加载 0.1.42 版扩展。若此前选用了旧目录，可在「设置 → CLI 接入」定位新目录。使用 Flow Music 需要单独授予网站访问权限。",
+            },
+        ],
+    },
+    {
+        version: "v1.0.0",
         changes: [
             {
                 title: "画布菜单",

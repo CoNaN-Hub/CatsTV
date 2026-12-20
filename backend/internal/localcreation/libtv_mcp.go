@@ -21,10 +21,33 @@ type mediaMCPTool struct {
 	}
 }
 type mediaMCPStatus struct{ Tools map[string]mediaMCPTool }
+type mediaPlugin func(context.Context, *mediaMCPSession, mediaMCPStatus, Request, string) (Result, error)
+
 type mediaMCPSession struct {
 	bridge  *lovartBridge
 	session *mcp.ClientSession
 	label   string
+}
+
+// The adapter has already persisted the new receipt. Do the first due
+// lookup on the authenticated connection, without restarting Codex or
+// repeating discovery. Never wait here, share sessions or replay a write.
+func executeMediaPlugin(ctx context.Context, session *mediaMCPSession, tools mediaMCPStatus, req Request, workDir string, call mediaPlugin) (Result, error) {
+	created, err := call(ctx, session, tools, req, workDir)
+	if err != nil || ctx.Err() != nil || req.JobID != "" || req.Confirm || !created.Pending ||
+		created.NeedsApproval || created.ConfirmationCredits != nil || !strings.HasPrefix(created.JobID, pluginReceiptPrefix) ||
+		created.NextQueryAt > time.Now().UnixMilli() {
+		return created, err
+	}
+	start := time.Now()
+	lookup := Request{Kind: req.Kind, Owner: req.Owner, JobID: created.JobID}
+	result, err := call(ctx, session, tools, lookup, workDir)
+	result.receiptReadAt = start
+	if result.JobID == "" {
+		result.JobID = created.JobID
+	}
+	result.Settings = mergedReceiptSettings(created.Settings, result.Settings)
+	return result, err
 }
 
 func (s *mediaMCPSession) close() {

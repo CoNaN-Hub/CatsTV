@@ -1,3 +1,4 @@
+import { imageAspectWarning } from "@/lib/canvas/canvas-result-settings";
 import { expect, test } from "bun:test";
 import { isCanvasNodeGenerating, hasCancellableCanvasNodeTask } from "@/lib/canvas/canvas-node-task-state";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
@@ -66,4 +67,16 @@ test("the original generation prompt is recorded without overwriting a newer dra
     const result = bindNativeNodeMedia(edited, run, media, "本次实际提交的提示词");
     expect(result.metadata?.prompt).toBe("本次实际提交的提示词");
     expect(result.metadata?.composerContent).toBe("下一个版本");
+});
+
+test("a completed square file for a wide request stays original with a visible aspect warning, including after reload", () => {
+    const { node, run, media } = fixture();
+    const request = { ...run, provider: "pippit" as const, ratio: "16:9" };
+    const result = bindNativeNodeMedia(node, request, { ...media, width: 1024, height: 1024 });
+    expect(result.metadata?.naturalHeight).toBe(1024);
+    expect(result.metadata?.status).toBe("success");
+    expect(imageAspectWarning(JSON.parse(JSON.stringify(result)))).toContain("1024 × 1024");
+    expect(imageAspectWarning(result)).toContain("16:9");
+    expect(imageAspectWarning(bindNativeNodeMedia(node, request, { ...media, width: 1456, height: 816 }))).toBeUndefined();
+    expect(imageAspectWarning(bindNativeNodeMedia(node, { ...request, ratio: "adaptive" }, media))).toBeUndefined();
 });

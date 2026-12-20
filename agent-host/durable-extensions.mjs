@@ -1,3 +1,5 @@
+import { streamNativeReview } from './native-review.mjs';
+import { enforceTurnTool } from './turn-tools.mjs';
 import { memoryRequest, maintainMemory } from './project-memory-write.mjs';
 // 产品扩展、技能上下文与工具装配：与会话拥有者分离，只负责把业务工具、计划/现场/技能 section
 // 与模型请求前后的钩子装配进官方 Durable Registry。
@@ -17,6 +19,7 @@ import { normalizeModelTransportError } from './model-transport-error.mjs';
 import { GOAL_TEAM_TOOL } from './goal-team-tool.mjs';
 import { createGoalExtensions } from './goal-extensions.mjs';
 import { streamGoalSummary } from './goal-project-summary.mjs';
+import { prepareMediaDraft, streamMediaDraft, mediaDraftDelivered } from './native-image-draft.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
@@ -344,7 +347,16 @@ export async function installDurableExtensions({
         const scriptProposed = tool.label === 'skill.script.run' && result.isError !== true &&
           (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length > pendingScriptProposalCount;
         const planWithProposal = tool.label === 'plan.update' && result.isError !== true && (await state(entry))?.roundProposes === true;
-        return { ...result, output: content, ...(proposed || scriptProposed || planWithProposal || textDelivered ? { control: { ...result.control, terminate: true } } : {}) };
+        const draftReady = mediaDraftDelivered(entry, tool, args, result);
+        if (tool.label === 'canvas.script.row.update' && !result.isError && resolvedArgs.nodeId &&
+            resolvedArgs.patches?.some(patch => entry.turn.createdNodeIds.includes(patch.imageNodeId || patch.videoNodeId))) {
+          (entry.generation.boundBoards ??= new Set()).add(resolvedArgs.nodeId);
+        }
+        if (tool.label === 'canvas.nodes.create' && !result.isError) {
+          const inputs = (entry.generation.creationInputs ??= []);
+          for (const node of resolvedArgs.nodes || []) inputs.push({ kind: node.type, prompt: node.prompt?.trim() });
+        }
+        return { ...result, output: content, ...(proposed || scriptProposed || planWithProposal || textDelivered || draftReady ? { control: { ...result.control, terminate: true } } : {}) };
       } finally { await persistEffects(entry); }
     },
   }));
@@ -352,7 +364,7 @@ export async function installDurableExtensions({
   entry.pluginExtensions = [];
   entry.pluginTools = [];
   entry.goalConfiguration = (scope = entry.input?.goalNodeScope, summary = Boolean(entry.input?.goalSummaryId), adjustment = Boolean(entry.input?.goalAdjustment), input = entry.input) =>
-    goal.configuration(scope, selectedHostTools, summary, adjustment, input);
+    input?.nativeReview ? {tools:[],instructions:'只复核本轮已保存的图片。'} : goal.configuration(scope, selectedHostTools, summary, adjustment, input);
 
   function wrapPluginExtensionForEntry(rawExtension) {
     if (!rawExtension || typeof rawExtension !== 'object') return null;
@@ -371,6 +383,7 @@ export async function installDurableExtensions({
         if (entry.generation.pendingInputError) throw fail(entry.generation.pendingInputError.reason);
         if (entry.generation.pendingInput?.state === 'pending') throw fail('supplement_preparation_pending');
         if (entry.turn?.turnId) await authorization(entry, entry.turn.turnId);
+        enforceTurnTool(entry,pluginTool.name);
         const started = Date.now();
         // Plugin tools reach business operations only through this nested call,
         // so the turn's permission mode is enforced here, once, for every plugin.
@@ -458,6 +471,7 @@ export async function installDurableExtensions({
           if (entry.generation.pendingInput?.state === 'pending') await entry.generation.pendingInput.promise;
           if (entry.generation.aborted) throw fail('aborted');
           await authorization(entry, entry.turn.turnId);
+          if (entry.input?.nativeReview) return { messages:request.messages.slice(-1) };
           let studioDiff = '';
           const summary = Boolean(entry.input?.goalSummaryId);
           if (!summary && typeof readCanvas === 'function') {
@@ -547,6 +561,7 @@ export async function installDurableExtensions({
           // compaction summarizer request as a user-generation prompt.
           entry.generation.preparedRequests ||= new Set();
           const signature = requestSignature(messages);
+          entry.generation.mediaDraft = prepareMediaDraft(entry, nativeDoc, signature);
           entry.generation.preparedRequests.add(signature);
           if (messages !== request.messages) return { messages };
           return;
@@ -555,7 +570,7 @@ export async function installDurableExtensions({
       onYield: async answer => {
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
         const doc = await state(entry);
-        if (doc?.active?.stopped || doc?.active?.goalSummaryId) return;
+        if (doc?.active?.stopped || doc?.active?.goalSummaryId || doc?.active?.nativeReview) return;
         if (memoryRequest(doc?.active)) {
           const active = doc.active;
           const signal = AbortSignal.timeout(10000);
@@ -634,8 +649,16 @@ export async function installDurableExtensions({
     const bound = createModels();
     for (const provider of models.getProviders()) {
       const wrap = (fn) => (model, context, options) => {
+        if (entry.input?.nativeReview) {
+          const turnId = entry.input.turnId;
+          return streamNativeReview({model, runtime:entry.nativeReviewRuntime, review:entry.input.nativeReview,
+            turnId, signal:options?.signal, authorize:()=>authorization(entry,turnId),
+            invoke:fresh=>fn.call(provider,model,fresh,options)});
+        }
         const summary = entry.input?.goalSummaryId && streamGoalSummary(model, context);
         if (summary) return summary;
+        const mediaDraft = streamMediaDraft(entry, model, context, requestSignature);
+        if (mediaDraft) return mediaDraft;
         const callerOnPayload = options?.onPayload;
         const nextOptions = {
           ...options,
@@ -665,7 +688,7 @@ export async function installDurableExtensions({
   if (skills) {
     models = guardSkillModelRequests(models, async (model, request, signal) => {
       await authorization(entry, entry.turn.turnId);
-      if (entry.input?.goalSummaryId) return;
+      if (entry.input?.goalSummaryId || entry.input?.nativeReview) return;
       const projection = await resolveActiveSkills(entry, signal);
       if (entry.generation.preparedRequests?.has(requestSignature(request.messages))) {
         if (missingSkillResources(request.messages, projection.resources, model?.contextWindow).length > 0) {

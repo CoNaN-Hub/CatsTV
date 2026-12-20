@@ -33,10 +33,10 @@ func BrowserCreationWorkerRequest(r *http.Request) bool {
 	if len(parts) == 3 && parts[0] == "result" {
 		return r.Method == http.MethodPost || r.Method == http.MethodOptions
 	}
-	return (path == "pair" || path == "poll") && (r.Method == http.MethodPost || r.Method == http.MethodOptions)
+	return (path == "pair" || path == "poll" || path == "skill") && (r.Method == http.MethodPost || r.Method == http.MethodOptions)
 }
 
-func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserBridge, allowUI func(*gin.Context) bool) {
+func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserBridge, allowUI func(*gin.Context) bool, owned func(*gin.Context, string) (json.RawMessage, bool)) {
 	ui := r.Group("/assistant/local-creation/browser")
 	ui.POST("/begin", func(c *gin.Context) {
 		if !allowUI(c) {
@@ -60,9 +60,22 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 		if !allowUI(c) {
 			return
 		}
+		channel := c.Param("channel")
+		scope := ""
+		if canvasID, supplied := c.GetQuery("canvasId"); supplied {
+			doc, ok := owned(c, canvasID)
+			if !ok {
+				return
+			}
+			scope = bridge.CanvasScope(c.GetString("agentUserId"), canvasID, doc, channel, "")
+			if scope == "" {
+				respondBrowserCreation(c, nil, localcreation.ErrInvalidRequest)
+				return
+			}
+		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 52*time.Second)
 		defer cancel()
-		respondBrowserCreation(c, nil, bridge.CheckTab(ctx, c.Param("channel")))
+		respondBrowserCreation(c, nil, bridge.CheckTab(ctx, channel, scope))
 	})
 
 	worker := ui.Group("/worker", func(c *gin.Context) {
@@ -80,6 +93,8 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 	options := func(c *gin.Context) { c.Status(http.StatusNoContent) }
 	worker.OPTIONS("/pair", options)
 	worker.OPTIONS("/poll", options)
+	worker.OPTIONS("/skill", options)
+	worker.POST("/skill", receiveBrowserSkill(bridge))
 	worker.OPTIONS("/result/:id/:outcome", options)
 	worker.POST("/pair", func(c *gin.Context) {
 		var input struct {
@@ -95,12 +110,16 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 	})
 	worker.POST("/poll", func(c *gin.Context) {
 		var input struct {
+			VerifyOnly          bool                                         `json:"verifyOnly"`
+			ProjectSessions     bool                                         `json:"projectSessions"`
+			ExtensionVersion    string                                       `json:"extensionVersion"`
 			Flow                bool                                         `json:"flow"`
 			Gemini              bool                                         `json:"gemini"`
 			FlowRecovery        bool                                         `json:"flowRecovery"`
 			FlowAudio           bool                                         `json:"flowAudio"`
 			MediaRecovery       bool                                         `json:"mediaRecovery"`
 			AudioRecovery       bool                                         `json:"audioRecovery"`
+			FlowImageEdit       bool                                         `json:"flowImageEdit"`
 			GeminiImageEdit     bool                                         `json:"geminiImageEdit"`
 			GeminiVideoRecovery bool                                         `json:"geminiVideoRecovery"`
 			Launch              map[string]bool                              `json:"launch"`
@@ -112,15 +131,22 @@ func registerBrowserCreationBridge(r gin.IRouter, bridge *localcreation.BrowserB
 			respondBrowserCreation(c, nil, localcreation.ErrInvalidRequest)
 			return
 		}
+		if input.VerifyOnly {
+			activeID, err := bridge.VerifyActive(browserCreationSecret(c))
+			respondBrowserCreation(c, gin.H{"activeTaskId": activeID}, err)
+			return
+		}
 		ready := map[string]bool{"google-flow": input.Flow, "gemini-web": input.Gemini, "flow-music": input.FlowAudio, "flow-music-recovery": input.AudioRecovery}
 		for _, channel := range []string{"google-flow", "gemini-web", "flow-music"} {
 			ready[channel+"-launch"] = input.Launch[channel]
 		}
+		ready["project-sessions"] = input.ProjectSessions
 		ready["gemini-image-edit"] = input.GeminiImageEdit
 		ready["gemini-video-recovery"] = input.GeminiVideoRecovery
 		ready["flow-settings"] = input.FlowSettings
-		task, err := bridge.PollCatalog(browserCreationSecret(c), ready, input.FlowRecovery, input.MediaRecovery, input.ModelCatalog)
-		respondBrowserCreation(c, gin.H{"task": task}, err)
+		ready["flow-image-edit"] = input.FlowImageEdit
+		task, activeID, err := bridge.PollCatalog(browserCreationSecret(c), ready, input.FlowRecovery, input.MediaRecovery, input.ModelCatalog, input.ExtensionVersion)
+		respondBrowserCreation(c, gin.H{"task": task, "activeTaskId": activeID}, err)
 	})
 	worker.POST("/result/:id/:outcome", func(c *gin.Context) {
 		body := http.MaxBytesReader(c.Writer, c.Request.Body, localcreation.BrowserResultLimit+1)

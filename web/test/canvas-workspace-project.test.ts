@@ -236,3 +236,38 @@ describe("canvas workspace project grouping", () => {
         expect(topBar).toContain("setCanvasMenuOpen(true)");
     });
 });
+
+test("画布和整个项目的副本均隔离未完成的渠道请求，并保留已完成素材的来源", async () => {
+    const { duplicateWorkspaceCanvasProject } = await import("@/services/workspace-project-repository");
+    const store = useCanvasStore.getState();
+    const finished = { id: "done", kind: "image", state: "completed", provider: "pippit", sourceMedia: "" };
+    const nodes = [
+        { id: "still", type: "image", metadata: { storageKey: "resource:still", nativeCreation: finished } },
+        { id: "movie", type: "video", metadata: { prompt: "云海", nativeCreation: { ...finished, id: "run", kind: "video",
+            state: "submitting", request: { prompt: "绝不重发" }, needsConfirmation: true } } },
+    ];
+    const source = { ...canvas("workspace", "2026-01-01", "workspace"), title: "测试", nodes, connections: [], chatSessions: [] };
+    const second = { ...source, id: "another-canvas" };
+    const check = (copy: typeof nodes) => {
+        expect(copy[0]?.metadata?.nativeCreation).toEqual(finished);
+        expect(copy[1]?.metadata?.nativeCreation).toBeUndefined();
+        expect(copy[1]?.metadata?.prompt).toBe("云海");
+        expect(nodes[1]?.metadata?.nativeCreation?.request?.prompt).toBe("绝不重发");
+    };
+    const begin = spyOn(repository, "beginLocalCanvasProject")
+        .mockReturnValueOnce({ id: "new", saved: Promise.resolve() })
+        .mockReturnValueOnce({ id: "another-new", saved: Promise.resolve() });
+    try {
+        const id = withCanvasStorePersistenceSuppressed(() => store.importProject(source as never));
+        expect(store.openProject(id)?.workspaceProjectId).toBe(id);
+        expect(id).not.toBe("workspace");
+        check(store.openProject(id)!.nodes as never);
+        const result = await duplicateWorkspaceCanvasProject([source, second] as never, { id: "workspace", title: "测试" });
+        expect(result).toEqual({ workspaceProjectId: "new", count: 2 });
+        expect(begin.mock.calls.map(call => call[3])).toEqual([undefined, "new"]);
+        check(begin.mock.calls[0]![2]!.nodes as never);
+    } finally {
+        begin.mockRestore();
+        withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ projects: store.projects }));
+    }
+});

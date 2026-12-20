@@ -45,7 +45,7 @@ func AntigravityStatus(ctx context.Context) (ProviderStatus, error) {
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	status, err := readAntigravityStatus(ctx, dir, antigravityCommand(command))
+	status, err := readAntigravityStatus(ctx, dir, antigravityCommand(command, nil))
 	if status.Connected && err == nil {
 		if err := verifyAntigravityHooks(); err != nil {
 			status.Connected, status.Detail = false, err.Error()
@@ -130,7 +130,7 @@ func RunAntigravity(ctx context.Context, req Request, _ string) (Result, error) 
 		return Result{}, errors.New("无法创建 Antigravity 对话目录")
 	}
 	defer os.RemoveAll(dir)
-	return runAntigravity(ctx, dir, req, antigravityCommand(command))
+	return runAntigravity(ctx, dir, req, antigravityCommand(command, req.Activity))
 }
 
 // See https://antigravity.google/docs/permissions/. The headless process runs
@@ -190,23 +190,26 @@ func antigravityNeedsSignIn(output []byte) bool {
 	return strings.Contains(message, "please sign in") || strings.Contains(message, "authentication required") || strings.Contains(message, "not authenticated")
 }
 
+type antigravityEvent struct {
+	Event      string `json:"event"`
+	StepUpdate struct {
+		Type string `json:"step_type"`
+		Tool string `json:"tool_name"`
+		Text string `json:"text_delta"`
+	} `json:"step_update"`
+	Result struct {
+		Status   string `json:"status"`
+		Response string `json:"response"`
+		Error    string `json:"error"`
+	} `json:"result"`
+}
+
 func readAntigravityResult(output []byte) (Result, error) {
 	var result Result
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	scanner.Buffer(make([]byte, 8192), antigravityOutputLimit)
 	for scanner.Scan() {
-		var event struct {
-			Event      string `json:"event"`
-			StepUpdate struct {
-				Type string `json:"step_type"`
-				Tool string `json:"tool_name"`
-			} `json:"step_update"`
-			Result struct {
-				Status   string `json:"status"`
-				Response string `json:"response"`
-				Error    string `json:"error"`
-			} `json:"result"`
-		}
+		var event antigravityEvent
 		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
 			continue
 		}
@@ -235,16 +238,65 @@ func readAntigravityResult(output []byte) (Result, error) {
 
 const antigravityOutputLimit = 8 << 20
 
-type antigravityOutput struct{ bytes.Buffer }
-
-func (output *antigravityOutput) Write(data []byte) (int, error) {
-	if len(data) > antigravityOutputLimit-output.Len() {
-		return 0, errors.New("Antigravity 返回结果超过大小限制")
-	}
-	return output.Buffer.Write(data)
+// Do not embed bytes.Buffer: its ReadFrom would bypass the size limit and
+// progress callback when relayAntigravityInput uses io.Copy.
+type antigravityOutput struct {
+	buf      bytes.Buffer
+	activity *ModelActivity
+	offset   int
+	stage    string
 }
 
-func antigravityCommand(binary string) antigravityRunner {
+func (output *antigravityOutput) Write(data []byte) (int, error) {
+	if len(data) > antigravityOutputLimit-output.buf.Len() {
+		return 0, errors.New("Antigravity 返回结果超过大小限制")
+	}
+	start := output.buf.Len()
+	n, err := output.buf.Write(data)
+	for i, b := range data {
+		if output.activity == nil {
+			break
+		}
+		if b == '\n' {
+			output.observe(output.buf.Bytes()[output.offset : start+i])
+			output.offset = start + i + 1
+		}
+	}
+	return n, err
+}
+
+// Only consume public answer fragments after the CLI's strict-mode handshake.
+// The final result and process exit are still validated by runAntigravity.
+func (output *antigravityOutput) observe(line []byte) {
+	if len(bytes.TrimSpace(line)) == 0 {
+		return
+	}
+	var event antigravityEvent
+	if json.Unmarshal(line, &event) != nil || event.Event == "result" || event.StepUpdate.Tool != "" || event.StepUpdate.Type == "tool" {
+		output.activity = nil
+		return
+	}
+	stage := ""
+	switch {
+	case event.Event == "init":
+		stage = "started"
+	case event.Event == "step_update" && event.StepUpdate.Type == "reasoning":
+		stage = "reasoning"
+	case event.Event == "step_update" && event.StepUpdate.Type == "agent_response":
+		stage = "output"
+	default:
+		return
+	}
+	if stage != output.stage && output.activity.OnStage != nil {
+		output.stage = stage
+		output.activity.OnStage(stage)
+	}
+	if stage == "output" && event.StepUpdate.Text != "" && output.activity.OnAnswerDelta != nil {
+		output.activity.OnAnswerDelta(event.StepUpdate.Text)
+	}
+}
+
+func antigravityCommand(binary string, activity *ModelActivity) antigravityRunner {
 	return func(ctx context.Context, dir string, input io.Reader, args ...string) ([]byte, []byte, error) {
 		var stdout, stderr antigravityOutput
 		cmd := exec.CommandContext(ctx, binary, args...)
@@ -261,9 +313,10 @@ func antigravityCommand(binary string) antigravityRunner {
 			cmd.Stdout = &stdout
 			err = cmd.Run()
 		} else {
+			stdout.activity = activity
 			err = runVerifiedAntigravityProcess(cmd, input, &stdout)
 		}
-		return stdout.Bytes(), stderr.Bytes(), err
+		return stdout.buf.Bytes(), stderr.buf.Bytes(), err
 	}
 }
 

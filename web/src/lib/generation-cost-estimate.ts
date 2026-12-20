@@ -4,6 +4,8 @@ import { estimateGenerationCost, type CostEstimate, type CostEstimateTarget, typ
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasBatchRow, type CanvasGenerationMode, type CanvasNodeData } from "@/types/canvas";
 
+export const unavailableCost: CostEstimate = { amount: null, basis: "", text: "费用无法估算，按所选渠道实际计费。" };
+
 export type InlineCostDisplay = {
     label: string;
     tooltip: string;
@@ -25,7 +27,7 @@ export function formatInlineCostEstimate(
     if (!estimate) return null;
     if (estimate.variable && options?.hideVariableRate) return null;
     const label = estimate.label?.trim() || "";
-    if (!label) return null;
+    if (!label) return { label: "无法估算", tooltip: estimate.text?.trim() || estimate.basis || unavailableCost.text };
     const tooltip = estimate.text?.trim() || label;
     return { label, tooltip };
 }
@@ -159,18 +161,16 @@ export function batchTableCostTargets(
     });
 }
 
-const BATCH_ESTIMATE_FALLBACK_TEXT = "预计费用：暂时算不出，按所选渠道实际计费";
-
 export async function estimateBatchCostSummaryText(
     targets: CostEstimateTarget[],
     signal?: AbortSignal,
     fetcher: (batch: CostEstimateTarget[], abortSignal?: AbortSignal) => Promise<GenerationCostEstimate> = estimateGenerationCost,
 ): Promise<string> {
-    if (!targets.length || signal?.aborted) return BATCH_ESTIMATE_FALLBACK_TEXT;
+    if (!targets.length || signal?.aborted) return unavailableCost.text;
     try {
         const result = await fetcher(targets, signal);
-        return result?.summary?.text?.trim() || BATCH_ESTIMATE_FALLBACK_TEXT;
+        return result?.summary?.text?.trim() || unavailableCost.text;
     } catch {
-        return BATCH_ESTIMATE_FALLBACK_TEXT;
+        return unavailableCost.text;
     }
 }

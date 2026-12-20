@@ -16,7 +16,7 @@ beforeAll(async () => {
             {
                 name: "angle-media-test-stubs",
                 setup(builder) {
-                    builder.onResolve({ filter: /^@\/services\/file-storage$/ }, () => ({
+                    builder.onResolve({ filter: /^@\/services\/file-storage$/ }, (args) => !args.importer.endsWith("canvas-node-angle-dialog.tsx") ? undefined : ({
                         path: resolve(import.meta.dir, "fixtures/angle-media-storage-stub.ts"),
                     }));
                     builder.onResolve({ filter: /^@\// }, (args) => ({

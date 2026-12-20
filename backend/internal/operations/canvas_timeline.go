@@ -30,7 +30,7 @@ func timelineUpdateSchema() json.RawMessage {
 		"required": []string{"canvasId", "expectedRevision"},
 		// 根级 oneOf 会让部分严格校验的工具端点拒绝整份工具清单。互斥条件由服务端校验，
 		// 模型需要的约束放在参数描述里。
-		"description": "timeline 与 refreshNodeIds 必须且只能提供一个",
+		"description": "timeline 与 refreshNodeIds 必须且只能提供一个，由服务端校验",
 	}
 	encoded, _ := json.Marshal(schema)
 	return encoded

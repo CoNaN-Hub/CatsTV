@@ -2,14 +2,17 @@ package localcreation
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 var (
-	cliRatio      = regexp.MustCompile(`[0-9]+:[0-9]+`)
-	cliResolution = regexp.MustCompile(`(?i)\b[0-9]+(?:\.[0-9]+)?[pk]\b`)
-	cliDuration   = regexp.MustCompile(`duration\s+([0-9]+)-([0-9]+)s`)
+	cliDefaultRatio    = regexp.MustCompile(`omit --ratio to use ([0-9]+:[0-9]+)`)
+	cliDefaultDuration = regexp.MustCompile(`default duration: ([0-9]+)s`)
+	cliRatio           = regexp.MustCompile(`[0-9]+:[0-9]+`)
+	cliResolution      = regexp.MustCompile(`(?i)\b[0-9]+(?:\.[0-9]+)?[pk]\b`)
+	cliDuration        = regexp.MustCompile(`duration\s+([0-9]+)-([0-9]+)s`)
 )
 
 func dreaminaFields(help, model string) VideoFields {
@@ -50,6 +53,20 @@ func dreaminaFields(help, model string) VideoFields {
 		for i := max(1, a); i <= min(60, b); i++ {
 			fields.Durations = append(fields.Durations, i)
 		}
+	}
+	if m := cliDefaultRatio.FindStringSubmatch(help); len(m) == 2 && slices.Contains(fields.Ratios, m[1]) {
+		fields.Defaults.Ratio = m[1]
+	}
+	if m := cliDefaultDuration.FindStringSubmatch(help); len(m) == 2 {
+		n, _ := strconv.Atoi(m[1])
+		if slices.Contains(fields.Durations, n) {
+			fields.Defaults.DurationSeconds = n
+		}
+	}
+	if slices.Contains(fields.Resolutions, "720p") {
+		fields.Defaults.Resolution = "720p"
+	} else if slices.Contains(fields.Resolutions, "2k") {
+		fields.Defaults.Resolution = "2k"
 	}
 	return fields
 }

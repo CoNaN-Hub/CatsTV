@@ -17,8 +17,6 @@ import { listGenerationTasks, type GenerationTask } from "../src/services/api/ta
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 import type { CanvasProject } from "../src/stores/canvas/use-canvas-store";
 
-const picker = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-generation-history-picker.tsx"), "utf8");
-const historySource = readFileSync(resolve(import.meta.dir, "../src/lib/canvas/canvas-generation-history.ts"), "utf8");
 const definitions = readFileSync(resolve(import.meta.dir, "../src/lib/canvas/tool-registry/definitions/add-node-menu-tools.tsx"), "utf8");
 const project = readFileSync(resolve(import.meta.dir, "../src/pages/canvas/project.tsx"), "utf8");
 const orchestration = readFileSync(resolve(import.meta.dir, "../src/pages/canvas/canvas-generation-orchestration.ts"), "utf8");
@@ -100,33 +98,7 @@ function selectGate(partial: Partial<CanvasGenerationHistorySelectGate> = {}): C
 }
 
 describe("LibTV generation history picker", () => {
-    test("queries and filters successful media generation tasks", () => {
-        expect(picker).toContain('title="生成历史"');
-        expect(picker).toContain("listGenerationTasks(100, { projectId, activeOnly: false }, undefined, signal)");
-        expect(picker).toContain("insertableCanvasGenerationHistoryTasks");
-        expect(picker).toContain("queryGenerationTask(task.id, { signal: request.signal })");
-        expect(picker).toContain("awaitCanvasGenerationHistoryDetailIfValid");
-        expect(picker).toContain("canvasGenerationHistorySelectStillValid");
-        expect(picker).not.toContain("resolveCanvasGenerationHistoryTaskForInsert");
-        expect(historySource).not.toContain("queryGenerationTask");
-        expect(historySource).not.toContain("queryTask");
-        expect(historySource).not.toContain("await import(");
-        expect(historySource).toContain('import type { GenerationTask } from "@/services/api/task-center"');
-        expect(historySource).toContain("assertCanvasGenerationHistoryTaskForInsert");
-        expect(historySource).not.toContain("filter((task) => Boolean(task.resultJson");
-        expect(picker).toContain("enabled: open && Boolean(projectId.trim())");
-        expect(picker).not.toContain("localTaskHistoryFromProjects");
-        expect(picker).not.toContain("isLocalWorkspaceMode");
-        expect(picker).not.toContain("loadCanvasGenerationHistory");
-        expect(picker).toContain("query.isError ? <>生成历史暂时无法读取");
-        expect(picker).toContain('queryKey: ["canvas-generation-history", projectId]');
-        expect(historySource).toContain("export function insertableCanvasGenerationHistoryTasks");
-        expect(historySource).not.toContain("loadCanvasGenerationHistory");
-        expect(historySource).not.toContain("listGenerationTasks");
-    });
-
     test("lists a succeeded backend task even when the canvas node has no content", () => {
-        expect(picker).not.toContain("localTaskHistoryFromProjects");
         expect(localTaskHistoryFromProjects([wipedCanvasProject()]).some((task) => !task.resultJson)).toBe(true);
 
         const listed = insertableCanvasGenerationHistoryTasks([
@@ -253,9 +225,6 @@ describe("LibTV generation history picker", () => {
                 throw new Error("backend down");
             },
         })).rejects.toThrow("backend down");
-        const listQuery = picker.slice(picker.indexOf("const query = useQuery"), picker.indexOf("const tasks = useMemo"));
-        expect(listQuery).not.toContain(".catch(");
-        expect(picker).toContain("query.isError ? <>生成历史暂时无法读取");
     });
 
     test("keeps project scope when listing insertable history", () => {

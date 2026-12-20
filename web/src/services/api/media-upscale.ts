@@ -1,4 +1,4 @@
-import { http } from "./request";
+import { getTransportFailureKind, http } from "./request";
 import type { GenerationTask } from "./task-center";
 
 export type UpscaleMode = "precision" | "generative" | "transparent";
@@ -12,7 +12,14 @@ export const UPSCALE_ESTIMATE_TIMEOUT_MS = 120_000;
 export const UPSCALE_CREATE_TIMEOUT_MS = 30_000;
 export const UPSCALE_RECOVER_TIMEOUT_MS = 60_000;
 
-export const getUpscaleCapabilities = (signal?: AbortSignal) => http.get<UpscaleCapabilities>("/media-upscale/capabilities", { timeout: UPSCALE_CAPABILITIES_TIMEOUT_MS, signal });
+export async function getUpscaleCapabilities(signal?: AbortSignal) {
+    try {
+        return await http.get<UpscaleCapabilities>("/media-upscale/capabilities", { timeout: UPSCALE_CAPABILITIES_TIMEOUT_MS, signal });
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        throw new Error(getTransportFailureKind(error) === "timeout" ? "读取云端超分模型超时，尚未提交任务。" : "暂时无法读取云端超分模型，请检查连接。", { cause: error });
+    }
+}
 export const estimateUpscale = (params: UpscaleParams, signal?: AbortSignal) => http.post<UpscaleEstimate>("/media-upscale/estimate", params, { timeout: UPSCALE_ESTIMATE_TIMEOUT_MS, signal }).then(quote => {
     if (quote.currency !== "CNY" || !Number.isFinite(quote.reservation) || quote.reservation <= 0 || quote.generationSubmitted !== false) throw new Error("超分费用未能确认，请重新获取");
     return quote;

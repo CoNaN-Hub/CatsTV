@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const exporter = fileURLToPath(new URL("atelier-jianying.py", import.meta.url));
+const exporter = fileURLToPath(new URL("../backend/internal/imagetools/jianying.py", import.meta.url));
 let exporting = false;
 
 export async function serveJianyingDraft(req, res, origin, runtime) {

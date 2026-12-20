@@ -1,3 +1,5 @@
+import { useReferenceEditModel } from "./reference-edit-model";
+import type { ReferenceEditModel } from "@/services/tool-generation/reference-draft";
 import { useEffect, useState } from "react";
 import { Slider } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -48,8 +50,9 @@ export function CanvasNodeAnglePanel({
     dataUrl: string;
     storageKey?: string;
     onClose: () => void;
-    onConfirm: (params: CanvasImageAngleParams) => void;
+    onConfirm: (params: CanvasImageAngleParams, model?: ReferenceEditModel) => void;
 }) {
+    const editor = useReferenceEditModel();
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const [params, setParams] = useState(defaultParams);
@@ -168,9 +171,9 @@ export function CanvasNodeAnglePanel({
                 <span className="text-[var(--fs-tiny)] opacity-60">当前视角</span>
                 <span className="text-xs font-semibold">{viewLabel}</span>
                 <span className="text-[var(--fs-tiny)] opacity-60">{params.horizontalAngle}° / {params.pitchAngle}° · {params.cameraDistance.toFixed(1)} {distanceLabel(params.cameraDistance)}</span>
-                <span className="flex-1" />
+                <div className="min-w-0 flex-1">{editor.picker}</div>
                 <button type="button" className="flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] px-2 text-[var(--fs-label)] font-medium transition hover:bg-black/5 dark:hover:bg-white/10" onClick={() => setParams(defaultParams)}><RotateCcw className="size-3.5" />重置</button>
-                <motion.button type="button" whileHover={reducedMotion ? undefined : { y: -1 }} whileTap={reducedMotion ? undefined : { scale: 0.97 }} className="canvas-angle-generate flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] px-3 text-[var(--fs-label)] font-semibold" style={{ background: theme.node.activeStroke, color: theme.node.panel }} onClick={() => onConfirm(params)}><Send className="size-3.5" />生成新角度</motion.button>
+                <motion.button type="button" whileHover={reducedMotion ? undefined : { y: -1 }} whileTap={reducedMotion ? undefined : { scale: 0.97 }} className="canvas-angle-generate flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] px-3 text-[var(--fs-label)] font-semibold" style={{ background: theme.node.activeStroke, color: theme.node.panel }} disabled={!editor.current} onClick={() => onConfirm(params,editor.current)}><Send className="size-3.5" />{editor.current && !("provider" in editor.current) ? "生成新角度" : "创建多角度节点"}</motion.button>
             </div>
         </SpotlightSurface>
     );

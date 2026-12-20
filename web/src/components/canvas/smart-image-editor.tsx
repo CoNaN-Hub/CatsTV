@@ -2,8 +2,15 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ArrowLeft, ArrowUpRight, LoaderCircle, Lock, LockOpen, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/types/canvas";
 import { scopedLocalStorage } from "@/lib/user-scope";
-import { defaultMark, engines, expansionFrame, toolEngines, type EditFrame, type EditPoint, type ImageEdit, type ImageTool, type MotionMark } from "@/lib/canvas/image-edit";
+import { availableEditEngines, defaultMark, engines, expansionFrame, type EditFrame, type EditPoint, type ImageEdit, type ImageTool, type MotionMark } from "@/lib/canvas/image-edit";
+import { useLocalImageTools } from "@/hooks/use-local-image-tools";
+import { BrowserBridgeHint } from "@/components/browser-bridge-hint";
+import { LocalToolInstall } from "@/components/local-tool-install";
+import { useVisualToolModels } from "@/services/tool-generation/visual-models";
+import { routeFor } from "@/services/tool-generation/visual-routing";
 import { suggestMotion, type RunImageEdit } from "@/services/canvas-image-edit";
+import { MotionCost } from "./visual-edit-cost";
+import { VisualEditSuggestion } from "./visual-edit-suggestion";
 import { readLayer } from "./canvas-image-layers";
 import type { ReactNode } from "react";
 import "./smart-image-editor.css";
@@ -11,39 +18,76 @@ import "./smart-image-editor.css";
 type Props = { initial?: ImageEdit; initialEngine?: string; node: CanvasNodeData; tool: ImageTool; run: RunImageEdit; back: () => void; close: () => void; render: (preview: ReactNode, panel: ReactNode, ratio: number, busy: boolean) => ReactNode };
 const clamp = (value: number, max = 1) => Math.min(max, Math.max(0, value));
 
+// A single configured API id can expose both image and video operations.
+// Only the picker key is namespaced. The provider always receives its original id.
+function choiceKey(id: string, motionKind?: "image" | "video") {
+    return motionKind === "image" && !id.startsWith("tool-local:") ? "motion-image:" + id : id;
+}
+
 export function SmartImageEditor({ initial, initialEngine, node, tool, run, back, close, render }: Props) {
-    const models = toolEngines[tool];
-    const preference = "image-editor-" + tool;
-    const [engine, setEngine] = useState(() => models.find(key => key === (initial?.engine || initialEngine)) || models.find((key) => key === scopedLocalStorage.getItem(preference)) || models[0]);
-    const gifEngine = useRef(engine === "flux" ? "banana" : engine);
+    const expand = tool === "AI 扩图";
+    const moving = tool === "动点做图";
+    const layers = tool === "自动分层";
+    const [gif, setGif] = useState(initial?.action !== "edit");
+    const action: ImageEdit["action"] = expand ? "expand" : layers ? "layers" : moving ? (gif ? "animate" : "edit") : "cutout";
+    const channels = useVisualToolModels(action);
+    const available = useLocalImageTools(!expand);
+    const installed = available.data?.engines ?? [];
+    const canSuggest = installed.includes("birefnet") || installed.includes("isnet");
+    const local = availableEditEngines(tool, installed);
+    const remote = channels.models.filter(model => !layers || !model.id.startsWith("tool-local:") || canSuggest);
+    const choicesByKey = new Map(remote.map(model => [choiceKey(model.id, model.motionKind), model]));
+    const models = [...choicesByKey.keys(), ...local];
+    const preference = "visual-tool-" + action;
+    const [choices, setChoices] = useState<Record<string,string>>({});
+    const [motionSize, setMotionSize] = useState(initial?.action === "animate" ? initial.route?.resolution : undefined);
+    const previous = initial && initial.action === action ? choiceKey(initial.engine, initial.route?.motionKind) : initialEngine;
+    const chosen = choices[action] ?? (previous && !["mirror", "flux", "banana", "codex"].includes(previous) ? previous : scopedLocalStorage.getItem(preference));
+    // For GIF and point editing the local model only suggests a subject.
+    // Manual marks and a verified remote route must not wait for that probe.
+    const detecting = channels.loading || (!moving && available.isLoading);
+    // Discovery is asynchronous. Never silently submit the first channel to reply.
+    // A manual or remembered choice can be used as soon as it is verified.
+    const auto = detecting ? "" : models.find(key => key !== "edge" && !choicesByKey.get(key)?.previewOnly) ?? "";
+    const selected = chosen ? models.includes(chosen) ? chosen : "" : auto;
+    const model = choicesByKey.get(selected);
+    const engine = model?.id ?? selected;
+    const imageMotion = model?.motionKind === "image";
+    const sizeLabel = imageMotion ? "关键帧分辨率" : "视频清晰度";
+    const cloud = !!model;
     function chooseEngine(value: string) {
-        if (value !== "flux") gifEngine.current = value;
-        setEngine(value);
-        scopedLocalStorage.setItem(preference, value);
+        setChoices(old => ({ ...old, [action]: value }));
+        setMotionSize(undefined);
+        if (!choicesByKey.get(value)?.previewOnly) scopedLocalStorage.setItem(preference, value);
         fail("");
     }
     const [image, setImage] = useState<HTMLImageElement>();
     const [frame, setFrame] = useState<EditFrame>({ width: 1, height: 1, left: 0, top: 0 });
     const [prompt, setPrompt] = useState(initial?.prompt ?? "");
     const [limit, setLimit] = useState(initial?.limit ?? 6);
-    const [resolution, setResolution] = useState(initial?.resolution ?? 768);
     const [marks, setMarks] = useState<MotionMark[]>(initial?.marks ?? []);
     const [index, select] = useState(0);
-    const [paint, setPaint] = useState<MotionMark["scope"]>("object");
+    const [brush, setPaint] = useState<MotionMark["scope"]>("object");
+    const paint = !canSuggest && brush === "object" ? "area" : brush;
     const [loading, setLoading] = useState("");
     const [error, fail] = useState("");
     const [tip, setTip] = useState("");
     const submitting = useRef(false);
     const canvas = useRef<HTMLCanvasElement>(null);
     const drag = useRef<{ point: EditPoint; frame: EditFrame; mark?: MotionMark; index: number } | undefined>(undefined);
-    const expand = tool === "AI 扩图";
-    const moving = tool === "动点做图";
-    const layers = tool === "自动分层";
     const current = marks[index];
     const w = image?.naturalWidth || 1,
         h = image?.naturalHeight || 1;
-    const cloud = engine === "banana" || engine === "codex";
-    const action: ImageEdit["action"] = expand ? "expand" : layers ? "layers" : moving ? (engine === "flux" ? "edit" : "animate") : "cutout";
+    const settings = (() => {
+        if (!model) return {};
+        try {
+            const sized = action === "animate" && motionSize && model.resolutions.includes(motionSize) ? { ...model, resolutions:[motionSize] } : model;
+            return { route: routeFor(sized, action, frame.width, frame.height) };
+        } catch (e) {
+            return { issue: (e as Error).message };
+        }
+    })();
+    const route = settings.route;
     useEffect(() => {
         const controller = new AbortController();
         readLayer(node)
@@ -57,8 +101,13 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
             .catch((e) => {
                 if (!controller.signal.aborted) fail(e.message);
             });
-        if (moving && !initial?.marks.length) {
-            setTip("正在识别可动主体…");
+        return () => controller.abort();
+    }, [node.id, node.metadata?.storageKey, expand, initial]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        if (moving && canSuggest && brush === "object" && !initial?.marks.length) {
+            setTip("正在定位画面主体…");
             suggestMotion(node, controller.signal)
                 .then((points) => {
                     if (controller.signal.aborted) return;
@@ -70,7 +119,7 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                 });
         }
         return () => controller.abort();
-    }, [node.id, expand, moving, initial]);
+    }, [node.id, node.metadata?.storageKey, canSuggest, moving, brush, initial]);
 
     useEffect(() => {
         const target = canvas.current;
@@ -99,7 +148,7 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
-            if (action === "animate") {
+            if (action === "animate" && Math.hypot(tx - x, ty - y) > size) {
                 const theta = Math.atan2(ty - y, tx - x);
                 ctx.beginPath();
                 ctx.moveTo(x, y);
@@ -178,13 +227,18 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
     function changeMark(patch: Partial<MotionMark>) {
         setMarks((old) => old.map((m, i) => (i === index ? { ...m, ...patch } : m)));
     }
+    function option(key: string) {
+        const item = choicesByKey.get(key);
+        return <option key={key} value={key}>{item?.label || engines[key]}{item?.previewOnly && " · 快速预览"}</option>;
+    }
     async function apply() {
-        if (!image || submitting.current) return;
+        if (!image || !engine || submitting.current) return;
         submitting.current = true;
         setLoading("正在处理原图…");
         fail("");
         try {
-            const output = await run(node, { action, engine, marks, prompt, resolution, limit, ...frame }, setLoading);
+            setChoices(old => ({ ...old, [action]: selected }));
+            const output = await run(node, { action, engine, route, marks, prompt: action === "edit" ? "" : prompt, resolution: 0, limit, ...frame }, setLoading);
             if (output.length) close();
         } catch (e) {
             fail(e instanceof Error ? e.message : "图片编辑失败");
@@ -193,7 +247,9 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
             setLoading("");
         }
     }
-    const disabled = !image || !!loading || (moving && !marks.length) || (expand && (frame.width < w || frame.height < h || (frame.width === w && frame.height === h))) || (action === "edit" && !marks.some((m) => m.instruction.trim()));
+    const invalidFrame = expand && (frame.width < w || frame.height < h || (frame.width === w && frame.height === h));
+    const needsInstruction = action === "edit" && !marks.some((m) => m.instruction.trim());
+    const disabled = !image || !!loading || !engine || !!settings.issue || invalidFrame || needsInstruction;
     return render(
         <canvas ref={canvas} aria-label={moving ? "点选、圈选或拖动箭头" : expand ? "拖动原图调整扩展方向" : "编辑原图"} data-interactive={moving || expand} onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end} />,
         <div className="mw-card smart-panel" data-canvas-wheel-scroll>
@@ -205,24 +261,44 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
             <fieldset disabled={!!loading}>
                 {moving && (
                     <label className="smart-gif-toggle">
-                        <input type="checkbox" checked={action === "animate"} onChange={(e) => chooseEngine(e.target.checked ? gifEngine.current : "flux")} />
+                        <input type="checkbox" checked={action === "animate"} onChange={(e) => { setGif(e.target.checked); fail(""); }} />
                         让这块动起来 · GIF
                     </label>
                 )}
                 <label>
                     处理方式
-                    <select aria-label="处理方式" value={engine} onChange={(e) => chooseEngine(e.target.value)}>
-                        {models.map((key) => (
-                            <option key={key} value={key}>
-                                {engines[key]}
-                            </option>
-                        ))}
+                    <select aria-label="处理方式" disabled={!models.length} value={selected} onChange={(e) => chooseEngine(e.target.value)}>
+                        {!engine && <option value="" disabled>{detecting ? "正在检测可用模型…" : chosen ? "原模型不可用，请重新选择" : models.length ? "请选择处理方式" : "暂无可用的处理方式"}</option>}
+                        {action === "animate" ? (["image", "video"] as const).map(kind => {
+                            const keys = models.filter(key => choicesByKey.get(key)?.motionKind === kind);
+                            return keys.length > 0 && <optgroup key={kind} label={kind === "image" ? "图片生成 GIF" : "视频生成 GIF"}>
+                                {keys.map(option)}
+                            </optgroup>;
+                        }) : models.map(option)}
                     </select>
                 </label>
-                {engine === "edge" && <small>适合纯色背景，移除与四角相连的相近颜色。{layers && "生成前景和背景两层，主体处留透明空位。"}</small>}
-                {engine === "mirror" && <small>镜像填充边缘，保留原图。需要生成新内容时可选择本机 AI 模型。</small>}
-                {["isnet","separate","flux","lama"].includes(engine) && <small>需要本机 Atelier 图片服务和对应模型。</small>}
-                {action === "cutout" && engine !== "edge" && <p>自动识别主体，保留原始尺寸，输出透明 PNG。</p>}
+                {action === "animate" && model && model.resolutions.length > 1 && <label>
+                    {sizeLabel}
+                    <select aria-label={sizeLabel} value={route?.resolution ?? ""} onChange={e=>setMotionSize(e.target.value)}>
+                        {model.resolutions.map(value=><option key={value} value={value}>{value}</option>)}
+                    </select>
+                </label>}
+                {engine === "edge" && <small>仅适合纯色背景，移除与四角相连的相近颜色。</small>}
+                {installed.includes(engine) && <small>本机处理，不消耗积分。</small>}
+                {action === "cutout" && !installed.includes("birefnet") && <LocalToolInstall id="cutout" disabled={!!loading} />}
+                {layers && !installed.includes("birefnet-layers") && <LocalToolInstall id="layers" disabled={!!loading} />}
+                {moving && !canSuggest && <details>
+                    <summary>自动定位主体（可选）</summary>
+                    <LocalToolInstall id="cutout" disabled={!!loading} />
+                </details>}
+                {available.isError && !expand && <small role="status">本机检测失败。<button type="button" onClick={() => void available.refetch()}>重新检测</button></small>}
+                {action !== "cutout" && channels.loading && <small role="status">正在检查已接入模型的参考图能力…</small>}
+                {action !== "cutout" && !channels.loading && (channels.browserIssue || channels.issue || !remote.length) && <small role="status">
+                    {channels.browserIssue ? <BrowserBridgeHint issue={channels.browserIssue} />
+                        : remote.length ? "部分渠道未能完成检测。" : action === "animate" ? "请接入支持参考图编辑或图生视频的模型。" : layers ? "当前未检测到可用的在线分层模型。" : "请接入支持参考图编辑的 CLI 或 API 模型。"}
+                    <button type="button" onClick={() => channels.refresh()}>重新检测</button>
+                </small>}
+                {action === "cutout" && installed.includes(engine) && <p>自动识别主体，保留原始尺寸，输出透明 PNG。</p>}
                 {expand && image && <FrameControls {...{ w, h, frame, setFrame }} />}
                 {layers && engine !== "edge" && (
                     <>
@@ -239,23 +315,26 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                         <small>按画面内容拆出背景和透明前景，每层保存为独立节点。</small>
                     </>
                 )}
-                {((layers && cloud) || (expand && engine === "flux")) && (
+                {((layers && cloud) || expand || action === "animate") && (
                     <label>
                         指令（可选）
-                        <textarea maxLength={900} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={layers ? "例如，文字、花瓶和桌面分别成层" : "描述新增区域的内容"} />
+                        <textarea maxLength={900} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={layers ? "例如，文字、花瓶和桌面分别成层" : expand ? "描述新增区域的内容" : "例如，微风吹过草穗，根部保持稳定"} />
                     </label>
                 )}
+                {image && cloud && (expand || action === "animate") &&
+                    <VisualEditSuggestion node={node} expand={expand} marks={marks} frame={frame} width={w} height={h}
+                        route={route} prompt={prompt} adopt={setPrompt} />}
                 {moving && (
                     <>
                         <div>
                             {(["object", "area", "lasso"] as const).map((scope, i) => (
-                                <button key={scope} aria-pressed={paint === scope} onClick={() => setPaint(scope)}>
+                                <button key={scope} disabled={scope === "object" && !canSuggest} aria-pressed={paint === scope} onClick={() => setPaint(scope)}>
                                     {["主体", "局部", "圈选"][i]}
                                 </button>
                             ))}
                         </div>
                         <small>
-                            {tip} {paint === "lasso" ? "画圈后拖动编号调整方向。" : "点选画面或从编号拖出箭头。"}
+                            {available.isLoading ? <span>正在检查本机主体识别…</span> : brush === "object" && tip} {paint === "lasso" ? "画圈后拖动编号调整方向。" : "点选画面或从编号拖出箭头。"}
                         </small>
                         <div>
                             {marks.map((_, i) => (
@@ -298,7 +377,7 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                                         </div>
                                     </>
                                 )}
-                                {(cloud || engine === "flux") && (
+                                {cloud && (
                                     <label>
                                         {action === "animate" ? "怎么动" : "局部修改指令"}
                                         <textarea
@@ -312,22 +391,19 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                                 )}
                             </>
                         )}
-                        <small>{engine === "flux" ? "按标记生成静态编辑图。" : cloud ? "模型生成九帧序列，自动合成为循环 GIF。" : "自动分割选区、补全背景后，按箭头合成循环 GIF。"}</small>
+                        <small>{action === "edit" ? "按标记生成静态编辑图。" : !model ? "请选择图片或视频模型制作循环 GIF。"
+                            : imageMotion ? "用原图生成一张动作关键帧，本机补帧合成循环 GIF。适合微风、轻摆等往复动作。"
+                            : "用原图生成一段短视频，再检查运动和首尾衔接，导出循环 GIF。适合连续动作。"}</small>
                     </>
                 )}
-                {engine === "flux" && (
-                    <label>
-                        重绘分辨率
-                        <select value={resolution} onChange={(e) => setResolution(+e.target.value)}>
-                            {[512, 768, 1024].map((v) => (
-                                <option key={v} value={v}>
-                                    {v} px
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                )}
-                {cloud && <small>将把原图交给所选渠道处理一次，使用当前账号的生成额度。</small>}
+                {settings.issue && <small role="alert">{settings.issue}</small>}
+                {route && <small>{[route.nativeMask && "蒙版编辑", route.ratio === "adaptive" || route.ratio === "auto" ? "跟随原图" : route.ratio, route.resolution, route.duration && route.duration + " 秒", route.quality && "高画质", route.effort && "推理 " + route.effort].filter(Boolean).join(" · ")}</small>}
+                {model && route && image && (action === "animate" && "provider" in model && (imageMotion || model.loopFrames)
+                    ? <MotionCost model={model} route={route} />
+                    : <small>将原图交给所选渠道处理一次。费用无法估算，以渠道报价为准。</small>)}
+                {invalidFrame && <small>请增大宽度或高度，并确保原图能完整放入。</small>}
+                {action === "edit" && engine && !marks.length && <small>请先在画面中标记要修改的区域。</small>}
+                {needsInstruction && marks.length > 0 && <small>请填写至少一处局部修改指令。</small>}
                 <button disabled={disabled} className="adjust-save" onClick={apply}>
                     {loading ? (
                         <>

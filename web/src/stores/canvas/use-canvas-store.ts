@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, type StorageValue } from "zustand/middleware";
 
 import { nanoid } from "nanoid";
+import { copyCanvasNodes } from "@/lib/canvas/canvas-copy-creation";
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
 import { traceCanvasGraph } from "@/lib/canvas/canvas-graph-trace";
 import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, readCanvasAppearanceDefault } from "@/lib/canvas/canvas-appearance";
@@ -206,7 +207,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     canvasTitle: source.canvasTitle,
                     createdAt: source.createdAt || now,
                     updatedAt: now,
-                    nodes: cloneCanvasValue(source.nodes || []),
+                    nodes: copyCanvasNodes(cloneCanvasValue(source.nodes || [])),
                     connections: cloneCanvasValue(source.connections || []),
                     chatSessions: cloneCanvasValue(source.chatSessions || []),
                     activeChatId: source.activeChatId || null,

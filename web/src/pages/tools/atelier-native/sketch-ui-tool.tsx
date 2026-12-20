@@ -1,8 +1,9 @@
+import { imageToolOptions } from "@/services/tool-generation/visual-routing";
 import { Button, Checkbox, Input, InputNumber, Segmented, Select, Tag } from "antd";
 import { useRef, useState } from "react";
 import {
     cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
-} from "../atelier-ai/bridge";
+} from "@/services/tool-generation/bridge";
 import { PsdUnityTool } from "./psd-unity-tool";
 import { inspectUiPsd, type UiPsdProject } from "./psd-project";
 import type { ToolSource } from "../tools-ai-contract";
@@ -105,7 +106,7 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
                     toolId: "sketch-ui-psd", mode: "image", model: chosenModel.id,
                     prompt: `为游戏界面绘制一个独立素材。图层：${item.name}。图层要求：${item.prompt}。整体风格：${project.style || ""}。界面要求：${project.brief}。审图意见：${item.reviewNote}。只绘制这个素材，保留完整轮廓，周围应透明。`,
                     images: sketchReference ? [sketchReference] : undefined,
-                    options: { count: 1 },
+                    options: imageToolOptions(chosenModel, item.width || project.width, item.height || project.height),
                 }, { projectId, signal });
                 currentTask.current = task.id;
                 try {
@@ -182,9 +183,9 @@ export function SketchUiTool({ projectId, initialSource }: { projectId?: string;
                     <label>宽度<InputNumber min={1} max={8192} disabled={operation.busy} value={project.width} onChange={(width) => update({ width: width ?? 0 })} /></label>
                     <label>高度<InputNumber min={1} max={8192} disabled={operation.busy} value={project.height} onChange={(height) => update({ height: height ?? 0 })} /></label>
                 </div>
-                <Select aria-label="规划模型" {...plannerPicker} disabled={operation.busy || !chosenPlanner} />
+                <Select aria-label="规划模型" {...plannerPicker} disabled={operation.busy || !plannerPicker.options.length} />
                 <Button disabled={operation.busy || !chosenPlanner || !project.brief.trim()} onClick={plan}>规划图层</Button>
-                <Select aria-label="绘制模型" {...imagePicker} disabled={operation.busy || !chosenModel} />
+                <Select aria-label="绘制模型" {...imagePicker} disabled={operation.busy || !imagePicker.options.length} />
             </section>
             <section aria-label="合成预览" className="atelier-native-panel atelier-sketch-stage">
                 <div className="atelier-native-toolbar">

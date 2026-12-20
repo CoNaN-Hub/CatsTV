@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssistantWaitNotice } from "../src/pages/canvas/assistant-wait-notice";
 import { applyHistoryActiveTurn, createCanvasRun, findRecoveredAssistantTurn } from "../src/pages/canvas/canvas-assistant-recovery";
 import type { AssistantHistory, AssistantTurn } from "../src/services/api/agent-assistant";
 
@@ -46,4 +49,30 @@ test("reconnecting to a Super Agent turn restores the worker snapshot even after
     const receipt = { ...turn("goal-busy"), userText: "做短片", selectedNodeIds: [] };
     expect(findRecoveredAssistantTurn(run.recovery, history([receipt]))).toBeUndefined();
     expect(findRecoveredAssistantTurn(run.recovery, history([{ ...receipt, agentMode: "super" }]))?.turnId).toBe("goal-busy");
+});
+
+test("同阶段的新正文重置等待提示，重复快照和空白不推迟提示", () => {
+    const start = Date.parse("2026-01-01T00:00:00Z");
+    const run = createCanvasRun();
+    const poll = (seconds: number, streamed: string) => {
+        setSystemTime(start + seconds * 1000);
+        applyHistoryActiveTurn(run, { sessionId: "s1", turns: [], active: {
+            ...turn("stream"), status: "running", agentMode: "super", createdAt: new Date(start).toISOString(), streamed,
+            lifecycle: { type: "lifecycle", phase: "model", stage: "output" },
+        } }, "s1");
+        return renderToStaticMarkup(createElement(AssistantWaitNotice, { activity: run.activity! }));
+    };
+    try {
+        expect(poll(0, "第一段")).toBe("");
+        expect(poll(19, "第一段")).toBe("");
+        expect(poll(20, "第一段 ")).toContain("20 秒未收到新进展");
+        expect(poll(24, "第一段，第二段")).toBe("");
+        expect(poll(43, "第一段，第二段")).toBe("");
+        expect(poll(44, "第一段，第二段")).toContain("20 秒未收到新进展");
+        expect(poll(89, "第一段，第二段")).toContain("1 分 5 秒未收到新进展");
+        expect(run.activity?.steps).toHaveLength(1);
+        expect(JSON.stringify(run.activity)).not.toContain("第一段");
+    } finally {
+        setSystemTime();
+    }
 });

@@ -95,9 +95,14 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
     const canBrowseChannel = (showAll && browsedChannel === allGroup) || channels.some(item => item.id === browsedChannel);
     const activeChannel = canBrowseChannel ? browsedChannel : (preferredChannel ? selectedChannel : initialChannel);
     const filter = query.trim().toLowerCase();
-    const emptyChannel = !filter && activeChannel ? emptyChannels?.[activeChannel] : undefined;
     const filtered = options.filter(option => (activeChannel === allGroup || filter || option.channelId === activeChannel) &&
+        (filter || activeChannel !== allGroup || !option.disabledReason || !emptyChannels?.[option.channelId]) &&
         [option.label, option.value, option.channelLabel].some(text => text.toLowerCase().includes(filter)));
+    const singleResultChannel = filtered.length && filtered.every(option => option.channelId === filtered[0].channelId)
+        ? filtered[0].channelId : undefined;
+    const emptyChannel = filter && singleResultChannel ? emptyChannels?.[singleResultChannel] : filter
+        ? Object.values(emptyChannels ?? {}).find(item => !filtered.length && item.label.toLowerCase().includes(filter))
+        : activeChannel ? emptyChannels?.[activeChannel] : undefined;
     const changeChannel = (next: string) => {
         if (channelPreferenceKey) useCreationPreferencesStore.getState().rememberModelProvider(channelPreferenceKey, next);
         else setChannelId(next);
@@ -110,6 +115,11 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
         (items.find(item => item.getAttribute("aria-selected") === "true") || items[0])?.focus();
     };
     const dismiss = () => { changeOpen(false); trigger.current?.focus(); };
+    const setupAction = (state: ChannelModelEmptyState) => (
+        <button className="channel-model-manage" type="button" onClick={() => { dismiss(); state.onAction(); }}>
+            {state.action}
+        </button>
+    );
     const changeOpen = (next: boolean) => {
         if (next) {
             if (disabled) return;
@@ -167,17 +177,22 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
             <div className="channel-model-results">
                 <label className="channel-model-search"><Search size={15} aria-hidden /><input type="search" aria-label="筛选模型" placeholder="筛选模型…" value={query} onChange={event => setQuery(event.target.value)} /></label>
                 <div className="channel-model-options" role="listbox" aria-label={label}>
+                    {filtered.length > 0 && emptyChannel && filtered.every(option => option.disabledReason) && <p role="status">{emptyChannel.detail}</p>}
                     {filtered.map((option, index) => <div key={option.value} role="presentation">
-                        {(activeChannel === allGroup || filter) && filtered[index - 1]?.channelId !== option.channelId && <p className="channel-model-group-label">{option.channelLabel}</p>}
+                        {(activeChannel === allGroup || filter) && filtered[index - 1]?.channelId !== option.channelId && <>
+                            <p className="channel-model-group-label">{option.channelLabel}</p>
+                            {!singleResultChannel && option.disabledReason && emptyChannels?.[option.channelId] && <>
+                                <p role="status">{emptyChannels[option.channelId].detail}</p>
+                                {setupAction(emptyChannels[option.channelId])}
+                            </>}
+                        </>}
                         <button type="button" role="option" aria-selected={value === option.value} title={option.disabledReason || option.label} disabled={Boolean(option.disabledReason)}
                         onClick={() => { if (option.value !== value) onSelect(option.value); dismiss(); }}>
                         {option.icon}<span>{option.label}</span>{value === option.value && <Check size={16} aria-hidden />}
                     </button></div>)}
                     {!filtered.length && <p role="status">{emptyChannel?.detail || (filter ? "没有匹配的模型" : "暂无可选模型")}</p>}
                 </div>
-                {emptyChannel && <button className="channel-model-manage" type="button" onClick={() => { dismiss(); emptyChannel.onAction(); }}>
-                    {emptyChannel.action}
-                </button>}
+                {emptyChannel && setupAction(emptyChannel)}
                 {resetLabel && value && <button className="channel-model-reset" type="button" onClick={() => { onSelect(""); dismiss(); }}>{resetLabel}</button>}
                 {footer && (selection?.channelId === activeChannel || activeChannel === allGroup) && <div className="channel-model-footer">{footer}</div>}
             </div>

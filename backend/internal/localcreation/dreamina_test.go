@@ -25,6 +25,7 @@ if [ "$2" = "-h" ]; then
     case "$1" in
         image2image) printf '  --prompt string\n  --images strings\n  --resolution_type string\n  --model_version string (options: 4.0; default: 4.0)\n';;
         text2image) printf '  --prompt string\n  --poll int\n  --ratio string\n  --resolution_type string\n  --model_version string (options: 4.0, 5.0Pro; default: 4.0)\n';;
+        image2video) printf '  --image string\n  --prompt string\n  --duration int\n  --video_resolution string\n  --model_version string (options: seedance2.0; default: seedance2.0)\n';;
         text2video) printf '  --prompt string\n  --poll int\n  --ratio string\n  --duration int\n  --video_resolution string\n  --model_version string (options: seedance2.0, seedance2.5; default: seedance2.0)\n';;
         query_result) printf '  --submit_id string\n  --download_dir string\n';;
         user_credit) printf 'Display remaining credit\n';;
@@ -34,8 +35,16 @@ fi
 case "$1" in
     user_credit) printf '{"ret":0,"data":{"total_credit":7000001,"token":"secret-test-value"}}\n';;
     image2image)
+        if [ "$2" = "--prompt=relight" ]; then
+            [ "$(cat "${3#--images=}")" = "original" ] && [ "$4" = "--model_version=4.0" ] || exit 1
+            printf '{"submit_id":"linked-123","gen_status":"querying"}\n'
+            exit
+        fi
         [ "$(cat "${3#--images=}")" = "first" ] && [ "$(cat "${4#--images=}")" = "second" ] || exit 1
         printf '{"submit_id":"edited-123","gen_status":"querying"}\n';;
+    image2video)
+        [ "$(cat "${3#--image=}")" = "original" ] && [ "$4" = "--model_version=seedance2.0" ] && [ "$5" = "--video_resolution=720p" ] || exit 1
+        printf '{"submit_id":"loop-123","gen_status":"querying"}\n';;
     text2image)
         case " $* " in
             *" --resolution_type=2k "*|*" --resolution_type=1.5k "*) printf '{"message":"starting generation"}\n{"submit_id":"image-123","gen_status":"querying"}\n';;
@@ -71,6 +80,36 @@ esac
 	work := t.TempDir()
 	if !slices.Equal(status.ImageEditModels, []string{"4.0"}) {
 		t.Fatalf("unexpected edit catalog: %v", status.ImageEditModels)
+	}
+	if !slices.Equal(status.WithReferenceModels("dreamina").ReferenceImageModels, []string{"4.0"}) {
+		t.Error("only the models supporting both generation and image editing should accept a canvas reference")
+	}
+	if !slices.Equal(status.FirstFrameModels, []string{"seedance2.0"}) {
+		t.Fatalf("first-frame models: %v", status.FirstFrameModels)
+	}
+	loop := Request{Kind: "video", Model: "seedance2.0", Prompt: "animate", AssistantImages: &AssistantImageBatch{Parts: []BrowserImageReference{{Name: "image.png", Data: []byte("original")}}}}
+	if r, e := RunDreamina(ctx, loop, work); e != nil || r.JobID != "loop-123" {
+		t.Errorf("no image2video: %+v %v", r, e)
+	}
+	loop.AssistantImages.Parts = append(loop.AssistantImages.Parts, loop.AssistantImages.Parts[0])
+	if _, e := RunDreamina(ctx, loop, work); e == nil {
+		t.Error("multiple first frames accepted")
+	}
+	providers := &MediaProviders{}
+	if _, err := providers.ModelOptions(ctx, "dreamina", "local", "4.0", "image-edit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := providers.ModelOptions(ctx, "dreamina", "local", "5.0Pro", "image-edit"); err == nil {
+		t.Error("used text generation options for image editing")
+	}
+	canvasRequest := Request{Kind: "image", Model: "4.0", Prompt: "relight", ReferenceResourceID: "owned",
+		BrowserReference: &BrowserImageReference{Name: "source.png", Data: []byte("original")}}
+	if res, err := RunDreamina(ctx, canvasRequest, work); err != nil || res.JobID != "linked-123" || !res.Pending {
+		t.Errorf("canvas reference missing from edit command: %v, %v", res.JobID, err)
+	}
+	canvasRequest.Model = "5.0Pro"
+	if _, err := RunDreamina(ctx, canvasRequest, work); err == nil {
+		t.Error("sent a reference to a text-only model")
 	}
 	edit, err := RunDreamina(ctx, Request{Kind: "image", Model: "4.0", Prompt: "merge", AssistantImages: &AssistantImageBatch{Parts: []BrowserImageReference{
 		{Name: "a.png", Data: []byte("first")}, {Name: "b.png", Data: []byte("second")},

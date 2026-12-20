@@ -81,6 +81,8 @@ if (import.meta.main) {
         // shell-script tests or modules that replace browser globals.
         if (/\.browser\.test\.[jt]sx?$/.test(file)) return true;
         const source = readFileSync(join(root, file), "utf8");
+        // Babel's parser replaces Error.prepareStackTrace, which breaks Vite initialization in Bun.
+        if (source.includes("@babel/core")) return true;
         // Bun module replacements persist beyond mock.restore(); isolate their import graphs.
         if (source.includes("mock.module(")) return true;
         return source.includes("globalThis") && browserGlobalName.test(source);

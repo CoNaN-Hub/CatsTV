@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { parseSync, traverse } from "@babel/core";
+import { assistantScriptInterpreterLabel } from "@/pages/canvas/canvas-assistant-copy";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -13,10 +15,16 @@ const project = read("src/pages/canvas/project.tsx");
 const proposal = read("src/pages/canvas/use-canvas-assistant-proposal.ts");
 const syncStatus = read("src/pages/canvas/canvas-sync-status.tsx");
 
-/** 粗略取出源码里的字符串字面量与模板字符串，用于检查渲染文案。 */
-function source_string_literals(code: string) {
-    const literals = code.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [];
-    return literals.map((literal) => literal.slice(1, -1));
+/** JSX 文本和模板片段都要检查，插值里的变量名不属于文案。 */
+function copyLiterals(code: string) {
+    const ast = parseSync(code, { babelrc: false, configFile: false, parserOpts: { plugins: ["typescript", "jsx"] } });
+    const literals: string[] = [];
+    traverse(ast, {
+        StringLiteral({ node }) { literals.push(node.value); },
+        JSXText({ node }) { literals.push(node.value); },
+        TemplateElement({ node }) { literals.push(node.value.cooked ?? node.value.raw); },
+    });
+    return literals;
 }
 
 describe("助手前端接线", () => {
@@ -32,8 +40,13 @@ describe("助手前端接线", () => {
 
     test("界面文案使用用户语，不出现实现者术语", () => {
         // 只看会渲染给用户的字符串字面量，避免把 DOM 变量名当成文案。
-        const files = [copy, sidebar, composer, turn];
-        const userFacing = files.flatMap(source_string_literals).filter((text) => /[一-鿿]/.test(text));
+        // 技能脚本执行前必须如实说明解释器名称。只排除这一条确认文案。
+        const interpreter = assistantScriptInterpreterLabel("node");
+        expect(interpreter).toBe("内置 Node.js");
+        const labels = copyLiterals(copy);
+        expect(labels.filter(text => text === interpreter)).toHaveLength(1);
+        const userFacing = [...labels.filter(text => text !== interpreter), ...[sidebar, composer, turn].flatMap(copyLiterals)]
+            .filter((text) => /[一-鿿]/.test(text));
         expect(userFacing.length).toBeGreaterThan(10);
         for (const text of userFacing) {
             for (const term of ["agent-host", "宿主", "Node", "幂等", "MCP", "revision", "API", "token", "session"]) {

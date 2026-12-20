@@ -66,7 +66,7 @@ func inferenceImages(provider string, urls []string) (*localcreation.AssistantIm
 
 // Inference accepts the backend-authenticated Agent host during an active turn or leased task.
 // It never gives the local runtime the turn token or any workspace credentials.
-func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, providers map[string]localcreation.Executor) {
+func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, browser *localcreation.BrowserBridge, providers map[string]localcreation.Executor) {
 	r.POST("/assistant/runtime/local-inference", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅本机助手可运行当前回合的模型"))
@@ -77,16 +77,19 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			failService(c, err)
 			return
 		}
+		var canvasID string
 		if header := c.GetHeader("X-Catstv-Goal-Lease"); header != "" {
 			var lease assistantturns.GoalTaskLease
 			if c.GetHeader(assistantTurnHeader) != "" || len(header) > 1024 || json.Unmarshal([]byte(header), &lease) != nil {
 				fail(c, http.StatusForbidden, app.Forbidden("后台模型需要有效的任务租约"))
 				return
 			}
-			if _, err := svc.AssistantTurns().ScopeForGoalTask(user.ID, lease); err != nil {
+			scope, err := svc.AssistantTurns().ScopeForGoalTask(user.ID, lease)
+			if err != nil {
 				goalRuntimeReply(c, nil, err)
 				return
 			}
+			canvasID = scope.CanvasID
 		} else {
 			turnID := strings.TrimSpace(c.GetHeader(assistantTurnHeader))
 			if !app.ValidAssistantTurnID(turnID) {
@@ -98,6 +101,7 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 				fail(c, http.StatusForbidden, app.Forbidden("当前助手回合已结束或不可用"))
 				return
 			}
+			canvasID = scope.CanvasID
 		}
 		var input struct {
 			Provider      string   `json:"provider"`
@@ -135,20 +139,37 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 		defer cancel()
 		request := localcreation.Request{Model: input.Model, Prompt: input.Prompt, Kind: "text",
 			ThinkingLevel: input.ThinkingLevel, AssistantImages: images}
+		if input.Provider == "gemini-web" {
+			document, err := svc.CanvasService().UserCanvasProject(user.ID, canvasID)
+			if err != nil || canvasID == "" {
+				fail(c, http.StatusForbidden, app.Forbidden("画布不存在或不属于当前工作区"))
+				return
+			}
+			request.BrowserScope = browser.CanvasScope(user.ID, canvasID, document, input.Provider, request.Kind)
+			if request.BrowserScope == "" {
+				fail(c, http.StatusForbidden, app.Forbidden("无法确认当前画布所属项目"))
+				return
+			}
+		}
 		// Only the authenticated host subscribes. Old callers still receive a single JSON response.
 		var stream *json.Encoder
-		if input.Provider == "codex" && c.GetHeader("Accept") == "application/x-ndjson" {
-			request.Activity = &localcreation.ModelActivity{OnStage: func(stage string) {
+		if (input.Provider == "codex" || input.Provider == "antigravity") && c.GetHeader("Accept") == "application/x-ndjson" {
+			write := func(packet gin.H) {
 				if stream == nil {
 					c.Header("Content-Type", "application/x-ndjson")
 					stream = json.NewEncoder(c.Writer)
 				}
-				if err := stream.Encode(gin.H{"stage": stage}); err != nil {
+				if err := stream.Encode(packet); err != nil {
 					cancel()
 					return
 				}
 				c.Writer.Flush()
-			}}
+			}
+			request.Activity = &localcreation.ModelActivity{
+				OnStage:        func(stage string) { write(gin.H{"stage": stage}) },
+				OnPublicUpdate: func(text string) { write(gin.H{"publicUpdate": text}) },
+				OnAnswerDelta:  func(delta string) { write(gin.H{"answerDelta": delta}) },
+			}
 		}
 		result, err := run(ctx, request, workDir)
 		failure := func(reason, message string) {

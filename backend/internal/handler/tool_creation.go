@@ -16,44 +16,59 @@ var toolName = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,63}$")
 // Standalone tools have no canvas. Keep their jobs isolated by owner, tool and optional origin.
 func registerToolCreation(r gin.IRouter, local localCreationService, jobs *localcreation.Jobs, browser *localcreation.BrowserBridge, allowUI func(*gin.Context) bool, owned func(*gin.Context, string) (json.RawMessage, bool)) {
 	group := r.Group("/assistant/local-creation/tools/:tool/jobs/:id")
-	scope := func(c *gin.Context) (string, bool) {
+	scope := func(c *gin.Context) (string, json.RawMessage, bool) {
+		var doc json.RawMessage
 		if !allowUI(c) {
-			return "", false
+			return "", nil, false
 		}
 		tool, canvas := c.Param("tool"), c.Query("canvasId")
 		if !toolName.MatchString(tool) {
 			fail(c, 400, localcreation.ErrInvalidRequest)
-			return "", false
+			return "", nil, false
 		}
 		if canvas != "" {
-			if _, ok := owned(c, canvas); !ok {
-				return "", false
+			var ok bool
+			doc, ok = owned(c, canvas)
+			if !ok {
+				return "", nil, false
 			}
 		}
-		return "\x00tool:" + tool + ":" + canvas, true
+		return "\x00tool:" + tool + ":" + canvas, doc, true
+	}
+	browserScope := func(c *gin.Context, doc json.RawMessage, provider, kind string) string {
+		owner := c.GetString("agentUserId")
+		if id := c.Query("canvasId"); id != "" {
+			return browser.CanvasScope(owner, id, doc, provider, kind)
+		}
+		return browser.ToolScope(owner, c.Param("tool"), c.Param("id"), provider, kind)
 	}
 	group.GET("", func(c *gin.Context) {
-		key, ok := scope(c)
+		key, _, ok := scope(c)
 		if !ok {
 			return
 		}
-		job, err := jobs.Read(c.GetString("agentUserId"), key, c.Param("id"))
+		job, err := readScopedCreation(c, jobs, key)
 		respondLocalCreation(c, job, err)
 	})
 	group.POST("/retrieve", func(c *gin.Context) {
-		key, ok := scope(c)
+		key, doc, ok := scope(c)
 		if !ok {
 			return
 		}
 		owner := c.GetString("agentUserId")
 		job, err := jobs.Read(owner, key, c.Param("id"))
-		if err == nil && job.State == "pending" && job.ProviderJobID != "" {
+		if err == nil && job.CanRetryMedia {
+			scope := browserScope(c, doc, job.Provider, job.Kind)
+			if err = browser.ValidateRecovery(job, scope); err == nil {
+				job, err = jobs.RetrieveBrowser(owner, key, c.Param("id"), scope)
+			}
+		} else if err == nil && job.State == "pending" && job.ProviderJobID != "" {
 			job, err = jobs.Retrieve(owner, key, c.Param("id"))
 		}
 		respondLocalCreation(c, job, err)
 	})
 	group.POST("/confirm", func(c *gin.Context) {
-		key, ok := scope(c)
+		key, _, ok := scope(c)
 		if !ok {
 			return
 		}
@@ -71,7 +86,7 @@ func registerToolCreation(r gin.IRouter, local localCreationService, jobs *local
 		respondLocalCreation(c, job, err)
 	})
 	group.POST("", func(c *gin.Context) {
-		key, ok := scope(c)
+		key, doc, ok := scope(c)
 		if !ok {
 			return
 		}
@@ -85,6 +100,7 @@ func registerToolCreation(r gin.IRouter, local localCreationService, jobs *local
 			DurationSeconds int      `json:"durationSeconds"`
 			Images          []string `json:"images"`
 			Layers          bool     `json:"layers"`
+			Effort          string   `json:"effort"`
 		}{})
 		if !valid {
 			return
@@ -95,13 +111,33 @@ func registerToolCreation(r gin.IRouter, local localCreationService, jobs *local
 			fail(c, 400, localcreation.ErrInvalidRequest)
 			return
 		}
+		if in.Effort != "" {
+			req.ModelParams = map[string]string{"effort": in.Effort}
+			if in.Provider != "pippit" || in.Kind != "image" || !localcreation.ValidModelParams(in.Provider, req.ModelParams) {
+				fail(c, 400, localcreation.ErrInvalidRequest)
+				return
+			}
+		}
+		if c.Param("tool") == "motion-gif" {
+			req.ToolLoop = in.Kind == "video" && (in.Provider == "dreamina" || in.Provider == "pippit")
+			keyPose := in.Kind == "image" && in.DurationSeconds == 0
+			if len(in.Images) != 1 || in.Layers || (!req.ToolLoop && !keyPose) {
+				fail(c, 400, localcreation.ErrInvalidRequest)
+				return
+			}
+		}
 		if in.Layers && (in.Provider != "gemini-web" || in.Model != "Nano Banana 3" || in.Kind != "image" || len(in.Images) != 1) {
 			fail(c, 400, localcreation.ErrInvalidRequest)
 			return
 		}
 		if in.Provider == "google-flow" || in.Provider == "gemini-web" {
+			req.BrowserScope = browserScope(c, doc, in.Provider, in.Kind)
 			status := browser.Status(in.Provider)
-			if !status.Connected || len(in.Images) > 0 && !status.GeminiImageEdit {
+			if status.BrowserUpgradeRequired {
+				fail(c, http.StatusBadRequest, localcreation.ErrBrowserUpgrade)
+				return
+			}
+			if !status.Connected || len(in.Images) > 0 && !status.AllowsToolReference(in.Provider, in.Kind, in.Model, len(in.Images)) {
 				fail(c, 400, localcreation.ErrBrowserUnavailable)
 				return
 			}
@@ -109,7 +145,7 @@ func registerToolCreation(r gin.IRouter, local localCreationService, jobs *local
 		if len(in.Images) > 0 {
 			batch := &localcreation.AssistantImageBatch{}
 			for _, id := range in.Images {
-				img, err := readOwnedImageReference(local.ResourceService(), owner, id)
+				img, err := readToolImageReference(local.ResourceService(), owner, id, c.Param("tool") == "motion-gif" && in.Kind == "image")
 				if err != nil {
 					fail(c, http.StatusBadRequest, err)
 					return
@@ -117,9 +153,9 @@ func registerToolCreation(r gin.IRouter, local localCreationService, jobs *local
 				batch.Parts = append(batch.Parts, *img)
 			}
 			switch {
-			case in.Provider == "codex" && (in.Kind == "text" || in.Kind == "image"), in.Provider == "dreamina" && in.Kind == "image":
+			case in.Provider == "codex" && (in.Kind == "text" || in.Kind == "image"), in.Provider == "dreamina" && (in.Kind == "image" || req.ToolLoop), in.Provider == "pippit" && (in.Kind == "image" || in.Kind == "video"):
 				req.AssistantImages = batch
-			case in.Provider == "gemini-web" && in.Kind == "image" && len(in.Images) == 1:
+			case (in.Provider == "gemini-web" || in.Provider == "google-flow") && in.Kind == "image" && len(in.Images) == 1:
 				if in.Layers {
 					// A tool has a source resource but no canvas node.
 					req.ImageEdit = "layers"

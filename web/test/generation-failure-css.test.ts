@@ -43,7 +43,8 @@ describe("compiled product CSS regressions (#196, #197)", () => {
 
         for (const selector of translucentSelectors) {
             const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const rulePattern = new RegExp(`${escaped}[^{}]*\\{[^}]*background(?:-image|-color)?\\s*:\\s*[^;}]*(?:currentcolor|var\\(--foreground\\)|var\\(--palette-status-success\\))`, "i");
+            // Match the translucent control itself, including grouped selectors. The slider thumb is opaque.
+            const rulePattern = new RegExp(`${escaped}\\s*(?:,[^{}]*)?\\{[^}]*background(?:-image|-color)?\\s*:\\s*[^;}]*(?:currentcolor|var\\(--foreground\\)|var\\(--palette-status-success\\))`, "i");
             expect(css).not.toMatch(rulePattern);
         }
     });

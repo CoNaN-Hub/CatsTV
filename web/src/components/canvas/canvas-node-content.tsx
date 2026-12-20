@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/base/switch";
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
+import { canvasNodeTaskFeedback } from "@/lib/canvas/canvas-node-task-state";
 import { explainGenerationError } from "@/lib/generation-error";
 import { canvasNodeOperation } from "@/lib/operation-progress";
 import { useOperationProgress } from "@/stores/use-operation-progress";
@@ -47,7 +48,7 @@ import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { CanvasFileUploadContent } from "./canvas-file-upload-content";
 import { useNodeResourceUrl } from "./use-node-resource-url";
 import { useNearViewport } from "./use-near-viewport";
-import { CanvasNodeGenerationProgress } from "./canvas-node-generation-progress";
+import { CanvasNativeNodeProgress, CanvasNodeGenerationProgress } from "./canvas-node-generation-progress";
 import { MarkdownNodeContent } from "./nodes/markdown-node";
 import { SequenceNodeContent } from "./nodes/sequence-node";
 import { CompareNodeContent } from "./nodes/compare-node";
@@ -218,7 +219,18 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
     }
 
     if (props.isBatchRoot) return <ImageNodeContent {...props} />;
-    if (props.node.metadata?.status === "loading") return <CanvasNodeGenerationProgress node={props.node} theme={props.theme} onOpenTaskDetails={props.onOpenTaskDetails} onCancelTask={props.onCancelTask} />;
+    const feedback = canvasNodeTaskFeedback(props.node);
+    const Renderer = nodeContentRenderers[props.node.type];
+    if (feedback === "task") return <CanvasNodeGenerationProgress node={props.node} theme={props.theme} onOpenTaskDetails={props.onOpenTaskDetails} onCancelTask={props.onCancelTask} />;
+    if (feedback && !props.isEditingContent) {
+        const { node, theme, readOnly } = props;
+        const keepPreview = node.metadata?.content || node.metadata?.richText || (node.type === CanvasNodeType.Audio && node.metadata?.storageKey);
+        const preview = keepPreview && Renderer ? <Renderer {...props} /> : null;
+        return <>
+            {preview}
+            <CanvasNativeNodeProgress node={node} theme={theme} run={feedback} compact={Boolean(preview)} readOnly={readOnly} />
+        </>;
+    }
     if (props.node.metadata?.status === "error") {
         const errorBody = <CanvasNodeErrorContent node={props.node} theme={props.theme} readOnly={props.readOnly} mentionReferences={props.mentionReferences} onRetry={props.onRetry} onReloadResource={props.onReloadResource} onOpenTaskDetails={props.onOpenTaskDetails} />;
         if (props.node.type === CanvasNodeType.Image && !props.isBatchRoot) {
@@ -234,7 +246,6 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
     }
 
     if (pluginDefinition) return <PluginCanvasNodeContent {...props} schema={pluginDefinition.schema} />;
-    const Renderer = nodeContentRenderers[props.node.type];
     return Renderer ? <Renderer {...props} /> : <UnknownNodeContent theme={props.theme} />;
 }
 

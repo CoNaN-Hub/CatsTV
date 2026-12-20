@@ -34,6 +34,7 @@ export function createDurableSessionRepository({
   skills,
   skillController,
   readCanvas,
+  nativeReviewRuntime,
   readGoalMedia,
   checkGoalRender,
   goalProjects,
@@ -106,6 +107,7 @@ export function createDurableSessionRepository({
     if (!readOnly) fs.mkdirSync(cwd, { recursive: true });
     const entry = {
       kind: 'durable',
+      nativeReviewRuntime,
       canvasId,
       sessionId,
       readOnlyHandle: readOnly,

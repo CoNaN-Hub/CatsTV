@@ -93,6 +93,7 @@ describe("bindBackendCanvasGenerationResult waits for delivery", () => {
         const pendingTask = mediaTask({ outputs: [{ outputIndex: 0, mediaType: "image" }] });
         const deliveredTask = mediaTask({ outputs: [{ outputIndex: 0, mediaType: "image", materializedAssetId: "generation_abc" }] });
 
+        const delays: number[] = [];
         let refreshes = 0;
         let bindCalls = 0;
         const phases: string[] = [];
@@ -123,7 +124,7 @@ describe("bindBackendCanvasGenerationResult waits for delivery", () => {
                         refreshes += 1;
                         return deliveredTask;
                     },
-                    sleep: async () => undefined,
+                    sleep: async delay => { delays.push(delay); },
                     now: () => Date.now(),
                 },
             });
@@ -132,6 +133,7 @@ describe("bindBackendCanvasGenerationResult waits for delivery", () => {
         }
 
         expect(caught).toBeUndefined();
+        expect(delays).toEqual([250]);
         expect(refreshes).toBeGreaterThanOrEqual(1);
         expect(bindCalls).toBe(1);
         expect(nodesRef.current[0]?.metadata?.status).toBe("success");

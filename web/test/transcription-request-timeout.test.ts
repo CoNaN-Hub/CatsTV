@@ -4,7 +4,7 @@ import { apiClient, ApiError } from "@/services/api/request";
 import { getTranscriptionModels, createTimelineTranscriptionTask } from "@/services/api/timeline-tasks";
 import { isUncertainLocalExecutorSubmit, localExecutorIntentAfterError, nextLocalExecutorClientOperationId } from "@/lib/plugins/builtin/editor/local-executor-session";
 
-test("cloud catalog and admission allow the server catalog budget while preserving the signal", async () => {
+test("catalog, local and cloud admission allow the server response budget while preserving the signal", async () => {
     const previous = apiClient.defaults.adapter;
     const controller = new AbortController();
     const requests: Array<{ timeout?: number; data?: unknown }> = [];
@@ -17,7 +17,9 @@ test("cloud catalog and admission allow the server catalog budget while preservi
     try {
         expect(await getTranscriptionModels({ signal: controller.signal })).toHaveLength(1);
         expect((await createTimelineTranscriptionTask({ resourceId: "resource", model: "hy-asr-3.0-preview", clientOperationId: "stable-operation" }, { signal: controller.signal })).id).toBe("task");
-        expect(requests).toHaveLength(2);
+        expect((await createTimelineTranscriptionTask({ resourceId: "resource", localModel: "small" }, { signal: controller.signal })).id).toBe("task");
+        expect(requests).toHaveLength(3);
+        expect(JSON.parse(String(requests[2].data))).toEqual({ resourceId: "resource", localModel: "small" });
         expect(JSON.parse(String(requests[1].data)).clientOperationId).toBe("stable-operation");
     } finally { apiClient.defaults.adapter = previous; }
 });

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const script = fileURLToPath(new URL("atelier-image-edit.py", import.meta.url));
+const script = fileURLToPath(new URL("../backend/internal/imagetools/process.py", import.meta.url));
 const maxBytes = 36 * 1024 * 1024;
 let busy = false;
 

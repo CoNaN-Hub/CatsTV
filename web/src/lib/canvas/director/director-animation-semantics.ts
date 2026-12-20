@@ -110,10 +110,7 @@ export function applyDirectorTransformDelta(transform: DirectorTransform, delta:
     };
 }
 
-export function snapDirectorTime(time: number, fps: number) {
-    const safeFps = fps > 0 ? fps : 24;
-    return Math.max(0, Math.round(time * safeFps) / safeFps);
-}
+export { snapDirectorTime } from "./director-motion-math";
 
 export type DirectorObjectTransformEdit = {
     transform: DirectorTransform;

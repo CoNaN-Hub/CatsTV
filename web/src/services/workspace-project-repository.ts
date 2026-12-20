@@ -1,3 +1,4 @@
+import { copyCanvasNodes } from "@/lib/canvas/canvas-copy-creation";
 import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
 import { beginLocalCanvasProject, createLocalCanvasProject, deleteLocalCanvasProjects, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
@@ -39,7 +40,7 @@ export async function duplicateWorkspaceCanvasProject(
                 index === 0 ? `${project.title || "未命名项目"} 副本` : source.title,
                 source.projectId,
                 {
-                    nodes: source.nodes,
+                    nodes: copyCanvasNodes(source.nodes),
                     connections: source.connections,
                     chatSessions: source.chatSessions,
                     activeChatId: source.activeChatId,

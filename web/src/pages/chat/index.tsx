@@ -32,7 +32,7 @@ function NewChat() {
     const selected = roots.find(root => canvasWorkspaceProjectId(root) === selectedId);
     const [newTitle, setNewTitle] = useState("");
     const [editing, setEditing] = useState<string>();
-    const [settings, setSettings] = useState<{ section: "channels" | "canvas-features"; provider?: LocalCreationProvider }>();
+    const [settings, setSettings] = useState<{ section: "channels" | "cli"; provider?: LocalCreationProvider }>();
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const mounted = useRef(false);
@@ -94,7 +94,7 @@ function NewChat() {
         <CanvasAssistantSidebar assistant={assistant} chat chatStart={{ controls, busy, submit }} canvasTitle="新对话"
             dockable={false} readOnly={false} selectedNodeIds={[]} references={[]} onLocateNodes={() => {}} onRunProposal={() => {}}
             onOpenModelSettings={() => setSettings({ section: "channels" })}
-            onOpenProviderSettings={provider => setSettings({ section: "canvas-features", provider })} />
+            onOpenProviderSettings={provider => setSettings({ section: "cli", provider })} />
         <AppModal open={editing !== undefined} title="新建项目" width={420} onCancel={() => setEditing(undefined)}
             okText="确定" cancelText="取消" okButtonProps={{ disabled: !editing?.trim() }} onOk={confirmTitle}>
             <Input autoFocus value={editing} maxLength={80} placeholder="项目名称" onChange={e => setEditing(e.target.value)}

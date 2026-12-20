@@ -1845,7 +1845,7 @@
     "readOnly": false,
     "scope": "canvas",
     "params": {
-      "description": "timeline 与 refreshNodeIds 必须且只能提供一个",
+      "description": "timeline 与 refreshNodeIds 必须且只能提供一个，由服务端校验",
       "properties": {
         "canvasId": {
           "type": "string"

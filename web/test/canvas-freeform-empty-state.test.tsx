@@ -54,11 +54,11 @@ describe("CatsTV freeform canvas empty state", () => {
         expect(markup).not.toContain("6 积分");
     });
 
-    test("right-click, double-click and the launcher offer the same six creation choices", () => {
+    test("right-click, double-click and the launcher offer the same creation choices including previs", () => {
         const noop = () => {};
         const actions = { onAdd: noop, onUndo: noop, onRedo: noop, onPaste: noop, canUndo: false, canRedo: false, canPaste: true };
         const labels = (menu: React.ReactElement) => [...renderToStaticMarkup(menu).matchAll(/<button[^>]* aria-label="([^"]+)"/g)].map(match => match[1]);
-        const nodes = ["文本", "图片", "视频", "音频", "序列", "3D 导演台"];
+        const nodes = ["文本", "图片", "视频", "音频", "序列", "3D 导演台", "AI 白模预演"];
         expect(labels(<CanvasCreateMenu onChoose={noop} canvas={actions} />)).toEqual(["上传", "添加节点", "撤销", "重做", "粘贴"]);
         expect(labels(<CanvasCreateMenu onChoose={noop} />)).toEqual(nodes);
         expect(labels(<CanvasCreateMenu onChoose={noop} withUpload />)).toEqual([...nodes, "上传"]);

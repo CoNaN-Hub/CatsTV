@@ -230,3 +230,22 @@ describe("canvas generation copy metadata", () => {
         expect(rebased.project.nodes[0]?.metadata?.videoPreview).toBeUndefined();
     });
 });
+
+test("复制节点不会让副本取回或重新提交原画布未完成的外部生成", () => {
+    for (const state of ["submitting", "running", "pending", "awaiting_confirmation", "failed", "interrupted"] as const) {
+        const source: CanvasNodeData = {
+            id: "take", type: CanvasNodeType.Video, title: "镜头", position: { x: 0, y: 0 }, width: 340, height: 240,
+            metadata: {
+                prompt: "海上灯塔", storageKey: "resource:previous",
+                externalCreation: { runId: "previous", provider: "pippit" },
+                nativeCreation: { id: "in-flight", provider: "pippit", state, sourceMedia: "", kind: "video",
+                    request: { prompt: "尚未确认" }, needsConfirmation: true },
+            },
+        };
+        const duplicate = isolateCopiedNodeMetadata(source, new Map([[source.id, "copy"]]));
+        expect(duplicate.nativeCreation).toBeUndefined();
+        expect(duplicate.externalCreation?.runId).toBe("previous");
+        expect(duplicate.storageKey).toBe("resource:previous");
+        expect(source.metadata?.nativeCreation?.id).toBe("in-flight");
+    }
+});

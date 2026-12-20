@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 
+import { detachCopiedCreation } from "@/lib/canvas/canvas-copy-creation";
 import { resolveActiveCanvasImageHistoryItem } from "@/lib/canvas/canvas-image-history";
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata, type StoryboardRow } from "@/types/canvas";
@@ -53,7 +54,7 @@ function copyStoryboardRow(row: StoryboardRow, idMap: ReadonlyMap<string, string
 // 副本只能继承内容和用户引用，运行中任务、批次及指向源生成结果的关系必须隔离。
 export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyMap<string, string>): CanvasNodeMetadata {
     const activeImage = node.type === CanvasNodeType.Image ? resolveActiveCanvasImageHistoryItem(node) : undefined;
-    const metadata = resetGenerationTaskMetadata(node.metadata, node.metadata?.content ? "success" : "idle");
+    const metadata = resetGenerationTaskMetadata(node.metadata && detachCopiedCreation(node.metadata), node.metadata?.content ? "success" : "idle");
     if (activeImage) {
         metadata.prompt = activeImage.prompt;
         metadata.composerContent = activeImage.prompt;

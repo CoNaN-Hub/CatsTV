@@ -1,4 +1,5 @@
 import { ModelIcon } from "@/components/model-picker";
+import { useState } from "react";
 import { browserCreationCatalogDetail, localCreationChannelId, localCreationModelLabel, localCreationProviderIcon } from "@/lib/creation-channels";
 import { useSearchParams } from "react-router";
 import { ChannelModelMenu, useChannelModelOptions, type ChannelModelEmptyState, type ChannelModelOption } from "@/components/channel-model-menu";
@@ -14,12 +15,14 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
     const [, setSearchParams] = useSearchParams();
     const selected = resolveAssistantModel(config);
     const active = decodeChannelModel(selected);
-    const codex = useLocalCreationStatus("codex");
-    const antigravity = useLocalCreationStatus("antigravity");
+    const [menuOpen, setMenuOpen] = useState(false);
+    const codex = useLocalCreationStatus("codex", true, menuOpen);
+    const antigravity = useLocalCreationStatus("antigravity", true, menuOpen);
     const gemini = useLocalCreationStatus("gemini-web");
     const options = useChannelModelOptions(config, assistantModelOptions(config), selected);
     const emptyChannels: Record<string, ChannelModelEmptyState> = {};
     const nativeOptions: ChannelModelOption[] = [];
+    let checkingModel = false;
     for (const native of [
         { provider: "codex", label: "Codex", query: codex },
         { provider: "antigravity", label: "Antigravity", query: antigravity },
@@ -31,6 +34,7 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
         const showStatus = !visibility?.hideUnconfigured && (browser || native.query.isPending ||
             native.query.isError || (native.query.data?.connected && !native.query.data.models?.length));
         if (!isCurrent && ((!native.query.data?.connected && !showStatus) || visibility?.hiddenChannelIds.includes(id))) continue;
+        if (native.query.isLoading && (isCurrent || !selected)) checkingModel = true;
         const models = native.query.data?.connected ? native.query.data.models ?? [] : [];
         for (const model of models) {
             const value = encodeChannelModel(id, model);
@@ -52,6 +56,7 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
         }
     }
     const modelOptions = selected ? [...options, ...nativeOptions] : [...nativeOptions, ...options];
+    const pendingSelection = checkingModel && (selected || !modelOptions.length);
     function thinkingFor(value: string): string[] {
         const model = decodeChannelModel(value);
         if (model?.channelId !== "local-codex" || !codex.data?.connected) return [];
@@ -72,11 +77,13 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
     }
     return <ChannelModelMenu variant="assistant" label="助手模型" value={selected} options={modelOptions} disabled={busy}
         onOpenChange={open => {
+            setMenuOpen(open);
             if (!open) return;
             for (const query of [codex, antigravity]) {
                 if (!query.isFetching && (query.isError || !query.data?.models?.length)) void query.refetch();
             }
-        }} emptyChannels={emptyChannels} onManage={onManage} placeholder={modelOptions.length ? "选择助手模型" : "暂无可用模型"}
+        }} emptyChannels={emptyChannels} onManage={onManage}
+        placeholder={pendingSelection ? "正在读取模型…" : modelOptions.length ? "选择助手模型" : "暂无可用模型"}
         triggerDetail={selectedThinking ? effortLabel(selectedThinking) : undefined}
         footer={supportedThinking.length && active ? <AssistantEffortMenu levels={supportedThinking} value={selectedThinking}
             modelDefault={codex.data?.defaultReasoningEfforts?.[active.model]}

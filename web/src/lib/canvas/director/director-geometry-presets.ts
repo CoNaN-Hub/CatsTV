@@ -1,4 +1,4 @@
-import { createDirectorObject } from "@/lib/canvas/director/director-scene";
+import { createDirectorObject } from "@/lib/canvas/director/director-scene-factory";
 import type { DirectorObject, DirectorPrimitiveKind } from "@/types/director";
 
 export type DirectorGeometryPresetId = Exclude<DirectorPrimitiveKind, "plane" | "character">;

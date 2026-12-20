@@ -82,7 +82,7 @@
 .model-channel-style-options button { flex: none; padding: 7px 11px; font-size: 12px; }
 .model-channel-style-options button:is([aria-pressed="true"], :hover) { background: var(--account-dialog-active); }
 .model-channel-style-options button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.account-settings-content[data-section="canvas-features"] { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.account-settings-content:is([data-section="canvas-features"], [data-section="cli"]) { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .canvas-feature-layout { display: grid; grid-template-columns: 146px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 22px; min-height: 0; }
 .canvas-feature-nav, .canvas-feature-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .canvas-feature-nav { display: flex; flex-direction: column; gap: 4px; padding: 2px 12px 2px 2px; border-inline-end: 1px solid var(--account-dialog-border); }

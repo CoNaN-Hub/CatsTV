@@ -134,6 +134,27 @@
     gap: 16px;
 }
 .canvas-assistant-turn:empty { display: none; }
+/* The media draft is a sibling of the finished model turn. Use the existing
+   scrollport, so its crew stays visible through long prompts and receipts. */
+.canvas-assistant-log > .canvas-assistant-turn:has(> [data-follow="true"]):not(:has(~ .canvas-assistant-turn [data-follow="true"])) {
+    display: contents;
+}
+.canvas-assistant-log > .canvas-assistant-turn > .canvas-assistant-thinking[data-follow="true"] {
+    position: sticky;
+    inset-block: 0;
+    z-index: 1;
+    flex-shrink: 0;
+    max-height: 48%;
+    overflow: auto;
+    background: var(--agent-panel-bg, var(--card));
+    padding-block: 4px;
+}
+.canvas-assistant-log .chat-native-draft p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 16em;
+    overflow: auto;
+}
 .canvas-assistant-text-scope[aria-pressed="true"] {
     color: var(--foreground);
     border-color: var(--foreground);
@@ -255,6 +276,16 @@
 .canvas-assistant-reply pre code {
     padding: 0;
     background: none;
+}
+/* Prompt fences preserve approved text. Wrap the display, not the submitted value. */
+[data-creative-review="prompts"] .canvas-assistant-reply pre:has(> code.language-text) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+}
+[data-creative-review="prompts"] .canvas-assistant-reply pre > code.language-text {
+    font: inherit;
+    white-space: inherit;
 }
 .canvas-assistant-reply a {
     text-decoration: underline;

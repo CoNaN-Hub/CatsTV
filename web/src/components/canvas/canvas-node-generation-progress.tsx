@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { AlertCircle, Clock3, FileText, Square } from "lucide-react";
+import { AlertCircle, Clock3, FileText, LoaderCircle, Square } from "lucide-react";
+import { isNativeCanvasCreationActive, nativeCreationStage } from "@/lib/canvas/canvas-node-task-state";
+import { nativeOutputSummary } from "@/lib/canvas/native-model-settings";
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { externalProviderLabel, localCreationModelLabel } from "@/lib/creation-channels";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
 import { formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
 import { operationProgressView, type OperationProgress } from "@/lib/operation-progress";
@@ -8,7 +11,8 @@ import type { GenerationTask } from "@/services/api/task-center";
 import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import { useGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import { useGenerationTaskTelemetry } from "@/stores/use-generation-task-telemetry";
-import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNativeCreationRun, type CanvasNodeData } from "@/types/canvas";
+import { useCanvasNodeActions } from "./canvas-node-action-context";
 import "./canvas-node-generation-progress.css";
 
 type Props = {
@@ -91,6 +95,58 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
     </div>;
 }
 
+export function NativeCreationElapsed({ run }: { run: CanvasNativeCreationRun }) {
+    const ref = useRef<HTMLSpanElement>(null);
+    const showTimer = useCanvasBehaviorStore(state => state.settings.nodeTimer);
+    const timed = showTimer && !run.needsConfirmation && isNativeCanvasCreationActive(run) && Number.isFinite(run.startedAt);
+    const now = useSecondTick(timed, ref);
+    if (!timed) return null;
+    return <span ref={ref} aria-hidden="true" className="shrink-0 whitespace-nowrap font-normal tabular-nums">
+        {" "}已用 {formatGenerationElapsed(now - run.startedAt!)}
+    </span>;
+}
+
+// 本机渠道没有任务中心的百分比、取消和详情接口，不能复用上一轮任务的遥测或操作。
+export function CanvasNativeNodeProgress({ node, theme, run, compact, readOnly }: Pick<Props, "node" | "theme"> & {
+    run: CanvasNativeCreationRun; compact: boolean; readOnly?: boolean;
+}) {
+    const { editGenerationInput, canEditGenerationInput } = useCanvasNodeActions();
+    const animate = useCanvasBehaviorStore(state => state.settings.nodeAnimation);
+    const active = !run.needsConfirmation && isNativeCanvasCreationActive(run);
+    const provider = run.provider === "google-flow" && run.kind === "audio" ? "Flow Music" : externalProviderLabel[run.provider];
+    const title = `${provider} · ${nativeCreationStage(run)}`;
+    const model = run.model || run.request?.model;
+    const modelName = run.modelLabel || (model && localCreationModelLabel(model));
+    const format = nativeOutputSummary(run);
+    const detail = [modelName, format, run.detail].filter(Boolean).join(" · ");
+    const editable = !active && !readOnly && !node.metadata?.locked && editGenerationInput && canEditGenerationInput?.(node);
+    const iconSize = compact ? "size-3.5 shrink-0" : "size-6 shrink-0";
+    return <div role="status" aria-label={title} title={detail}
+        data-canvas-generation-progress data-native-creation-state={run.state} data-generation-feedback={active ? "rendering" : undefined}
+        className={compact
+            ? "absolute top-2 z-[var(--node-z-overlay)] flex max-w-[calc(100%-16px)] flex-col items-center gap-0.5 rounded-[var(--r-md)] px-2 py-1 text-center"
+            : "canvas-node-generation-surface flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden px-3 text-center"}
+        style={{ background: compact ? theme.toolbar.panel : theme.node.fill, color: theme.node.activeStroke }}>
+        {active && animate && !compact && <GenerationMark type={node.type} />}
+        <div className="flex max-w-full items-center gap-1.5 text-xs font-semibold">
+            {!active ? <AlertCircle className={iconSize} aria-hidden="true" />
+                : !animate ? <Clock3 className={iconSize} aria-hidden="true" />
+                : compact ? <LoaderCircle className={`${iconSize} animate-spin motion-reduce:animate-none`} aria-hidden="true" /> : null}
+            <span className="truncate">{title}</span>
+            {active && <span className="shrink-0 text-[var(--fs-tiny)] empty:hidden" style={{ color: theme.node.muted }}><NativeCreationElapsed run={run} /></span>}
+        </div>
+        {(modelName || format) && <div className="flex max-w-full items-center gap-1 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
+            {modelName && <span className="truncate">{modelName}</span>}
+            {format && <span className="shrink-0">{modelName && "· "}{format}</span>}
+        </div>}
+        {run.detail && <span className="line-clamp-2 max-w-full break-all text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{run.detail}</span>}
+        {editable && <button type="button" data-canvas-no-drag className="rounded-[var(--r-sm)] px-2 py-1 text-xs"
+            style={{ background: theme.toolbar.itemHover, color: theme.node.text }}
+            onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); editGenerationInput(node); }}>查看任务</button>}
+    </div>;
+}
+
 function GenerationMark({ type }: { type: CanvasNodeData["type"] }) {
     if (type === CanvasNodeType.Image) return <span data-generation-scene="image" aria-hidden="true">
         <span className="canvas-generation-image-tiles">{Array.from({ length: 12 }, (_, index) => <i key={index} />)}</span>
@@ -106,7 +162,7 @@ function GenerationMark({ type }: { type: CanvasNodeData["type"] }) {
     return <span data-generation-scene="text" aria-hidden="true"><i /><i /><i /><i /></span>;
 }
 
-function useSecondTick(active: boolean, rootRef: RefObject<HTMLDivElement | null>) {
+function useSecondTick(active: boolean, rootRef: RefObject<HTMLElement | null>) {
     const [, setTick] = useState(0);
     useEffect(() => {
         if (!active) return;

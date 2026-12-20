@@ -1,9 +1,9 @@
 import { reviewInstructions, skipReview } from './goal-review-policy.mjs';
-import { supportsNativeMedia } from './media-content.mjs';
+import { supportsNativeMedia, textOnlyLocalModel } from './media-content.mjs';
 
 export function canInspect(model, kind) {
-  if (!model) return false;
-  return supportsNativeMedia({ api: model.api, modelId: model.id }) ||
+  if (!model || textOnlyLocalModel(model)) return false;
+  return supportsNativeMedia(model) ||
     (kind === 'image' && model.api === 'openai-completions' && model.input?.includes('image'));
 }
 

@@ -734,3 +734,24 @@ test("Jimeng official card without details previews only the public summary and 
         expect(posts).toEqual([]);
     } finally { await source.close(); await page.close(); }
 }, 15000);
+
+test("desktop skill delivery previews successive imports without pasting", async () => {
+    const page = await browser.newPage();
+    try {
+        await open(page, "?tab=inspiration");
+        for (const name of ["海报拆分", "画面设计"]) {
+            await page.evaluate(name => {
+                let value = "CATSTV-SKILL/1\n" + JSON.stringify({ provider: "Lovart", name, files: [{ path: "SKILL.md", body: "# 示例\n拆分画面" }] });
+                Object.assign(window, { go: { main: { DesktopApp: { ConsumeBrowserSkill: async () => {
+                    const result = value;
+                    value = "";
+                    return result;
+                } } } } });
+                history.pushState(null, "", "?tab=inspiration&import=web&delivery=" + encodeURIComponent(name));
+                dispatchEvent(new PopStateEvent("popstate"));
+            }, name);
+            await page.waitForFunction(n => [...document.querySelectorAll("input")].some(el => el.value === n), name, { timeout: 6000 });
+            expect(await page.getByLabel("技能名称").inputValue()).toBe(name);
+        }
+    } finally { await page.close(); }
+}, 25000);

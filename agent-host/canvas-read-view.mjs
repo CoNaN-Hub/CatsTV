@@ -1,4 +1,6 @@
 // Model-facing reads only. The Go canvas and write/CAS payloads stay intact.
+import { REDACTED, redactSecrets, sensitiveField } from './studio-evidence.mjs';
+
 const MAX_BYTES = 40000;
 const MAX_ITEMS = 50;
 const pointer = parts => parts.length ? '/' + parts.map(p => String(p).replace(/~/g, '~0').replace(/\//g, '~1')).join('/') : '';
@@ -34,9 +36,15 @@ export function canvasReadView(data, request = {}) {
   if (request.expectedRevision !== undefined && revision !== request.expectedRevision) throw Error('canvas_read_revision_changed: 画布已变化，请重新读取第一页');
   const nodes = Array.isArray(doc.nodes) ? doc.nodes : [];
   const base = { canvasId: data.result.canvasId, revision };
-  let partialFields = 0;
+  let partialFields = 0, redactedFields = 0;
+  function project(value, parts) {
+    const safe = parts.some(sensitiveField) ? REDACTED : typeof value === 'string' ? redactSecrets(value) : value;
+    if (safe !== value) redactedFields++;
+    return safe;
+  }
   const rootRead = request.nodeId ? { nodeId: request.nodeId } : { section: 'canvas' };
   function shortened(value, parts) {
+    value = project(value, parts);
     partialFields++;
     return { complete: false, type: Array.isArray(value) ? 'array' : typeof value,
       ...(value && typeof value === 'object' && typeof value.id === 'string' ? { id: value.id } : {}),
@@ -44,6 +52,7 @@ export function canvasReadView(data, request = {}) {
       readView: { ...rootRead, fieldPath: pointer(parts), expectedRevision: revision } };
   }
   function compact(value, parts = [], depth = 0) {
+    value = project(value, parts);
     if (typeof value === 'string') return Buffer.byteLength(value, 'utf8') > 2000 ? shortened(value, parts) : value;
     if (!value || typeof value !== 'object') return value;
     if (depth > 5 || noisy.has(parts.at(-1)) || Object.keys(value).length > MAX_ITEMS) return shortened(value, parts);
@@ -75,6 +84,7 @@ export function canvasReadView(data, request = {}) {
       if (!selected || typeof selected !== 'object' || !Object.hasOwn(selected, part)) throw Error('canvas_read_field_missing');
       selected = selected[part];
     }
+    selected = project(selected, parts);
     let value, pagination;
     if (typeof selected === 'string') {
       const offset = request.textOffset ?? 0;
@@ -110,7 +120,8 @@ export function canvasReadView(data, request = {}) {
     let edges, nodeIndex;
     if (section === 'nodes') {
       nodeIndex = page(nodes, 7000, node => ({ id: node.id, type: node.type,
-        ...(typeof node.title === 'string' ? { title: node.title.slice(0, 120), titleComplete: node.title.length <= 120 } : {}) }));
+        ...(typeof node.title === 'string' ? { title: project(node.title, []).slice(0, 120),
+          titleComplete: node.title.length <= 120 && node.title === redactSecrets(node.title) } : {}) }));
       rootRead.section = 'canvas'; delete rootRead.nodeId;
       edges = page(doc.connections ?? [], 7000, (value, index) => compact(value, ['connections', index]), 0,
         (value, index) => shortened(value, ['connections', index]));
@@ -123,6 +134,7 @@ export function canvasReadView(data, request = {}) {
         ...(nodeIndex ? { nodeIndexPage: nodeIndex.page } : {}),
         canvasFields: Object.keys(doc), timelinePresent: doc.timeline != null } };
   }
+  if (redactedFields) Object.assign(output.readView, { redactedFields, complete: false });
   const response = { ...data, result: output };
   if (bytes(response) > MAX_BYTES) throw Error('canvas_read_field_too_large: 请按 nodeId/fieldPath 定位字段');
   return response;

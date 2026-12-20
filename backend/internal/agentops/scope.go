@@ -16,6 +16,7 @@ import (
 // 这个范围只能由后端从回合记录构造；模型给的工具参数无法扩大它，
 // 所以「提示词里说可以读」不会变成真实权限。
 type AssistantScope struct {
+	NativeReviewOutputs   []assistantturns.NativeReviewOutput
 	GenerationPreferences model.AssistantGenerationPreferences
 	PermissionMode        string
 	CanvasID              string
@@ -39,6 +40,9 @@ func (s *AssistantScope) Visible(op *operations.Op) bool {
 	if s == nil {
 		return true
 	}
+	if s.NativeReviewOutputs != nil {
+		return op != nil && op.ReadOnly && op.ID == "media.overview" && s.PermissionMode == assistantturns.PermissionReadOnly
+	}
 	if s.GoalTaskRead {
 		return op != nil && op.GoalTaskReadable(s.PermissionMode)
 	}
@@ -54,6 +58,17 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 	}
 	if !s.Visible(op) {
 		return denied("本轮助手权限不允许该操作")
+	}
+	if s.NativeReviewOutputs != nil {
+		var ref struct{ CanvasID, NodeID, ResourceID, ExpectedVersion string }
+		if json.Unmarshal(params, &ref) == nil && ref.CanvasID == s.CanvasID && ref.NodeID != "" && ref.ResourceID != "" && ref.ExpectedVersion != "" {
+			for _, output := range s.NativeReviewOutputs {
+				if ref.NodeID == output.NodeID && ref.ResourceID == output.ResourceID && ref.ExpectedVersion == output.Version {
+					return nil
+				}
+			}
+		}
+		return denied("本轮只允许复核已保存的指定图片版本")
 	}
 	var args struct {
 		CanvasID    string `json:"canvasId"`

@@ -1,5 +1,6 @@
 import { isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
 import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
+import { isTaskOutcomeReconciling, normalizeTaskOutcome } from "@/lib/task-outcome";
 import type { AssistantGenerationProposal, AssistantProductionTargetStatus } from "@/services/api/agent-assistant";
 import type { AssistantTurn } from "@/services/api/agent-assistant-turn";
 import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
@@ -12,10 +13,13 @@ export type CanvasAssistantGenerationRow = {
     turnId: string;
     proposal: AssistantGenerationProposal;
     submitted: boolean;
+    ownerTurnId: string;
+    chip: boolean;
 };
 
 export function canvasAssistantGenerationRows(
     turns: readonly (AssistantTurn & { undone?: boolean })[], nodes: CanvasNodeData[], handled: ReadonlySet<string>,
+    crewCanvasId?: string,
 ) {
     const byId = new Map(nodes.map(node => [node.id, node]));
     const rows = new Map<string, CanvasAssistantGenerationRow>();
@@ -24,14 +28,19 @@ export function canvasAssistantGenerationRows(
         for (const proposal of turn.proposals ?? []) {
             const actor = proposal.order?.actor ?? proposal.specialist;
             const target = singleAssistantProductionTarget(proposal.production?.targets);
-            if (!actor || !target || proposal.nodeIds.length !== 1 || proposal.nodeIds[0] !== target.nodeId || proposal.kind !== target.kind) continue;
-            const node = byId.get(target.nodeId);
-            if (!node || node.type !== target.kind || (node.parentId && isNodeHiddenByCollapsedFrame(node, nodes)) || isHiddenBatchChild(node, nodes)) continue;
+            const chip = Boolean(actor && target && proposal.nodeIds.length === 1 && proposal.nodeIds[0] === target.nodeId && proposal.kind === target.kind);
+            const source = proposal.order?.canvasId ?? proposal.source?.canvasId;
+            if (crewCanvasId && source && source !== crewCanvasId) continue;
+            if (!chip && (!crewCanvasId || turn.agentMode !== "super" || !(proposal.production || proposal.order))) continue;
             const status = proposal.order?.status ?? proposal.status;
             if (handled.has(dismissedProposalKey(proposal.proposalId)) || status === "rejected") continue;
             const submitted = status === "submitted" || handled.has(proposal.proposalId);
             if (!submitted && (status !== "pending" || turn.proposalsInvalidated || turn.cancelled || turn.error)) continue;
-            rows.set(node.id, { node, turnId: proposal.order?.sourceTurnId ?? turn.turnId, proposal, submitted });
+            for (const id of proposal.nodeIds) {
+                const node = byId.get(id);
+                if (!node || node.type !== proposal.kind || (node.parentId && isNodeHiddenByCollapsedFrame(node, nodes)) || isHiddenBatchChild(node, nodes)) continue;
+                rows.set(id, { node, turnId: proposal.order?.sourceTurnId ?? turn.turnId, ownerTurnId: turn.turnId, proposal, submitted, chip });
+            }
         }
     }
     return [...rows.values()];
@@ -39,13 +48,19 @@ export function canvasAssistantGenerationRows(
 
 export function canvasGenerationStage(
     { node, proposal, submitted }: CanvasAssistantGenerationRow, submitting: boolean, targets?: AssistantProductionTargetStatus[],
-): "hidden" | "pending" | "submitting" | "generating" | "completed" | "failed" {
+): "hidden" | "pending" | "submitting" | "checking" | "generating" | "completed" | "failed" | "stopped" | "retrieve" {
     if (!submitted) return submitting ? "submitting" : "pending";
     const target = targets?.find(item => item.nodeId === node.id && item.kind === proposal.kind);
     if (target?.taskId && node.metadata?.taskId && target.taskId !== node.metadata.taskId) return "hidden";
     if (target?.taskId === node.metadata?.taskId && target && isAssistantProductionTargetSaved(target)) return "completed";
     if (target?.bindingState === "target_changed") return "hidden";
-    if (target?.bindingState === "failed") return "failed";
+    if (!target) return submitting ? "submitting" : "checking";
+    const outcome = normalizeTaskOutcome(target.outcome);
+    if (isTaskOutcomeReconciling(outcome)) return "checking";
+    if (target.taskId && node.metadata?.taskStatus === "cancelled" && node.metadata.taskId === target.taskId) return "stopped";
+    if (outcome?.phase === "retrievable") return "retrieve";
+    if (target.bindingState === "failed" || outcome?.phase === "failed") return "failed";
+    if (!target.taskId) return "checking";
     return "generating";
 }
 

@@ -12,15 +12,18 @@ describe("canvas developing features", () => {
         expect(isCanvasNodeCreationEnabled(CanvasNodeType.MediaConversion)).toBeTrue();
     });
 
-    test("keeps released media generation and script nodes available", () => {
-        for (const type of [CanvasNodeType.Text, CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Audio, CanvasNodeType.Script]) {
+    test("offers media and previs commands while preserving existing script nodes outside the menu", () => {
+        for (const type of [CanvasNodeType.Text, CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Audio, CanvasNodeType.Sequence, CanvasNodeType.Previs]) {
             expect(getCanvasNodeCreationDisabledReason(type)).toBeUndefined();
             expect(isCanvasNodeCreationEnabled(type)).toBeTrue();
+            const command = addNodeMenuCommands.find((cmd) => cmd.id === type);
+            expect(command).toBeDefined();
+            expect(command?.disabledReason).toBeUndefined();
+            expect(command?.badge).toBeUndefined();
         }
-        const scriptCommand = addNodeMenuCommands.find((cmd) => cmd.id === CanvasNodeType.Script);
-        expect(scriptCommand).toBeDefined();
-        expect(scriptCommand?.disabledReason).toBeUndefined();
-        expect(scriptCommand?.badge).toBeUndefined();
+        expect(getCanvasNodeCreationDisabledReason(CanvasNodeType.Script)).toBeUndefined();
+        expect(isCanvasNodeCreationEnabled(CanvasNodeType.Script)).toBeTrue();
+        expect(addNodeMenuCommands.some((cmd) => cmd.id === CanvasNodeType.Script)).toBeFalse();
         expect(addNodeMenuCommands.some((cmd) => cmd.id === CanvasNodeType.MediaConversion)).toBeFalse();
     });
 });

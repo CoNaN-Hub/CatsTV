@@ -206,8 +206,20 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 	if rec.UserID != userID || rec.Undone || rec.effectiveState() != StateOpen {
 		return Scope{}, false, nil
 	}
-	if err := s.continuationTurnAllowed(s.store.DB(), turnID); err != nil {
+	row, err := s.authorizedContinuation(s.store.DB(), turnID)
+	if err != nil {
 		return Scope{}, false, err
+	}
+	if row != nil && row.Kind == nativeImageReview {
+		// A review reads only pinned output previews, with no session-wide
+		// references, inherited skills or general read-only workspace access.
+		var manifest nativeReviewManifest
+		ids, err := manifest.read(row)
+		if err != nil || row.UserID != userID || row.CanvasID != rec.CanvasID || row.SessionID != rec.DurableSessionID ||
+			row.State != "running" || rec.PermissionMode != PermissionReadOnly || len(manifest.Outputs) != len(ids) {
+			return Scope{}, false, continuationError("scope_changed")
+		}
+		return Scope{CanvasID: rec.CanvasID, PermissionMode: PermissionReadOnly, NativeReviewOutputs: manifest.Outputs}, true, nil
 	}
 	taskIDs := append([]string{}, rec.AssociatedTaskIDs...)
 	receipts, err := s.store.SucceededByTurn(nil, rec.UserID, rec.TurnID)

@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { catsTVImageContract } from "@/lib/catstv-image-contracts";
 
 import { getNodeSpec } from "@/constant/canvas";
+import type { CanvasHistoryTask } from "@/lib/canvas/canvas-generation-history";
 import { applyGenerationTaskResultToNodes, applyMaterializedGenerationTaskResultToNodes, generationTaskMode } from "@/lib/canvas/canvas-generation-task-sync";
 import { failedImageBatchChildren, markImageBatchRetrying, reconcileImageBatchRoot, restoreUnsubmittedImageBatchChild } from "@/lib/canvas/canvas-image-batch-retry";
 import { bindMissingCanvasResourceAssets, canvasNodesMissingResourceAssetBinding } from "@/lib/canvas/canvas-node-asset";
@@ -151,7 +152,7 @@ export function rebaseInsertedCanvasNode(live: CanvasNodeData[], inserted: Canva
 }
 
 export async function insertCanvasGenerationHistoryTask(input: {
-    task: GenerationTask;
+    task: CanvasHistoryTask;
     projectId: string;
     domainProjectId?: string;
     center: Position;
@@ -166,20 +167,22 @@ export async function insertCanvasGenerationHistoryTask(input: {
     const mode = generationTaskMode(input.task);
     const nodeType = mode === "video" ? CanvasNodeType.Video : mode === "audio" ? CanvasNodeType.Audio : CanvasNodeType.Image;
     const declaredOutputs = input.task.outputs?.length ? Math.max(...input.task.outputs.map((item) => (item.outputIndex ?? 0) + 1), input.task.outputs.length) : 0;
-    const count = mode === "image" ? (catsTVImageContract(input.task.model || "")?.fixedOutputs || declaredOutputs || 1) : 1;
+    const count = mode === "image" && !input.task.localCreation ? (catsTVImageContract(input.task.model || "")?.fixedOutputs || declaredOutputs || 1) : 1;
     const insertedNodes: CanvasNodeData[] = [];
     for (let index = 0; index < count; index++) {
         const node = createCanvasNode(nodeType, { x: input.center.x + (index % 2) * 400, y: input.center.y + Math.floor(index / 2) * 400 }, {
             prompt: input.task.prompt,
             composerContent: input.task.prompt,
             status: "loading",
-            taskId: input.task.id,
-            taskStatus: input.task.status,
-            taskStage: input.task.stage,
-            taskProvider: input.task.provider,
-            taskCreatedAt: input.task.createdAt,
-            taskCompletedAt: input.task.completedAt,
-            model: input.task.model,
+            ...(input.task.localCreation ? {} : {
+                taskId: input.task.id,
+                taskStatus: input.task.status,
+                taskStage: input.task.stage,
+                taskProvider: input.task.provider,
+                taskCreatedAt: input.task.createdAt,
+                taskCompletedAt: input.task.completedAt,
+                model: input.task.model,
+            }),
             ...(count > 1 ? { taskOutputIndex: index } : {}),
         });
         node.title = mode === "video" ? "历史视频" : mode === "audio" ? "历史音频" : "历史图片";

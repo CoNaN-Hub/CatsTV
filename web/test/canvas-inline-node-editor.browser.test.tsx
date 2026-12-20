@@ -44,6 +44,47 @@ beforeAll(async () => {
 
 afterAll(async () => { await browser?.close(); server?.stop(true); });
 
+test("Lovart 回执到达后，取消选中和再次收起编辑器仍可见实时动效与计时", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6000);
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.stack || error.message));
+    try {
+        await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+        await page.goto(`${server.url}?mode=image&local-run`);
+        const card = page.locator('[data-node-id="sample"]');
+        const editor = card.locator("[data-canvas-node-inline-editor]");
+        const progress = card.getByRole("status", { name: "Lovart · 生成中" });
+        await card.getByRole("button", { name: "写图片提示词" }).click();
+        await editor.waitFor();
+        await page.getByRole("button", { name: "模拟回执并取消选中" }).click();
+        await progress.waitFor();
+        expect(await card.getAttribute("data-node-selected")).toBe("false");
+        expect(await card.getByRole("button", { name: "交给 Agent" }).count()).toBe(0);
+        expect(await progress.locator('[data-generation-scene="image"]').isVisible()).toBe(true);
+        await progress.getByText(/已用 [1-9]\d*秒/).waitFor();
+        const scene = await progress.locator('[data-generation-scene="image"]').elementHandle();
+        for (const state of ["pending", "running", "pending"]) {
+            await page.getByRole("button", { name: "切换取回状态" }).click();
+            expect(await card.locator("[data-native-creation-state]").getAttribute("data-native-creation-state")).toBe(state);
+            expect(await scene!.evaluate(element => element.isConnected)).toBe(true);
+            expect(await progress.textContent()).toContain("16:9 · 2K");
+            expect(await progress.textContent()).not.toContain("已用 0秒");
+        }
+        await progress.dblclick();
+        await editor.getByRole("button", { name: "关闭创作面板" }).click();
+        await progress.getByText("youchuan/midjourney").waitFor();
+        expect(await progress.textContent()).not.toContain("已用 0秒");
+        await page.getByRole("button", { name: "载入上一版" }).click();
+        const previous = card.getByRole("img", { name: "Sample" });
+        await previous.evaluate(image => (image as HTMLImageElement).decode());
+        expect(await previous.isVisible()).toBe(true);
+        expect(await progress.isVisible()).toBe(true);
+        expect(await progress.textContent()).toContain("16:9 · 2K");
+        expect(errors).toEqual([]);
+    } finally { await page.close(); }
+}, 20_000);
+
 for (const [mode, label] of Object.entries({ text: "文本正文", image: "图片提示词", video: "视频提示词", audio: "音频提示词" })) {
     test(`${mode} opens in the selected card by double click or button and Escape closes it`, async () => {
         const page = await browser.newPage();

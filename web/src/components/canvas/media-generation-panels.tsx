@@ -1,3 +1,4 @@
+import { useReferenceEditModel } from "./reference-edit-model";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { createDefaultUpscaleSettings } from "@/lib/canvas/canvas-upscale";
@@ -6,7 +7,9 @@ import { modelCompatibilityError } from "@/lib/model-selection";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { videoDurationOptions } from "@/lib/model-capabilities-video";
 import { availableUpscaleModesForMedia, getUpscaleCapabilities, type UpscaleCapabilities } from "@/services/api/media-upscale";
-import { modelOptionLabel, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
+import { isActiveCatsTVChannel, modelOptionLabel, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
+import { LocalImageUpscale } from "@/components/local-image-upscale";
+import type { LocalResize } from "@/lib/canvas/image-edit";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { CanvasAngleScene } from "./canvas-angle-scene";
 import { readLayer } from "./canvas-image-layers";
@@ -43,6 +46,7 @@ const temperatures = [
 ] as const;
 const initialLight = { ...defaultLightingOptions, elevation: 30 };
 export function LightPanel({ node, back, lighting }: PanelProps & Pick<WorkbenchProps, "lighting">) {
+    const editor = useReferenceEditModel();
     const [lights, set] = useState<CanvasImageLightingOptions[]>([initialLight]);
     const [index, focus] = useState(0);
     const light = lights[index];
@@ -52,7 +56,7 @@ export function LightPanel({ node, back, lighting }: PanelProps & Pick<Workbench
             const name = temperatures.find((t) => t[2] === l.lightColor);
             return "灯光 " + (i + 1) + "，方位角 " + l.azimuth + "°（正前方为 0°，右侧为 90°），仰角 " + l.elevation + "°，强度 " + l.brightness + "%，色温 " + name?.[1] + "K" + (l.rimLight ? "，增加轮廓光" : "");
         });
-        lighting(node, light, ["仅调整原图的照明、阴影和反光，保持主体身份、姿势、场景布局和材质，不在画面加入灯具、文字或新物体。", ...details].join("\n"));
+        lighting(node, light, ["仅调整原图的照明、阴影和反光，保持主体身份、姿势、场景布局和材质，不在画面加入灯具、文字或新物体。", ...details].join("\n"), editor.current);
     };
     return (
         <Panel back={back} title="打光">
@@ -114,18 +118,25 @@ export function LightPanel({ node, back, lighting }: PanelProps & Pick<Workbench
                 轮廓光
                 <input type="checkbox" role="switch" checked={light.rimLight} onChange={(e) => patch({ rimLight: e.target.checked })} />
             </label>
-            <button className="mw-primary" onClick={apply}>
+            {editor.picker}
+            <button className="mw-primary" disabled={!editor.current} onClick={apply}>
                 创建打光节点
             </button>
         </Panel>
     );
 }
 const angleDefaults = { horizontalAngle: -30, pitchAngle: 22.5, cameraDistance: 5, wideAngle: false };
-export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchProps, "angle">) {
+export function AnglePanel({ node, back, angle, preview }: PanelProps & Pick<WorkbenchProps, "angle"> & { preview?: string }) {
+    const editor = useReferenceEditModel();
     const [params, set] = useState(angleDefaults);
-    const [src, load] = useState("");
+    const [resolved, load] = useState("");
+    const src = preview || resolved;
     const [loadError, setLoadError] = useState("");
+    const [retry, refresh] = useState(0);
     useEffect(() => {
+        if (preview) return;
+        load("");
+        setLoadError("");
         let live = true;
         readLayer(node)
             .then((i) => {
@@ -137,7 +148,7 @@ export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchPro
         return () => {
             live = false;
         };
-    }, [node.id]);
+    }, [node.id, node.metadata?.storageKey, preview, retry]);
     const patch = (value: Partial<typeof params>) => set((s) => ({ ...s, ...value }));
     const range = (title: string, value: number, min: number, max: number, step: number, update: (x: number) => void) => (
         <label>
@@ -174,21 +185,26 @@ export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchPro
                 广角镜头
                 <input type="checkbox" role="switch" checked={params.wideAngle} onChange={(e) => patch({ wideAngle: e.target.checked })} />
             </label>
-            {loadError && <p role="alert">{loadError}</p>}
-            <button className="mw-primary" disabled={!src} onClick={() => angle(node, params)}>
-                生成
+            {!src && (loadError ? <p role="alert">{loadError} <button onClick={() => refresh(v => v + 1)}>重试载入</button></p> : <p role="status">正在读取原图…</p>)}
+            {editor.picker}
+            <button className="mw-primary" disabled={!src || !editor.current} onClick={() => angle(node, params, editor.current)}>
+                {editor.current && !("provider" in editor.current) ? "生成新角度" : "创建多角度节点"}
             </button>
         </Panel>
     );
 }
-export function EnhancePanel({ node, back, clip, enhance, width, height, localResize, resizing }: PanelProps & Pick<WorkbenchProps, "enhance"> & { width: number; height: number; localResize?: () => void; resizing?: boolean }) {
+export function EnhancePanel({ node, back, clip, enhance, width, height, localResize, resizing }: PanelProps & Pick<WorkbenchProps, "enhance"> & { width: number; height: number; localResize?: (engine: LocalResize) => void; resizing?: boolean }) {
     const kind = node.type === CanvasNodeType.Video ? "video" : "image";
     const video = kind === "video";
     const [caps, save] = useState<UpscaleCapabilities>();
     const [error, fail] = useState("");
     const [model, pick] = useState("");
     const [factor, scale] = useState(2);
+    const online = useEffectiveConfig().channels.some(isActiveCatsTVChannel);
+    const [retry, refresh] = useState(0);
     useEffect(() => {
+        if (!online) return;
+        fail("");
         const abort = new AbortController();
         getUpscaleCapabilities(abort.signal)
             .then((c) => {
@@ -198,8 +214,8 @@ export function EnhancePanel({ node, back, clip, enhance, width, height, localRe
                 if (!abort.signal.aborted) fail(e.message);
             });
         return () => abort.abort();
-    }, []);
-    const models = availableUpscaleModesForMedia(caps, kind).flatMap((cap) => (cap.modelOptions?.length ? cap.modelOptions : cap.models.map((m) => ({ id: m, label: m }))).map((m) => ({ ...m, cap })));
+    }, [online, retry]);
+    const models = availableUpscaleModesForMedia(online ? caps : undefined, kind).flatMap((cap) => (cap.modelOptions?.length ? cap.modelOptions : cap.models.map((m) => ({ id: m, label: m }))).map((m) => ({ ...m, cap })));
     const selected = models.find((m) => m.id === model) || models[0];
     const values = selected?.cap.fixedScale ? [selected.cap.fixedScale] : selected?.cap.scales.filter((n) => n > 1) || [];
     const mult = values.includes(factor) ? factor : values[0];
@@ -215,6 +231,7 @@ export function EnhancePanel({ node, back, clip, enhance, width, height, localRe
             <small>
                 {video ? "源视频" : "原图尺寸"}　{width} × {height}
             </small>
+            {localResize && <LocalImageUpscale busy={!!resizing} run={localResize} />}
             {selected ? (
                 <>
                     <label>
@@ -241,13 +258,14 @@ export function EnhancePanel({ node, back, clip, enhance, width, height, localRe
                         </small>
                     )}
                 </>
-            ) : (
-                <p role="status">{error || (caps ? "暂无可用的放大模型" : "正在读取模型…")}</p>
-            )}
-            {localResize && <button disabled={resizing} onClick={localResize}>{resizing ? "正在放大…" : "本地放大 2×（插值）"}</button>}
-            <button className="mw-primary" disabled={resizing || !mult} onClick={apply}>
+            ) : online ? (
+                <p role="status">{error || (caps ? "暂无可用的云端放大模型" : "正在读取云端模型…")}
+                    {(error || caps) && <button onClick={() => refresh(v => v + 1)}>重新读取</button>}
+                </p>
+            ) : video ? <p role="status">视频增强需要在「API 接入」连接云端超分服务。</p> : null}
+            {selected && <button className="mw-primary" disabled={resizing || !mult} onClick={apply}>
                 创建{video ? "增强" : "高清放大"}节点
-            </button>
+            </button>}
         </Panel>
     );
 }

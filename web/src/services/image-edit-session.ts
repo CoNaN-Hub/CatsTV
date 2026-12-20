@@ -7,7 +7,7 @@ import { ApiError } from "./api/request";
 
 // Only store a tab-local pointer. The job and media stay with the local backend.
 // Reloading may read an existing job, never submit its prompt again.
-type Pointer = Pick<ImageEdit, "limit" | "action" | "engine"> & { id: string; nodeId: string; source: string };
+type Pointer = Pick<ImageEdit, "limit" | "action" | "engine" | "route" | "width" | "height" | "left" | "top"> & { id: string; nodeId: string; source: string; maskId?: string };
 const keyFor = (canvasId: string) => scopedStorageKey("image-edit:" + canvasId);
 const active = new Set<string>();
 function read(canvasId: string): Pointer[] {
@@ -18,6 +18,16 @@ function read(canvasId: string): Pointer[] {
         return [];
     }
 }
+export function imageEditMask(canvasId: string, id: string, maskId?: string) {
+    const pending = read(canvasId);
+    const pointer = pending.find(item => item.id === id);
+    if (pointer && maskId) {
+        pointer.maskId = maskId;
+        sessionStorage.setItem(keyFor(canvasId), JSON.stringify(pending));
+    }
+    return pointer?.maskId;
+}
+
 function forget(canvasId: string, id: string) {
     const others = read(canvasId).filter((item) => item.id !== id);
     if (others.length) sessionStorage.setItem(keyFor(canvasId), JSON.stringify(others));
@@ -33,19 +43,19 @@ export function interruptedEdits(canvasId: string, nodes: CanvasNodeData[]) {
             forget(canvasId, item.id);
             return [];
         }
-        const edit: ImageEdit = { engine: item.engine, action: item.action, limit: item.limit, width: 0, height: 0, left: 0, top: 0, resolution: 768, marks: [], prompt: "" };
+        const edit: ImageEdit = { engine: item.engine, action: item.action, limit: item.limit, route: item.route, width: item.width ?? 0, height: item.height ?? 0, left: item.left ?? 0, top: item.top ?? 0, resolution: 0, marks: [], prompt: "" };
         return [{ node, edit, id: item.id }];
     });
 }
 
 export async function trackImageEdit<T>(canvasId: string, node: CanvasNodeData, edit: ImageEdit, signal: AbortSignal, execute: (id?: string) => Promise<T>, resumeId?: string) {
-    if (edit.engine !== "banana" && edit.engine !== "codex") return execute();
+    if (!edit.route && !resumeId) return execute();
     const id = resumeId || nanoid();
     const pending = read(canvasId);
     if (active.has(id) || pending.some((item) => item.nodeId === node.id && item.id !== id)) throw Error("原图已有任务，完成后将自动回填。");
     if (!resumeId) {
-        const { action, engine, limit } = edit;
-        pending.push({ id, nodeId: node.id, source: mediaConversionSourceFingerprint(node), action, engine, limit });
+        const { action, engine, limit, route, width, height, left, top } = edit;
+        pending.push({ id, nodeId: node.id, source: mediaConversionSourceFingerprint(node), action, engine, limit, route, width, height, left, top });
         sessionStorage.setItem(keyFor(canvasId), JSON.stringify(pending));
     }
     active.add(id);

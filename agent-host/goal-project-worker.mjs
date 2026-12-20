@@ -298,11 +298,14 @@ export async function runGoalProjectTask(job, options) {
   }
   const { models, author, reviewer, signal, budget, authorTools = [], reviewerTools = [], save = async () => {} } = options;
   const prerequisite = Boolean(job.task.requestedByTaskId);
+  // Only the claim can supply a missing task ID. requestedByTaskId identifies the parent.
+  if (prerequisite && !job.task.id && job.lease?.taskId) job = { ...job, task: { ...job.task, id: job.lease.taskId } };
   const internalHelper = prerequisite && !job.task.deliverToCanvas;
+  const localBrief = internalHelper && !job.task.replyAs && !/^expert_[a-f0-9]{20}$/.test(job.task.id);
   const script = job.task.kind === 'script';
   const artifact = job.task.kind === 'text' || job.task.kind === 'markdown';
   if (script || artifact) job = currentDraftJob(job);
-  const request = job.userRequest || '';
+  const request = localBrief ? job.task.instruction : job.userRequest || '';
   const characterRange = goalTaskTextLength(request, job.task);
   const rangeOnly = characterRange && !characterRange.sentenceCount;
   const task = rangeOnly ? withoutPlannerSentenceCount(job.task) : job.task;
@@ -365,7 +368,7 @@ export async function runGoalProjectTask(job, options) {
     if (mode === 'review' && job.correspondence?.some(m => m.from === task.id && job.inputs?.[m.id]?.text || m.answer && job.inputs?.[m.from])) {
       prompt += '\n核实过程以 correspondence 及其 id 对应的 upstreamRefs 答复、直接上游的 upstreamConsultations 为准。检查交付稿是否执行答复中的决定，不要求在正文附上内部通讯记录。';
     }
-    if (!mediaReview && /声画|声音|音效|录音|声源/u.test(job.userRequest || job.goal || '')) {
+    if (!mediaReview && /声画|声音|音效|录音|声源/u.test(request || job.goal || '')) {
       prompt += '\n涉及声画关系时，区分故事中的发声、收录、回放与观众听到的时间。逐项核对声源与画面可见范围，提供能让观众理解因果的可拍线索。保留有依据的悬念，不以分开拍录解释故事内矛盾。';
     }
     const suggestions = mode === 'author' ? experience : undefined;
@@ -377,7 +380,7 @@ export async function runGoalProjectTask(job, options) {
       brief: {
         ...teamBrief(job),
         projectPlan,
-        goal: internalHelper && !task.replyAs && !task.id.startsWith('expert_') ? task.instruction : job.userRequest || job.goal,
+        goal: request || job.goal,
         context: job.context,
         projectMemory: job.projectMemory,
         experience: suggestions,

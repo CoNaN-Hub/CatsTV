@@ -48,6 +48,9 @@ go run ./cmd/update-release package \
   --input "$input" \
   --output "../dist/CatsTV-${VERSION}-${PLATFORM}.zip"
 
+"$PYTHON_BIN" ../scripts/package-desktop-installer.py --platform "$PLATFORM" \
+  --check-browser-bridge-archive "../dist/CatsTV-${VERSION}-${PLATFORM}.zip"
+
 if [[ -n "${PREVIOUS_VERSION:-}" ]] && "$PYTHON_BIN" -c 'import os, re, sys; m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", os.environ["VERSION"]); sys.exit(0 if m and (int(m[1]), int(m[2]), int(m[3])) >= (2, 1, 0) else 1)'; then
   : "${UPDATER_DOWNLOAD_BASE:?UPDATER_DOWNLOAD_BASE is required when PREVIOUS_VERSION is set}"
   : "${CATSTV_UPDATER_PUBLIC_KEY:?CATSTV_UPDATER_PUBLIC_KEY is required when PREVIOUS_VERSION is set}"

@@ -11,9 +11,15 @@ export type AgentTurnEnd = {
     /** Backend projection of the source turn's durable intent fence. */
     proposalsInvalidated?: boolean;
     type: "turn_end";
+    creativeReview?: { phase: "concept" | "storyboard" | "prompts" | "images" | "video"; hold?: boolean;
+        sourceTurnId?: string; frames?: Array<{ nodeId: string; resourceId?: string }> };
+    nativeExecution?: { kind: "image" | "video" | "audio"; slot?: "music" | "speech" | "soundEffect"; nodeIds: string[];
+        prompts: string[]; frames?: Array<{ nodeId: string; resourceId: string }> };
     turnId?: string;
     /** Go-confirmed generation continuation identity, never inferred from text. */
     continuationId?: string;
+    /** Final image inspection reply, not a new authorization to generate. */
+    nativeImageReview?: boolean;
     /** 宿主本回合实际使用的会话；旧 JSONL 会话首次发消息会交接给新的 Durable 会话，界面据此更新。 */
     sessionId?: string;
     agentMode?: "super";
@@ -50,16 +56,19 @@ export type AgentTurnEnd = {
     metrics?: {
         firstTokenMs: number | null;
         totalMs: number;
-        modelStages?: Array<{ stage: "started" | "reasoning" | "output"; elapsedMs: number }>;
+        modelStages?: Array<{ stage: AgentModelStage; elapsedMs: number }>;
+        activitySteps?: AgentProgressStep[];
     };
 };
 
 export type AssistantTurn = {
     /** Duration of the host turn (including tools). Older records can omit it. */
     metrics?: AgentTurnEnd["metrics"];
+    creativeReview?: AgentTurnEnd["creativeReview"];
     proposalsInvalidated?: boolean;
     turnId: string;
     continuationId?: string;
+    nativeImageReview?: boolean;
     agentMode?: "super";
     nativeMedia?: AgentChatRequest["generationPreferences"];
     nodeHandoff?: AgentChatRequest["nodeHandoff"];
@@ -119,15 +128,27 @@ export type AssistantHistory = {
     active?: { agentMode?: "super"; goalSummaryId?: string; goalTeam?: GoalTeam; goalRevision?: GoalRevision; goalAdjustmentId?: string; turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];
         references?: AgentChatReference[]; supplements?: string[]; supplementInputs?: AssistantSupplementInput[]; permissionMode?: AssistantPermissionMode; createdAt: string; status: "running";
         /** 正在进行的回合此刻的进度（例如模型重试），只用于展示，结束后不再返回。 */
-        lifecycle?: AgentLifecycleEvent | null; plan?: AssistantPlan | null; streamed?: string;
+        lifecycle?: AgentLifecycleEvent | null; progress?: AgentProgress; plan?: AssistantPlan | null; streamed?: string;
         /** 正在进行回合的思考片段，与流式推送的 reasoning_snapshot 同形。 */
         reasoning?: AssistantReasoningSegment[] } | null;
+};
+
+type AgentModelStage = "started" | "planning" | "reasoning" | "retrying" | "output";
+export type AgentProgressStep = Pick<AgentLifecycleEvent, "phase" | "stage" | "toolName" | "success" | "saved" | "total"> & { elapsedMs: number };
+export type AgentProgress = {
+    updatedAt: number;
+    reviewPhase?: NonNullable<AgentTurnEnd["creativeReview"]>["phase"];
+    steps: AgentProgressStep[];
+    note?: string;
+    updates?: string[];
+    draftPrompt?: { kind: "image" | "video" | "audio"; index: number; text: string };
+    canvas?: { canvasId: string; revision: number; nodeIds: string[] };
 };
 
 export type AgentLifecycleEvent = {
     type: "lifecycle";
     phase: "compaction" | "compaction_end" | "retry" | "retry_end" | "tool" | "tool_end" | "business" | "model";
-    stage?: "processing" | "downloading" | "saving" | "saved" | "binding" | "rendering" | "exporting" | "checking" | "observation_unavailable" | "delegating" | "started" | "reasoning" | "output";
+    stage?: "processing" | "downloading" | "saving" | "saved" | "binding" | "rendering" | "exporting" | "checking" | "observation_unavailable" | "delegating" | AgentModelStage;
     goalTeam?: GoalTeam;
     saved?: number;
     total?: number;
@@ -149,4 +170,5 @@ export type StreamHandlers = {
     onPlan?: (plan: AssistantPlan | null) => void;
     onTurnEnd?: (end: AgentTurnEnd) => void;
     onLifecycle?: (event: AgentLifecycleEvent) => void;
+    onProgress?: (progress: AgentProgress) => void;
 };

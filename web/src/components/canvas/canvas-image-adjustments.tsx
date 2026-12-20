@@ -59,6 +59,7 @@ function Adjust({ node, mode, back, save, render, image }: Props & { image: HTML
     const { w, h, x, y, turns, flip } = rect;
     const rotated = !!(turns % 2);
     const layering = mode === "添加图层";
+    const sameSize = mode === "调整" && w === W && h === H;
     const [selected, select] = useState(0);
     const active = Math.max(0, Math.min(selected, rect.layers.length - 1));
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -245,11 +246,12 @@ function Adjust({ node, mode, back, save, render, image }: Props & { image: HTML
                     </div>
                 </>
             )}
-            <button disabled={!undo || busy} onClick={() => change(original)}>
+            {sameSize && <small role="status">修改宽度或高度后即可添加。只想改变画幅可用「裁剪」。</small>}
+            <button disabled={!undo || busy || sameSize} onClick={() => change(original)}>
                 全部重置
             </button>
             {error && <p role="alert">{error}</p>}
-            <button className="mw-primary" disabled={busy || !undo || (layering && !rect.layers.some((l) => !l.hidden && l.opacity))} onClick={() => void output(false)}>
+            <button className="mw-primary" disabled={busy || !undo || sameSize || (layering && !rect.layers.some((l) => !l.hidden && l.opacity))} onClick={() => void output(false)}>
                 {busy ? "正在保存…" : "添加到画布"}
             </button>
         </div>,

@@ -5,8 +5,8 @@ import { seedreamImageCapability } from "@/lib/seedream-image";
 import type { ImageResolutionTier } from "@/lib/image-resolution-tiers";
 import { createModelChannel, defaultConfig, type AiConfig } from "@/stores/use-config-store";
 import type { GenerationTask } from "@/services/api/task-center";
-import { atelierModelOptions, prepareAtelierGeneration, projectAtelierResult } from "./bridge";
-import { visibleToolConfig } from "./model-policy";
+import { atelierModelOptions, prepareAtelierGeneration, projectAtelierResult } from "@/services/tool-generation/bridge";
+import { visibleToolConfig } from "@/services/tool-generation/model-policy";
 
 const config: AiConfig = {
     ...defaultConfig,
@@ -187,7 +187,7 @@ describe("Atelier generation bridge", () => {
         assert.match(result.images[0]?.url ?? "", /\/resources\/scene-result\/file$/);
         assert.equal(result.images[0]?.mimeType, "image/png");
         assert.ok(!JSON.stringify(result).includes("private-key"));
-        assert.throws(() => projectAtelierResult({ ...task, clientOperationId: "canvas:somewhere-else" }), /Atelier/);
+        assert.throws(() => projectAtelierResult({ ...task, clientOperationId: "canvas:somewhere-else" }), { message: "这条任务不属于当前工具" });
         assert.throws(() => projectAtelierResult({ ...task, outputs: [], resultJson: '{"text":"I drew a scene."}' }), /图片/);
     });
 });

@@ -45,7 +45,12 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	var total int64
 	// 素材库页面只展示媒体与文本素材；entity 角色卡由项目资产页管理。列表与 facets 必须同口径排除，
 	// 否则 facets 会计入 entity，前端出现“全部计数 30 但列表为空”的矛盾。
-	query := userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"), filter, true)
+	query := userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"), filter)
+	if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
+		query = query.Where(userAssetSearchSQL, map[string]any{
+			"pattern": "%" + value + "%", "owner": userID, "project": strings.TrimSpace(filter.ProjectID),
+		})
+	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -56,7 +61,7 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 func (r *Repository) UserAssetFacets(userID string, status string, personal ...bool) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
 	personalOnly := len(personal) > 0 && personal[0]
 	base := func() *gorm.DB {
-		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"), UserAssetPageFilter{Status: status, Personal: personalOnly}, false)
+		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"), UserAssetPageFilter{Status: status, Personal: personalOnly})
 	}
 	var kindRows []UserAssetFacetRow
 	if err := base().Select("kind AS key, COUNT(*) AS count").Group("kind").Scan(&kindRows).Error; err != nil {
@@ -78,10 +83,10 @@ func (r *Repository) UserAssetQuickFilterCounts(userID string, personal ...bool)
 	base := func() *gorm.DB {
 		return r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity")
 	}
-	if err := userAssetFilteredQuery(base(), UserAssetPageFilter{Status: "active", Favorite: true, Personal: personalOnly}, false).Count(&favorite).Error; err != nil {
+	if err := userAssetFilteredQuery(base(), UserAssetPageFilter{Status: "active", Favorite: true, Personal: personalOnly}).Count(&favorite).Error; err != nil {
 		return 0, 0, err
 	}
-	if err := userAssetFilteredQuery(base(), UserAssetPageFilter{Status: "active", Recent: true, Personal: personalOnly}, false).Count(&recent).Error; err != nil {
+	if err := userAssetFilteredQuery(base(), UserAssetPageFilter{Status: "active", Recent: true, Personal: personalOnly}).Count(&recent).Error; err != nil {
 		return 0, 0, err
 	}
 	return favorite, recent, nil
@@ -94,7 +99,6 @@ func (r *Repository) UserAssetProjectCounts(userID string, personal ...bool) ([]
 	err := userAssetFilteredQuery(
 		r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"),
 		UserAssetPageFilter{Status: "active", Personal: personalOnly},
-		false,
 	).Select(expr + " AS key, COUNT(*) AS count").Group(expr).Scan(&rows).Error
 	return rows, err
 }
@@ -104,7 +108,6 @@ func (r *Repository) UserAssetGeneratedCounts(userID string) (total int64, kindR
 		return userAssetFilteredQuery(
 			r.db.Model(&model.Asset{}).Where("user_id = ? AND kind <> ?", userID, "entity"),
 			UserAssetPageFilter{Status: "active", Generated: true},
-			false,
 		)
 	}
 	if err := base().Count(&total).Error; err != nil {
@@ -116,7 +119,7 @@ func (r *Repository) UserAssetGeneratedCounts(userID string) (total int64, kindR
 	return total, kindRows, nil
 }
 
-func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter) *gorm.DB {
 	if value := strings.TrimSpace(filter.Kind); value != "" {
 		query = query.Where("kind = ?", value)
 	}
@@ -136,12 +139,6 @@ func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeS
 	case "":
 	default:
 		query = query.Where("status = ?", strings.TrimSpace(filter.Status))
-	}
-	if includeSearch {
-		if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
-			sql, args := userAssetSearchSQL("%" + value + "%")
-			query = query.Where(sql, args...)
-		}
 	}
 	if filter.Favorite {
 		query = query.Where("json_extract(payload_json, '$.metadata.favorite') IN (1, 'true', '1')")
@@ -182,23 +179,36 @@ func userAssetPersonalSQL() string {
 		) ELSE 0 END)`
 }
 
-func userAssetSearchSQL(pattern string) (string, []any) {
-	return `(LOWER(COALESCE(title, '')) LIKE ? OR CASE WHEN json_valid(payload_json) THEN (
-		LOWER(COALESCE(CAST(json_extract(payload_json, '$.title') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.source') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.note') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.category') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.data.content') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.data.mimeType') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.metadata.projectName') AS TEXT), '')) LIKE ?
-		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.metadata.prompt') AS TEXT), '')) LIKE ?
+// 节点可独立改名，原地重生成还可能更换资源。按绑定的素材、类型和资源键
+// 匹配当前标题，子查询每次只展开一次画布，重复引用不影响总数和分页。
+const canvasAssetNameSQL = `(assets.id, assets.kind,
+	COALESCE(NULLIF(json_extract(assets.payload_json, '$.data.storageKey'), ''), json_extract(assets.payload_json, '$.metadata.resourceKey'), '')
+	) IN (
+		SELECT json_extract(node.value, '$.metadata.assetId'), json_extract(node.value, '$.type'),
+			COALESCE(json_extract(node.value, '$.metadata.storageKey'), '')
+		FROM canvas_projects AS canvas, json_each(
+			CASE WHEN json_valid(canvas.payload_json) THEN canvas.payload_json END, '$.nodes'
+		) AS node
+		WHERE canvas.user_id = @owner AND (@project = '' OR canvas.project_id = @project)
+			AND CASE WHEN node.type = 'object' THEN LOWER(json_extract(node.value, '$.title')) LIKE @pattern END
+	)`
+
+const userAssetSearchSQL = `(LOWER(COALESCE(title, '')) LIKE @pattern OR CASE WHEN json_valid(payload_json) THEN (
+		LOWER(COALESCE(CAST(json_extract(payload_json, '$.title') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.source') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.note') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.category') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.data.content') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.data.mimeType') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.metadata.projectName') AS TEXT), '')) LIKE @pattern
+		OR LOWER(COALESCE(CAST(json_extract(payload_json, '$.metadata.prompt') AS TEXT), '')) LIKE @pattern
 		OR EXISTS (
 			SELECT 1 FROM json_each(
 				CASE WHEN json_type(assets.payload_json, '$.tags') = 'array' THEN json_extract(assets.payload_json, '$.tags') ELSE '[]' END
-			) WHERE LOWER(COALESCE(CAST(value AS TEXT), '')) LIKE ?
+			) WHERE LOWER(COALESCE(CAST(value AS TEXT), '')) LIKE @pattern
 		)
-	) ELSE 0 END)`, []any{pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern}
-}
+		OR ` + canvasAssetNameSQL + `
+	) ELSE 0 END)`
 
 func userAssetProjectLabelSQL() string {
 	return `CASE

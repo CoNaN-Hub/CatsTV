@@ -1,10 +1,19 @@
-import type { AgentLifecycleEvent, AssistantHistory, AssistantPlan, AssistantReasoningSegment, AssistantTurn } from "@/services/api/agent-assistant";
+import type { AgentLifecycleEvent, AgentProgress, AgentProgressStep, AssistantHistory, AssistantPlan, AssistantReasoningSegment, AssistantTurn } from "@/services/api/agent-assistant";
 import { assistantLifecycleText } from "./canvas-assistant-copy";
 
+export type ActivityState = "thinking" | "working" | "waiting" | "attention" | "done";
+type ActivityStep = { label: string; elapsedMs: number; state?: ActivityState; completed?: boolean; kind?: "plan" | "write" | "model"; tool?: string; phase?: AgentLifecycleEvent["phase"]; stage?: AgentLifecycleEvent["stage"] };
 export type AssistantActivity = {
     startedAt: number;
     lastProgressAt?: number;
-    steps: Array<{ label: string; elapsedMs: number }>;
+    serverAt?: number;
+    steps: ActivityStep[];
+    note?: string;
+    updates?: string[];
+    reviewPhase?: AgentProgress["reviewPhase"];
+    draftPrompt?: AgentProgress["draftPrompt"];
+    plan?: AssistantPlan | null;
+    canvas?: AgentProgress["canvas"];
 };
 
 export function readableAssistantReasoning(segments: AssistantReasoningSegment[]) {
@@ -18,20 +27,78 @@ export function activityDuration(ms: number) {
     return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 }
 
-export function recordedModelSteps(metrics: AssistantTurn["metrics"]) {
-    if (!Array.isArray(metrics?.modelStages)) return [];
-    return metrics.modelStages.flatMap(item => {
-        const label = assistantLifecycleText({ phase: "model", stage: item?.stage });
-        return label && Number.isFinite(item.elapsedMs) ? [{ label, elapsedMs: item.elapsedMs }] : [];
+function eventState(event: AgentLifecycleEvent): ActivityState {
+    if (event.stage === "observation_unavailable" || (event.phase === "tool_end" && event.success === false)) return "attention";
+    if (event.phase === "retry" || event.phase === "retry_end" || event.stage === "retrying") return "waiting";
+    if (event.phase === "model" && event.stage !== "output") return "thinking";
+    return "working";
+}
+
+function eventStep(event: AgentLifecycleEvent, elapsedMs: number): ActivityStep | undefined {
+    const label = lifecycleActivity(event);
+    if (!label) return;
+    const completed = event.phase === "tool_end" && event.success === true;
+    const tool = event.toolName?.replaceAll(".", "_");
+    const kind = event.phase === "model" && event.stage !== "retrying" ? "model" :
+        tool === "plan_update" ? "plan" :
+        completed && tool?.startsWith("canvas_") && /_(create|configure|update|append|bind_asset|delete|move|align|submit|deliver|render|remove)$/.test(tool) ? "write" : undefined;
+    return { label: completed ? label.replace(/，正在继续制作$/, "") : label, elapsedMs,
+        state: eventState(event), completed, kind, tool, phase: event.phase, stage: event.stage };
+}
+
+function displaySteps(steps: AgentProgressStep[], live?: AgentLifecycleEvent | null) {
+    return steps.slice(-40).flatMap(item => {
+        if (!Number.isFinite(item?.elapsedMs) || item.elapsedMs < 0) return [];
+        const goalTeam = item === steps.at(-1) && item.stage === "delegating" ? live?.goalTeam : undefined;
+        return eventStep({ ...item, type: "lifecycle", goalTeam }, item.elapsedMs) ?? [];
     });
 }
 
-/** Store only event-derived display labels. Never retain partial reply text, tool args or replaced summaries. */
-export function noteActivity(run: { activity?: AssistantActivity }, label?: string | null) {
+export function recordedModelSteps(metrics: AssistantTurn["metrics"]): ActivityStep[] {
+    if (metrics?.activitySteps?.length) return displaySteps(metrics.activitySteps);
+    return displaySteps((metrics?.modelStages ?? []).map(item => ({ ...item, phase: "model" })));
+}
+
+type ActivityOwner = { activity?: AssistantActivity };
+
+export function settledActivity(activity: AssistantActivity): AssistantActivity {
+    return { startedAt: activity.startedAt, steps: activity.steps, ...(activity.updates?.length ? { updates: activity.updates } : {}) };
+}
+
+/** Do not treat a read of the same history as a new signal from the model. */
+export function applyProgress(run: ActivityOwner, progress: AgentProgress, live?: AgentLifecycleEvent | null) {
+    const activity = run.activity;
+    if (!activity || !Number.isSafeInteger(progress.updatedAt) || !Array.isArray(progress.steps) ||
+        (activity.serverAt !== undefined && progress.updatedAt < activity.serverAt)) return;
+    const steps = displaySteps(progress.steps, live);
+    const at = Math.min(Date.now(), progress.updatedAt);
+    const receipt = progress.canvas;
+    const canvas = receipt?.canvasId && Number.isSafeInteger(receipt.revision) && Array.isArray(receipt.nodeIds) &&
+        receipt.revision > (activity.canvas?.revision ?? -1) ? receipt : activity.canvas;
+    const draft = progress.draftPrompt;
+    const draftPrompt = draft && ["image", "video", "audio"].includes(draft.kind) && Number.isInteger(draft.index) &&
+        draft.index >= 0 && draft.index < 24 && typeof draft.text === "string" && draft.text.length <= 8000 ? draft : undefined;
+    const updates = Array.isArray(progress.updates) ? progress.updates.slice(-12).filter(text => typeof text === "string" && text.length <= 200) : undefined;
+    run.activity = { ...activity, canvas, updates, draftPrompt, reviewPhase: progress.reviewPhase, steps: steps.length ? steps : activity.steps,
+        serverAt: progress.updatedAt, lastProgressAt: Math.max(activity.lastProgressAt ?? 0, at),
+        note: typeof progress.note === "string" && progress.note.length <= 200 ? progress.note : undefined };
+}
+
+export function noteActivity(run: ActivityOwner, label?: string | null, state: ActivityState = "thinking") {
     const activity = run.activity;
     if (!label || !activity || activity.steps.at(-1)?.label === label) return;
-    const step = { label, elapsedMs: Math.max(0, Date.now() - activity.startedAt) };
-    run.activity = { ...activity, lastProgressAt: Date.now(), steps: [...activity.steps.slice(-39), step] };
+    const now = Date.now();
+    const step = { label, elapsedMs: Math.max(0, now - activity.startedAt), state };
+    run.activity = { ...activity, lastProgressAt: now, steps: [...activity.steps.slice(-39), step], note: undefined };
+}
+
+export function noteLifecycle(run: ActivityOwner, event: AgentLifecycleEvent) {
+    const activity = run.activity;
+    if (!activity) return;
+    const now = Date.now();
+    const step = eventStep(event, Math.max(0, now - activity.startedAt));
+    if (!step || activity.steps.at(-1)?.label === step.label) return;
+    run.activity = { ...activity, lastProgressAt: now, steps: [...activity.steps.slice(-39), step], note: undefined };
 }
 
 export function lifecycleActivity(event?: AgentLifecycleEvent | null) {
@@ -56,6 +123,12 @@ export function planActivity(plan?: AssistantPlan | null) {
     return `计划已更新 · 已完成 ${done}/${plan.items.length}`;
 }
 
+export function applyActivityPlan(activity: AssistantActivity, plan: AssistantPlan | null) {
+    const at = Date.parse(plan?.updatedAt ?? "");
+    if (at < activity.startedAt || at < Date.parse(activity.plan?.updatedAt ?? "")) return activity;
+    return { ...activity, plan };
+}
+
 export function reasoningActivity(segments: AssistantReasoningSegment[]) {
     const readable = readableAssistantReasoning(segments);
     if (!readable.length) return;
@@ -63,7 +136,7 @@ export function reasoningActivity(segments: AssistantReasoningSegment[]) {
     return readable.length > 1 ? `${stage} · 第 ${readable.length} 段` : stage;
 }
 
-export function recoverActivity(run: { activity?: AssistantActivity }, active: NonNullable<AssistantHistory["active"]>, sameTurn: boolean) {
+export function recoverActivity(run: { activity?: AssistantActivity; streamed: string }, active: NonNullable<AssistantHistory["active"]>, sameTurn: boolean) {
     if (active.agentMode !== "super") {
         run.activity = undefined;
         return;
@@ -71,7 +144,17 @@ export function recoverActivity(run: { activity?: AssistantActivity }, active: N
     const start = Date.parse(active.createdAt);
     if (!sameTurn || !run.activity) {
         run.activity = { startedAt: Number.isFinite(start) ? Math.min(Date.now(), start) : Date.now(), steps: [] };
+    } else if (active.streamed?.trim() && active.streamed.trim() !== run.streamed.trim()) {
+        // An unchanged lifecycle label can cover many real answer updates.
+        run.activity = { ...run.activity, lastProgressAt: Date.now() };
     }
-    noteActivity(run, lifecycleActivity(active.lifecycle) || (active.streamed?.trim() ? "正在组织回复" : undefined) ||
+    if (active.plan !== undefined) run.activity = applyActivityPlan(run.activity, active.plan);
+    if (active.progress) {
+        applyProgress(run, active.progress, active.lifecycle);
+        if (run.activity.steps.length) return;
+    }
+    if (active.lifecycle) noteLifecycle(run, active.lifecycle);
+    else noteActivity(run, (active.streamed?.trim() ? "正在组织回复" : undefined) ||
         reasoningActivity(active.reasoning || []) || planActivity(active.plan) || "正在等待模型响应");
+    if (!sameTurn && !active.progress && Number.isFinite(start)) run.activity.lastProgressAt = Math.min(Date.now(), start);
 }

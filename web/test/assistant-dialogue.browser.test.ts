@@ -32,6 +32,8 @@ function agentStream(request: typeof requests[number]) {
             if (!clarify) {
                 line({ type: "lifecycle", phase: "model", stage: "started" });
                 line({ type: "lifecycle", phase: "model", stage: "reasoning" });
+                line({ type: "progress", progress: { updatedAt: Date.now(), note: "我先核对两个创意的设定。", steps: [
+                    { phase: "model", stage: "started", elapsedMs: 0 }, { phase: "model", stage: "reasoning", elapsedMs: 1 }] } });
                 line({ type: "reasoning_snapshot", segments: [...reasoning, redactedReasoning] });
                 await new Promise<void>(resolve => { releaseTool = resolve; });
                 line({ type: "lifecycle", phase: "tool", toolName: "canvas_get", args: { private: "OPAQUE_PRIVATE_VALUE" } });
@@ -110,6 +112,99 @@ beforeAll(async () => {
 }, 30_000);
 
 beforeEach(() => { requests = []; turns = []; });
+
+test("长任务优先回看真实回执和异常，能切换逐步记录并保留准确的计时", async () => {
+    const page = await browser.newPage({ viewport: { width: 362, height: 700 } });
+    page.setDefaultTimeout(4000);
+    const activitySteps = [
+        { phase: "model", stage: "started", elapsedMs: 0 },
+        { phase: "model", stage: "reasoning", elapsedMs: 4000 },
+        { phase: "model", stage: "output", elapsedMs: 8000 },
+        { phase: "tool", toolName: "plan_update", elapsedMs: 9000 },
+        { phase: "tool_end", toolName: "plan_update", success: true, elapsedMs: 10500 },
+        { phase: "model", stage: "started", elapsedMs: 12100 },
+        { phase: "model", stage: "reasoning", elapsedMs: 17000 },
+        { phase: "tool", toolName: "canvas_get", elapsedMs: 18000 },
+        { phase: "tool_end", toolName: "canvas_get", success: false, elapsedMs: 19000 },
+        { phase: "model", stage: "retrying", elapsedMs: 20000 },
+        { phase: "tool", toolName: "canvas_get", elapsedMs: 37000 },
+        { phase: "tool_end", toolName: "canvas_get", success: true, elapsedMs: 38500 },
+        { phase: "model", stage: "started", elapsedMs: 39000 },
+        { phase: "model", stage: "output", elapsedMs: 51000 },
+    ];
+    turns.push({ turnId: "record", sessionId: "live-dialogue", agentMode: "super", createdAt: new Date().toISOString(),
+        userText: "读回脚本", reply: "三个镜头，合计 30 秒。", toolCalls: [], proposals: [], error: null, cancelled: false,
+        selectedNodeIds: [], metrics: { totalMs: 53000, firstTokenMs: null, activitySteps } });
+    try {
+        await page.goto(server.url.toString());
+        await page.getByRole("button", { name: /本轮处理结束/ }).click();
+        const log = page.getByRole("list", { name: "处理记录" });
+        const summary = await log.innerText();
+        expect(summary).toContain("已更新制作计划");
+        expect(summary).toContain("操作未成功");
+        expect(summary).toContain("重试");
+        expect(summary).toContain("已读取画布");
+        expect(summary).not.toContain("模型已开始处理");
+        expect(summary).toContain("0:38");
+        await page.getByRole("button", { name: /查看逐步记录/ }).click();
+        expect(await log.getByRole("listitem").count()).toBe(activitySteps.length);
+        expect(await log.innerText()).toContain("模型已开始处理");
+        expect(await log.innerText()).toContain("12 秒");
+        await page.getByRole("button", { name: "只看关键操作" }).click();
+        expect(await log.innerText()).toBe(summary);
+        expect(await log.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(requests).toHaveLength(0);
+    } finally {
+        await page.close();
+    }
+}, 18000);
+
+test("重开后持续静默会探测连接，恢复新进展后关闭提示，失败回执停下动效且不重发", async () => {
+    const page = await browser.newPage({ viewport: { width: 362, height: 700 } });
+    page.setDefaultTimeout(6500);
+    const created = Date.now() - 42000;
+    const turn = { turnId: "observe", agentMode: "super", sessionId: "live-dialogue", userText: "核对分镜时长",
+        selectedNodeIds: [], createdAt: new Date(created).toISOString() };
+    let stage = "quiet";
+    let statusReads = 0;
+    await page.route("**/assistant/status*", route => {
+        statusReads++;
+        return route.fulfill({ json: { code: 0, data: { available: true } } });
+    });
+    await page.route("**/assistant/history*", route => {
+        const quiet = stage === "quiet";
+        const progress = { updatedAt: quiet ? created + 3000 : Date.now(), steps: [
+            { phase: "model", stage: "reasoning", elapsedMs: 500 },
+            ...(quiet ? [] : [{ phase: "tool", toolName: "canvas_get", elapsedMs: 42000 }])] };
+        const data = stage === "failed" ? { active: null, turns: [
+            { ...turn, metrics: { totalMs: 49000, firstTokenMs: null, activitySteps: progress.steps },
+                reply: "", error: "upstream", errorReason: "turn_timeout", cancelled: false, toolCalls: [], proposals: [] }] } :
+            { active: { ...turn, status: "running", progress }, turns: [] };
+        return route.fulfill({ json: { code: 0, data: { sessionId: "live-dialogue", ...data } } });
+    });
+    try {
+        await page.goto(server.url.toString());
+        const status = page.getByTestId("assistant-activity");
+        await status.getByText(/未收到新进展.*助手服务可连接/).waitFor();
+        expect(statusReads).toBeGreaterThan(0);
+        expect(await status.getAttribute("data-state")).toBe("waiting");
+        await status.getByRole("button", { name: "继续等待" }).click();
+        expect(requests).toHaveLength(0);
+        stage = "tool";
+        await status.getByText("正在读取画布", { exact: true }).waitFor();
+        expect(await status.getAttribute("data-state")).toBe("working");
+        expect(await status.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        expect(await status.innerText()).not.toContain("未收到新进展");
+        stage = "failed";
+        await status.getByText("本轮未完成", { exact: true }).waitFor();
+        expect(await status.locator(".assistant-dot-matrix").count()).toBe(0);
+        expect(await status.getAttribute("data-state")).toBe("attention");
+        expect(requests).toHaveLength(0);
+    } finally {
+        await page.close();
+    }
+}, 24000);
+
 afterAll(async () => {
     releaseClarification?.();
     releaseDispatch?.();
@@ -178,16 +273,24 @@ test("澄清从实时回执进入对话并按同一会话发送，交付只定�
         expect(await submit.count()).toBe(0);
 
         const disclosure = page.getByTestId("assistant-reasoning").getByRole("button");
+        await page.getByText("我先核对两个创意的设定。", { exact: true }).waitFor({ timeout: 2500 });
+        const dots = page.locator(".assistant-dot-matrix i");
+        expect(await dots.count()).toBe(25);
+        expect(await dots.first().evaluate(node => getComputedStyle(node).animationName)).not.toBe("none");
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        expect(await dots.first().evaluate(node => getComputedStyle(node).animationName)).toBe("none");
+        await page.emulateMedia({ reducedMotion: "no-preference" });
         expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
         await disclosure.click();
         await page.getByText("先对齐接下来要交付的内容。", { exact: true }).waitFor();
         expect(await page.getByText("OPAQUE_PRIVATE_VALUE").count()).toBe(0);
-        const progress = page.getByRole("status", { name: "助手正在思考" });
+        const progress = page.getByRole("status", { name: "助手工作进度" });
         await progress.getByText("正在思考", { exact: true }).waitFor();
         await progress.getByText(/^[1-9]\d* 秒$/).waitFor();
         releaseTool?.();
         releaseTool = undefined;
         await progress.getByText("正在组织回复", { exact: true }).waitFor();
+        expect(await page.getByText("我先核对两个创意的设定。").count()).toBe(0);
         await page.getByText("我先把两份创意分开写，写好后会各放一张卡。", { exact: true }).waitFor();
         const steps = await page.getByRole("list", { name: "处理记录" }).innerText();
         expect(steps).toContain("正在读取画布");

@@ -1,10 +1,11 @@
+import { imageToolOptions } from "@/services/tool-generation/visual-routing";
 import { readPsd, writePsd, type Layer, type Psd } from "ag-psd";
 import { Button, Checkbox, Input, Segmented, Select } from "antd";
 import { FileUp } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration } from "../atelier-ai/bridge";
+import { cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration } from "@/services/tool-generation/bridge";
 import { createAtelierResultSaver } from "../atelier/transfer";
 import { toolCanvasResultPath } from "../tools-delivery";
 import { exportGameToolFile } from "./game-tool-delivery";
@@ -80,7 +81,7 @@ export function PsdEditWorkshop({ projectId }: { projectId?: string }) {
                 const task = await submitAtelierGeneration({
                     toolId: "psd-workbench", mode: "image", model: selectedModel.id,
                     prompt: `按要求修改 PSD 的单个图层「${layer.name}」。保留原图的构图、素材位置以及透明区域。只输出当前图层，不加入说明文字。用户指令：${prompt.trim()}`,
-                    images: [{ file: layer.image, name: `${layer.name}.png` }], options: { count: 1 },
+                    images: [{ file: layer.image, name: `${layer.name}.png` }], options: imageToolOptions(selectedModel, layer.width, layer.height),
                 }, { projectId, signal });
                 activeTask.current = task.id;
                 try {
@@ -204,7 +205,7 @@ export function PsdEditWorkshop({ projectId }: { projectId?: string }) {
                     setComposite(undefined);
                 }}>恢复原始图层</Button> : null}
                 <label>图层处理要求<Input.TextArea value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={operation.busy} rows={4} /></label>
-                <Select aria-label="图层重绘模型" {...modelPicker} disabled={operation.busy || !selectedModel} />
+                <Select aria-label="图层重绘模型" {...modelPicker} disabled={operation.busy || !modelPicker.options.length} />
                 <Button type="primary" disabled={!document || !selected.length || !selectedModel || !prompt.trim() || operation.busy}
                     onClick={produceVariants}>批量重绘所选图层</Button>
             </section>

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+    applyDecodedUploadPlaceholder,
     buildSettledUploadNodeMetadata,
     clearReplacedGenerationTaskMetadata,
     createFileUploadPlaceholder,
@@ -29,6 +30,26 @@ const file = { name: "photo.png", size: 1234, type: "image/png" };
 const placeholder = () => createImageUploadPlaceholder("upload", file, { x: 100, y: 200 }, { width: 1920, height: 1080 });
 
 describe("图片上传占位", () => {
+    test("自动放置的本地图片避开旧卡片及同批结果，显式拖放和替换保留原位置", () => {
+        const point = { x: 888, y: 2046 };
+        const photo = createImageUploadPlaceholder("photo", file, point, { width: 1824, height: 1026 });
+        const old = { ...photo, id: "angle", position: { x: 936, y: 1712 } };
+        const below = { ...photo, id: "lower", position: { x: 936, y: 2154 } };
+        const nodes = [old, below];
+        const first = applyDecodedUploadPlaceholder(nodes, photo, "one", undefined, "nearest");
+        const batch = applyDecodedUploadPlaceholder(first, { ...photo, id: "second" }, "two", undefined, "nearest");
+        expect(batch.slice(0, 2)).toEqual(nodes);
+        for (const [i, card] of batch.entries()) {
+            for (const obstacle of batch.slice(0, i)) {
+                const dx = Math.abs(card.position.x - obstacle.position.x);
+                const dy = Math.abs(card.position.y - obstacle.position.y);
+                expect(dx >= photo.width || dy >= photo.height).toBe(true);
+            }
+        }
+        expect(applyDecodedUploadPlaceholder([], photo, "auto", undefined, "nearest")[0].position).toEqual(photo.position);
+        expect(applyDecodedUploadPlaceholder(nodes, photo, "drop").at(-1)?.position).toEqual(photo.position);
+        expect(applyDecodedUploadPlaceholder(nodes, { ...photo, id: old.id }, "replace", old.id, "nearest")[0].position).toEqual(old.position);
+    });
     test("使用文件主名作为节点标题，保留名称里的点", () => {
         for (const [name, title] of [["场景1.png", "场景1"], ["场景1.v2.PNG", "场景1.v2"], ["photo.jfif", "photo"], ["photo.tif", "photo"], ["clip.v2.m4v", "clip.v2"], ["clip.final", "clip.final"], ["场景1", "场景1"], [".场景1", ".场景1"]]) {
             const node = createImageUploadPlaceholder("upload", { ...file, name }, { x: 0, y: 0 }, { width: 1, height: 1 });

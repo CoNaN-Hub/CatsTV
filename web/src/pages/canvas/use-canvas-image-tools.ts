@@ -1,9 +1,10 @@
+import { referenceDraft, type ReferenceEditModel } from "@/services/tool-generation/reference-draft";
 import { App } from "antd";
 import { isLocalExecutorSessionStop } from "@/lib/plugins/builtin/editor/local-executor-session";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { useAppProps } from "antd/es/app/context";
 import { interruptedEdits, trackImageEdit } from "@/services/image-edit-session";
-import type { ImageEdit } from "@/lib/canvas/image-edit";
+import { redrawRequest, type ImageEdit } from "@/lib/canvas/image-edit";
 import { generateEdit } from "@/services/canvas-image-edit";
 import { placeEditResults, storeEditOutput } from "./canvas-image-edit-results";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
@@ -223,13 +224,13 @@ export function useCanvasImageTools({
         }
     }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
-    const runImageEdit = useCallback(async (node: CanvasNodeData, request: ImageEdit, progress: (text: string) => void, resumeId?: string) => {
+    const runImageEdit = useCallback(async (node: CanvasNodeData, request: ImageEdit, progress: (text: string) => void, resumeId?: string, maskDataUrl?: string) => {
         const op = beginMediaOperation();
         const sourceKey = mediaConversionSourceFingerprint(node);
         try {
             if (!op.isCurrent()) return [];
             return await trackImageEdit(projectId, node, request, op.signal, async id => {
-                const outputs = await op.wait(generateEdit(projectId, node, request, progress, op.signal, id, !!resumeId));
+                const outputs = await op.wait(generateEdit(projectId, node, request, progress, op.signal, id, !!resumeId, maskDataUrl));
                 progress("正在保存图片和来源连线…");
                 const images = await op.wait(Promise.all(outputs.map(async output => ({
                     label: output.label, image: await storeEditOutput(output, op.signal),
@@ -302,6 +303,11 @@ export function useCanvasImageTools({
     }, [beginMediaOperation, pageUi, projectId, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
     const maskEditImageNode = useCallback(async (node: CanvasNodeData, payload: CanvasImageMaskEditPayload) => {
+        if (payload.route && payload.generationConfig?.imageModel) {
+            await runImageEdit(node, redrawRequest(payload.prompt, true, payload.generationConfig.imageModel, payload.route), payload.onProgress ?? (() => {}), undefined, payload.maskDataUrl);
+            setMaskEditNodeId(current => current === node.id ? null : current);
+            return;
+        }
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
         try {
@@ -451,7 +457,7 @@ export function useCanvasImageTools({
         } catch (error) {
             if (operation.isCurrent()) throw error;
         }
-    }, [beginMediaOperation, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
+    }, [beginMediaOperation, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, runImageEdit, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
 
     const upscaleImageNode = useCallback(async (node: CanvasNodeData, params: CanvasImageUpscaleParams) => {
         const operation = beginMediaOperation();
@@ -477,15 +483,50 @@ export function useCanvasImageTools({
         }
     }, [beginMediaOperation, pageUi, projectId, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
-    const generateAngleNode = useCallback(async (node: CanvasNodeData, params: CanvasImageAngleParams) => {
-        const operation = beginMediaOperation();
-        if (!operation.isCurrent()) return;
+    const createReferencedEdit = useCallback((node: CanvasNodeData, title: string, prompt: string, model?: ReferenceEditModel) => {
         if (!node.metadata?.content && !node.metadata?.storageKey) { message.warning("请先选择可读取的图片"); return; }
-        const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
-        if (!isAiConfigReady(generationConfig, generationConfig.model)) {
-            promptModelSetup(modal, "多角度生成");
+        if (!model) { message.warning("请先选择支持参考图的编辑模型"); return; }
+        let draft;
+        try { draft = referenceDraft(model, node, effectiveConfig); }
+        catch (error) { message.error(error instanceof Error ? error.message : "请重新选择模型"); return; }
+        const generationConfig = draft.config ?? { ...effectiveConfig, model: "", count: "1", size: "auto", quality: "auto" };
+        const selection = draft.selection;
+        const childId = nanoid();
+        const imageSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
+        const source = nodeReferenceImage(node);
+        if (!source) { message.warning("原图不可用，请重新关联素材"); return; }
+        const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [source]);
+        setLightingNodeId(null);
+        setAngleNodeId(null);
+        setNodes((current) => [...current, {
+            id: childId, type: CanvasNodeType.Image, title, position: imageToolPosition(nodesRef.current, node, imageSpec),
+            width: imageSpec.width, height: imageSpec.height,
+            metadata: { prompt, status: NODE_STATUS_IDLE, generationMode: "image", ...generationMetadata, creationModelSelection: selection },
+        }]);
+        setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
+        pageUi.getState().setSelectedNodeIds(new Set([childId]));
+        pageUi.getState().setSelectedConnectionId(null);
+        pageUi.getState().setDialogNodeId(childId);
+    }, [pageUi, effectiveConfig, message, nodesRef, setConnections, setNodes]);
+
+    const generateLightingNode = useCallback((node: CanvasNodeData, options: CanvasImageLightingOptions, prompt: string, model?: ReferenceEditModel) => {
+        createReferencedEdit(node, buildLightingLabel(options), prompt, model);
+    }, [createReferencedEdit]);
+
+    const generateAngleNode = useCallback(async (node: CanvasNodeData, params: CanvasImageAngleParams, model?: ReferenceEditModel) => {
+        if (!node.metadata?.content && !node.metadata?.storageKey) { message.warning("请先选择可读取的图片"); return; }
+        if (model && "provider" in model) {
+            createReferencedEdit(node, buildAngleLabel(params), buildAnglePrompt(params), model);
             return;
         }
+        let generationConfig: AiConfig;
+        try {
+            generationConfig = model ? referenceDraft(model, node, effectiveConfig).config! :
+                { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
+        } catch (error) { message.error(error instanceof Error ? error.message : "请重新选择模型"); return; }
+        if (!isAiConfigReady(generationConfig, generationConfig.model)) { promptModelSetup(modal, "多角度"); return; }
+        const operation = beginMediaOperation();
+        if (!operation.isCurrent()) return;
         const childId = nanoid();
         const imageSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
         const title = buildAngleLabel(params);
@@ -525,28 +566,7 @@ export function useCanvasImageTools({
                 setRunningNodeId(null);
             }
         }
-    }, [beginMediaOperation, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
-
-    const generateLightingNode = useCallback((node: CanvasNodeData, options: CanvasImageLightingOptions, prompt: string) => {
-        if (!node.metadata?.content && !node.metadata?.storageKey) { message.warning("请先选择可读取的图片"); return; }
-        const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
-        const childId = nanoid();
-        const imageSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
-        const title = buildLightingLabel(options);
-        const source = nodeReferenceImage(node);
-        if (!source) { message.warning("原图不可用，请重新关联素材"); return; }
-        const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [source]);
-        setLightingNodeId(null);
-        setNodes((current) => [...current, {
-            id: childId, type: CanvasNodeType.Image, title, position: imageToolPosition(nodesRef.current, node, imageSpec),
-            width: imageSpec.width, height: imageSpec.height,
-            metadata: { prompt, status: NODE_STATUS_IDLE, generationMode: "image", ...generationMetadata },
-        }]);
-        setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
-        pageUi.getState().setSelectedNodeIds(new Set([childId]));
-        pageUi.getState().setSelectedConnectionId(null);
-        pageUi.getState().setDialogNodeId(childId);
-    }, [pageUi, projectId, effectiveConfig, nodesRef, setConnections, setLightingNodeId, setNodes]);
+    }, [beginMediaOperation, createReferencedEdit, message, modal, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
 
     const generateEmotionNode = useCallback(async (node: CanvasNodeData, payload: CanvasImageEmotionPayload) => {
         const operation = beginMediaOperation();

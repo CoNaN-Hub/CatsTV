@@ -10,8 +10,12 @@ import (
 	"time"
 )
 
+const testBrowserScope = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const testBrowserJob = "aced011101234567aced011101234567aced011101234567aced011101234567"
+
 func (b *BrowserBridge) Poll(secret string, ready map[string]bool, flowRecovery bool, mediaRecovery ...bool) (*BrowserTask, error) {
-	return b.PollCatalog(secret, ready, flowRecovery, len(mediaRecovery) > 0 && mediaRecovery[0], nil)
+	task, _, err := b.PollCatalog(secret, ready, flowRecovery, len(mediaRecovery) > 0 && mediaRecovery[0], nil, "0.1.42")
+	return task, err
 }
 
 func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
@@ -29,7 +33,7 @@ func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
 		t.Fatalf("pairing code could be replayed: %v", err)
 	}
 	bridge = NewBrowserBridge(dir)
-	ready := map[string]bool{"google-flow": true}
+	ready := map[string]bool{"project-sessions": true, "google-flow": true}
 	if _, err := bridge.Poll(secret, ready, false); err != nil || !bridge.Status("google-flow").Connected {
 		t.Fatalf("paired browser unavailable: %v", err)
 	}
@@ -42,7 +46,16 @@ func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
 		return "flow-video-resource", err
 	}, map[string]Executor{"google-flow": bridge.Executor("google-flow")})
 	const id = "flow-canvas-request-1"
-	request := Request{Kind: "video", Prompt: "A paper boat floating down a stream", ExistingVideo: true}
+	request := Request{Kind: "video", Prompt: "A paper boat floating down a stream", ExistingVideo: true, BrowserScope: testBrowserScope}
+	const originalID = "original-flow-canvas-request"
+	dir, err = jobs.dir("owner-a", "canvas-a", originalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveJob(dir, Job{ID: originalID, Provider: "google-flow", Kind: "video", Prompt: request.Prompt, State: "failed",
+		browser: &browserReceipt{Scope: testBrowserScope, JobKey: testBrowserJob}}); err != nil {
+		t.Fatal(err)
+	}
 	if bridge.Status("google-flow").FlowRecovery {
 		t.Fatal("the old worker must not be offered recovery")
 	}
@@ -64,7 +77,8 @@ func TestBrowserBridgeDeliversOnlyTheClaimedFlowVideoToItsCanvas(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if claim == nil || !reflect.DeepEqual(claim.Request, request) {
+	request.browserJobKey = testBrowserJob
+	if claim == nil || claim.SessionScope != testBrowserScope || claim.JobKey != testBrowserJob || !reflect.DeepEqual(claim.Request, request) {
 		t.Fatalf("wrong browser task: %#v", claim)
 	}
 	if duplicate, err := bridge.Poll(secret, ready, true); duplicate != nil || err != nil {
@@ -123,7 +137,7 @@ func TestBrowserBridgeDescribesFlowWithoutStartingCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready := map[string]bool{"google-flow": true, "flow-settings": true}
+	ready := map[string]bool{"project-sessions": true, "google-flow": true, "flow-settings": true}
 	if _, err := bridge.Poll(secret, ready, false); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +145,7 @@ func TestBrowserBridgeDescribesFlowWithoutStartingCreation(t *testing.T) {
 	defer cancel()
 	answer := make(chan browserResult, 1)
 	go func() {
-		settings, err := bridge.DescribeFlowResult(ctx, "video", "Original blue boat")
+		settings, err := bridge.DescribeFlowResult(ctx, Job{Provider: "google-flow", Kind: "video", Prompt: "Original blue boat", browser: &browserReceipt{Scope: testBrowserScope, JobKey: testBrowserJob}}, testBrowserScope)
 		answer <- browserResult{result: Result{Settings: settings}, err: err}
 	}()
 	var task *BrowserTask
@@ -165,9 +179,9 @@ func TestBrowserBridgeClaimsAnAutomaticJobWithoutAnOpenTab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready := map[string]bool{"gemini-web-launch": true}
+	ready := map[string]bool{"project-sessions": true, "gemini-web-launch": true}
 	catalog := map[string]BrowserModelCatalog{"gemini-web": {Models: []string{"gemini-web-4-neon"}}}
-	if _, err := bridge.PollCatalog(secret, ready, false, false, catalog); err != nil {
+	if _, _, err := bridge.PollCatalog(secret, ready, false, false, catalog, "0.1.42"); err != nil {
 		t.Fatal(err)
 	}
 	status := bridge.Status("gemini-web")
@@ -178,12 +192,12 @@ func TestBrowserBridgeClaimsAnAutomaticJobWithoutAnOpenTab(t *testing.T) {
 	defer cancel()
 	result := make(chan browserResult, 1)
 	go func() {
-		text, err := bridge.run(ctx, BrowserTask{Provider: "gemini-web",
+		text, err := bridge.run(ctx, BrowserTask{Provider: "gemini-web", SessionScope: testBrowserScope,
 			Request: Request{Kind: "text", Prompt: "please reply", Model: "gemini-web-4-neon"}}, "")
 		result <- browserResult{result: text, err: err}
 	}()
 	for ctx.Err() == nil {
-		task, err := bridge.PollCatalog(secret, ready, false, false, catalog)
+		task, _, err := bridge.PollCatalog(secret, ready, false, false, catalog, "0.1.42")
 		if err != nil {
 			t.Fatal(err)
 		}

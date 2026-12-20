@@ -1,7 +1,8 @@
 import { buildImageHistoryItemFromMetadata, upsertCanvasImageHistory } from "@/lib/canvas/canvas-image-history";
 import { geminiFlowShotExplorer } from "@/lib/creation-channels";
 import { createClientId } from "@/lib/client-id";
-import { getLocalCreation, submitLocalCreation } from "@/services/api/local-creation";
+import { getLocalCreation, localCreationReadDelay, submitLocalCreation } from "@/services/api/local-creation";
+import { waitForRetryDelay } from "@/lib/retry-delay";
 import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
 import type { CanvasNodeMetadata } from "@/types/canvas";
 
@@ -36,13 +37,18 @@ export async function recoverShots(canvasId: string, runId: string) {
     if (original.angleIds?.length) return original.angleIds;
     const id = createClientId();
     let job = await submitLocalCreation(canvasId, "gemini-web", id, {
-        existingMedia: true, prompt: original.prompt, kind: "image", model, referenceNodeId,
+        existingMedia: true, originalJobId: runId, prompt: original.prompt, kind: "image", model, referenceNodeId,
     });
-    for (let i = 0; job.state === "running" && i < 90; i++) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        job = await getLocalCreation(canvasId, id);
+    const deadline = Date.now() + 90_000;
+    let waitStarted: number | undefined;
+    while (job.state === "running" && Date.now() < deadline) {
+        await waitForRetryDelay(localCreationReadDelay(job, waitStarted));
+        waitStarted = Date.now();
+        job = await getLocalCreation(canvasId, id, undefined, true);
     }
-    if (!job.resourceId || !job.angleIds?.length) throw new Error(job.detail || "未找到其他角度，请检查原对话和桥接版本。");
+    if (job.provider !== original.provider || job.kind !== original.kind || job.settings?.referenceNodeId !== referenceNodeId ||
+        job.settings.model !== model) throw new Error("返回的镜头与原任务不匹配。");
+    if (job.state !== "completed" || !job.resourceId || !job.angleIds?.length) throw new Error(job.detail || "未找到其他角度，请检查原对话和桥接版本。");
     const originalHash = await fingerprint(original.resourceId);
     const ids = [job.resourceId, ...job.angleIds];
     const hashes = await Promise.all(ids.map(fingerprint));

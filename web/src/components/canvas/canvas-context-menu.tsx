@@ -25,7 +25,7 @@ import {
     UserRound,
 } from "lucide-react";
 
-import { CanvasCreateMenu } from "@/components/canvas/canvas-create-menu";
+import { CanvasCreateMenu, canvasCreateMenuHeight } from "@/components/canvas/canvas-create-menu";
 import { CanvasStoryboardBindSubmenu, type CanvasStoryboardMenuTarget } from "@/components/canvas/canvas-context-menu-storyboard";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
 import { aceternityMotion } from "@/lib/aceternity-motion";
@@ -199,7 +199,13 @@ export function CanvasNodeContextMenu({
             onClick={() => setStoryboardOpen(true)}
         />
     ) : null;
-    const position = getContextMenuPosition(menu, hasMultiSelection, addOpen);
+    const batchDownload = {
+        icon: <Download />,
+        label: downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材",
+        onClick: () => onBatchDownloadSelection && runAction(onBatchDownloadSelection),
+    };
+    const selectionAction = hasMultiSelection && downloadableSelectionCount > 0 && onBatchDownloadSelection ? batchDownload : undefined;
+    const position = getContextMenuPosition(menu, hasMultiSelection, canvasCreateMenuHeight(addOpen, Boolean(selectionAction)));
     const pluginContextMenuEntries = usePluginSlot("canvas.contextMenu");
     if (menu.type === "canvas") {
         return (
@@ -219,6 +225,7 @@ export function CanvasNodeContextMenu({
                         onUndo: () => runAction(onUndo),
                         onRedo: () => runAction(onRedo),
                         onPaste: () => runAction(onPaste),
+                        selectionAction,
                         canUndo, canRedo, canPaste,
                     }}
                     onChoose={id => runAction(() => {
@@ -278,7 +285,7 @@ export function CanvasNodeContextMenu({
                         {storyboardMenuButton}
                         <MenuButton icon={<FolderPlus />} label="收纳到文件夹" detail="合并进新建画布文件夹" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
                         <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
-                        <MenuButton icon={<Download />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
+                        <MenuButton {...batchDownload} disabled={!selectionAction} />
                         <MenuDivider />
                         <MenuButton icon={<Copy />} label={`复制 ${selectedCount} 个节点`} shortcut="⌘C" disabled={!onCopySelection} onClick={() => onCopySelection && runAction(onCopySelection)} />
                         <MenuButton icon={<Trash2 />} label={`删除 ${selectedCount} 个节点`} danger disabled={!onDeleteSelection} onClick={() => onDeleteSelection && runAction(onDeleteSelection)} />
@@ -494,13 +501,13 @@ function MenuDivider() {
     return <div className="mx-1.5 my-1 h-px" style={{ background: `linear-gradient(90deg, transparent, ${theme.toolbar.border}, transparent)` }} />;
 }
 
-function getContextMenuPosition(menu: ContextMenuState, hasMultiSelection: boolean, addOpen: boolean) {
+function getContextMenuPosition(menu: ContextMenuState, hasMultiSelection: boolean, canvasHeight: number) {
     if (typeof window === "undefined" || typeof document === "undefined") return { left: menu.x, top: menu.y };
     const width = menu.type === "canvas" ? 234 : 224;
     // Text/media node menus contain several action groups. Reserve enough
     // vertical space before clamping so the destructive action stays inside
     // the viewport instead of ending below the fold.
-    const estimatedHeight = menu.type === "node" ? Math.min(hasMultiSelection ? 300 : 480, window.innerHeight - 72) : menu.type === "canvas" ? (addOpen ? 260 : 198) : 84;
+    const estimatedHeight = menu.type === "node" ? Math.min(hasMultiSelection ? 300 : 480, window.innerHeight - 72) : menu.type === "canvas" ? canvasHeight : 84;
     const agentPanel = document.querySelector<HTMLElement>(".canvas-agent-panel");
     const agentLeft = agentPanel?.getBoundingClientRect().left;
     const rightEdge = typeof agentLeft === "number" && agentLeft > 0 ? Math.min(window.innerWidth - width - 12, agentLeft - width - 8) : window.innerWidth - width - 12;

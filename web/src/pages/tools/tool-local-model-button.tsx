@@ -1,3 +1,4 @@
+import { LocalToolInstall } from "@/components/local-tool-install";
 import { Button, Popover } from "antd";
 import { Cpu } from "lucide-react";
 
@@ -13,6 +14,7 @@ export function ToolLocalModelDetails({ toolId, status }: ModelDetailsProps) {
                 <span data-ready={status[id]}>{status[id] ? "当前可用" : "当前不可用"}</span>}
             </dt>
             <dd>{action}</dd>
+            <dd><LocalToolInstall id={id === "isnet" ? "cutout" : id === "realesrgan" ? "upscale" : id} /></dd>
         </div>)}
     </dl>;
 }

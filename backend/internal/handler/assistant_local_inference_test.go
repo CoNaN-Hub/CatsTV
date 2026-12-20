@@ -20,6 +20,52 @@ import (
 	"infinite-canvas/backend/internal/localcreation"
 )
 
+func TestAssistantLocalInferenceFlushesAnswerBeforeCompletion(t *testing.T) {
+	env := newAssistantTestEnv(t, nil)
+	owner, _ := env.service.LocalWorkspaceOwner()
+	const turnID = "0123456789abcdef"
+	if _, err := env.service.BeginAssistantTurn(owner.ID, env.canvasID, turnID, app.AssistantTurnInput{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"codex", "antigravity"} {
+		t.Run(provider, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router := gin.New()
+			run := func(_ context.Context, req localcreation.Request, _ string) (localcreation.Result, error) {
+				if req.Activity == nil || req.Activity.OnAnswerDelta == nil {
+					t.Fatal("no stream callback")
+				}
+				req.Activity.OnStage("started")
+				if req.Activity.OnPublicUpdate == nil {
+					t.Fatal("missing live update channel")
+				}
+				rec.Flushed = false
+				req.Activity.OnPublicUpdate("核对分镜")
+				if !rec.Flushed {
+					t.Fatal("progress was buffered")
+				}
+				rec.Flushed = false
+				req.Activity.OnAnswerDelta("第一段")
+				if !rec.Flushed || rec.Body.String() != "{\"stage\":\"started\"}\n{\"publicUpdate\":\"核对分镜\"}\n{\"answerDelta\":\"第一段\"}\n" {
+					t.Fatalf("before completion: %s", rec.Body.String())
+				}
+				return localcreation.Result{Text: "第一段，第二段"}, nil
+			}
+			registerAssistantLocalInference(router, env.service, localcreation.NewBrowserBridge(env.service.DataDir()), map[string]localcreation.Executor{provider: run})
+			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/assistant/runtime/local-inference",
+				strings.NewReader(`{"provider":"`+provider+`","prompt":"write","model":"model-a"}`))
+			req.RemoteAddr = "127.0.0.1:12345"
+			req.Header.Set(assistantTurnHeader, turnID)
+			req.Header.Set(assistantHostTokenHeader, assistantTestHostToken)
+			req.Header.Set("Accept", "application/x-ndjson")
+			router.ServeHTTP(rec, req)
+			if rec.Header().Get("Content-Type") != "application/x-ndjson" || !strings.Contains(rec.Body.String(), "第一段，第二段") {
+				t.Fatalf("unexpected final response: %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 	env := newAssistantTestEnv(t, nil)
 	owner, _ := env.service.LocalWorkspaceOwner()
@@ -55,7 +101,7 @@ func TestAssistantLocalInferenceImageIsolation(t *testing.T) {
 		return localcreation.Result{Text: "done"}, nil
 	}
 	router := gin.New()
-	registerAssistantLocalInference(router, env.service, map[string]localcreation.Executor{"codex": run, "antigravity": run})
+	registerAssistantLocalInference(router, env.service, localcreation.NewBrowserBridge(env.service.DataDir()), map[string]localcreation.Executor{"codex": run, "antigravity": run})
 	send := func(provider string, images []string, turn, lease string) int {
 		data, err := json.Marshal(map[string]any{"provider": provider, "prompt": "look", "model": "model-a", "images": images})
 		if err != nil {

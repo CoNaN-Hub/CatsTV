@@ -3,6 +3,7 @@ import { cancelAssistantContinuations, listAssistantContinuations, type Assistan
 import { subscribeGenerationTasks } from "@/services/api/task-center";
 import type { CanvasAssistantController } from "./use-canvas-assistant";
 import { cancelAgentChat } from "@/services/api/agent-assistant";
+import { subscribeNativeImageReceipts } from "./assistant-live-native";
 
 type ContinuationController = Pick<CanvasAssistantController, "historyLoaded" | "streaming" | "sessionBusy" | "sessionId" | "canvasId" | "reloadHistory">;
 
@@ -38,6 +39,12 @@ export function useCanvasAssistantContinuation(assistant: CanvasAssistantControl
     const mounted = useRef(false);
     const activeEnabled = useRef(enabled); activeEnabled.current = enabled;
     const stopped = useRef(false);
+    const refreshReceipts = useCallback(() => { stopped.current = false; setRefresh(value => value + 1); }, []);
+    const sourceTurnId = assistant.turns.at(-1)?.turnId;
+    useEffect(() => {
+        if (!enabled || !assistant.sessionId || !sourceTurnId) return;
+        return subscribeNativeImageReceipts(assistant.canvasId, sourceTurnId, refreshReceipts);
+    }, [enabled, assistant.canvasId, assistant.sessionId, sourceTurnId, refreshReceipts]);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     useEffect(() => { if (enabled && !live.current.historyLoaded) void live.current.reloadHistory(); }, [assistant.canvasId, enabled]);
     useEffect(() => { stopped.current = false; setRows([]); setNotice(""); }, [identity]);
@@ -88,5 +95,6 @@ export function useCanvasAssistantContinuation(assistant: CanvasAssistantControl
             setRows([]); setNotice("已停止自动继续，生成任务可在任务中心查看。");
         } catch { if (active.current === stoppedIdentity && mounted.current) setNotice("停止状态未能确认，请重试停止。"); }
     }, []);
-    return { pending: rows.length > 0, notice: rows.length ? notice || "生成结果就绪后，会继续检查与剪辑。" : notice, stop, refresh: () => { stopped.current = false; setRefresh(value => value + 1); } };
+    const nextStep = rows.every(row => row.reviewOnly) ? "图片回填后，会自动核对画面。" : "生成结果就绪后，会继续检查与剪辑。";
+    return { pending: rows.length > 0, notice: rows.length ? notice || nextStep : notice, stop, refresh: refreshReceipts };
 }

@@ -9,7 +9,7 @@ import { getActiveUserScope } from "@/lib/user-scope";
 import type { CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import type { CanvasStarterMode } from "@/lib/canvas/canvas-starter";
-import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
+import type { CanvasAssistantSession, CanvasConnection, CanvasNativeCreationRun, CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import type { DirectorScene } from "@/types/director";
 import type { TimelineProject } from "@/types/timeline";
 
@@ -46,6 +46,7 @@ export type CanvasProject = {
     summaryOnly?: true;
     summaryNodeCount?: number;
     summaryCover?: { previsKey?: string; shotIds?: string[] };
+    summaryPendingCreations?: Array<Pick<CanvasNativeCreationRun, "id" | "kind" | "provider" | "model" | "modelLabel" | "state" | "startedAt" | "needsConfirmation"> & { nodeId: string }>;
     summaryMediaKeys?: string[];
 };
 

@@ -425,12 +425,10 @@ func ProcessTimelineTranscription(
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "任务缺少有效的资源引用")
 	}
 	baseURL := ""
-	if input.Model == "" {
-		envKey := transcription.BaseURLEnv
-		if input.LocalModel == transcription.LocalModelSmall {
-			envKey = transcription.SmallBaseURLEnv
-		}
-		baseURL = strings.TrimSpace(os.Getenv(envKey))
+	managed := input.Model == "" && input.LocalModel == transcription.LocalModelTurbo
+	if input.Model == "" && !managed {
+		var envKey string
+		baseURL, envKey = transcription.LocalServer(input.LocalModel)
 		if baseURL == "" {
 			return FailTimelineTask(repo, logInfo, task, "转写失败", "未配置所选本地转写服务，请设置 "+envKey)
 		}
@@ -440,6 +438,9 @@ func ProcessTimelineTranscription(
 	}
 	logInfo(task.UserID, task.ID, "时间线转写任务开始", "")
 	executor := newExecutor(task.UserID, baseURL)
+	if managed {
+		executor.Client = &transcription.Client{Managed: true}
+	}
 	if input.Model != "" {
 		if task.Attempts > 1 {
 			return FailTimelineTask(repo, logInfo, task, "转写已中断", "上次云端转写结果未确认，未重复提交。请检查原任务和用量后重新创建转写")

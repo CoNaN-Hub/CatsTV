@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import crypto from 'node:crypto';
-import { mediaToolResult, adaptMediaRequest, mediaCapabilityContext, attachmentContent, trustedMediaSources } from './media-content.mjs';
+import { mediaToolResult, adaptMediaRequest, mediaCapabilityContext, attachmentContent, trustedMediaSources, mediaFacts,
+  nativeMediaParts, needsVegaMediaCompletion, supportsNativeMedia } from './media-content.mjs';
 
 const model = { api: 'openai-completions', modelId: 'gemini-3.8-flash' };
 function part(mimeType = 'audio/wav') {
@@ -66,6 +67,49 @@ test('turn guidance matches the actual native media transport gate', () => {
       expect(mediaToolResult({ result: { content: [part()] } }, 'media.inspect', route).content.length).toBeGreaterThan(1);
     }
   }
+});
+
+test('sharing an API model id never gives a local route native audio, video or a Vega completion fallback', () => {
+  const audio = part();
+  audio.source.canvasId = 'c1';
+  audio.source.nodeId = 'n1';
+  const history = transcript('CATSTV_MEDIA_PART_V1:' + JSON.stringify(audio));
+  for (const modelId of [model.modelId, 'wand-vega-vl-1.0-flash']) {
+    const apiRoute = { ...model, modelId };
+    expect(supportsNativeMedia(apiRoute)).toBe(true);
+    expect(trustedMediaSources(history, apiRoute)).toHaveLength(1);
+    for (const localRuntime of ['codex', 'antigravity', 'gemini-web']) {
+      const route = { ...apiRoute, localRuntime };
+      expect(supportsNativeMedia(route)).toBe(false);
+      expect(needsVegaMediaCompletion(route)).toBe(false);
+      expect(mediaCapabilityContext(route)).not.toContain('video 连续视频');
+      expect(() => mediaToolResult({ result: { content: [audio] } }, 'media.inspect', route)).toThrow('media_input_unsupported');
+      expect(() => nativeMediaParts([{ part: audio }], route)).toThrow('media_input_unsupported');
+      expect(() => trustedMediaSources(history, route)).toThrow('media_source_not_trusted');
+      expect(() => adaptMediaRequest(history, route)).toThrow('media_source_not_trusted');
+    }
+  }
+});
+
+test('text-only routes keep overview facts without sending any image or crediting a visual check', () => {
+  const source = { resourceId: 'resource', version: 'a'.repeat(64), startMs: 0, endMs: 1000 };
+  const frame = { ...part('image/jpeg'), source };
+  const result = { source, durationMs: 1000, hasVideo: true, hasAudio: false, content: [frame] };
+  const codex = { ...model, localRuntime: 'codex' };
+  expect(nativeMediaParts([{ part: frame }], codex)[1].type).toBe('image_url');
+  expect(mediaToolResult({ result }, 'media.inspect', codex).content.at(-1).type).toBe('image');
+  expect(mediaFacts(result, 'media.overview', codex).mode).toBe('frames');
+  const route = { ...model, localRuntime: 'antigravity' };
+  const metadata = mediaToolResult({ result }, 'media.overview', route);
+  expect(metadata.content.map(item => item.type)).toEqual(['text']);
+  expect(metadata.content[0].text).toContain('未核实');
+  expect(metadata.content[0].text).toContain(source.version);
+  expect(metadata.content[0].text).not.toContain(frame.data);
+  expect(mediaFacts(result, 'media.overview', route)).toBeUndefined();
+  expect(mediaFacts({ ...result, content: [] }, 'media.check', route).mode).toBe('check');
+  expect(() => nativeMediaParts([{ part: frame }], route)).toThrow('media_input_unsupported');
+  expect(() => mediaToolResult({ result }, 'media.inspect', route)).toThrow('media_input_unsupported');
+  expect(() => mediaToolResult({ result: { ...result, evidence: ['frames'] } }, 'media.overview', route)).toThrow('media_input_unsupported');
 });
 
 test('Vega Flash receives verified video and audio in the managed channel formats', () => {

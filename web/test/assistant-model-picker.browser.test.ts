@@ -161,6 +161,26 @@ test("assistant selects grouped Codex models, saves supported effort, and exclud
     } finally { await page.close(); }
 }, 30000);
 
+test("cold model discovery keeps the selected local assistant pending until its catalog arrives", async () => {
+    saved.assistantModel = "local-codex::gpt-6.3-astra";
+    saved.channels = [];
+    codexConnected = true;
+    const page = await browser.newPage();
+    let resume!: () => void;
+    const hold = new Promise<void>(resolve => { resume = resolve; });
+    try {
+        await page.route("**/providers/codex", async route => { await hold; await route.continue(); });
+        const reading = page.waitForRequest("**/providers/codex", { timeout: 4000 });
+        await page.goto(server.url.toString());
+        await reading;
+        const picker = page.getByRole("combobox", { name: "助手模型" });
+        expect(await picker.innerText()).toContain("正在读取模型");
+        resume();
+        await picker.filter({ hasText: "gpt-6.3-astra" }).waitFor({ timeout: 4000 });
+        expect(writes).toBe(0);
+    } finally { resume(); await page.close(); }
+}, 12000);
+
 test("local startup ignores the old API placeholder and never polls an unconfigured account", async () => {
     saved.assistantModel = "";
     saved.channels = [createModelChannel({ id: "catstv", pinned: true, name: "CatsTV", baseUrl: "https://beeftv.app" })];

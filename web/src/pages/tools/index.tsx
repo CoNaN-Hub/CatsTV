@@ -63,20 +63,22 @@ const runtimeSetting = import.meta.env.VITE_ATELIER_RUNTIME_URL as string | unde
 const enabledOriginal = new Set((import.meta.env.VITE_ATELIER_ENABLED_TOOLS as string | undefined)?.split(",").filter(Boolean));
 const NativeTool = lazy(async () => ({ default: (await import("./atelier-native")).AtelierNativeTool }));
 const isNativeTool = (id: string | undefined): id is AtelierNativeToolId =>
-    id === "psd-ui" || id === "sketch-ui-psd" || id === "see-through" || id === "psd-workbench";
+    id === "psd-ui" || id === "sketch-ui-psd" || id === "see-through" || id === "psd-workbench" || id === "layers";
 
 function ToolsWorkspace({ launch, initialTool }: { launch: ToolsLaunch | null; initialTool?: string }) {
     const source = launch?.source;
     const origin = launch?.originCanvasId;
     const runtime = atelierRuntimeUrl(runtimeSetting, window.location.origin);
-    const originalAvailable = (entry: AtelierTool) => isNativeTool(entry.id) || Boolean(runtime && (enabledOriginal.has("all") || enabledOriginal.has(entry.id)));
+    const runtimeEnabled = (id: string) => runtime && (enabledOriginal.has("all") || enabledOriginal.has(id));
+    const originalAvailable = (entry: AtelierTool) => isNativeTool(entry.id) || runtimeEnabled(entry.id);
     const [activeTool, setActiveTool] = useState(initialTool);
     const [category, setCategory] = useState("all");
     const [query, setQuery] = useState("");
     const tool = tools.find((item) => item.id === activeTool);
     const originalTool = originalEntries.find((item) => originalId(item.id) === activeTool && originalAvailable(item));
     const originalSource = source && (originalTool?.kinds as readonly ToolSource["kind"][] | undefined)?.includes(source.kind) ? source : undefined;
-    if (originalTool && isNativeTool(originalTool.id)) return <WorkspacePage className="tools-page tools-detail">
+    const useOriginalLayers = originalTool?.id === "layers" && runtimeEnabled("layers");
+    if (originalTool && isNativeTool(originalTool.id) && !useOriginalLayers) return <WorkspacePage className="tools-page tools-detail">
         <Suspense fallback={<p role="status">正在打开工作台…</p>}>
             <NativeTool title={originalTool.title} key={originalTool.id} toolId={originalTool.id} projectId={origin} initialSource={originalSource} onBack={() => setActiveTool(undefined)} />
         </Suspense>
@@ -125,6 +127,6 @@ export default function ToolsPage() {
         return <ToolsWorkspace key={location.key} launch={launch} initialTool={initialTool || undefined} />;
     }
     return <Suspense fallback={<main aria-busy="true" className="app-user-content h-full"><ToolboxNavigation /></main>}>
-        <ToolboxCatalog />
+        <ToolboxCatalog key={params.get("delivery")} />
     </Suspense>;
 }

@@ -78,7 +78,7 @@ describe("formatInlineCostEstimate", () => {
         });
     });
 
-    test("按量结算保留服务端标签，自带 Key 与暂无价格保持静默", () => {
+    test("按量结算保留服务端标签，无渠道价格则明示无法估算", () => {
         expect(
             formatInlineCostEstimate({
                 amount: null,
@@ -111,7 +111,7 @@ describe("formatInlineCostEstimate", () => {
                 basis: "自带 Key 的渠道暂无价格，按该渠道实际计费",
                 text: "自带 Key 的渠道暂无价格，按该渠道实际计费",
             }),
-        ).toBeNull();
+        ).toMatchObject({ label: "无法估算" });
 
         expect(
             formatInlineCostEstimate({
@@ -119,7 +119,7 @@ describe("formatInlineCostEstimate", () => {
                 basis: "台词为空，暂无价格",
                 text: "台词为空，暂无价格",
             }),
-        ).toBeNull();
+        ).toMatchObject({ label: "无法估算" });
     });
 });
 
@@ -249,6 +249,6 @@ describe("generation cost targets", () => {
         const fallback = await estimateBatchCostSummaryText(targets.slice(0, 2), undefined, async () => {
             throw new Error("boom");
         });
-        expect(fallback).toBe("预计费用：暂时算不出，按所选渠道实际计费");
+        expect(fallback).toBe("费用无法估算，按所选渠道实际计费。");
     });
 });

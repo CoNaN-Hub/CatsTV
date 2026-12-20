@@ -471,7 +471,7 @@ test('真实宿主：旧会话交接首轮断线，重启后重发原请求复�
 test('真实宿主：本机媒体偏好只为当轮模型提供类型，历史保留原文和确认参数', async () => {
   const canvasId = 'native-media';
   const image = { model: 'local-codex::private-model', size: 'private-size', resolution: 'private-res', thinking: 'private-level' };
-  const audio = { model: 'local-libtv::private-audio', voice: 'private-voice' };
+  const audio = { model: 'local-libtv::private-audio', voice: 'private-voice', modelParams: { speed: '1.2', expression: 'private-expression' } };
   const video = { model: 'local-google-flow::private-video', durationSeconds: 7 };
   await withHost(async ({ api, getModelPayloads, restart, waitFor }) => {
     const { sessionId } = (await api('/sessions', { canvasId })).payload;
@@ -543,33 +543,52 @@ test('真实宿主：Codex 接收经素材检查获得的图片，图片数据�
   });
 }, 30000);
 
-test('真实宿主：Codex 活动同步到当前回合，处理耗时在重开历史后保留', async () => {
+for (const provider of ['codex', 'antigravity']) test(`真实宿主：${provider} 的正文先于最终结果可见，处理耗时在重开历史后保留`, async () => {
+  const output = Promise.withResolvers();
   const finish = Promise.withResolvers();
-  const canvasId = 'codex-activity';
+  const canvasId = `${provider}-activity`;
   await withHost(async ({ api, waitFor, restart }) => {
     const { sessionId } = (await api('/sessions', { canvasId })).payload;
     const chat = api('/chat', { canvasId, sessionId, agentMode: 'super', message: '写一句话', turnId: 'codexprogress1', revisionBefore: 1 });
     try {
       await waitFor(async () => (await api(`/history?canvasId=${canvasId}`)).payload.active?.lifecycle?.stage === 'reasoning', 5000);
-    } finally { finish.resolve(); }
+      const active = (await api(`/history?canvasId=${canvasId}`)).payload.active;
+      expect(active.progress.steps.map(step => step.stage)).toEqual(['started', 'reasoning']);
+      expect(active.progress.updatedAt).toBeGreaterThanOrEqual(Date.parse(active.createdAt));
+      expect(active.progress.note).toBe(provider === 'codex' ? '我先核对镜头时长。' : undefined);
+      expect(active.streamed || '').toBe('');
+      expect(JSON.stringify(active)).not.toContain(THINKING_SIGNATURE);
+      output.resolve();
+      await waitFor(async () => (await api(`/history?canvasId=${canvasId}`)).payload.active?.streamed === '风吹过', 5000);
+    } finally { output.resolve(); finish.resolve(); }
     const records = (await chat).text.trim().split('\n').map(line => JSON.parse(line));
+    expect(records.some(line => line.type === 'text_snapshot' && line.text === '风吹过')).toBe(true);
     expect(records.filter(line => line.phase === 'model').map(line => line.stage)).toEqual(['started', 'reasoning', 'output']);
     expect(JSON.stringify(records)).not.toContain(THINKING_SIGNATURE);
     const end = records.find(line => line.type === 'turn_end');
     expect(end.reply).toBe('风吹过树梢。');
     expect(end.metrics.totalMs).toBeGreaterThan(0);
     expect(end.metrics.modelStages.map(item => item.stage)).toEqual(['started', 'reasoning', 'output']);
+    expect(records.some(event => event.type === 'progress' && event.progress.note === '我先核对镜头时长。')).toBe(provider === 'codex');
+    expect(end.metrics.activitySteps.map(step => step.stage)).toEqual(['started', 'reasoning', 'output']);
+    expect(JSON.stringify(end)).not.toContain('我先核对镜头时长。');
     await restart();
     const history = (await api(`/history?canvasId=${canvasId}`)).payload;
     expect(history.turns.at(-1).metrics).toEqual(end.metrics);
-  }, { CATSTV_AGENT_LOCAL_RUNTIME: 'codex', CATSTV_AGENT_BASE_URL: 'https://catstv-local-model.invalid/v1' }, {
+    expect(history.turns.at(-1).reply).toBe('风吹过树梢。');
+  }, { CATSTV_AGENT_LOCAL_RUNTIME: provider, CATSTV_AGENT_BASE_URL: 'https://catstv-local-model.invalid/v1' }, {
     canvasId,
     async localInference(req, res) {
       req.resume();
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       res.write(`{"stage":"started"}\n{"stage":"reasoning","private":"${THINKING_SIGNATURE}"}\n`);
+      res.write('{"publicUpdate":"我先核对镜头时长。"}\n');
+      res.write(JSON.stringify({ publicUpdate: '{"arguments":"'+THINKING_SIGNATURE+'"}' })+'\n');
+      res.write('{"stage":"pulse"}\n');
+      await output.promise;
+      res.write('{"stage":"output"}\n{"answerDelta":"风"}\n{"answerDelta":"吹过"}\n');
       await finish.promise;
-      res.end('{"stage":"output"}\n{"code":0,"data":{"text":"风吹过树梢。"}}\n');
+      res.end('{"answerDelta":"树"}\n{"code":0,"data":{"text":"风吹过树梢。"}}\n');
     },
   });
 }, 30000);

@@ -188,7 +188,7 @@ test("Flow reports an unaccepted image submission without clicking again or clea
     } finally { await browser.close(); }
 }, 15000);
 
-test("Gemini opens a fresh conversation for new media and preserves the saved route for recovery", async () => {
+test("Gemini reuses one project conversation across media and text, and recovery requires its own receipt", async () => {
     const saved = { tabId: 17, url: "https://gemini.google.com/app/previous-conversation" };
     const opened: string[] = [];
     const tabs = {
@@ -201,14 +201,16 @@ test("Gemini opens a fresh conversation for new media and preserves the saved ro
             return { id: opened.length, url };
         },
     };
-    const open = (request: object) => openCreationTab(tabs, {
-        channel: "gemini-web", task: { request }, saved, managed: saved,
+    const open = (request: object, route?: typeof saved) => openCreationTab(tabs, {
+        channel: "gemini-web", task: { request }, route,
         ready: async () => true, createProject: async () => "unsupported",
     });
     expect((await open({ kind: "image" })).binding?.url).toBe("https://gemini.google.com/app");
-    expect((await open({ kind: "video" })).binding?.url).toBe("https://gemini.google.com/app");
-    expect((await open({ kind: "video", existingMedia: true })).binding?.url).toBe(saved.url);
-    expect((await open({ kind: "text" })).binding?.url).toBe(saved.url);
+    expect((await open({ kind: "image" }, saved)).binding?.url).toBe(saved.url);
+    expect((await open({ kind: "video" }, saved)).binding?.url).toBe(saved.url);
+    expect((await open({ kind: "video", existingMedia: true })).outcome).toBe("existing_missing");
+    expect((await open({ kind: "video", existingMedia: true }, saved)).binding?.url).toBe(saved.url);
+    expect((await open({ kind: "text" }, saved)).binding?.url).toBe(saved.url);
 });
 
 test("Gemini sends the Flow template with the selected image and verifies a Flow project result", async () => {
@@ -550,13 +552,129 @@ test("a fresh Flow request opens the dashboard and creates a project without tou
         expect(opened).toEqual(["https://flow.google.com/"]);
         expect(fresh.binding).toEqual({ tabId, url: "https://flow.google.com/project/new-catstv" });
 
-        const reused = await openCreationTab(tabs, { ...hooks, task: { request: {} }, managed: fresh.binding });
+        const reused = await openCreationTab(tabs, { ...hooks, task: { request: {} }, route: fresh.binding });
         expect(reused.binding).toEqual(fresh.binding);
         expect(opened).toHaveLength(1);
 
         const retrieve = await openCreationTab(tabs, { ...hooks, task: { request: { existingVideo: true } },
-            saved: { tabId: 3, url: "https://flow.google.com/project/historical-project" }, managed: fresh.binding });
+            route: { tabId: 3, url: "https://flow.google.com/project/historical-project" } });
         expect(opened.at(-1)).toBe("https://flow.google.com/project/historical-project");
         expect(retrieve.binding?.url).toBe(opened.at(-1));
     } finally { await browser.close(); }
 }, 20_000);
+
+test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量，草稿或缺图时不提交", async () => {
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((p): p is string => Boolean(p && existsSync(p)));
+    const browser = await chromium.launch({headless:true,executablePath});
+    const page = await browser.newPage();
+    const ref = {name:"source.png",mime:"image/png",data:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR3gAAAAASUVORK5CYII="};
+    const job = {kind:"image",model:"🍌 Nano Banana 3",prompt:"Make the grass bend slightly",ratio:"16:9",referenceResourceId:"owned",reference:ref};
+    const send = (action:string) => page.evaluate(({fn,action,job}) => new Function("return ("+fn+")")()(action,job),{fn:flowPage.toString(),action,job});
+    try {
+        await page.setContent(`<!doctype html>
+        <button id="panel" aria-label="智能体设置"></button>
+        <button id="close" aria-label="关闭"><mat-icon>right_panel_close</mat-icon></button>
+        <button hidden id="agent" aria-label="Flow 智能体" aria-pressed="true"></button>
+        <flow-base-prompt-box>
+            <div contenteditable="true" role="textbox" style="min-height:2em">用户草稿</div>
+            <button id="settings" aria-label="设置触发器" hidden>图片 · x2</button>
+            <button id="submit" aria-label="开始生成">开始生成</button>
+        </flow-base-prompt-box>
+        <div id="controls" hidden>
+            <button role="radio" aria-checked="true">图片</button>
+            <button aria-label="选择模型系列">🍌 Nano Banana 3</button>
+            <button aria-label="宽高比：3:4" id="aspect">3:4</button>
+            <button role="menuitemradio" id="wide" hidden>16:9 宽屏</button>
+            <button role="radio" aria-checked="true" id="two">x2</button>
+            <button role="radio" aria-checked="false" id="one">x1</button>
+        </div>
+        <flow-ingredient-chip><flow-image-ingredient-chip><img src="data:image/png;base64,${ref.data}"></flow-image-ingredient-chip></flow-ingredient-chip>
+        <script>
+            const el = id=>document.getElementById(id);
+            const input = document.querySelector("[role=textbox]");
+            const box = document.querySelector("flow-base-prompt-box");
+            el("close").onclick=()=>{el("close").hidden=el("panel").hidden=true; el("agent").hidden=false;};
+            el("agent").onclick=()=>{el("settings").hidden=false; el("agent").hidden=true;};
+            el("settings").onclick=()=>{el("controls").hidden=!el("controls").hidden;};
+            el("aspect").onclick=()=>{el("wide").hidden=false;};
+            el("wide").onclick=()=>{
+                el("wide").hidden=true;
+                el("aspect").textContent="16:9";
+                el("aspect").setAttribute("aria-label","宽高比：16:9");
+            };
+            el("one").onclick=()=>{el("two").setAttribute("aria-checked","false");el("one").setAttribute("aria-checked","true");};
+            input.onpaste=e=>{
+                const file=e.clipboardData.files[0];
+                if(!file || document.body.dataset.accept!=="yes") return;
+                e.preventDefault();
+                const chip=document.querySelector("flow-ingredient-chip").cloneNode(true);
+                chip.querySelector("img").src=URL.createObjectURL(file);
+                setTimeout(()=>box.append(chip),180);
+            };
+            el("submit").onclick=()=>{
+                document.body.dataset.receipt = [input.textContent,box.querySelectorAll("flow-ingredient-chip").length,
+                    el("aspect").textContent,el("one").getAttribute("aria-checked")].join("|");
+                input.textContent="";
+            };
+        </script>`);
+        expect(await send("prepare")).toEqual({outcome:"controls"});
+        expect(await page.getByRole("textbox").innerText()).toBe("用户草稿");
+        await page.getByRole("textbox").fill("");
+        expect(await send("prepare")).toEqual({previous:[]});
+        expect(await send("submit")).toEqual({outcome:"reference_upload"});
+        expect(await page.locator("body").getAttribute("data-receipt")).toBeNull();
+        await page.evaluate(()=>document.body.dataset.accept="yes");
+        expect(await send("submit")).toEqual({submitted:true});
+        expect(await page.locator("body").getAttribute("data-receipt")).toBe(job.prompt+"|1|16:9|true");
+        expect(await send("submit")).toEqual({outcome:"controls"});
+    } finally { await browser.close(); }
+},16000);
+
+test("project receipts select the original Gemini turn and Flow result even with identical prompts", async () => {
+    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    const browser = await chromium.launch({ headless: true, executablePath });
+    try {
+        const page = await browser.newPage();
+        await page.route("https://gemini.google.com/**", route => route.fulfill({
+            contentType: "text/html",
+            body: `<div class="ql-editor" contenteditable="true" style="min-height:2em"></div>
+                <div class="conversation-container" id="saved-turn"><user-query><img class="gem-attachment-style-img"><p class="query-text-line">Repeat</p></user-query>
+                <model-response><div class="markdown">Original</div></model-response></div>
+                <div class="conversation-container" id="second-turn"><user-query><p class="query-text-line">Repeat</p></user-query>
+                <model-response><div class="markdown">Newer</div></model-response></div>`,
+        }));
+        await page.goto("https://gemini.google.com/app/test");
+        const run = (fn: Function, action: string, request: object, previous: string[] = []) => page.evaluate(
+            args => new Function("return (" + args.fn + ")")()(args.action, args.request, args.previous),
+            { fn: fn.toString(), action, request, previous });
+        const task = { project: true, kind: "text", prompt: "Repeat", previousQueries: 0, turnId: "saved-turn", existingMedia: true };
+        expect(await run(geminiPage, "health", task)).toBe(true);
+        const opening = { project: true, kind: "text", opening: true, model: "gemini-web-auto" };
+        expect(await run(geminiPage, "health", opening)).toBe(false);
+        await page.locator("body").evaluate(body => body.insertAdjacentHTML("beforeend",
+            '<button aria-label="打开模式选择器，当前模式为“自动”">自动</button>'));
+        expect(await run(geminiPage, "health", opening)).toBe(true);
+        expect(await run(geminiPage, "prepare", { kind: "text" })).toMatchObject({ previousQueries: 2 });
+        expect(await run(geminiPage, "observe", task)).toEqual({ text: "Original" });
+        expect(await run(geminiPage, "observe", { ...task, previousQueries: 1 })).toEqual({ outcome: "existing_missing" });
+        expect(await run(geminiPage, "submit", { ...task, existingMedia: false, expectedURL: "https://gemini.google.com/app/other" })).toEqual({ outcome: "controls" });
+        await page.locator(".conversation-container").evaluateAll(elements => elements.forEach(item => item.remove()));
+        expect(await run(geminiPage, "health", task)).toBe(false);
+
+        const batch = (id: string) => `<section><flow-batch-info><flow-expandable-prompt>Repeat</flow-expandable-prompt></flow-batch-info>
+            <flow-grid-tile-container aria-label="${id}"><flow-image-tile><img data-media-id="${id}" src="/${id}.png"></flow-image-tile></flow-grid-tile-container></section>`;
+        await page.route("https://flow.google.com/**", route => route.fulfill({
+            contentType: "text/html", body: batch("result1") + batch("result2"),
+        }));
+        await page.goto("https://flow.google.com/project/test");
+        const flow = { kind: "image", prompt: "Repeat" };
+        const receipt = await run(flowPage, "identity", flow, ["image:result1"]);
+        expect(receipt).toMatchObject({ matched: true, mediaId: "result2" });
+        expect(await run(flowPage, "identity", flow)).toEqual({});
+        expect(await run(flowPage, "identity", { ...flow, expectedFlow: receipt.resultId })).toEqual(receipt);
+        await page.locator('[data-media-id="result2"]').evaluate(img => img.setAttribute("data-media-id", "different"));
+        expect(await run(flowPage, "identity", { ...flow, expectedFlow: receipt.resultId })).toEqual({});
+    } finally {
+        await browser.close();
+    }
+}, 20000);

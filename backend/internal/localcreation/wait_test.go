@@ -29,7 +29,7 @@ func TestLocalWaitPolicyAndStop(t *testing.T) {
 		return Result{}, ctx.Err()
 	}})
 	const id = "bc612ee87db964809a4b1d"
-	if _, err := jobs.Submit("owner", "canvas", id, "gemini-web", Request{Kind: "video", Prompt: "test"}); err != nil {
+	if _, err := jobs.Submit("owner", "canvas", id, "gemini-web", Request{BrowserScope: testBrowserScope, Kind: "video", Prompt: "test"}); err != nil {
 		t.Fatal(err)
 	}
 	if <-started {

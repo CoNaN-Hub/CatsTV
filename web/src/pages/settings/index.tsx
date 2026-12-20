@@ -10,7 +10,7 @@ import { channelValidationError, isChannelReady } from "./channel-settings-pane"
 import { isModelCatalogKeyPreset } from "./settings-model-catalog-config";
 
 const AccountSettingsModal = lazy(() => import("@/components/account-settings/account-settings-modal").then(({ AccountSettingsModal }) => ({ default: AccountSettingsModal })));
-const configSections = ["general", "channels", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "soundEffect", "speech", "canvas-features", "network"] as const;
+const configSections = ["general", "connections", "channels", "cli", "models", "prompts", "storage", "diagnostics", "text", "image", "video", "3d", "music", "soundEffect", "speech", "canvas-features", "network"] as const;
 type ConfigSectionKey = typeof configSections[number];
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {

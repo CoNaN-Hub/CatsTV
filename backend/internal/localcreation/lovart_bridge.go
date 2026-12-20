@@ -50,21 +50,44 @@ func openLovartBridge(ctx context.Context) (*mediaMCPSession, mediaMCPStatus, er
 		return nil, empty, errors.New("无法启动本机 Codex 的 Lovart 连接，请检查 Codex 版本")
 	}
 	b.thread = thread.Thread.ID
-	var list struct {
-		Data []struct {
-			Name, HTTPUrl string
-			Tools         map[string]mediaMCPTool
-		}
+	tools, err := b.awaitTools(ctx)
+	if err != nil {
+		b.close()
+		return nil, empty, err
 	}
-	if proc.call(ctx, "mcpServerStatus/list", map[string]any{"threadId": b.thread, "serverName": "lovart"}, &list) == nil {
+	return &mediaMCPSession{bridge: b, label: "Lovart"}, mediaMCPStatus{Tools: tools}, nil
+}
+
+// thread/start can complete while the MCP connection is still initializing.
+// Only repeat read-only discovery on this thread, never a generation call.
+func (b *lovartBridge) awaitTools(ctx context.Context) (map[string]mediaMCPTool, error) {
+	params := map[string]any{"threadId": b.thread, "serverName": "lovart"}
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 && !retryDiscovery(ctx) {
+			break
+		}
+		var list struct {
+			Data []struct {
+				Name, HTTPUrl string
+				Tools         map[string]mediaMCPTool
+			}
+		}
+		if b.proc.call(ctx, "mcpServerStatus/list", params, &list) != nil {
+			break
+		}
 		for _, item := range list.Data {
-			if item.Name == "lovart" && item.HTTPUrl == lovartOAuth.resource && len(item.Tools) > 0 {
-				return &mediaMCPSession{bridge: b, label: "Lovart"}, mediaMCPStatus{Tools: item.Tools}, nil
+			if item.Name != "lovart" {
+				continue
+			}
+			if item.HTTPUrl != lovartOAuth.resource {
+				return nil, errors.New("请检查本机 Codex 的 Lovart MCP 官方地址")
+			}
+			if len(item.Tools) > 0 {
+				return item.Tools, nil
 			}
 		}
 	}
-	b.close()
-	return nil, empty, errors.New("未能读取 Codex 的 Lovart 工具，请检查本机 Codex 中的 Lovart 登录与网络后刷新")
+	return nil, errors.New("未能读取 Codex 的 Lovart 工具，请检查本机 Codex 中的 Lovart 登录与网络后刷新")
 }
 
 // A single stdio stream carries both catalog requests. Never replay a submission.

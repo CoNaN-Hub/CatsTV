@@ -1,9 +1,10 @@
-import { useToolModels } from "../atelier-ai/tool-channels";
+import { rankVisualModels } from "@/services/tool-generation/visual-routing";
+import { useToolModels } from "@/services/tool-generation/tool-channels";
 import { Button } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useEffectiveToolConfig } from "../atelier-ai/model-policy";
-import { atelierModelOptions } from "../atelier-ai/bridge";
+import { useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
+import { atelierModelOptions } from "@/services/tool-generation/bridge";
 import { getAtelierInputFile } from "../atelier/transfer";
 import type { ToolSource } from "../tools-ai-contract";
 
@@ -12,9 +13,11 @@ export function useLayeredModel(mode: "text" | "image", withReference: boolean) 
     const [selected, setSelected] = useState("");
     const channels = useToolModels(mode, withReference ? 1 : 0);
     const apiModels = useMemo(() => atelierModelOptions(config, mode).filter(item =>
-        !withReference || item.supportsImageReference !== false), [config, mode, withReference]);
-    const models = [...apiModels, ...channels.models];
-    const model = models.find((item) => item.id === selected) ?? models.find((item) => item.preferred) ?? models[0];
+        !withReference || item.supportsImageReference === true), [config, mode, withReference]);
+    const all = [...apiModels, ...channels.models];
+    const models = mode === "image" ? rankVisualModels(all, "redraw", withReference ? 1 : 0) : all;
+    const model = selected ? models.find(item => item.id === selected) : channels.loading ? undefined :
+        (mode === "text" ? models.find(item => item.preferred) : undefined) ?? models[0];
     const label = mode === "text" ? (withReference ? "识图规划" : "规划") : (withReference ? "改图" : "绘制");
     return {
         model,
@@ -23,7 +26,7 @@ export function useLayeredModel(mode: "text" | "image", withReference: boolean) 
             options: models.map((item) => ({ value: item.id, label: item.label })),
             onChange: setSelected,
             loading: channels.loading && !model,
-            placeholder: channels.loading ? "正在检测模型…" : `暂无可用的${label}模型`,
+            placeholder: selected && !model && !channels.loading ? "原模型不可用，请重新选择" : channels.loading ? "正在检测模型…" : `暂无可用的${label}模型`,
         },
     };
 }

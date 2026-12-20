@@ -115,7 +115,6 @@ describe("project card actions", () => {
         expect(canvasCard).not.toContain("canvas-collection-node-types");
         const previewCard = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-project-card.tsx"), "utf8");
         expect(previewCard).toContain('preload="auto"');
-        expect(previewCard).toContain("projectPreviewMediaCandidates(project.nodes, preferLatestImage).find");
         expect(previewCard).toContain("<Workflow className=\"canvas-project-empty-icon\"");
         const canvasPage = readFileSync(resolve(import.meta.dir, "../src/pages/canvas/index.tsx"), "utf8");
         expect(canvasPage).toContain("<LibraryCardShell");

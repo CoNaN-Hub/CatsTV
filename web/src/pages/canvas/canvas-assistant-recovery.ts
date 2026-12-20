@@ -30,6 +30,7 @@ export type PendingAssistantRecovery = {
 };
 
 export type AssistantTurnStatus = {
+    dispatch?: import("./assistant-live-native").LiveNativeDispatch;
     activity?: AssistantActivity;
     undoing?: boolean;
     undone?: boolean;
@@ -176,9 +177,11 @@ export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory
     run.pendingAttachments = active.attachments || [];
     run.pendingSkills = active.skills || [];
     run.pendingPermissionMode = assistantPermissionMode(active.permissionMode);
-    if (!run.controller && typeof active.streamed === "string") run.streamed = active.streamed;
-    if (!run.controller && Array.isArray(active.reasoning)) run.reasoning = active.reasoning;
-    if (!run.controller) recoverActivity(run, active, run.recovery?.turnId === active.turnId);
+    if (!run.controller) {
+        recoverActivity(run, active, run.recovery?.turnId === active.turnId);
+        if (typeof active.streamed === "string") run.streamed = active.streamed;
+        if (Array.isArray(active.reasoning)) run.reasoning = active.reasoning;
+    }
     run.supplements = active.supplementInputs?.length ? active.supplementInputs.map(input => ({ text: input.message, attachments: input.attachments, skills: input.skills, status: "accepted" })) : (active.supplements || []).map(text => ({ text, status: "accepted" }));
     run.recovery = { sessionId: nextSession, agentMode: active.agentMode, goalAdjustmentId: active.goalAdjustmentId,
         turnId: active.turnId, knownTurnIds: history.turns.map(turn => turn.turnId), text: active.userText, selectedNodeIds: active.selectedNodeIds || [] };
@@ -234,6 +237,8 @@ export function settledAssistantTurn(end: AgentTurnEnd, turnId: string, run: Can
         agentMode: end.agentMode ?? run.pendingAgentMode,
         metrics: end.metrics ?? (run.activity ? { firstTokenMs: null, totalMs: Math.max(0, Date.now() - run.activity.startedAt) } : undefined),
         nativeMedia: end.nativeMedia,
+        creativeReview: end.creativeReview,
+        nativeImageReview: end.nativeImageReview,
         nodeHandoff: end.nodeHandoff ?? run.lastSent?.nodeHandoff,
         goalProjectId: end.goalProjectId,
         goalAdjustmentId: end.goalAdjustmentId ?? run.lastSent?.goalAdjustmentId,

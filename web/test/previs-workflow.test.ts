@@ -181,7 +181,7 @@ test("本地草稿基于当前镜头、跨镜动作与真实引用生成，整�
 });
 
 test("预演跟随已选本机助手，只有能接收实际画面的渠道能复核，保留 API 选择", async () => {
-    const { channelOptions } = await import("@/pages/tools/atelier-ai/tool-channels");
+    const { channelOptions } = await import("@/services/tool-generation/tool-channels");
     const status = { available: true, connected: true, detail: "", models: ["demo"] };
     const local = [
         ...channelOptions("antigravity", "text", status),

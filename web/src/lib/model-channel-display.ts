@@ -25,7 +25,7 @@ export const modelChannelGroups = [
 export type ModelChannelGroup = typeof modelChannelGroups[number]["id"];
 
 export const nativeModelChannelGroups = {
-    dreamina: "official", codex: "official", antigravity: "official", "gemini-web": "official", "google-flow": "official",
+    dreamina: "official", pippit: "official", codex: "official", antigravity: "official", "gemini-web": "official", "google-flow": "official",
     lovart: "platform", libtv: "platform",
 } as const satisfies Record<LocalCreationProvider, ModelChannelGroup>;
 

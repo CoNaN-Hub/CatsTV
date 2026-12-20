@@ -200,8 +200,8 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
               preferReferenceMode: false,
           };
     const hasVisualOrVideoReference = activeReferences.some((item) => item.kind === "image" || item.kind === "character" || item.kind === "video");
-    const videoModeState = useMemo(() => {
-        if (mode !== "video" || simpleMode || !hasVisualOrVideoReference || ["extend", "inpaint"].includes(effectiveVideoOperation || "")) return undefined;
+    const apiVideoMode = useMemo(() => {
+        if (mode !== "video" || !config.model || simpleMode || !hasVisualOrVideoReference || ["extend", "inpaint"].includes(effectiveVideoOperation || "")) return undefined;
         return resolveVideoReferenceModeState({
             metadata: node.metadata,
             preferredMode: effectiveVideoOperation === "reference_to_video" ? "all" : undefined,
@@ -212,7 +212,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             preferReferenceMode,
             prompt,
         });
-    }, [effectiveVideoOperation, endFrameSupported, hasVisualOrVideoReference, maxFrameAudios, mode, node.metadata, preferReferenceMode, prompt, referenceVideoSupported, resolvedMentionReferences, simpleMode]);
+    }, [config.model, effectiveVideoOperation, endFrameSupported, hasVisualOrVideoReference, maxFrameAudios, mode, node.metadata, preferReferenceMode, prompt, referenceVideoSupported, resolvedMentionReferences, simpleMode]);
     const videoReferenceInputs = useMemo(() => activeReferences.flatMap((reference) => reference.kind === "skill" ? [] : [{ nodeId: reference.nodeId, type: reference.kind, title: reference.title }]), [activeReferences]);
     const selectedVideoFrames = [node.metadata?.videoStartFrameNodeId, node.metadata?.videoEndFrameNodeId, node.metadata?.videoMiddleFrameNodeId];
     const hasReferenceOrder = referenceOrderSupported && videoReferenceInputs.some((input) => ["image", "character", "video", "audio"].includes(input.type) && !selectedVideoFrames.includes(input.nodeId));
@@ -327,19 +327,23 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const referenceImage = (mode === "image" || mode === "video") && mediaReferences.length === 1 && mediaReferences[0].kind === "image"
         ? referenceNodes.find(item => item.id === mediaReferences[0].nodeId) : undefined;
     const firstFrameSource = referenceImage?.metadata?.externalCreation;
-    const firstFrameResource = resourceIdFromStorageKey(referenceImage?.metadata?.storageKey);
+    const imageResource = resourceIdFromStorageKey(referenceImage?.metadata?.storageKey);
     const validReferences = texts.every(Boolean) && !referenceCheck.issues.length && !skillReferences.some(item => item.active);
     const [first, ...otherFrames] = selectedVideoFrames;
-    const firstFrame = validReferences && firstFrameSource?.provider === "lovart" && firstFrameSource.runId && firstFrameResource &&
+    const firstFrame = validReferences && firstFrameSource?.provider === "lovart" && firstFrameSource.runId && imageResource &&
         (!first || first === referenceImage?.id) && !otherFrames.some(Boolean)
-        ? { jobId: firstFrameSource.runId, resourceId: firstFrameResource } : undefined;
+        ? { jobId: firstFrameSource.runId, resourceId: imageResource } : undefined;
     const native = useCanvasNativeNodeControls({
-        node, kind: mode, prompt: nativePrompt, busy: isRunning, generation: nativeGeneration, canvasId: projectId,
-        linkedImageId: validReferences && firstFrameResource && mode === "image" ? referenceImage?.id : undefined,
+        node, kind: mode, prompt: nativePrompt, editorPrompt: prompt, onPromptChange: updatePrompt,
+        busy: isRunning, generation: nativeGeneration, canvasId: projectId,
+        linkedResourceId: validReferences ? imageResource : undefined,
+        linkedImageId: validReferences && imageResource && mode === "image" ? referenceImage?.id : undefined,
         blocked: Boolean(mediaReferences.length || !validReferences || selectedVideoFrames.some(Boolean)),
         firstFrame, onConfigChange, onOpenProviderSettings,
     });
     const useNativeGeneration = Boolean(native.action);
+    // Frame controls belong to the API route. A native submission chooses its own image role.
+    const videoModeState = useNativeGeneration ? undefined : apiVideoMode;
     const submit = () => {
         if (native.action) return native.action.overrideSubmit ? false : native.action.submit();
         const text = prompt.trim();
@@ -451,6 +455,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             prompt={prompt}
             theme={theme}
             videoModeState={videoModeState}
+            linkedImageRole={native.action?.linkedImageRole}
             resolvedMentionReferences={resolvedMentionReferences}
             referenceCheck={referenceCheck}
             expandedPromptOpen={expandedPromptOpen}
@@ -507,6 +512,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                 className={`canvas-node-composer canvas-node-generation-composer canvas-node-composer--compact canvas-node-composer-type${inline ? " canvas-node-composer--in-card" : ""}`}
                 data-canvas-node-inline-editor={inline ? "prompt" : undefined}
                 data-canvas-inline-mode={inline ? mode : undefined}
+                data-canvas-wheel-scroll={inline && useNativeGeneration || undefined}
                 data-canvas-keyboard-scope={inline || undefined}
                 style={inline ? composerTokens : composerSurfaceStyle}
                 onMouseDown={(event) => event.stopPropagation()}
@@ -520,7 +526,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     onClose?.();
                 } : undefined}
             >
-                {!inline && !useNativeGeneration && videoReferenceSwitch}
+                {!inline && videoReferenceSwitch}
                 {inline && showSettings && <ResultSettings node={node} close={()=>setShowSettings(false)}
                     recall={patch=>{onConfigChange(node.id,patch);setPrompt(patch.composerContent ?? "");}} />}
                 {inline && (node.metadata?.storageKey || node.metadata?.content) && <div className="flex items-center gap-2 px-2">
@@ -533,7 +539,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                         onClick={() => navigator.clipboard.writeText(prompt).catch(() => Modal.error({ title: "复制失败" }))}><Copy size={15}/></button>
                 </div>}
                 {renderPromptEditor(false, inline)}
-                {inline && !useNativeGeneration && videoReferenceSwitch}
+                {inline && videoReferenceSwitch}
 
                 {/* B区 参数区（对应 #98 决策2：默认折叠，手风琴展开）*/}
                 {hasVideoPromptTools && !useNativeGeneration ? (

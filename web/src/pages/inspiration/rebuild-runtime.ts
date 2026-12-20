@@ -1,6 +1,6 @@
 import { useLocalCreationStatus } from "@/hooks/use-local-creation-status";
 import { localCreationChannelId, localCreationModelLabel } from "@/lib/creation-channels";
-import { availableToolModels, useEffectiveToolConfig } from "@/pages/tools/atelier-ai/model-policy";
+import { availableToolModels, useEffectiveToolConfig } from "@/services/tool-generation/model-policy";
 import { runBackendGenerationTask } from "@/services/api/generation-task";
 import { rebuildLocalSkill } from "@/services/api/local-creation";
 import { encodeChannelModel, modelOptionLabel } from "@/stores/use-config-store";

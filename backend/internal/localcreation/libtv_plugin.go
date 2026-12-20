@@ -6,7 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
-	"strconv"
+
 	"strings"
 )
 
@@ -131,7 +131,7 @@ func runLibTVPlugin(ctx context.Context, s *mediaMCPSession, server mediaMCPStat
 			return result, errors.New("LibTV 暂无法按原任务编号查询")
 		}
 		if err := s.tool(ctx, "task_status", map[string]any{arg: value}, &task); err != nil {
-			return result, err
+			return result, receiptQueryError{err}
 		}
 	}
 	taskID := task.id()
@@ -198,35 +198,12 @@ func libTVPluginRequest(ctx context.Context, s *mediaMCPSession, server mediaMCP
 	if req.Kind == "image" && properties["count"] != nil {
 		params["count"] = 1
 	}
-	for _, setting := range []struct {
-		name  string
-		value string
-		keys  []string
-	}{
-		{"画幅", req.Ratio, []string{"ratio", "aspect_ratio", "aspectRatio"}},
-		{"分辨率", req.Resolution, []string{"resolution", "quality"}},
-		{"音色", req.Voice, []string{"voice", "voice_id", "voiceId"}},
-		{"时长", strconv.Itoa(req.DurationSeconds), []string{"duration", "duration_seconds", "durationSeconds"}},
-	} {
-		if setting.value == "" || setting.value == "0" {
-			continue
-		}
-		i := slices.IndexFunc(setting.keys, func(key string) bool { return properties[key] != nil })
-		if i < 0 {
-			return nil, errors.New("所选 LibTV 模型不支持设置" + setting.name)
-		}
-		key := setting.keys[i]
-		var spec struct{ Type string }
-		_ = json.Unmarshal(properties[key], &spec)
-		if spec.Type == "integer" || spec.Type == "number" {
-			value, err := strconv.Atoi(setting.value)
-			if err != nil {
-				return nil, errors.New("LibTV 模型的" + setting.name + "参数类型不符")
-			}
-			params[key] = value
-		} else {
-			params[key] = libTVEnumValue(properties[key], setting.value)
-		}
+	verified, err := libTVParameters(properties, req)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range verified {
+		params[p.key] = p.value
 	}
 	return map[string]any{"model": contract.Model, "prompt": req.Prompt, "params": params}, nil
 }

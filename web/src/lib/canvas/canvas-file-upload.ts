@@ -12,6 +12,8 @@ import {
     UPLOAD_REPLACEMENT_RESET_KEYS,
 } from "@/lib/canvas/canvas-node-metadata-contract";
 import { isKnownMediaExtension } from "@/lib/canvas/canvas-media-download";
+import { placeCanvasCard } from "@/lib/canvas/canvas-generation-layout";
+import { visibleCanvasNodes } from "@/lib/canvas/canvas-selection";
 import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { isCanvasMediaNode, mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
@@ -177,11 +179,18 @@ export function applyInitialReplacementUploadPlaceholder(
     });
 }
 
+export type UploadPlacement = "nearest" | "exact";
+
+export function placeUpload(nodes: CanvasNodeData[], card: CanvasNodeData, placement: UploadPlacement): CanvasNodeData {
+    return placement === "nearest" ? placeCanvasCard(visibleCanvasNodes(nodes), card) : card;
+}
+
 export function applyDecodedUploadPlaceholder(
     nodes: CanvasNodeData[],
     placeholder: CanvasNodeData,
     attemptId: string,
     replaceId?: string,
+    placement: UploadPlacement = "exact",
 ): CanvasNodeData[] {
     const placeholderMetaWithAttempt: CanvasNodeMetadata = {
         ...placeholder.metadata,
@@ -191,7 +200,9 @@ export function applyDecodedUploadPlaceholder(
         ? { ...placeholder, metadata: mediaResultMetadata("upload", placeholderMetaWithAttempt) }
         : { ...placeholder, metadata: { ...placeholderMetaWithAttempt, resultOrigin: "upload" as const } };
     if (!replaceId) {
-        return [...nodes, uploadPlaceholder];
+        // Only the decoded placeholder knows the real aspect ratio. Resolve
+        // against current cards, including earlier files in the same batch.
+        return [...nodes, placeUpload(nodes, uploadPlaceholder, placement)];
     }
     return nodes.map((item) => {
         if (item.id !== placeholder.id) return item;
