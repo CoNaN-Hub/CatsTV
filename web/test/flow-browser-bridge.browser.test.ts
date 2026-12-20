@@ -568,7 +568,7 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
     const browser = await chromium.launch({headless:true,executablePath});
     const page = await browser.newPage();
     const ref = {name:"source.png",mime:"image/png",data:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR3gAAAAASUVORK5CYII="};
-    const job = {kind:"image",model:"🍌 Nano Banana 3",prompt:"Make the grass bend slightly",ratio:"16:9",referenceResourceId:"owned",reference:ref};
+    const job = {kind:"image",model:"🍌 Nano Banana 3",prompt:"Make the grass bend slightly\nPreserve the trees",ratio:"16:9",referenceResourceId:"owned",reference:ref};
     const send = (action:string) => page.evaluate(({fn,action,job}) => new Function("return ("+fn+")")()(action,job),{fn:flowPage.toString(),action,job});
     try {
         await page.setContent(`<!doctype html>
@@ -612,7 +612,7 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
                 setTimeout(()=>box.append(chip),180);
             };
             el("submit").onclick=()=>{
-                document.body.dataset.receipt = [input.textContent,box.querySelectorAll("flow-ingredient-chip").length,
+                document.body.dataset.receipt = [input.innerText.trim().replace(/\\s+/g," "),box.querySelectorAll("flow-ingredient-chip").length,
                     el("aspect").textContent,el("one").getAttribute("aria-checked")].join("|");
                 input.textContent="";
             };
@@ -635,8 +635,11 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         await page.locator("flow-base-prompt-box flow-ingredient-chip").evaluate(chip=>chip.remove());
         await page.evaluate(()=>document.body.dataset.accept="yes");
         expect(await send("submit")).toEqual({submitted:true});
-        expect(await page.locator("body").getAttribute("data-receipt")).toBe(job.prompt+"|1|16:9|true");
+        expect(await page.locator("body").getAttribute("data-receipt")).toBe(job.prompt.replace("\n"," ")+"|1|16:9|true");
         expect(await send("submit")).toEqual({outcome:"controls"});
+        await page.locator("body").evaluate(body=>body.insertAdjacentHTML("beforeend",
+            '<section><flow-batch-info><flow-expandable-prompt><div class="prompt-text"><p>Make the grass bend slightly</p><p>Preserve the trees</p></div></flow-expandable-prompt></flow-batch-info><img data-media-id="multi" src="https://flow.google.com/layers.png"></section>'));
+        expect(await send("observe")).toMatchObject({source:"https://flow.google.com/layers.png"});
     } finally { await browser.close(); }
 },16000);
 

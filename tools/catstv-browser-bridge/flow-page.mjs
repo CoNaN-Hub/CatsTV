@@ -22,12 +22,17 @@ export async function flowPage(action, request, previous = []) {
     const baseline = () => [...new Set(rows().flatMap(({ row }) => resultKeys(row)))];
     const nextPaint = () => new Promise(resolve => setTimeout(resolve, 120));
     const compact = (text) => String(text || "").replace(/\s+/g, " ").trim();
+    // Flow's editor and result preview may put each line in its own <p>.
+    // textContent alone joins adjacent paragraphs without their separators.
+    const expectedPrompt = compact(request.prompt);
+    const samePrompt = element => Boolean(element && expectedPrompt) &&
+        compact(element.innerText || element.textContent) === expectedPrompt;
     const matchedRows = () => rows().filter(({ info, row }) => {
         if (request.flowTile && !resultKeys(row).includes(request.kind + ':' + request.flowTile)) return false;
         if (request.mediaId && !resultKeys(row).includes(request.mediaId) &&
             ![...row.querySelectorAll('[data-media-id]')].some(e => e.getAttribute('data-media-id') === request.mediaId)) return false;
         const prompt = info.querySelector("flow-expandable-prompt");
-        return Boolean(compact(request.prompt)) && compact((prompt?.querySelector(".prompt-text") || prompt)?.textContent) === compact(request.prompt);
+        return samePrompt(prompt?.querySelector(".prompt-text") || prompt);
     });
     const cleanLabel = (element) => {
         const copy = element.cloneNode(true);
@@ -309,7 +314,7 @@ export async function flowPage(action, request, previous = []) {
         await nextPaint();
         if (reference ? attachedImage() !== reference : ingredients().length) return { outcome: "reference_upload" };
         const button = submit();
-        if (!button || button.disabled || compact(input.textContent) !== compact(request.prompt)) return { outcome: "controls" };
+        if (!button || button.disabled || !samePrompt(input)) return { outcome: "controls" };
         const imageBatchCount = request.kind === "image" ? matchedRows().length : 0;
         if (request.expectedURL && request.expectedURL !== location.href) return { outcome: 'controls' };
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
@@ -319,11 +324,11 @@ export async function flowPage(action, request, previous = []) {
             // Flow can ignore a scripted click on its image composer. Wait for an
             // acknowledgement without clicking a second time or overwriting the draft.
             const deadline = Date.now() + 3000;
-            while (Date.now() < deadline && compact(editor()?.textContent) === compact(request.prompt)) {
+            while (Date.now() < deadline && samePrompt(editor())) {
                 if (matchedRows().length > imageBatchCount) return { submitted: true };
                 await nextPaint();
             }
-            if (compact(editor()?.textContent) === compact(request.prompt) && matchedRows().length <= imageBatchCount) {
+            if (samePrompt(editor()) && matchedRows().length <= imageBatchCount) {
                 return { outcome: "flow_image_unacknowledged" };
             }
         }
