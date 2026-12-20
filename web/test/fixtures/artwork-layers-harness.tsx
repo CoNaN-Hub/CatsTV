@@ -21,6 +21,7 @@ async function image(base: string, ink?: string) {
     const context = canvas.getContext("2d")!;
     context.fillStyle = base;
     context.fillRect(0, 0, 24, 16);
+    if (base === "#00ff00") context.clearRect(0, 0, 24, 1);
     if (ink) {
         context.fillStyle = ink;
         context.fillRect(4, 2, 8, 10);
@@ -37,13 +38,22 @@ export async function submitAtelierGeneration(request: AtelierGenerationRequest,
     return { id };
 }
 export const cancelAtelierGeneration = async () => {};
+let maskFailed = false;
 export async function readAtelierGeneration(id: string) {
     const request = pending.get(id)!;
     const task = { id, mode: request.mode };
     if (request.mode === "text" && input.has("cutout")) return {
         task, text: JSON.stringify([{ name: "红色标志", box: [100, 100, 550, 850], occlusion: "下方被挡" }]),
     };
-    if (request.prompt.includes("纯绿色")) return { task, images: [{ blob: await image("transparent", "red") }] };
+    if (request.mode === "text" && input.has("depth") && input.has("occlusion")) return {
+        task, text: JSON.stringify([{ name: "自行车", occluded: true, detail: "前轮被挡" }, { name: "花坛", occluded: false, detail: "" }]),
+    };
+    if (input.has("fail-fourth") && id === "task-3") return { task, images: [{ blob: await image("blue") }] };
+    if (input.has("fail-once") && !maskFailed && request.prompt.includes("蒙版")) {
+        maskFailed = true;
+        return { task, images: [{ blob: await image("blue") }] };
+    }
+    if (request.prompt.includes("纯绿色")) return { task, images: [{ blob: await image(input.has("cutout") ? "#00ff00" : "transparent", "red") }] };
     if (request.mode === "text") return { task, text: JSON.stringify(["红色标志"]) };
     if (request.options?.imageLayers) return {
         task, images: [{ blob: await image("blue") }, { blob: await image("transparent", "red") }],

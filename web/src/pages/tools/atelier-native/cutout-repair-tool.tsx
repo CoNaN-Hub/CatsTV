@@ -1,10 +1,11 @@
 import { Button, Checkbox, Input, Segmented, Select } from "antd";
 import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { ToolSource } from "../tools-ai-contract";
 import { readArtworkSource, type ArtworkSource } from "./artwork-layers";
 import { recognizeTargets, repairTargets, type RepairStep } from "./cutout-repair";
+import { backgroundKey, cutoutProgress, resultKey, type CutoutResult } from "./cutout-progress";
 import { CutoutStage } from "./cutout-repair-stage";
 import { newTarget, type Box, type Target } from "./cutout-repair-targets";
 import { LayerEditor } from "./layer-editor";
@@ -24,7 +25,7 @@ export function CutoutRepairTool({ projectId, initialSource }: Props) {
     const [confirm, setConfirm] = useState<Confirmation>();
     const [progress, setProgress] = useState("");
     const [withBackground, setWithBackground] = useState(false);
-    const latest = useRef(new Map<string, string>());
+    const [latest, setLatest] = useState(new Map<string, CutoutResult>());
     const operation = useLayeredToolOperation();
     const { busy } = operation;
     const planner = useLayeredModel("text", true);
@@ -35,6 +36,11 @@ export function CutoutRepairTool({ projectId, initialSource }: Props) {
     const background: RepairStep = { mode: "background", targets: included };
     if (withBackground && included.length) batch.push(background);
 
+    const scope = JSON.stringify([projectId, source?.uploadKey, painter.model?.id]);
+    const { masks, remaining } = cutoutProgress(scope, batch, latest, layers);
+    const resume = remaining.length > 0 && remaining.length < batch.length;
+    const pending = resume ? remaining : batch;
+
     async function load(file: File, signal: AbortSignal, incoming?: ToolSource) {
         const next = await readArtworkSource(file, signal, incoming);
         signal.throwIfAborted();
@@ -44,7 +50,7 @@ export function CutoutRepairTool({ projectId, initialSource }: Props) {
         setLayers([]);
         setView("source");
         setWithBackground(false);
-        latest.current.clear();
+        setLatest(new Map());
     }
 
     const overrideSource = useInitialLayeredImage(initialSource, load, operation.setError);
@@ -93,29 +99,48 @@ export function CutoutRepairTool({ projectId, initialSource }: Props) {
         });
     }
 
-    function receive(id: string, layer: RasterLayer) {
-        const previous = latest.current.get(id);
-        latest.current.set(id, layer.id);
+    function receive(step: RepairStep, layer: RasterLayer, results: Map<string, RasterLayer>) {
+        const id = step.mode === "background" ? "background" : step.target.id;
+        const key = step.mode === "background" ? backgroundKey(scope, step.targets, results) : resultKey(scope, step.target, step.mode);
+        const previous = latest.get(id)?.layer.id;
+        setLatest(saved => new Map(saved).set(id, { key, layer }));
         setLayers(list => {
             const next = list.map(item => item.id === previous ? { ...item, visible: false } : item);
             const index = next.findIndex(item => item.id === previous);
-            next.splice(id === "background" ? 0 : index >= 0 ? index + 1 : list.length, 0, layer);
+            // A retouched or previously missing back layer belongs behind later foregrounds.
+            const above = targets.slice(targets.findIndex(item => item.id === id) + 1);
+            const higher = next.findIndex(item => above.some(t => latest.get(t.id)?.layer.id === item.id));
+            const at = index >= 0 ? index + 1 : higher >= 0 ? higher : list.length;
+            next.splice(id === "background" ? 0 : at, 0, layer);
             return next;
         });
         setView("layers");
     }
 
-    function run(steps: RepairStep[]) {
+    function run(steps: RepairStep[], continuing = false) {
         const model = painter.model;
         if (!source || !model || !steps.length || busy) return;
         const summary = steps.map(step => step.mode === "background" ? "补背景" :
             (step.mode === "complete" ? "补全" : "提取") + "「" + step.target.name + "」").join("、");
         setConfirm({
             title: `提交 ${steps.length} 次图像任务？`,
-            detail: `将原图发送给 ${model.label}，依次执行${summary}。每次任务都可能计费，停止等待后已发送的任务仍可能计费。重做会隐藏并保留上一版。`,
+            detail: (continuing ? `保留已完成的 ${batch.length - steps.length} 个图层。` : "") + `将原图发送给 ${model.label}，依次执行${summary}。每次任务都可能计费，停止等待后已发送的任务仍可能计费。重做会隐藏并保留上一版。`,
             action: () => void operation.run("正在准备图片…", async signal => {
                 try {
-                    await repairTargets({ source, model, projectId, signal }, steps, setProgress, receive);
+                    // Old revisions remain editable, but a requested redo must finish again
+                    // before it can count toward the current batch.
+                    setLatest(saved => {
+                        const next = new Map(saved);
+                        for (const step of steps) {
+                            const id = step.mode === "background" ? "background" : step.target.id;
+                            const previous = next.get(id);
+                            if (previous) next.set(id, { ...previous, key: "" });
+                        }
+                        return next;
+                    });
+                    const results = new Map(masks);
+                    await repairTargets({ source, model, projectId, signal }, steps, setProgress, results,
+                        (step, layer) => receive(step, layer, results));
                     return `已添加 ${steps.length} 个图层。`;
                 } finally { setProgress(""); }
             }),
@@ -209,9 +234,9 @@ export function CutoutRepairTool({ projectId, initialSource }: Props) {
                     <Checkbox disabled={busy} checked={withBackground} onChange={event => setWithBackground(event.target.checked)}>同时补背景</Checkbox>
                     <Button disabled={noPainter || anyInvalid} onClick={() => run([background])}>仅补背景 · 1 次</Button>
                 </div>
-                <small>补背景只修复已勾选的目标框内区域，框外保留原图。</small>
-                <Button type="primary" disabled={noPainter || anyInvalid} onClick={() => run(batch)}>
-                    处理勾选目标{batch.length ? ` · ${batch.length} 次` : ""}
+                <small>补背景沿已生成的目标轮廓向外柔和过渡。没有匹配图层时按目标框过渡。</small>
+                <Button type="primary" disabled={noPainter || anyInvalid} onClick={() => run(pending, resume)}>
+                    {resume ? "继续未完成任务" : batch.length && !remaining.length ? "重做勾选目标" : "处理勾选目标"}{pending.length ? ` · ${pending.length} 次` : ""}
                 </Button>
                 {busy && <Button onClick={operation.cancel}>停止等待</Button>}
                 {operation.error && <p className="tools-error" role="alert">{operation.error}</p>}

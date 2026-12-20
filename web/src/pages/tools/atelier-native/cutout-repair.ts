@@ -1,9 +1,11 @@
 import type { AtelierModel } from "@/services/tool-generation/bridge";
 import { imageToolOptions } from "@/services/tool-generation/visual-routing";
 import { alignedPlane, imageAt, prepare, raster, validatePixels, type ArtworkSource } from "./artwork-layers";
-import { extractCharacterMask, normalizeGeneratedCharacterLayer } from "./character-layers";
+import { completedLayer, completionPrompt } from "./layer-completion";
+import { extractCharacterMask } from "./character-layers";
 import { parseTargets, pixelBox, type Target } from "./cutout-repair-targets";
 import { canvasPng, createRasterCanvas, type RasterLayer } from "./psd-project";
+import { featherRepair } from "./layer-matting";
 
 type Run = { source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
 export type RepairStep = { mode: "extract" | "complete"; target: Target } | { mode: "background"; targets: Target[] };
@@ -29,13 +31,12 @@ function describe(target: Target) {
 
 function instruction(step: RepairStep) {
     if (step.mode === "background") {
-        return "仅移除以下目标，沿用周围纹理和光照自然补绘完整背景，不得重绘其他物体。\n" +
+        return "仅移除以下目标及其投影，沿用周围纹理和光照自然补绘完整背景。保持原图视角和曝光，延续跨遮挡的线条和纹理，其他物体与背景像素保持不变。\n" +
             step.targets.map(describe).join("\n");
     }
-    const details = `目标为${describe(step.target)}。遮挡关系与要求为${step.target.occlusion.trim() || "以原图为准"}。`;
-    if (step.mode === "complete") {
-        return details + "仅保留此目标，补齐被遮挡的轮廓与细节，保留可见部分原有颜色、材质、线条与姿态。输出独立透明 PNG，若不支持透明则用均匀纯绿色 #00ff00 填充其他区域，不要阴影或棋盘格。";
-    }
+    const relation = "遮挡关系与要求为" + (step.target.occlusion.trim() || "以原图为准") + "。";
+    if (step.mode === "complete") return completionPrompt(describe(step.target), relation);
+    const details = "目标为" + describe(step.target) + "。" + relation;
     return details + "只输出可见部分的黑白蒙版。将框内目标涂成纯白，遮挡物和其余区域涂成纯黑，仅轮廓允许灰阶。禁止输出彩色图片、对比图或棋盘格。";
 }
 
@@ -44,26 +45,18 @@ type Plane = Awaited<ReturnType<typeof alignedPlane>>;
 async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairStep, { mode: "background" }>) {
     const { width, height } = source;
     const { canvas, context } = frame;
-    const pixels = context.getImageData(0, 0, width, height);
     const box = pixelBox(step.target.box, width, height);
     const name = step.target.name.trim();
-    const base = raster(step.mode === "complete" ? name + "（补全）" : name, source.file, width, height);
     if (step.mode === "complete") {
-        const clear = validatePixels(pixels.data, "background");
-        if (!clear) {
-            let green = 0;
-            for (let i = 0; i < pixels.data.length; i += 4) {
-                if (pixels.data[i + 1] > 210 && pixels.data[i] < 45 && pixels.data[i + 2] < 45) green++;
-            }
-            if (green < width * height * 0.01) throw Error("补全结果没有透明区域或可分离的纯绿背景，未加入图层。");
-        }
-        const result = await normalizeGeneratedCharacterLayer(await canvasPng(canvas), width, height, clear ? "alpha" : "green");
+        const result = await completedLayer(source, frame, name + "（补全）");
         if (result.x >= box.x + box.width || result.y >= box.y + box.height ||
             result.x + result.width <= box.x || result.y + result.height <= box.y) {
             throw Error("补全结果与目标框不重合，未加入图层。");
         }
-        return { ...base, ...result };
+        return result;
     }
+    const pixels = context.getImageData(0, 0, width, height);
+    const base = raster(name, source.file, width, height);
     // Resolve alpha or grayscale before clipping. A transparent border on a grayscale
     // mask would cause extractCharacterMask to read its alpha instead of luminance.
     const alpha = validatePixels(pixels.data, "mask");
@@ -80,19 +73,41 @@ async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairS
     return { ...base, ...await extractCharacterMask(source.file, await canvasPng(canvas)) };
 }
 
-async function background(source: ArtworkSource, frame: Plane, targets: Target[]) {
+async function background(source: ArtworkSource, frame: Plane, targets: Target[], layers: (RasterLayer | undefined)[]) {
     const { width, height } = source;
+    const { canvas, context } = createRasterCanvas(width, height);
+    const patch = frame.context.getImageData(0, 0, width, height);
+    for (const [index, target] of targets.entries()) {
+        const box = pixelBox(target.box, width, height);
+        const layer = layers[index];
+        if (!layer?.image) {
+            // A background-only request has no segmentation result to reuse.
+            context.fillRect(box.x, box.y, box.width, box.height);
+        } else {
+            const part = await createImageBitmap(layer.image);
+            try {
+                context.drawImage(part, layer.x, layer.y, layer.width, layer.height);
+            } finally {
+                part.close();
+            }
+        }
+    }
+    featherRepair(context.getImageData(0, 0, width, height), patch);
+    for (const target of targets) {
+        const box = pixelBox(target.box, width, height);
+        let covered = false;
+        for (let y = box.y; y < box.y + box.height && !covered; y++) {
+            for (let x = box.x; x < box.x + box.width; x++) {
+                if (patch.data[(y * width + x) * 4 + 3] > 64) { covered = true; break; }
+            }
+        }
+        if (!covered) throw Error("修复背景在目标位置没有可用像素，已保留原图。");
+    }
+    context.putImageData(patch, 0, 0);
     const original = await createImageBitmap(source.file);
     try {
-        const { canvas, context } = createRasterCanvas(width, height);
-        context.drawImage(original, 0, 0);
-        for (const target of targets) {
-            const box = pixelBox(target.box, width, height);
-            validatePixels(frame.context.getImageData(box.x, box.y, box.width, box.height).data, "background");
-            context.rect(box.x, box.y, box.width, box.height);
-        }
-        context.clip();
-        context.drawImage(frame.canvas, 0, 0);
+        context.globalCompositeOperation = "destination-over";
+        context.drawImage(original, 0, 0, width, height);
         return raster("修复背景", await canvasPng(canvas), width, height);
     } finally {
         original.close();
@@ -100,7 +115,7 @@ async function background(source: ArtworkSource, frame: Plane, targets: Target[]
 }
 
 export async function repairTargets(run: Run, steps: RepairStep[], onProgress: (message: string) => void,
-    onLayer: (id: string, layer: RasterLayer) => void) {
+    masks: Map<string, RasterLayer>, onLayer: (step: RepairStep, layer: RasterLayer) => void) {
     const { source, signal } = run;
     const { width, height } = source;
     const options = imageToolOptions(run.model, width, height);
@@ -115,8 +130,10 @@ export async function repairTargets(run: Run, steps: RepairStep[], onProgress: (
         if (result.images.length !== 1) throw Error("未收到唯一的结果图片，已停止后续任务。");
         const frame = await alignedPlane(imageAt(result, 0), source);
         const layer = step.mode === "background"
-            ? await background(source, frame, step.targets) : await cutout(source, frame, step);
+            ? await background(source, frame, step.targets, step.targets.map(target => masks.get(target.id)))
+            : await cutout(source, frame, step);
         signal.throwIfAborted();
-        onLayer(step.mode === "background" ? "background" : step.target.id, layer);
+        if (step.mode !== "background") masks.set(step.target.id, layer);
+        onLayer(step, layer);
     }
 }

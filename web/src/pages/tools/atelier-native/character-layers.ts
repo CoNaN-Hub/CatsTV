@@ -1,6 +1,7 @@
 import { canvasPng, createRasterCanvas, encodeLayeredPsd, type RasterLayer } from "./psd-project";
 import { exportGameToolArchive, exportGameToolFile, type GameToolFile } from "./game-tool-delivery";
 import { assertSketchSize } from "./sketch-project";
+import { cleanLayerAlpha, keyBackdrop } from "./layer-matting";
 
 export const characterParts = [
     ["back-hair", "后发"], ["wings-tail", "翅膀或尾部"], ["legs", "腿部"],
@@ -46,6 +47,7 @@ function alphaBounds(pixels: ImageData) {
 }
 
 async function clippedLayer(pixels: ImageData) {
+    cleanLayerAlpha(pixels);
     const bounds = alphaBounds(pixels);
     const { canvas, context } = createRasterCanvas(bounds.width, bounds.height);
     context.putImageData(pixels, -bounds.x, -bounds.y);
@@ -88,17 +90,7 @@ export async function normalizeGeneratedCharacterLayer(
         const { context } = createRasterCanvas(width, height);
         context.drawImage(image, 0, 0, width, height);
         const pixels = context.getImageData(0, 0, width, height);
-        const data = pixels.data;
-        let transparent = 0;
-        for (let offset = 0; offset < data.length; offset += 4) {
-            const red = data[offset], green = data[offset + 1], blue = data[offset + 2];
-            const chroma = backdrop === "green" ? green - Math.max(red, blue) : Math.min(red, blue) - green;
-            if (backdrop !== "alpha" && chroma > 36) {
-                data[offset + 3] *= 1 - Math.min(1, (chroma - 36) / 62);
-            }
-            if (data[offset + 3] < 250) transparent += 1;
-        }
-        if (!transparent) {
+        if (!keyBackdrop(pixels.data, backdrop)) {
             throw new Error("模型图片没有可分离的背景。可以换用纯色底，或为该部件导入蒙版。");
         }
         return await clippedLayer(pixels);

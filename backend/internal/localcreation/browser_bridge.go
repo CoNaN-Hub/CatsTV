@@ -469,6 +469,10 @@ func (b *BrowserBridge) Finish(secret, id, outcome string, body io.Reader, setti
 		b.mu.Unlock()
 		return ErrJobNotFound
 	}
+	// A slow reference upload or original download can outlast a poll interval.
+	// Returning an authenticated, currently claimed task also proves liveness
+	// before a following layer is queued. Stale receipts never refresh it.
+	b.seen = time.Now()
 	if outcome == "download_controls" && task.Provider == "google-flow" && task.Request.Kind == "video" && task.Action == "" && b.flowRecovery {
 		// Flow can render a result tile as soon as it reserves a slot. A later claim only retrieves that result.
 		task.Request.ExistingVideo = true

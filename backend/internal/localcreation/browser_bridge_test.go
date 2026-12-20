@@ -202,12 +202,22 @@ func TestBrowserBridgeClaimsAnAutomaticJobWithoutAnOpenTab(t *testing.T) {
 			t.Fatal(err)
 		}
 		if task != nil {
+			bridge.mu.Lock()
+			bridge.seen = time.Now().Add(-2 * browserHeartbeatTTL)
+			bridge.mu.Unlock()
+			if err := bridge.Finish(secret, task.ID+"-stale", "completed", nil); !errors.Is(err, ErrJobNotFound) ||
+				!bridge.Status("gemini-web").BrowserOffline {
+				t.Fatal("stale receipt refreshed the connection")
+			}
 			if err := bridge.Finish(secret, task.ID, "completed", bytes.NewBufferString("ready")); err != nil {
 				t.Fatal(err)
 			}
 			break
 		}
 		time.Sleep(time.Millisecond)
+	}
+	if !bridge.Status("gemini-web").Connected {
+		t.Fatal("returning a slow task left the next layer offline")
 	}
 	if completed := <-result; completed.err != nil || completed.result.Text != "ready" {
 		t.Fatalf("automatic task did not complete: %+v", completed)

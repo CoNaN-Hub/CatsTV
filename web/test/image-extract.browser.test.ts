@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readPsd } from "ag-psd";
-import { open, download } from "./helpers/layered-tool-browser";
+import { open, download, setupLayeredBrowser } from "./helpers/layered-tool-browser";
+
+setupLayeredBrowser();
 
 test("3D 拆解确认后才生成，平面与空间视图共用图层，可细拆、合并、撤销和导出", async () => {
     const page = await open("?depth&native");

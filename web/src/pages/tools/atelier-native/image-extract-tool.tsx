@@ -1,10 +1,11 @@
-import { Button, Input, InputNumber, Select } from "antd";
+import { Button, Checkbox, Input, InputNumber, Select } from "antd";
 import { Boxes } from "lucide-react";
 import { useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createClientId } from "@/lib/client-id";
 import type { ToolSource } from "../tools-ai-contract";
-import { analyzeArtwork, checkedElements, readArtworkSource, splitArtwork, type ArtworkSource } from "./artwork-layers";
+import { analyzeDepth, checkedElements, readArtworkSource, splitArtwork, type ArtworkSource } from "./artwork-layers";
+import { depthSplitPlan, editedCheckpoint, stepLabel, type DepthTarget, type SplitCheckpoint } from "./depth-split-plan";
 import { FileButton, LayeredPreview, useInitialLayeredImage, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
 import { LayerEditor } from "./layer-editor";
 import { canvasPng, inspectUiPsd, renderLayerComposition, type RasterLayer } from "./psd-project";
@@ -18,6 +19,8 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
     const [revision, setRevision] = useState(0);
     const [planning, setPlanning] = useState(true);
     const [names, setNames] = useState("");
+    const [details, setDetails] = useState<DepthTarget[]>([]);
+    const [checkpoint, setCheckpoint] = useState<SplitCheckpoint>();
     const [instructions, setInstructions] = useState("");
     const [count, setCount] = useState<number | null>(null);
     const [resolution, setResolution] = useState<string>();
@@ -27,15 +30,32 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
     const planner = useLayeredModel("text", true);
     const painter = useLayeredModel("image", true);
     const { model } = painter;
-    const multi = model?.supportsImageLayers;
     const busy = operation.busy;
-    const available = multi ? [] : model?.resolutions ?? [];
-    const chosenResolution = available.find(r => r === resolution);
     let elements: string[] = [];
     let problem = "";
     try { elements = checkedElements(names.split(/\r?\n/).map(s => s.trim()).filter(Boolean)); }
     catch (error) { problem = (error as Error).message; }
-    const tasks = multi ? 1 : elements.length ? elements.length + 1 : 0;
+    const targets = elements.map(name => details.find(item => item.name === name) ?? { name, occluded: false, detail: "" });
+    const multi = model?.supportsImageLayers && !targets.some(target => target.occluded);
+    const available = multi ? [] : model?.resolutions ?? [];
+    const chosenResolution = available.find(r => r === resolution);
+    const plan = depthSplitPlan({
+        sourceKey: source?.uploadKey, projectId, modelId: model?.id, plannerId: planner.model?.id, native: !!model?.supportsImageLayers,
+        resolution: chosenResolution, instructions, layerCount: count ?? undefined, targets,
+    }, problem ? undefined : checkpoint);
+    const tasks = plan.pending.length;
+    const resume = plan.kept.length > 0;
+    function adjust(target: DepthTarget, patch: Partial<DepthTarget>) {
+        setDetails(targets.map(item => item === target ? { ...item, ...patch } : item));
+        setCheckpoint(undefined);
+    }
+    function editLayers(next: RasterLayer[]) {
+        setLayers(next);
+        if (!checkpoint) return;
+        const updated = editedCheckpoint(checkpoint, layers, next);
+        setCheckpoint(updated);
+        if (!updated) operation.setError("图层已变更，无法继续之前的拆解。当前编辑已保留，重新拆解前请先导出。");
+    }
 
     async function load(file: File, signal: AbortSignal, incoming?: ToolSource) {
         let next: ArtworkSource, images: RasterLayer[] = [];
@@ -54,6 +74,8 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
         setLayers(images);
         setPlanning(!images.length);
         setNames("");
+        setDetails([]);
+        setCheckpoint(undefined);
         setInstructions("");
         setCount(null);
         if (images.length) return "已按像素图层导入 PSD。图层组、文字和特殊混合效果将按栅格预览处理。";
@@ -70,12 +92,15 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
         if (!source || !reader) return;
         setConfirm({
             title: "识别画面前后关系？", accept: "确认识图",
-            detail: reader.label + " 将接收原图，执行 1 次识图，费用按渠道计算。识别结果会替换前景清单。",
+            detail: reader.label + " 将接收原图，执行 1 次识图，费用按渠道计算。识别结果会替换前景清单和遮挡说明。" +
+                (resume ? "重新识别后需从头拆解。" : ""),
             action: () => void operation.run("正在识别画面…", async signal => {
-                const list = await analyzeArtwork({ source, projectId, model: reader, signal, toolId: "image-extract", instructions, layerCount: count ?? undefined });
+                const list = await analyzeDepth({ source, projectId, model: reader, signal, toolId: "image-extract", instructions, layerCount: count ?? undefined });
                 signal.throwIfAborted();
-                setNames(list.join("\n"));
-                return "已按从后到前的顺序列出前景，请核对后拆解。";
+                setNames(list.map(item => item.name).join("\n"));
+                setDetails(list);
+                setCheckpoint(undefined);
+                return "已按从后到前的顺序列出前景，请核对需要补全的目标。";
             }),
         });
     }
@@ -83,22 +108,29 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
         if (!source || !model || !tasks || problem) return;
         setConfirm({
             title: "提交 " + tasks + " 次图像任务？", accept: "确认拆解",
-            detail: model.label + " 将接收原图。" + (multi ? "等待模型一次返回多层。" : "先生成背景，再分别提取 " + elements.length + " 个前景。") +
+            detail: model.label + " 将接收原图。" +
+                (resume ? "保留已完成的 " + plan.kept.length + " 层，未完成部分会作为新任务提交。" : "") +
+                "本次将" + plan.pending.map(stepLabel).join("、") + "。" +
                 (layers.length ? "完成后会替换当前图层。" : "") + "费用按渠道计算。停止等待后已发出的任务仍可能计费。",
             action: () => void operation.run("正在准备拆解…", async signal => {
-                const result: RasterLayer[] = [];
+                const result = [...plan.kept];
                 try {
                     await splitArtwork({ source, model, elements, projectId, signal, instructions,
                         toolId: "image-extract", layerCount: count ?? undefined, resolution: chosenResolution,
+                        depth: { targets, completed: plan.kept.length },
                         onProgress: setProgress, onLayer: layer => result.push(layer) });
                     signal.throwIfAborted();
                     if (result.length < 2) throw Error("未收到足够的独立图层。");
                     setRevision(v => v + 1);
                     setLayers(result);
+                    setCheckpoint(undefined);
                     setPlanning(false);
                     return "已拆解为 " + result.length + " 层。";
                 } finally {
-                    if (!layers.length && result.length) setLayers(result);
+                    if (!multi && result.length && result.length < plan.total) {
+                        setCheckpoint({ key: plan.key, layers: result });
+                        if (!layers.length || layers === checkpoint?.layers) setLayers(result);
+                    }
                     setProgress("");
                 }
             }),
@@ -117,7 +149,7 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
                 {upload}
             </div>
             <div className="extract-document">
-                <LayerEditor key={revision} source={source} layers={layers} onChange={setLayers} projectId={projectId} disabled={busy} toolId="image-extract" />
+                <LayerEditor key={revision} source={source} layers={layers} onChange={editLayers} projectId={projectId} disabled={busy} toolId="image-extract" />
             </div>
         </section>}
         {planning && <div className="extract-layout">
@@ -139,32 +171,44 @@ export function ImageExtractTool({ projectId, initialSource }: { projectId?: str
             <section className="atelier-native-panel" aria-label="拆解设置">
                 <h2>拆解设置</h2>
                 <label>拆分模型
-                    <Select aria-label="拆分模型" {...painter.picker} disabled={busy || !painter.picker.options.length} />
+                    <Select aria-label="拆分模型" {...painter.picker} disabled={busy || !painter.picker.options.length}
+                        onChange={value => { setCheckpoint(undefined); painter.picker.onChange(value); }} />
                 </label>
                 <div className="atelier-native-fields">
                     <label>期望层数（含背景）
                         <InputNumber aria-label="期望层数" min={2} max={8} precision={0} placeholder="自动" value={count} disabled={busy}
-                            onChange={value => setCount(value)} />
+                            onChange={value => { setCheckpoint(undefined); setCount(value); }} />
                     </label>
                     {available.length > 0 && <label>清晰度<Select aria-label="清晰度" disabled={busy} value={chosenResolution}
-                        allowClear placeholder="自动" onChange={setResolution} options={available.map(value => ({ value, label: value }))} /></label>}
+                        allowClear placeholder="自动" onChange={value => { setCheckpoint(undefined); setResolution(value); }} options={available.map(value => ({ value, label: value }))} /></label>}
                 </div>
                 <label>拆解要求（可选）
                     <Input.TextArea aria-label="拆解要求" placeholder="例如，分别保留近景的树和远处的山" rows={2}
-                        disabled={busy} value={instructions} onChange={e => setInstructions(e.target.value)} />
+                        disabled={busy} value={instructions} onChange={e => { setCheckpoint(undefined); setInstructions(e.target.value); }} />
                 </label>
                 <label>识图模型（可选）
-                    <Select aria-label="识图模型" {...planner.picker} disabled={busy || !planner.picker.options.length} />
+                    <Select aria-label="识图模型" {...planner.picker} disabled={busy || !planner.picker.options.length}
+                        onChange={value => { setCheckpoint(undefined); planner.picker.onChange(value); }} />
                 </label>
                 <Button onClick={analyze} disabled={busy || !source || !planner.model}>识别前景 · 1 次识图</Button>
                 <label>前景清单
                     <Input.TextArea aria-label="前景清单" placeholder="从后往前，每行一个元素，最多 7 个" rows={3} value={names}
-                        disabled={busy} onChange={e => setNames(e.target.value)} />
+                        disabled={busy} onChange={e => { setCheckpoint(undefined); setNames(e.target.value); }} />
                 </label>
-                <small>{multi ? "可留空清单，实际层数由模型返回。" : "可识别或手填。期望层数用于识图，拆解按清单生成背景和各个前景。"}</small>
+                {targets.map(target => <div key={target.name}>
+                    <Checkbox checked={target.occluded} disabled={busy} onChange={e => adjust(target, { occluded: e.target.checked })}>
+                        补全「{target.name}」被遮挡的部分
+                    </Checkbox>
+                    {target.occluded && <Input.TextArea aria-label={target.name + "的遮挡说明"} value={target.detail}
+                        maxLength={400} disabled={busy} autoSize={{ minRows: 1, maxRows: 4 }} placeholder="由谁遮挡、需要补出什么"
+                        onChange={e => adjust(target, { detail: e.target.value })} />}
+                </div>)}
+                <small>{multi ? "模型一次拆出多层，可留空清单。勾选补全后改为逐层生成。" :
+                    "先补绘背景。勾选的前景会重绘并补全，其余前景用蒙版提取原图像素。每层 1 次任务。"}</small>
                 {problem && <p className="tools-error" role="alert">{problem}</p>}
+                {resume && <p>已保留 {plan.kept.length} 层。可继续生成缺失图层，修改拆解设置后需从头开始。</p>}
                 <Button type="primary" onClick={split} disabled={busy || !source || !model || !!problem || !tasks}>
-                    开始 3D 拆解{tasks > 0 && !problem ? " · " + tasks + " 次图像任务" : ""}
+                    {resume ? "继续拆解" : "开始 3D 拆解"}{tasks > 0 && !problem ? " · " + tasks + " 次图像任务" : ""}
                 </Button>
                 {busy && <Button onClick={operation.cancel}>停止等待</Button>}
             </section>

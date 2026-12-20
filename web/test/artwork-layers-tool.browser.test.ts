@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { readPsd } from "ag-psd";
 import { unzipSync } from "fflate";
-import { open, download } from "./helpers/layered-tool-browser";
+import { open, download, setupLayeredBrowser } from "./helpers/layered-tool-browser";
+
+setupLayeredBrowser();
 
 test("画布原图经确认才提交，蒙版图层按原坐标预览、导出和送回", async () => {
     const page = await open();

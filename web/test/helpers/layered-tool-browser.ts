@@ -6,7 +6,7 @@ let browser: Browser;
 let script: string;
 let styles: string;
 
-beforeAll(async () => {
+async function launch() {
     const fixture = resolve(import.meta.dir, "../fixtures/artwork-layers-harness.tsx");
     const stubs = new Set([
         "@/services/tool-generation/model-policy", "@/services/tool-generation/tool-channels",
@@ -27,9 +27,13 @@ beforeAll(async () => {
     script = await build.outputs.find(output => output.path.endsWith(".js"))!.text();
     styles = await build.outputs.find(output => output.path.endsWith(".css"))!.text();
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-}, 30_000);
+}
 
-afterAll(async () => { await browser?.close(); });
+// Bun caches imported helpers across suites, but scopes hooks to the importing file.
+export function setupLayeredBrowser() {
+    beforeAll(launch, 30_000);
+    afterAll(async () => { await browser?.close(); });
+}
 
 export async function open(search = "") {
     const page = await browser.newPage({ viewport: { width: 1080, height: 800 } });

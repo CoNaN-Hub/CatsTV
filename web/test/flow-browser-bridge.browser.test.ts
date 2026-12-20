@@ -609,7 +609,11 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
                 e.preventDefault();
                 const chip=document.querySelector("flow-ingredient-chip").cloneNode(true);
                 chip.querySelector("img").src=URL.createObjectURL(file);
-                setTimeout(()=>box.append(chip),180);
+                const now = Date.now;
+                document.body.dataset.uploads=String(Number(document.body.dataset.uploads || 0)+1);
+                setTimeout(()=>{Date.now=()=>now()+25000;},40);
+                // Simulate a loaded ingredient arriving after 25s without a second upload.
+                setTimeout(()=>{box.append(chip);Date.now=now;},180);
             };
             el("submit").onclick=()=>{
                 document.body.dataset.receipt = [input.innerText.trim().replace(/\\s+/g," "),box.querySelectorAll("flow-ingredient-chip").length,
@@ -635,6 +639,7 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         await page.locator("flow-base-prompt-box flow-ingredient-chip").evaluate(chip=>chip.remove());
         await page.evaluate(()=>document.body.dataset.accept="yes");
         expect(await send("submit")).toEqual({submitted:true});
+        expect(await page.locator("body").getAttribute("data-uploads")).toBe("1");
         expect(await page.locator("body").getAttribute("data-receipt")).toBe(job.prompt.replace("\n"," ")+"|1|16:9|true");
         expect(await send("submit")).toEqual({outcome:"controls"});
         await page.locator("body").evaluate(body=>body.insertAdjacentHTML("beforeend",

@@ -104,9 +104,12 @@ export async function flowPage(action, request, previous = []) {
                 if (!ingredients().length) return;
             }
         }
-        const deadline = Date.now() + 20000;
+        // Large layer references may spend tens of seconds in Flow's upload queue.
+        // Wait for this single upload only. Never paste again on a slow connection.
+        const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
-            if (!editor() || compact(editor().textContent) || ingredients().length > 1) return;
+            if (composer() !== box || compact(editor().textContent) || ingredients().length > 1 ||
+                (request.expectedURL && request.expectedURL !== location.href)) return;
             const source = attachedImage();
             if (source) return source;
             await nextPaint();
