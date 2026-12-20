@@ -123,6 +123,10 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
             await input.evaluate(element => {
                 if (document.activeElement !== element) throw new Error("The inline editor did not receive focus");
             });
+            // The async estimate adds a row and moves the settings trigger.
+            if (mode === "image" || mode === "video") {
+                await editor.locator(".canvas-node-composer-submit-cost").waitFor();
+            }
             const frame = (await shell.boundingBox())!;
             const inputBox = (await input.boundingBox())!;
             expect(inputBox.height).toBeGreaterThan(40);
@@ -144,6 +148,8 @@ for (const [mode, label] of Object.entries({ text: "文本正文", image: "图�
                 await settings.click();
                 const popover = page.locator("[data-canvas-settings-popover]");
                 await popover.waitFor();
+                const panelBox = (await popover.boundingBox())!;
+                expect(panelBox.y + panelBox.height <= settingsBox.y || panelBox.y >= settingsBox.y + settingsBox.height).toBe(true);
                 await settings.click();
                 await popover.waitFor({ state: "detached" });
                 if (mode === "audio") {

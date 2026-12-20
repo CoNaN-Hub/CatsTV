@@ -341,6 +341,7 @@ test("DirectorTransformPath binds onPointerDown on its rendered Line hit area to
 test("director instruction uses the selected channel, supports follow-up edits, one-step undo and stopping late replies", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const sent: { prompt: string; model: string; provider: string }[] = [];
+    const replyByJob = new Map<string, number>();
     const replies = [
         { objects: [{ kind: "standard_female", name: "店长", position: [1, 0, 0], pose: "wave" }] },
         { updates: [{ index: 1, position: [2, 0, 0] }] },
@@ -353,12 +354,17 @@ test("director instruction uses the selected channel, supports follow-up edits, 
             if (url.pathname.endsWith("/ui-session")) data = { token: "test", expiresAt: new Date(Date.now() + 120000).toISOString() };
             if (url.pathname.endsWith("/providers/codex")) data = { connected: true, models: ["scene-test"] };
             if (url.pathname.includes("/tools/director-scene/jobs/")) {
+                const id = url.pathname.split("/").at(-1)!;
+                const job = { id, provider: "codex", kind: "text" };
                 if (route.request().method() === "POST") {
+                    replyByJob.set(id, sent.length);
                     sent.push(route.request().postDataJSON());
-                    data = { kind: "text", state: "running" };
+                    data = { ...job, state: "running" };
                 } else {
-                    if (sent.length > replies.length) await new Promise(resolve => setTimeout(resolve, 300));
-                    data = { kind: "text", state: "completed", text: JSON.stringify(replies[sent.length - 1] || replies[0]) };
+                    const index = replyByJob.get(id);
+                    if (index === undefined) return route.fulfill({ status: 404 });
+                    if (index >= replies.length) await new Promise(resolve => setTimeout(resolve, 300));
+                    data = { ...job, state: "completed", text: JSON.stringify(replies[index] || replies[0]) };
                 }
             }
             await route.fulfill({ json: { code: 0, data, msg: "ok" } });
@@ -403,6 +409,7 @@ test("visual review captures every angle, publishes once and switches shots with
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const images: string[][] = [];
     const prompts: string[] = [];
+    const planByJob = new Map<string, number>();
     const plans = [
         { cameras: [{ name: "反打", position: [2, 1.4, 1.2], target: [-1, 1.45, 0], focalLength: 55, duration: 4, motion: [{ time: 4, position: [1.85, 1.4, 1.4] }] }] },
         { cameraUpdates: [{ index: 1, focalLength: 50 }] },
@@ -417,12 +424,17 @@ test("visual review captures every angle, publishes once and switches shots with
             if (path.endsWith("/resources")) data = { resource: { id: String(++uploads).padStart(32, "0"), mimeType: "image/png" } };
             if (path.endsWith("/providers/codex")) data = { connected: true, models: ["scene-test"] };
             if (path.includes("/tools/director-scene/jobs/")) {
+                const id = path.split("/").at(-1)!;
+                const job = { id, provider: "codex", kind: "text" };
                 if (route.request().method() === "POST") {
+                    planByJob.set(id, images.length);
                     images.push(route.request().postDataJSON().images);
                     prompts.push(route.request().postDataJSON().prompt);
-                    data = { kind: "text", state: "running" };
+                    data = { ...job, state: "running" };
                 } else {
-                    data = { kind: "text", state: "completed", text: JSON.stringify({ assessment: "检查画面", plan: plans[images.length - 1] }) };
+                    const index = planByJob.get(id);
+                    if (index === undefined) return route.fulfill({ status: 404 });
+                    data = { ...job, state: "completed", text: JSON.stringify({ assessment: "检查画面", plan: plans[index] }) };
                 }
             }
             await route.fulfill({ json: { code: 0, data, msg: "ok" } });

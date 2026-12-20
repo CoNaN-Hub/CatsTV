@@ -15,6 +15,9 @@ counts = collections.Counter()
 issues = set()
 # Excalidraw public Firebase client identifier, matched by exact digest.
 PUBLIC = {"831eae7f580f7721f62d7f654e8c071879bcafd6452d5613f8db051f15082b85"}
+# Go's runtime.gcdata pointer bitmap contains an incidental run of ASCII digits.
+# Match the entire reviewed window (32 bytes on each side), never the digits alone.
+MACHO_GC_WINDOW = "57605d0a215533735f4a9590ed6101a4207fdc9460259136382d3c528a761647"
 patterns = {
     "provider-token": rb'(?<![\w-])(?:sk-[\w-]{24,}|gh[pousr]_[\w]{30,}|github_pat_[\w]{40,}|glpat-[\w-]{20,}|xox[baprs]-[\w-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|eyJ[\w-]{14,}\.eyJ[\w-]{14,}\.[\w-]{16,})',
     "private-key": rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]{48,16384}?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----',
@@ -70,6 +73,10 @@ def inspect(path, data, oid='', depth=0):
         if name == 'phone' and b'1' not in data:
             continue
         for match in rule.finditer(data):
+            if (name == 'phone' and path == 'Contents/MacOS/CatsTV'
+                    and data.startswith(b'\xcf\xfa\xed\xfe')
+                    and hashlib.sha256(data[match.start()-32:match.end()+32]).hexdigest() == MACHO_GC_WINDOW):
+                continue
             value = match.groups()[0] if match.groups() else match[0]
             if known(path,name,value):
                 continue

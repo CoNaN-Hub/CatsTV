@@ -1,6 +1,7 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { App, ConfigProvider } from "antd";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EditorStoreProvider } from "../../src/components/editor/editor-context";
 import { createEditorStore } from "../../src/stores/editor/editor-store";
 import { EditorExport } from "../../src/lib/plugins/builtin/editor/editor-export";
@@ -64,7 +65,11 @@ Object.assign(window, {
     },
 });
 const mode = new URLSearchParams(location.search).get("mode");
-root.render(mode === "subtitle-theme" ? <SubtitleThemeHarness /> : <App>{mode === "canvas" ?
+root.render(mode === "subtitle-theme" ? (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SubtitleThemeHarness />
+    </QueryClientProvider>
+) : <App>{mode === "canvas" ?
     <CanvasTimelineDialog projectId="fixture" node={node} nodes={[]} timeline={project} open onClose={() => root.unmount()}
         onSave={() => {}} onSaveSubtitles={() => {}} onUploadLocalFiles={async () => []}
         onCreateAssembledNode={async () => { receipt.created++; return node; }} /> :

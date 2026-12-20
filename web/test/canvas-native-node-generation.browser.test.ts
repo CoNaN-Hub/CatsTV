@@ -82,8 +82,8 @@ test("Lovart image: external pane keeps manual ratios for unflagged prompts and 
         const dialog = page.getByRole("dialog", { name: "外部渠道" });
         await dialog.getByRole("tab", { name: "Lovart", exact: true }).click();
         const model = dialog.getByRole("combobox", { name: "模型", exact: true });
-        await model.getByRole("option", { name: "studio/art" }).waitFor({ state: "attached", timeout: 4000 });
-        await model.selectOption("studio/art");
+        // A collapsed native select can hide its options from the accessibility tree.
+        expect(await model.selectOption({ value: "studio/art" }, { timeout: 4000 })).toEqual(["studio/art"]);
         const prompt = dialog.getByLabel("渠道提示词");
         await prompt.fill("风景 --ar 16:9");
         const aspect = dialog.getByLabel("画幅", { exact: true });

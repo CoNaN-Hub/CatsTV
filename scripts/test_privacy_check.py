@@ -48,6 +48,29 @@ class PrivacyCheck(unittest.TestCase):
         self.assertIn('provider-token', result.stdout)
         self.assertNotIn(self.token, result.stdout)
 
+    def test_gc_bitmap_exception_is_limited_to_the_reviewed_executable_bytes(self):
+        folder = self.root / 'payload'
+        executable = folder / 'Contents/MacOS/CatsTV'
+        executable.parent.mkdir(parents=True)
+        bitmap = bytes.fromhex(
+            'cccc4ccccccccccc4c7f999999898888889999999999999999197f3353333311'
+            '3133333333333333333333'
+            '7f666666666666666666666666666666667fcccccc4ccdcccccccccccccccccc')
+        binary = b'\xcf\xfa\xed\xfe' + bitmap
+
+        def scan():
+            return subprocess.run([sys.executable, self.script, 'payload', folder],
+                                  text=True, capture_output=True)
+
+        executable.write_bytes(binary)
+        self.assertEqual(scan().returncode, 0)
+        for sample in (bitmap, binary[:-1] + b'X', binary + b' ' + bitmap[32:43]):
+            executable.write_bytes(sample)
+            self.assertIn('phone', scan().stdout)
+        executable.write_bytes(binary)
+        (folder / 'other').write_bytes(binary)
+        self.assertIn('phone', scan().stdout)
+
     def test_package(self):
         folder = self.root / 'payload'
         folder.mkdir()

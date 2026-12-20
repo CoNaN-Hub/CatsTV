@@ -24,7 +24,9 @@ beforeAll(async () => {
     const registration = source.match(/@property --canvas-live-[xy]\s*\{[^}]*\}/g)?.join("\n") ?? "";
     const worldRules = source.match(/^    \.canvas-world-(?:layer|raster-layer)\s*\{[^}]*\}/gm)!.join("\n");
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
-    browser = await chromium.launch({ headless: true, executablePath });
+    // Keep the dot gradient deterministic across captures on Retina GPUs.
+    // The comparison below still requires exact pixels in both render paths.
+    browser = await chromium.launch({ headless: true, executablePath, args: ["--disable-gpu-rasterization"] });
     serveFixture = route => {
         const url = new URL(route.request().url());
         return route.fulfill(url.pathname === "/app.js" ? { contentType: "text/javascript", body: script } : { contentType: "text/html", body: `<style>

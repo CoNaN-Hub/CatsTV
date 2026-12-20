@@ -67,7 +67,7 @@ async function openConnectionStep(scenario: string) {
 async function openModelsStep(scenario: string) {
     const page = await browser.newPage({ viewport: { width: 1120, height: 900 }, deviceScaleFactor: 2 });
     await page.goto(server.url.toString() + `?scenario=${scenario}`);
-    await page.getByText("选择你要使用的模型", { exact: true }).waitFor();
+    await page.getByRole("textbox", { name: "模型 ID", exact: true }).waitFor();
     return page;
 }
 
@@ -254,7 +254,7 @@ test("a manually added model keeps the type the user picked, and adding without 
         await page.getByText("模型服务未提供此模型目录接口").waitFor();
         await shot(page, "02-ark-catalog-unavailable");
         await page.getByRole("button", { name: "手动添加模型", exact: true }).click();
-        await page.getByText("选择你要使用的模型", { exact: true }).waitFor();
+        await page.getByRole("textbox", { name: "模型 ID", exact: true }).waitFor();
         // 类型不再替用户默认成「文本」：目录读不到时，seedance 这类视频模型曾被存成文本。
         expect((await page.locator(".model-service-manual .ant-select").textContent())?.trim()).toBe("选择类型");
         await page.locator('input[aria-label="模型 ID"]').fill("doubao-seedance-2.5");
@@ -414,7 +414,7 @@ test("reduced motion keeps manual and row type pickers selectable, and choosing 
     const page = await browser.newPage({ viewport: { width: 1120, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
     try {
         await page.goto(server.url.toString() + "?scenario=compatible-seedance");
-        await page.getByText("选择你要使用的模型", { exact: true }).waitFor();
+        await page.getByRole("textbox", { name: "模型 ID", exact: true }).waitFor();
 
         // 在减少动态效果（Windows 常见设置）下，手动输入 ID 的类型下拉仍可在视口内展开并选择。
         await page.locator('input[aria-label="模型 ID"]').fill("doubao-seedance-2-0-mini-260615");

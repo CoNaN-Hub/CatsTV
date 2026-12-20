@@ -356,7 +356,8 @@ test("新建从工具返回 Canvas 首页，侧栏保留 Chat 且不再提供创
     const page = await browser.newPage();
     try {
         await page.goto(`${server.url}?scenario=main`);
-        const tools = page.getByRole("link", { name: "工具", exact: true });
+        const tools = page.getByRole("link", { name: "应用", exact: true });
+        expect(await tools.getAttribute("href")).toBe("/tools");
         await tools.click({ timeout: 4000 });
         await page.getByRole("heading", { name: "工具", exact: true }).waitFor({ timeout: 4000 });
         expect(await tools.getAttribute("aria-current")).toBe("page");
