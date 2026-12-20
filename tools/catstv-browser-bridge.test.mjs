@@ -73,12 +73,22 @@ async function bridge(t) {
         const [action, request, previous = []] = args;
         if (func === downloadPageMedia) {
             const [, , , , channel, path, match] = args;
+            if (channel === 'google-flow') {
+                assert.equal(args[3], 'image');
+                assert.equal(match.url, tab.url);
+                const matches = history.filter(item => item.mediaId === match.mediaId && item.prompt === args[0] && !args[1].includes(item.mediaId));
+                assert.equal(matches.length, 1);
+                return { encoded: btoa(matches[0].id) };
+            }
             assert.equal(channel, 'flow-music');
             const song = history[match.previousQueries];
             assert.equal(song.trackPath, path);
             return { encoded: btoa(song.id) };
         }
-        if (func === readPageMedia) return btoa(history.find(item => item.source === action).id);
+        if (func === readPageMedia) {
+            assert.ok(!tab.url.startsWith('https://flow.google.com/'), 'Flow thumbnails must not be returned as originals');
+            return btoa(history.find(item => item.source === action).id);
+        }
         assert.equal(request.expectedURL, tab.url);
         if (action === 'health') return !request.side || tab.url.endsWith('?side=1');
         if (action === 'catalog') {

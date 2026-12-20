@@ -12,14 +12,17 @@ export async function flowPage(action, request, previous = []) {
     const rows = () => [...document.querySelectorAll("flow-batch-info")].map(info => ({ info, row: info.parentElement })).filter(({ row }) => row);
     const mediaOf = (row) => [...row.querySelectorAll("[data-media-id], video, audio")].filter(element => element.matches("img[data-media-id], video, audio"));
     const keyOf = (element) => element.getAttribute("data-media-id") || element.closest("[data-media-id]")?.getAttribute("data-media-id") || element.currentSrc || element.src;
-    const resultKeys = row => [
+    const resultKeys = (row, beforeSubmit = false) => [
         ...mediaOf(row).map(keyOf),
         ...[...row.querySelectorAll('flow-grid-tile-container[aria-label]')].flatMap(tile => {
             const kind = tile.querySelector('flow-video-tile') ? 'video' : tile.querySelector('flow-image-tile') ? 'image' : '';
+            // Two finished pictures may share the same auto-generated title.
+            // Their distinct media IDs are already included above.
+            if (beforeSubmit && kind === 'image' && tile.querySelector('flow-image-tile img[data-media-id]:not([data-media-id=""])')) return [];
             return kind ? [`${kind}:${tile.getAttribute('aria-label')}`] : [];
         }),
     ].filter(Boolean);
-    const baseline = () => [...new Set(rows().flatMap(({ row }) => resultKeys(row)))];
+    const baseline = () => [...new Set(rows().flatMap(({ row }) => resultKeys(row, true)))];
     const nextPaint = () => new Promise(resolve => setTimeout(resolve, 120));
     const compact = (text) => String(text || "").replace(/\s+/g, " ").trim();
     // Flow's editor and result preview may put each line in its own <p>.
@@ -169,8 +172,10 @@ export async function flowPage(action, request, previous = []) {
 
 
     if (action === 'identity') {
-        // The visible batch may have arrived before its preview. Pin the specific
-        // new result before trying to read settings, bytes or a download menu.
+        // A Flow image slot changes its title and acquires a media id as the
+        // render finishes. Never commit a receipt for the placeholder.
+        const image = request.kind === 'image';
+        let loading = false;
         const options = matchedRows().flatMap(({ row }) => {
             const tileKind = request.kind === 'video' ? 'flow-video-tile' : 'flow-image-tile';
             const tiles = [...row.querySelectorAll('flow-grid-tile-container[aria-label]')].filter(tile => tile.querySelector(tileKind));
@@ -178,19 +183,35 @@ export async function flowPage(action, request, previous = []) {
                 e.tagName === (request.kind === 'video' ? 'VIDEO' : 'IMG'));
             return candidates.flatMap(element => {
                 const flowTile = element.getAttribute('aria-label') || '';
-                const mediaId = (element.matches('[data-media-id]') ? element : element.querySelector('[data-media-id]'))?.getAttribute('data-media-id') || '';
+                const media = image
+                    ? (element.matches('img[data-media-id]') ? element : element.querySelector('flow-image-tile img[data-media-id]'))
+                    : (element.matches('[data-media-id]') ? element : element.querySelector('[data-media-id]'));
+                const mediaId = media?.getAttribute('data-media-id') || '';
                 if ((!flowTile && !mediaId) || (flowTile && previous.includes(request.kind + ':' + flowTile)) ||
                     (mediaId && previous.includes(mediaId)) || (request.flowTile && request.flowTile !== flowTile) ||
                     (request.mediaId && request.mediaId !== mediaId)) return [];
+                if (image && (!mediaId.trim() || !media.complete || !media.naturalWidth || !media.naturalHeight ||
+                    media.closest('flow-batch-info,flow-ingredient-chip'))) {
+                    loading = true;
+                    return [];
+                }
                 return [{ flowTile, mediaId }];
             });
         });
-        const identified = await Promise.all(options.map(async item => {
+        const digest = async item => {
             const data = new TextEncoder().encode(JSON.stringify(item));
             const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-            return { ...item, resultId: Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') };
+            return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+        };
+        const identified = await Promise.all(options.map(async item => {
+            const stable = image ? { flowTile: '', mediaId: item.mediaId } : item;
+            let resultId = await digest(stable);
+            // Older receipts included the title. Only accept their exact pair.
+            if (image && request.expectedFlow && resultId !== request.expectedFlow) resultId = await digest(item);
+            return { ...stable, resultId };
         }));
         const targets = identified.filter(item => !request.expectedFlow || item.resultId === request.expectedFlow);
+        if (!targets.length && loading) return { loading: true };
         return targets.length === 1 ? { matched: true, ...targets[0] } : {};
     }
 
@@ -329,7 +350,23 @@ export async function flowPage(action, request, previous = []) {
                 await nextPaint();
             }
             if (samePrompt(editor()) && matchedRows().length <= imageBatchCount) {
-                return { outcome: "flow_image_unacknowledged" };
+                // The reference composer sometimes requires a real confirmation
+                // in Flow. Observe the unchanged draft, never click twice.
+                if (!reference || attachedImage() !== reference) return { outcome: "flow_image_unacknowledged" };
+                const notice = document.createElement("div");
+                notice.setAttribute("role", "status");
+                notice.textContent = "Cat’s TV 正在等候 Flow 确认。仅当没有新任务且草稿正确时，请点一次「开始生成」。";
+                notice.style.cssText = "position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:2147483646;background:#222;color:white;padding:10px 16px;border-radius:10px;font:14px/1.5 sans-serif;pointer-events:none";
+                document.body.append(notice);
+                try {
+                    const until = Date.now() + 22000;
+                    while (Date.now() < until && (!request.expectedURL || location.href === request.expectedURL)) {
+                        if (matchedRows().length > imageBatchCount || (editor() && !hasDraft())) return { submitted: true };
+                        if (!samePrompt(editor()) || attachedImage() !== reference) break;
+                        await nextPaint();
+                    }
+                    return { outcome: "flow_image_unacknowledged" };
+                } finally { notice.remove(); }
             }
         }
         return { submitted: true };

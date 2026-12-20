@@ -21,14 +21,22 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
     const clean = text => String(text || '').replace(/\s+/g, ' ').trim();
     const expected = clean(prompt);
     if (!expected) return { outcome: 'existing_missing' };
+    const flowImage = provider === 'google-flow' && kind === 'image';
+    if (flowImage && (!match.mediaId || previous.includes(match.mediaId))) return { outcome: 'existing_missing' };
+    const imageOf = tile => {
+        const images = [...tile.querySelectorAll('flow-image-tile img[data-media-id]')].filter(img =>
+            !img.closest('flow-batch-info,flow-ingredient-chip') && img.getAttribute('data-media-id') === match.mediaId);
+        return images.length === 1 ? images[0] : null;
+    };
     const matches = provider === 'google-flow' ? [...document.querySelectorAll('flow-batch-info')].flatMap(info => {
         const promptElement = info.querySelector('flow-expandable-prompt');
-        if (clean((promptElement?.querySelector('.prompt-text') || promptElement)?.textContent) !== expected) return [];
+        const text = promptElement?.querySelector('.prompt-text') || promptElement;
+        if (clean(text?.innerText || text?.textContent) !== expected) return [];
         const tile = kind === 'image' ? 'flow-image-tile' : 'flow-video-tile';
         return [...(info.parentElement?.querySelectorAll(`flow-grid-tile-container[aria-label]:has(${tile})`) || [])];
     }).filter(tile => !previous.includes(`${kind}:${tile.getAttribute('aria-label')}`) &&
-        (!match.flowTile || tile.getAttribute('aria-label') === match.flowTile) &&
-        (!match.mediaId || [...tile.querySelectorAll('[data-media-id]')].some(e => e.getAttribute('data-media-id') === match.mediaId))) : [];
+        (flowImage ? imageOf(tile) : (!match.flowTile || tile.getAttribute('aria-label') === match.flowTile) &&
+            (!match.mediaId || [...tile.querySelectorAll('[data-media-id]')].some(e => e.getAttribute('data-media-id') === match.mediaId)))) : [];
     const geminiResponses = provider === 'gemini-web' ? [...document.querySelectorAll('model-response, [data-message-author-role="assistant"]')] : [];
     const queries = provider === 'gemini-web' ? [...document.querySelectorAll('user-query, [data-message-author-role="user"]')] : [];
     const queryText = query => clean(query && ([...query.querySelectorAll('.query-text-line')].map(line => line.textContent).join(' ') || query.textContent));
@@ -58,9 +66,24 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
         }
     }
     if (matches.length !== 1) return existing ? { outcome: 'existing_missing' } : {};
+    const reveal = () => {
+        matches[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        for (const type of ['pointerenter', 'mouseenter', 'mouseover']) {
+            matches[0].dispatchEvent(new MouseEvent(type, { bubbles: type === 'mouseover', view: window }));
+        }
+    };
+    const preview = flowImage && imageOf(matches[0]);
+    const stillMatched = () => matches[0].isConnected && (!match.url || location.href === match.url) &&
+        imageOf(matches[0]) === preview && preview.complete && preview.naturalWidth && preview.naturalHeight;
+    if (flowImage) {
+        reveal();
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (!stillMatched()) return {};
+    }
     const buttons = [...matches[0].querySelectorAll('button[aria-label]')];
     const more = buttons.find(button => (music ? /^More options for /i : /^(更多选项|More options)$/i).test(button.getAttribute('aria-label') || ''));
-    const direct = provider === 'gemini-web' && buttons.find(button => /下载.*(?:图片|视频)|(?:Download|Save).*(?:image|video)|下载原图/i.test(button.getAttribute('aria-label') || ''));
+    const direct = flowImage ? buttons.find(button => /^(下载|下载原图|Download|Download image)$/i.test(button.getAttribute('aria-label'))) :
+        provider === 'gemini-web' && buttons.find(button => /下载.*(?:图片|视频)|(?:Download|Save).*(?:image|video)|下载原图/i.test(button.getAttribute('aria-label') || ''));
     const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].filter(element => element.getClientRects().length > 0);
     const label = element => {
         const copy = element.cloneNode(true);
@@ -74,13 +97,11 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
             await new Promise(resolve => setTimeout(resolve, 100));
         }
     };
+    if (flowImage && (direct?.disabled || (!direct && (!more || more.disabled)))) return {};
     if (!direct && (!more || menuItems().length)) return { outcome: 'download_controls' };
     let download = direct;
     if (!direct) {
-        matches[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        for (const type of ['pointerenter', 'mouseenter', 'mouseover']) {
-            matches[0].dispatchEvent(new MouseEvent(type, { bubbles: type === 'mouseover', view: window }));
-        }
+        if (!flowImage) reveal();
         if (music) more.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }));
         else more.click();
         download = await waitForItem(/^(下载|Download)$/i);
@@ -99,6 +120,11 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
         if (!anchor.hasAttribute('download') || !extension?.test(anchor.download)) return false;
         const href = anchor.href;
         const blob = urls.get(href);
+        // The hook runs on the whole page. Exclude old preview URLs, other
+        // tiles' download anchors and downloads after navigation.
+        if (flowImage && (!stillMatched() || href === preview.currentSrc || href === preview.src ||
+            (anchor.closest('flow-grid-tile-container') && !matches[0].contains(anchor)) ||
+            (blob?.type && !/^(image\/|application\/octet-stream$)/i.test(blob.type)))) return false;
         if (blob) { provide(blob); return true; }
         // The page may create the Blob URL before the handler runs. Start
         // reading synchronously so a subsequent revocation cannot race it.
@@ -109,6 +135,7 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
         return false;
     };
     const capture = event => {
+        if (flowImage && event.isTrusted) { provide(null); return; }
         const anchor = event.target.closest?.('a[download]');
         if (anchor && mediaFrom(anchor)) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
@@ -130,15 +157,26 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
     document.addEventListener('click', capture, true);
     let timer;
     try {
+        if (flowImage && !stillMatched()) return { outcome: 'existing_missing' };
         download.click();
         if (!direct) {
-            const format = music ? /^MP3$/i : /(?:原始尺寸|原始大小|Original size|Original resolution|^Original$|^PNG$)/i;
+            const format = music ? /^MP3$/i : /(?:^原图$|原始尺寸|原始大小|Original size|Original resolution|^Original$|^PNG$)/i;
             const original = await Promise.race([received.then(() => null), waitForItem(format)]);
             if (music && !original) return { outcome: 'download_controls' };
             original?.click();
         }
-        const blob = await Promise.race([received, new Promise(resolve => { timer = setTimeout(resolve, 18000); })]);
+        const blob = await Promise.race([received, new Promise(resolve => { timer = setTimeout(resolve, flowImage ? 90000 : 18000); })]);
         if (!blob || !blob.size || blob.size > limit) return { outcome: 'media' };
+        if (flowImage) {
+            const image = await createImageBitmap(blob).catch(() => null);
+            if (!image) return { outcome: 'media' };
+            const { width, height } = image;
+            image.close();
+            if (!stillMatched() || width < preview.naturalWidth || height < preview.naturalHeight ||
+                Math.max(width, height) <= 512 || Math.abs(width * preview.naturalHeight / (height * preview.naturalWidth) - 1) > 0.06) {
+                return { outcome: 'media' };
+            }
+        }
         const bytes = new Uint8Array(await blob.arrayBuffer());
         if (bytes.length < 12 || (kind === 'video' && String.fromCharCode(...bytes.subarray(4, 8)) !== 'ftyp')) return { outcome: 'media' };
         const chunks = [];

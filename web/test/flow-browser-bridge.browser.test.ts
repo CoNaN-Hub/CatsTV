@@ -640,6 +640,24 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         await page.locator("body").evaluate(body=>body.insertAdjacentHTML("beforeend",
             '<section><flow-batch-info><flow-expandable-prompt><div class="prompt-text"><p>Make the grass bend slightly</p><p>Preserve the trees</p></div></flow-expandable-prompt></flow-batch-info><img data-media-id="multi" src="https://flow.google.com/layers.png"></section>'));
         expect(await send("observe")).toMatchObject({source:"https://flow.google.com/layers.png"});
+        await page.locator("flow-base-prompt-box flow-ingredient-chip").evaluate(chip=>chip.remove());
+        await page.evaluate(()=>{
+            const submit = document.getElementById("submit")!;
+            submit.onclick = event => {
+                if (!event.isTrusted) {
+                    submit.dataset.attempts = String(Number(submit.dataset.attempts || 0)+1);
+                    return;
+                }
+                document.querySelector("[contenteditable]")!.textContent="";
+                document.querySelector("flow-base-prompt-box flow-ingredient-chip")?.remove();
+            };
+        });
+        const pending=send("submit");
+        await page.getByRole("status").waitFor({state:"visible",timeout:7000});
+        await page.getByRole("button",{name:"开始生成"}).click();
+        expect(await pending).toEqual({submitted:true});
+        expect(await page.getByRole("status").count()).toBe(0);
+        expect(await page.locator("#submit").getAttribute("data-attempts")).toBe("1");
     } finally { await browser.close(); }
 },16000);
 
@@ -674,17 +692,78 @@ test("project receipts select the original Gemini turn and Flow result even with
         await page.locator(".conversation-container").evaluateAll(elements => elements.forEach(item => item.remove()));
         expect(await run(geminiPage, "health", task)).toBe(false);
 
+        const preview = await page.evaluate(() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 512; canvas.height = 384;
+            return canvas.toDataURL();
+        });
         const batch = (id: string) => `<section><flow-batch-info><flow-expandable-prompt>Repeat</flow-expandable-prompt></flow-batch-info>
-            <flow-grid-tile-container aria-label="${id}"><flow-image-tile><img data-media-id="${id}" src="/${id}.png"></flow-image-tile></flow-grid-tile-container></section>`;
+            <flow-grid-tile-container aria-label="${id}"><flow-image-tile><img data-media-id="${id}" src="${preview}"></flow-image-tile></flow-grid-tile-container></section>`;
         await page.route("https://flow.google.com/**", route => route.fulfill({
-            contentType: "text/html", body: batch("result1") + batch("result2"),
+            contentType: "text/html", body: batch("result1") +
+                '<div role="textbox" contenteditable="true"></div><button aria-label="Open settings"></button><button aria-label="Generate"></button>',
         }));
         await page.goto("https://flow.google.com/project/test");
         const flow = { kind: "image", prompt: "Repeat" };
+        const previous = (await run(flowPage, "prepare", flow)).previous;
+        expect(previous).toEqual(["result1"]);
+        await page.locator("body").evaluate((body, html) => body.insertAdjacentHTML("beforeend", html), batch("result2"));
+        const tile = page.locator("flow-grid-tile-container").last();
+        await tile.evaluate(async element => {
+            await element.querySelector("img")!.decode();
+            element.setAttribute("aria-label","result1");
+        });
+        expect(await run(flowPage, "identity", flow, previous)).toMatchObject({mediaId:"result2"});
+        await tile.evaluate(element => {
+            element.setAttribute("aria-label","Generating");
+            element.querySelector("img")!.removeAttribute("src");
+        });
+        expect(await run(flowPage, "identity", flow, ["image:result1"])).toEqual({ loading: true });
+        await tile.evaluate(async (element, src) => {
+            const image = element.querySelector("img")!;
+            image.src = src;
+            await image.decode();
+            element.setAttribute("aria-label", "Generated");
+        }, preview);
         const receipt = await run(flowPage, "identity", flow, ["image:result1"]);
         expect(receipt).toMatchObject({ matched: true, mediaId: "result2" });
         expect(await run(flowPage, "identity", flow)).toEqual({});
+        await tile.evaluate(element => element.setAttribute("aria-label", "Renamed"));
         expect(await run(flowPage, "identity", { ...flow, expectedFlow: receipt.resultId })).toEqual(receipt);
+        await page.evaluate(() => {
+            document.querySelectorAll("flow-image-tile").forEach(element => {
+                const button = document.createElement("button");
+                button.setAttribute("aria-label", "下载");
+                element.append(button);
+                button.onclick = async () => {
+                    const image = element.querySelector("img")!;
+                    document.body.dataset.downloaded = image.dataset.mediaId;
+                    const canvas = document.createElement("canvas");
+                    canvas.width = document.body.dataset.thumbnail ? 512 : 1024;
+                    canvas.height = canvas.width * .75;
+                    const file = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)));
+                    const anchor = document.createElement("a");
+                    anchor.download = "original.png";
+                    anchor.href = URL.createObjectURL(file);
+                    anchor.click();
+                    URL.revokeObjectURL(anchor.href);
+                };
+            });
+        });
+        const download = (mediaId: string) => page.evaluate(async ({ fn, mediaId }) => {
+            const result = await new Function("return (" + fn + ")")()("Repeat", [], true, "image", "google-flow", null, { url: location.href, mediaId });
+            if (!result.encoded) return result;
+            const bytes = Uint8Array.from(atob(result.encoded), c => c.charCodeAt(0));
+            const image = await createImageBitmap(new Blob([bytes]));
+            const size = [image.width, image.height];
+            image.close();
+            return size;
+        }, { fn: downloadPageMedia.toString(), mediaId });
+        expect(await download(receipt.mediaId)).toEqual([1024, 768]);
+        expect(await page.locator("body").getAttribute("data-downloaded")).toBe("result2");
+        expect(await download("unknown")).toEqual({ outcome: "existing_missing" });
+        await page.locator("body").evaluate(el => el.dataset.thumbnail = "yes");
+        expect(await download(receipt.mediaId)).toEqual({ outcome: "media" });
         await page.locator('[data-media-id="result2"]').evaluate(img => img.setAttribute("data-media-id", "different"));
         expect(await run(flowPage, "identity", { ...flow, expectedFlow: receipt.resultId })).toEqual({});
     } finally {

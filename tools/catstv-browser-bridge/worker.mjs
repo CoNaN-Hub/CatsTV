@@ -198,6 +198,7 @@ async function tick() {
     }
     if (channel === 'google-flow' || !active.receipt?.confirmed) {
         const identity = await call('identity', active.previous || []).catch(() => null);
+        if (channel === 'google-flow' && current.request.kind === 'image' && identity?.loading) return;
         if (!identity?.matched) return retrieving ? finish(connection, current, 'existing_missing') : undefined;
         if (channel === 'google-flow') active.flowMatch = { flowTile: identity.flowTile, mediaId: identity.mediaId };
         if (!active.receipt.confirmed) {
@@ -216,7 +217,9 @@ async function tick() {
     const originalMedia = (trackPath, submittedPrompt) => onTab(active.binding.tabId, active.binding.url, downloadPageMedia,
         [submittedPrompt || current.request.prompt, active.previous || [], active.phase === 'retrieving', current.request.kind, channel, trackPath ?? null,
             { url: active.binding.url, previousQueries: active.previousQueries, ...active.flowMatch }], { world: 'MAIN' }).catch(() => ({ outcome: 'media' }));
-    if (channel === 'google-flow' && current.request.kind === 'video') {
+    // Flow exposes a thumbnail in the gallery. Only its download control
+    // provides the original picture, including on recovery.
+    if (channel === 'google-flow' && ['video', 'image'].includes(current.request.kind)) {
         const original = await originalMedia();
         if (original?.encoded) return saveMedia(original.encoded);
         if (original?.outcome) return finish(connection, current, original.outcome);
