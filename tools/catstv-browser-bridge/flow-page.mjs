@@ -211,7 +211,7 @@ export async function flowPage(action, request, previous = []) {
             return { ...stable, resultId };
         }));
         const targets = identified.filter(item => !request.expectedFlow || item.resultId === request.expectedFlow);
-        if (!targets.length && loading) return { loading: true };
+        if (loading && (!request.expectedFlow || !targets.length)) return { loading: true };
         return targets.length === 1 ? { matched: true, ...targets[0] } : {};
     }
 
@@ -238,6 +238,13 @@ export async function flowPage(action, request, previous = []) {
         return Boolean(editor() && submit() && (trigger() || canSwitch()));
     }
     if (!editor() || !submit()) return { outcome: "sign_in" };
+    // An older unfinished result for the same prompt can gain both its
+    // title and ID after the baseline was captured. Do not claim it.
+    if (request.kind === "image" && (action === "prepare" || action === "submit") &&
+        matchedRows().some(({ row }) => !mediaOf(row).some(media => media.tagName === 'IMG' &&
+            media.getAttribute('data-media-id')?.trim() && !media.closest('flow-batch-info,flow-ingredient-chip')))) {
+        return { outcome: "controls" };
+    }
     if (action === "prepare") {
         if (!await prepareComposer()) return { outcome: "controls" };
         return { previous: baseline() };
@@ -338,36 +345,34 @@ export async function flowPage(action, request, previous = []) {
         if (!button || button.disabled || !samePrompt(input)) return { outcome: "controls" };
         const imageBatchCount = request.kind === "image" ? matchedRows().length : 0;
         if (request.expectedURL && request.expectedURL !== location.href) return { outcome: 'controls' };
+        // The reference-enabled ProseMirror composer requires confirmation
+        // on the site. Never pair an uncertain scripted send with a second click.
+        if (reference && input.classList.contains("ProseMirror")) {
+            const notice = document.createElement("div");
+            notice.setAttribute("role", "status");
+            notice.textContent = "Cat’s TV 已填好参考图和提示词，请核对后在 Flow 点一次「开始生成」。";
+            notice.style.cssText = "position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:2147483646;background:#222;color:white;padding:10px 16px;border-radius:10px;font:14px/1.5 sans-serif;pointer-events:none";
+            document.body.append(notice);
+            try {
+                const until = Date.now() + 75000;
+                while (Date.now() < until && (!request.expectedURL || location.href === request.expectedURL)) {
+                    if (matchedRows().length > imageBatchCount || (editor() && !compact(editor().textContent))) return { submitted: true };
+                    if (!samePrompt(editor()) || attachedImage() !== reference) break;
+                    await nextPaint();
+                }
+                return { outcome: "flow_image_unacknowledged" };
+            } finally { notice.remove(); }
+        }
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
         button.click();
         if (request.kind === "image") {
-            // Flow can ignore a scripted click on its image composer. Wait for an
-            // acknowledgement without clicking a second time or overwriting the draft.
             const deadline = Date.now() + 3000;
             while (Date.now() < deadline && samePrompt(editor())) {
                 if (matchedRows().length > imageBatchCount) return { submitted: true };
                 await nextPaint();
             }
-            if (samePrompt(editor()) && matchedRows().length <= imageBatchCount) {
-                // The reference composer sometimes requires a real confirmation
-                // in Flow. Observe the unchanged draft, never click twice.
-                if (!reference || attachedImage() !== reference) return { outcome: "flow_image_unacknowledged" };
-                const notice = document.createElement("div");
-                notice.setAttribute("role", "status");
-                notice.textContent = "Cat’s TV 正在等候 Flow 确认。仅当没有新任务且草稿正确时，请点一次「开始生成」。";
-                notice.style.cssText = "position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:2147483646;background:#222;color:white;padding:10px 16px;border-radius:10px;font:14px/1.5 sans-serif;pointer-events:none";
-                document.body.append(notice);
-                try {
-                    const until = Date.now() + 22000;
-                    while (Date.now() < until && (!request.expectedURL || location.href === request.expectedURL)) {
-                        if (matchedRows().length > imageBatchCount || (editor() && !hasDraft())) return { submitted: true };
-                        if (!samePrompt(editor()) || attachedImage() !== reference) break;
-                        await nextPaint();
-                    }
-                    return { outcome: "flow_image_unacknowledged" };
-                } finally { notice.remove(); }
-            }
+            if (samePrompt(editor()) && matchedRows().length <= imageBatchCount) return { outcome: "flow_image_unacknowledged" };
         }
         return { submitted: true };
     }

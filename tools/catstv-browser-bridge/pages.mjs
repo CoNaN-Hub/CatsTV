@@ -118,6 +118,10 @@ export async function downloadPageMedia(prompt, previous = [], existing = false,
     const mediaFrom = anchor => {
         const extension = { image: /\.(?:png|webp|jpe?g|avif)$/i, audio: /\.mp3$/i, video: /\.mp4$/i }[kind];
         if (!anchor.hasAttribute('download') || !extension?.test(anchor.download)) return false;
+        // On Flow, a detached download anchor can belong to another tile.
+        // Official image filenames end with the first group of the media UUID.
+        if (flowImage && /^[a-f0-9]{8}-/i.test(match.mediaId) &&
+            !anchor.download.replace(extension, "").toLowerCase().endsWith("_" + match.mediaId.slice(0, 8).toLowerCase())) return false;
         const href = anchor.href;
         const blob = urls.get(href);
         // The hook runs on the whole page. Exclude old preview URLs, other

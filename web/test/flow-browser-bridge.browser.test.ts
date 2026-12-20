@@ -642,6 +642,7 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         expect(await send("observe")).toMatchObject({source:"https://flow.google.com/layers.png"});
         await page.locator("flow-base-prompt-box flow-ingredient-chip").evaluate(chip=>chip.remove());
         await page.evaluate(()=>{
+            document.querySelector("[contenteditable]")!.classList.add("ProseMirror");
             const submit = document.getElementById("submit")!;
             submit.onclick = event => {
                 if (!event.isTrusted) {
@@ -657,7 +658,7 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         await page.getByRole("button",{name:"开始生成"}).click();
         expect(await pending).toEqual({submitted:true});
         expect(await page.getByRole("status").count()).toBe(0);
-        expect(await page.locator("#submit").getAttribute("data-attempts")).toBe("1");
+        expect(await page.locator("#submit").getAttribute("data-attempts")).toBeNull();
     } finally { await browser.close(); }
 },16000);
 
@@ -705,6 +706,10 @@ test("project receipts select the original Gemini turn and Flow result even with
         }));
         await page.goto("https://flow.google.com/project/test");
         const flow = { kind: "image", prompt: "Repeat" };
+        const oldImage = page.locator("flow-image-tile img");
+        await oldImage.evaluate(img => img.removeAttribute("data-media-id"));
+        expect(await run(flowPage, "prepare", flow)).toEqual({ outcome: "controls" });
+        await oldImage.evaluate(img => img.setAttribute("data-media-id", "result1"));
         const previous = (await run(flowPage, "prepare", flow)).previous;
         expect(previous).toEqual(["result1"]);
         await page.locator("body").evaluate((body, html) => body.insertAdjacentHTML("beforeend", html), batch("result2"));
@@ -743,7 +748,7 @@ test("project receipts select the original Gemini turn and Flow result even with
                     canvas.height = canvas.width * .75;
                     const file = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)));
                     const anchor = document.createElement("a");
-                    anchor.download = "original.png";
+                    anchor.download = "original_" + image.dataset.mediaId!.slice(0,8) + ".png";
                     anchor.href = URL.createObjectURL(file);
                     anchor.click();
                     URL.revokeObjectURL(anchor.href);
@@ -762,6 +767,9 @@ test("project receipts select the original Gemini turn and Flow result even with
         expect(await download(receipt.mediaId)).toEqual([1024, 768]);
         expect(await page.locator("body").getAttribute("data-downloaded")).toBe("result2");
         expect(await download("unknown")).toEqual({ outcome: "existing_missing" });
+        await tile.locator("img").evaluate(img => img.setAttribute("data-media-id", "2aaa2222-aaaa-1111-2222-bbbbbbbbbbbb"));
+        expect(await download("2aaa2222-aaaa-1111-2222-bbbbbbbbbbbb")).toEqual([1024, 768]);
+        await tile.locator("img").evaluate(img => img.setAttribute("data-media-id", "result2"));
         await page.locator("body").evaluate(el => el.dataset.thumbnail = "yes");
         expect(await download(receipt.mediaId)).toEqual({ outcome: "media" });
         await page.locator('[data-media-id="result2"]').evaluate(img => img.setAttribute("data-media-id", "different"));
