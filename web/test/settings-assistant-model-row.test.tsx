@@ -60,7 +60,7 @@ describe("模型配置页的助手模型一行", () => {
                 ...defaultConfig,
                 channels: [
                     createModelChannel({
-                        id: "beeftv",
+                        id: "catstv",
                         pinned: true,
                         models: ["gpt-6-astra", "deepseek-v4-pro", "legacy-completion"],
                         modelProfiles: [
@@ -70,11 +70,11 @@ describe("模型配置页的助手模型一行", () => {
                         ],
                     }),
                 ],
-                textModel: "beeftv::legacy-completion",
+                textModel: "catstv::legacy-completion",
                 assistantModel: "",
             },
         }).config;
         expect(assistantSelection(unsupportedTextConfig)).toBe("跟随默认文本模型（当前默认模型不支持助手）");
-        expect(assistantSelection({ ...unsupportedTextConfig, textModel: "beeftv::deepseek-v4-pro" })).toBe("跟随默认文本模型");
+        expect(assistantSelection({ ...unsupportedTextConfig, textModel: "catstv::deepseek-v4-pro" })).toBe("跟随默认文本模型");
     });
 });

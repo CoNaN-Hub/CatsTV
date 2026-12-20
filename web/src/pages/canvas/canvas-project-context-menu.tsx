@@ -16,7 +16,6 @@ type CanvasProjectContextMenuProps = {
     nodes?: CanvasNodeData[];
     selectedNodeIds?: Iterable<string>;
     workspaceMode: CanvasWorkspaceMode;
-    isProjectLinked: boolean;
     canUndo: boolean;
     canRedo: boolean;
     canPaste: boolean;
@@ -25,13 +24,8 @@ type CanvasProjectContextMenuProps = {
     screenToCanvas: (clientX: number, clientY: number) => Position;
     onClose: () => void;
     onAddNode: (type: CanvasNodeTypeId, position: Position) => void;
-    onAddFolder: (position: Position) => void;
-    onChooseStyle: () => void;
     onOpenDirector: (position?: Position) => void;
     onUpload: (nodeId: string | undefined, position: Position) => void;
-    onOpenAssets: (position: Position) => void;
-    onOpenProjectCharacters: (position: Position) => void;
-    onOpenGenerationHistory: (position: Position) => void;
     onUndo: () => void;
     onRedo: () => void;
     onPaste: (position: Position) => void;
@@ -93,7 +87,6 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             menu={menu}
             node={node}
             workspaceMode={props.workspaceMode}
-            isProjectLinked={props.isProjectLinked}
             canUndo={props.canUndo}
             canRedo={props.canRedo}
             canPaste={props.canPaste}
@@ -103,15 +96,8 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onAddNode={(type) => {
                 if (menu.type === "canvas") props.onAddNode(type, menu.position);
             }}
-            onAddFolder={() => {
-                if (menu.type === "canvas") props.onAddFolder(menu.position);
-            }}
-            onChooseStyle={props.onChooseStyle}
             onOpenDirector={props.onOpenDirector}
             onUpload={() => props.onUpload(menu.type === "node" ? menu.nodeId : undefined, menuPosition())}
-            onOpenAssets={() => props.onOpenAssets(menuPosition())}
-            onOpenProjectCharacters={() => props.onOpenProjectCharacters(menuPosition())}
-            onOpenGenerationHistory={() => props.onOpenGenerationHistory(menuPosition())}
             onUndo={props.onUndo}
             onRedo={props.onRedo}
             onPaste={() => props.onPaste(menuPosition())}

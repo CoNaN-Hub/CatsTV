@@ -5,14 +5,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -130,11 +131,7 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			return
 		}
 		defer os.RemoveAll(workDir)
-		limit := 150 * time.Second
-		if input.Provider == "codex" && c.GetHeader("X-Catstv-Goal-Lease") != "" {
-			limit = 240 * time.Second
-		}
-		ctx, cancel := context.WithTimeout(c.Request.Context(), limit)
+		ctx, cancel := localcreation.ExecutionContext(c.Request.Context(), filepath.Join(svc.DataDir(), "local-creation"))
 		defer cancel()
 		request := localcreation.Request{Model: input.Model, Prompt: input.Prompt, Kind: "text",
 			ThinkingLevel: input.ThinkingLevel, AssistantImages: images}
@@ -161,6 +158,10 @@ func registerAssistantLocalInference(r gin.IRouter, svc agentProxyService, provi
 			} else {
 				c.JSON(http.StatusBadGateway, body)
 			}
+		}
+		if errors.Is(err, context.DeadlineExceeded) || (err != nil && ctx.Err() == context.DeadlineExceeded) {
+			failure("turn_timeout", "本机模型响应超时，已完成的改动会保留。")
+			return
 		}
 		if err != nil {
 			reason := "local_model_failed"

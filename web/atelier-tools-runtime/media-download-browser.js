@@ -17,8 +17,8 @@ export async function mediaDownloadCancel(requestId) { await mediaRequest("cance
 export async function mediaDownloadCreate(raw, formatId, _cacheRoot, requestId) {
     const result = await mediaRequest("download", { raw, formatId, requestId });
     const media = await result.blob();
-    const title = decodeURIComponent(result.headers.get("X-BeefTV-Title") || "媒体下载");
-    const extension = result.headers.get("X-BeefTV-Extension") || "mp4";
+    const title = decodeURIComponent(result.headers.get("X-CatsTV-Title") || "媒体下载");
+    const extension = result.headers.get("X-CatsTV-Extension") || "mp4";
     const name = title.replace(/[\\/:*?"<>|]/g, "_") + "." + extension;
     return { assetId: crypto.randomUUID(), title, extension, file: new File([media], name, { type: media.type }), mediaType: media.type.startsWith("audio/") ? "audio" : "video" };
 }

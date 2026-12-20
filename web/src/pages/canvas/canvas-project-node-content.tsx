@@ -4,10 +4,10 @@ import { CanvasConfigNodePanel } from "@/components/canvas/canvas-config-node-pa
 import { CanvasCharacterReferenceNodeContent } from "@/components/canvas/canvas-character-reference-node";
 import { CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node";
 import { CanvasBatchTableNodeContent } from "@/components/canvas/canvas-batch-table-node";
+import { PrevisCard } from "@/components/canvas/previs/card";
 import { CanvasDirectorNodePanel } from "@/components/canvas/director/canvas-director-node-panel";
 import { CanvasStoryInputNodeContent, CanvasStylePlaceholderNodeContent } from "@/components/canvas/canvas-short-drama-entry";
 import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
-import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { getInputSummary } from "@/lib/canvas/canvas-project-domain";
@@ -43,7 +43,6 @@ type Props = {
     projectId: string;
     readOnly: boolean;
     theme: (typeof canvasThemes)[keyof typeof canvasThemes];
-    viewportScale: number;
     document: ReturnType<typeof useCanvasDocumentState>;
     dialogs: ReturnType<typeof useCanvasProjectDialogs>;
     renderModel: ReturnType<typeof useCanvasRenderModel>;
@@ -62,7 +61,7 @@ type Props = {
     onNodeMouseDown: ReturnType<typeof useCanvasSelectionController>["handleNodeMouseDown"];
 };
 
-export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnly, theme, viewportScale,
+export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnly, theme,
     document, dialogs, renderModel, generation, nodeEditor, mediaTools, connectionController,
     uploads, workflowInstances, pageUi, nodeDropTargetId, directorScenes,
     onFocusImage: focusCanvasImageNode, onOpenDirector: openDirectorWorkbench,
@@ -72,11 +71,11 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
     const { nodesRef, connectionsRef, connections } = document;
     const { setStylePickerOpen, setScriptEditorNodeId } = dialogs;
     const { configInputsById, mentionReferencesByNodeId } = renderModel;
-    const { handleConfigNodeChange, handleNodeResize } = nodeEditor;
+    const { handleConfigNodeChange } = nodeEditor;
     const { mergeVideosByIds } = mediaTools;
     const { handleConnectStart, handleConnectDrop } = connectionController;
     const { replaceNodeMedia, createFileNode } = uploads;
-    const { setDialogNodeId, setScriptScrollTopById } = pageUi.getState();
+    const { setDialogNodeId } = pageUi.getState();
     const { addBatchReferenceColumn, addBatchRow, addScriptRow, createAndGenerateScriptVideos,
         createScriptActionBoards, createScriptImageNodes, createScriptVideoNodes, fillRowsFromConnections,
         generateBatchRows, generateScriptImages, generateScriptRows, generateScriptVideos,
@@ -150,7 +149,6 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
                 readOnly={readOnly}
                 batch={visibleGenerationBatch(contentNode)}
                 pipeline={pipeline}
-                scale={viewportScale}
                 mentionReferences={mentionReferencesByNodeId.get(contentNode.id) || EMPTY_RESOURCE_REFERENCES}
                 onOpen={() => setScriptEditorNodeId(contentNode.id)}
                 onCreateImageNodes={() => createScriptImageNodes(contentNode.id)}
@@ -172,16 +170,11 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
                 onShotDurationChange={(duration: StoryboardShotDuration) => handleConfigNodeChange(contentNode.id, { storyboardShotDuration: duration })}
                 onShotCountChange={(count: StoryboardShotCount) => handleConfigNodeChange(contentNode.id, { storyboardShotCount: count })}
                 workspaceMode={workspaceMode}
-                onComposerHeightChange={(height) => {
-                    if (contentNode.metadata?.storyboardComposerHeight === height) return;
-                    handleConfigNodeChange(contentNode.id, { storyboardComposerHeight: height });
-                    const minHeight = storyboardMinNodeHeight(height);
-                    if (contentNode.height < minHeight) handleNodeResize(contentNode.id, contentNode.width, minHeight);
-                }}
-                onConnectStart={(event, rowId, handleType) => handleConnectStart(event, contentNode.id, handleType, rowId === "context" ? "storyboard:context" : `row:${rowId}`)}
-                onScrollTopChange={(scrollTop) => setScriptScrollTopById((current) => (current[contentNode.id] === scrollTop ? current : { ...current, [contentNode.id]: scrollTop }))}
             />
         );
+    }
+    if (contentNode.type === CanvasNodeType.Previs) {
+        return <PrevisCard node={contentNode} readOnly={readOnly} onOpen={() => dialogs.setPrevisNodeId(contentNode.id)} />;
     }
     if (contentNode.type === CanvasNodeType.Director || contentNode.metadata?.directorSceneId) {
         return (

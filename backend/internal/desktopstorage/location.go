@@ -30,16 +30,7 @@ func DefaultRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	current := filepath.Join(root, "CatsTV")
-	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
-		legacy := filepath.Join(root, "BeefTV")
-		for _, name := range []string{locationFile, "open_ai_canvas.db"} {
-			if _, err := os.Stat(filepath.Join(legacy, name)); err == nil {
-				return legacy, nil
-			}
-		}
-	}
-	return current, nil
+	return filepath.Join(root, "CatsTV"), nil
 }
 
 // The pointer stays in the system profile, independent of the selected data volume.

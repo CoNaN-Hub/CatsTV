@@ -174,7 +174,7 @@ func NormalizeModelCapabilityDraft(draft ModelCapabilityDraft, workflow ...Workf
 	baseURL := strings.TrimSpace(draft.BaseURL)
 	channelID := strings.TrimSpace(draft.ChannelID)
 
-	isBeefRoute := providerpreset.IsCatsTVEndpoint(baseURL) || (baseURL == "" && strings.EqualFold(channelID, "beeftv"))
+	isBeefRoute := providerpreset.IsCatsTVEndpoint(baseURL) || (baseURL == "" && strings.EqualFold(channelID, "catstv"))
 	if isBeefRoute {
 		if contract, ok := providerpreset.CatsTVVideoContract(modelName); ok {
 			protocol = contract.Protocol

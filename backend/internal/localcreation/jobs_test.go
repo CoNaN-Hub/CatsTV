@@ -4,10 +4,33 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestCanvasTextFormattingLeavesReceiptAndToolInputUntouched(t *testing.T) {
+	const prompt = "制作咖啡厅拍摄计划"
+	runner := func(_ context.Context, req Request, _ string) (Result, error) {
+		return Result{Text: req.Prompt}, nil
+	}
+	jobs := NewJobs(t.TempDir(), nil, map[string]Executor{"codex": runner})
+	for _, canvasText := range []bool{true, false} {
+		id := "canvas-document-test"
+		if !canvasText {
+			id = "plain-tool-request"
+		}
+		req := Request{Prompt: prompt, Kind: "text", CanvasText: canvasText}
+		if _, err := jobs.Submit("owner", "canvas", id, "codex", req); err != nil {
+			t.Fatal(err)
+		}
+		job := waitLocalCreationState(t, jobs, id, "completed")
+		if job.Prompt != prompt || !strings.HasSuffix(job.Text, prompt) || (canvasText && !strings.Contains(job.Text, "Markdown")) || (!canvasText && job.Text != prompt) {
+			t.Fatalf("unexpected prompt or output for canvas text %t: %+v", canvasText, job)
+		}
+	}
+}
 
 func TestLocalCreationJobsScopeRetryAndRecovery(t *testing.T) {
 	root := t.TempDir()

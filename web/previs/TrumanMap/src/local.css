@@ -1,0 +1,45 @@
+html.dark {
+  --el-color-primary:#7ee4c6; --el-color-primary-light-3:#95eacf;
+  --el-color-primary-light-5:#55a18d; --el-color-primary-light-7:#365f56;
+  --el-color-primary-light-8:#263e3a; --el-color-primary-light-9:#1d3030;
+  --el-bg-color:#171a1d; --el-bg-color-overlay:#212528; --el-text-color-secondary:#a3adb6;
+  --el-border-color-light:#3c444a;--el-text-color-regular:#d4d9dc; --el-border-radius-base:8px;
+}
+html.dark .el-button--primary {--el-button-text-color:#10261f;--el-button-hover-text-color:#10261f;--el-button-active-text-color:#10261f}
+body .sceneStudio {
+  --studioGlassBackground:rgba(26,30,34,.94); --studioBorderColor:#40464c;
+  --studioShadow:0 2px 16px #0002,0 0 0 1px #ffffff14;
+}
+#app .worldHeader .worldInfo {flex-direction:row;align-items:center;gap:16px}
+#app .worldHeader .worldInfo > span { font-size:12px }
+#app .projectControls {display:flex;align-items:center;padding:4px 6px;gap:4px;background:var(--studioGlassBackground);border-radius:12px;box-shadow:var(--studioShadow);height:40px;pointer-events:auto}
+#app .projectControls button {color:#eff3f5;height:32px;gap:7px;padding:0 9px}
+#app .projectControls b {font-size:13px;overflow:hidden;text-overflow:ellipsis;max-width:18vw;font-weight:550}
+#app .projectTitle svg:first-child {color:var(--el-color-primary)}
+#app .projectControls .blank {font-size:12px;color:#d7dfdf;background:#ffffff0e;gap:4px}
+#app .projectControls .blank:hover {background:#ffffff20}
+#app .worldHeader .worldActions .screenPlay {color:#112f26;background:#7ee4c6;width:auto;gap:5px;padding:0 12px;font-weight:600;margin-left:3px;height:29px}
+#app .worldActions .screenPlay:hover {filter:brightness(1.08)}
+#app .filmPreview .worldHeader, #app .filmPreview .timelinePanel {display:none}
+#app .sceneStudio:not(:has(.quickCreationInput)) .quickCreation {width:min(530px, calc(100% - 128px));left:50%;transform:translateX(-50%);padding:16px}
+#app .quickCreation .setTemplates {max-height:min(40vh,260px);gap:7px}
+#app .quickCreation .setTemplates > button.scriptPaste {background:var(--el-color-primary);color:#132d26;font-weight:600}
+#app .quickCreation .setTemplates .scriptPaste svg {color:inherit}
+body .projectPopover {padding:8px!important;border-radius:13px!important}
+.projectMenu small {display:block;padding:10px 10px 7px;font-size:11px;color:#a1acb4;letter-spacing:.05em}
+.projectMenu button {display:flex;align-items:center;gap:10px;border:none;color:var(--el-text-color-primary);background:none;border-radius:7px;font:inherit;font-size:13px;cursor:pointer;padding:9px 10px;width:100%}
+.projectMenu button span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.projectMenu svg {width:16px;height:16px;flex:none;stroke-width:1.65}
+.projectMenu .current {color:var(--el-color-primary)}
+.projectMenu button:hover {background:#ffffff0e}
+.projectMenu .recent {max-height:30vh;overflow:auto}
+@media(max-width:760px){#app .worldHeader .worldInfo > span,#app .projectControls .blank{display:none}}
+@media(max-width:470px){#app .worldHeader {gap:3px} #app .projectControls b{max-width:12vw} #app .worldHeader .worldActions .screenPlay {padding-inline:7px}}
+#app .projectControls button {cursor:pointer;display:inline-flex;align-items:center;border:0;border-radius:7px;font-family:inherit}
+#app .projectControls .projectTitle {background:transparent}
+#app .projectControls .projectTitle:hover {background:#ffffff14}
+#app .projectControls button:disabled {opacity:.55;cursor:default}
+#app .worldHeader .worldInfo > span {background:#161d22a8;border-radius:8px;padding:5px 10px;backdrop-filter:blur(8px)}
+#app .sceneStudio.filmPreview .filmCaption:not(.portrait) {bottom:max(9%,calc((100vh - 56.25vw)/2 + 5vh));font-size:clamp(16px,1.65vw,30px)}
+#app .sceneStudio .worldHeader .worldActions, #app .projectControls, #app .sceneStudio .timelinePanel {backdrop-filter:blur(18px);background-color:rgba(24,29,33,.94);box-shadow:0 2px 10px #0002}
+#app .sceneStudio .worldHeader .worldActions>.saveStatus:empty {display:none}

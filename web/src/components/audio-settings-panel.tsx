@@ -1,3 +1,4 @@
+import { message } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { Square, Volume2 } from "lucide-react";
 
@@ -42,18 +43,19 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         action={
                             <button
                                 type="button"
-                                aria-label={isPreviewingCurrentVoice ? "停止试听" : "试听当前音色"}
+                                aria-label={isPreviewingCurrentVoice ? "停止试听" : "系统试读"}
                                 aria-pressed={isPreviewingCurrentVoice}
                                 className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition hover:opacity-80"
                                 style={{ borderColor: isPreviewingCurrentVoice ? theme.node.text : theme.node.stroke, color: theme.node.text }}
                                 onMouseDown={(event) => event.stopPropagation()}
-                                onClick={() => void previewAudioVoice(voice, setPlayingVoice, { speed: Number(speed) || 1 })}
+                                onClick={() => void previewAudioVoice(voice, setPlayingVoice, { speed: Number(speed) || 1, onError: () => void message.warning("系统试读失败，请在系统设置中检查中文语音。") })}
                             >
                                 {isPreviewingCurrentVoice ? <Square className="size-3" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
-                                <span>{isPreviewingCurrentVoice ? "停止试听" : "试听当前音色"}</span>
+                                <span>{isPreviewingCurrentVoice ? "停止试听" : "系统试读"}</span>
                             </button>
                         }
                     >
+                        <p className="text-xs" style={{ color: theme.node.muted }}>试读使用系统语音，实际音色以模型生成的配音为准。</p>
                         <div className="grid grid-cols-3 gap-2.5">
                             {profile.voices.map((item) => (
                                 <OptionPill key={item.value} selected={voice === item.value} theme={theme} onClick={() => onConfigChange("audioVoice", item.value)}>

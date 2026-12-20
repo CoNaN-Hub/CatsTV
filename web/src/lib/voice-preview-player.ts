@@ -145,7 +145,7 @@ function clampRate(value: number): number {
 export async function previewAudioVoice(
     voiceId: string,
     onStateChange?: VoicePreviewStateListener,
-    options?: { speed?: number; durationMs?: number },
+    options?: { speed?: number; onError?: () => void },
 ): Promise<void> {
     const normalized = String(voiceId || "").trim();
     if (!normalized) {
@@ -184,6 +184,11 @@ export async function previewAudioVoice(
         notifyListener(listener, null);
     };
 
+    const fail = () => {
+        if (activeToken !== token || !activeVoiceId) return;
+        finishIfCurrent();
+        options?.onError?.();
+    };
     const synth = (globalThis as { speechSynthesis?: SpeechSynthesis }).speechSynthesis;
     const UtteranceCtor = (globalThis as { SpeechSynthesisUtterance?: typeof SpeechSynthesisUtterance }).SpeechSynthesisUtterance;
 
@@ -200,7 +205,7 @@ export async function previewAudioVoice(
                 if (zhVoice) utterance.voice = zhVoice;
             }
             utterance.onend = () => finishIfCurrent();
-            utterance.onerror = () => finishIfCurrent();
+            utterance.onerror = fail;
             activeCleanup = () => {
                 utterance.onend = null;
                 utterance.onerror = null;
@@ -209,57 +214,9 @@ export async function previewAudioVoice(
             synth.speak(utterance);
             return;
         } catch {
-            // Fall through to Web Audio / timer fallback if speechSynthesis throws
-        }
-    }
-
-    const AudioCtx =
-        (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ||
-        (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-
-    const fallbackDurationMs = Math.max(80, options?.durationMs ?? 420);
-
-    if (typeof AudioCtx === "function") {
-        try {
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = "triangle";
-            osc.frequency.setValueAtTime(profile.frequencyHz, ctx.currentTime);
-            osc.frequency.setValueAtTime(Math.round(profile.frequencyHz * 1.25), ctx.currentTime + fallbackDurationMs / 2000);
-            gain.gain.setValueAtTime(0.08, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + fallbackDurationMs / 1000);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            const timer = setTimeout(() => {
-                try {
-                    osc.stop();
-                } catch {
-                    // Ignore oscillator stop failure
-                }
-                void ctx.close?.().catch(() => {});
-                finishIfCurrent();
-            }, fallbackDurationMs);
-            activeCleanup = () => {
-                clearTimeout(timer);
-                try {
-                    osc.stop();
-                } catch {
-                    // Ignore oscillator stop failure
-                }
-                void ctx.close?.().catch(() => {});
-            };
-            osc.start();
+            fail();
             return;
-        } catch {
-            // Fall through to timer fallback
         }
     }
-
-    const timer = setTimeout(() => {
-        finishIfCurrent();
-    }, fallbackDurationMs);
-    activeCleanup = () => {
-        clearTimeout(timer);
-    };
+    fail();
 }

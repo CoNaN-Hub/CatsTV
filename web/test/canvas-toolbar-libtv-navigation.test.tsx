@@ -52,7 +52,7 @@ describe("LibTV canvas navigation dock", () => {
         expect(html).toContain('role="menu"');
         expect(html).toContain("移动");
         expect(html).toContain("抓手工具");
-        expect(html).toContain(">V<");
+        expect(html).toContain(">Shift+V<");
         expect(html).toContain(">H<");
         expect(html).toContain('aria-checked="true"');
         expect(html).toContain("canvas-mode-menu");

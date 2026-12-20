@@ -63,6 +63,37 @@ Claude Desktop、Cursor 和其他 MCP 客户端从 **「更多 Agent」** 手动
 catstv mcp serve --all-business-tools
 ```
 
+### 搭建可编辑的 3D 场景
+
+调用 `canvas.nodes.create` 时，在 `nodes` 中放入一个 `director` 节点。下面的示例在同一场景中布置双人对话的主机位和两个反打机位。调用时仍需传入目标画布、当前版本号和操作 ID。
+
+```json
+{
+  "type": "director",
+  "title": "双人对话",
+  "prompt": "两人相向站立，双人中景配合正反打",
+  "directorPlan": {
+    "objects": [
+      { "kind": "standard_female", "name": "左侧演员", "position": [-0.8, 0, 0], "yaw": 75 },
+      { "kind": "standard_male", "name": "右侧演员", "position": [0.8, 0, 0], "yaw": -75 }
+    ],
+    "lights": [
+      { "type": "directional", "name": "主光", "position": [3, 5, 3], "intensity": 2 }
+    ],
+    "camera": { "position": [0, 1.5, 4], "target": [0, 1.25, 0], "focalLength": 45 },
+    "cameras": [
+      { "name": "左侧演员近景", "position": [1.5, 1.55, 1.25], "target": [-0.8, 1.45, 0], "focalLength": 65 },
+      { "name": "右侧演员近景", "position": [-1.5, 1.55, 1.25], "target": [0.8, 1.45, 0], "focalLength": 65 }
+    ],
+    "aspectRatio": "16:9"
+  }
+}
+```
+
+草案至少需要一个物体、一盏灯或一台相机，最多支持 48 个物体和 8 盏灯。姿势只适用于演员。`camera` 设置主机位，`cameras` 可添加最多 6 个具名机位。仅提供 `cameras` 时，首项作为主机位。每台相机的位置与目标点必须不同，选填的焦距范围为 10 到 200 毫米。
+
+首次打开导演台时，编辑器会把草案转成可编辑场景并为各机位分配镜头。单独创建节点不会提交图片或视频生成任务。
+
 ## 3. 看图结果以图片形式返回
 
 外部 Agent 检查画布素材或生成结果时，MCP 服务会把图片和音频转换为原生多模态内容块返回，而不是把 base64 字符串留在 JSON 文本里：

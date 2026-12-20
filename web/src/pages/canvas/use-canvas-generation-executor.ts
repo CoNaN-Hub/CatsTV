@@ -16,7 +16,7 @@ import { buildCameraPrompt } from "@/lib/canvas/camera-prompt-library";
 import { buildTextRewritePrompt } from "@/lib/prompts";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { generationErrorMessage } from "@/lib/generation-error";
-import { navigateToSettings } from "@/lib/settings-navigation";
+import { promptModelSetup, generationNames } from "./model-setup";
 import { modelGroupReferenceLimits, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { referencedAssetIdsInPrompt } from "@/lib/canvas/canvas-resource-references";
 import type { Skill } from "@/services/api/skills";
@@ -245,7 +245,7 @@ export function useCanvasGenerationExecutor({
                         }
                         if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                             diagnostic("generation_config_missing", "warning");
-                            navigateToSettings({ continueCreation: true });
+                            promptModelSetup(modal, generationNames[mode]);
                             return;
                         }
 

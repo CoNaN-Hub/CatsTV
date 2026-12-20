@@ -51,7 +51,7 @@
 [data-resize-corner="top-right"]::after { transform: rotate(90deg); }
 [data-resize-corner="bottom-right"]::after { transform: rotate(180deg); }
 [data-resize-corner="bottom-left"]::after { transform: rotate(270deg); }
-.node-element .canvas-text-body { line-height: 1.5; font-weight: 500; }
+.canvas-node-inline-text-editor .canvas-text-body { line-height: 1.5; font-weight: 500; }
 .node-element .canvas-node-quiet-starter .canvas-node-starter-center button {
     font-size: clamp(14px, 8.6cqi, calc(18px * var(--canvas-node-density,1)));
     font-weight: 500;

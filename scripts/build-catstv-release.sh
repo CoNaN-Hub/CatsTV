@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+python3 "$ROOT_DIR/scripts/privacy-check.py" source
 DESKTOP_DIR="$ROOT_DIR/backend/cmd/desktop"
 GO_DIR="${CATSTV_GO_DIR:-/tmp/catstv-go.rpIfVN/go}"
 

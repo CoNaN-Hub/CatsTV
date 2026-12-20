@@ -4,9 +4,11 @@ import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasGeneration } from "../../src/pages/canvas/use-canvas-generation";
 import { useCanvasStoryboard } from "../../src/pages/canvas/use-canvas-storyboard";
+import { useCanvasGenerationBatches } from "../../src/pages/canvas/use-canvas-generation-batches";
+import { createStoryboardRow } from "../../src/lib/canvas/canvas-project-domain";
 import { resetInterruptedGeneration } from "../../src/lib/canvas/canvas-project-generation";
 import { useConfigStore } from "../../src/stores/use-config-store";
-import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "../../src/types/canvas";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
 const pageUi = createCanvasPageUiStore();
 
@@ -23,9 +25,13 @@ const initialNodes: CanvasNodeData[] = [
 
 type StoryboardHarness = {
     generate(): void;
+    setupClips(includeSolo?: boolean): void;
+    removeRow(rowId: string): void;
+    unbindRow(rowId: string): void;
+    generateClip(mode: "direct" | "keyframe", ids: string[]): void;
     remoteLoad(extra: CanvasNodeData[]): void;
     takeOver(): void;
-    snapshot(): { nodes: CanvasNodeData[]; settled: boolean | undefined | "pending" };
+    snapshot(): { nodes: CanvasNodeData[]; connections: CanvasConnection[]; submissions: string[]; settled: boolean | undefined | "pending" };
 };
 declare global {
     interface Window {
@@ -33,11 +39,13 @@ declare global {
     }
 }
 
-const noop = () => {};
-
 function Harness() {
     const nodesRef = useRef<CanvasNodeData[]>(initialNodes);
-    const connectionsRef = useRef([]);
+    const connectionsRef = useRef<CanvasConnection[]>([]);
+    const submissions = useRef<string[]>([]);
+    const setConnections = useCallback<Dispatch<SetStateAction<CanvasConnection[]>>>((value) => {
+        connectionsRef.current = typeof value === "function" ? value(connectionsRef.current) : value;
+    }, []);
     const [nodes, setNodesState] = useState<CanvasNodeData[]>(initialNodes);
     const setNodes = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
         if (typeof value === "function") {
@@ -52,14 +60,19 @@ function Harness() {
         setNodesState(value);
     }, []);
     const generation = useCanvasGeneration({ projectId: "canvas-a", projectLoaded: true, nodes, nodesRef, setNodes });
+    const handleGenerateNode = useCallback(async (nodeId: string, _mode: string, prompt: string) => {
+        submissions.current.push(prompt);
+        setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, metadata: { ...node.metadata, content: "result.mp4", status: "success" } } : node));
+    }, [setNodes]);
+    const { enqueueGenerationBatch } = useCanvasGenerationBatches({ projectId: "canvas-a", projectLoaded: true, nodes, nodesRef, setNodes, handleGenerateNode });
     const storyboard = useCanvasStoryboard({ pageUi,
         projectId: "canvas-a",
         addedSkills: [],
         nodesRef,
         connectionsRef,
         setNodes,
-        setConnections: noop,
-        enqueueGenerationBatch: () => undefined,
+        setConnections,
+        enqueueGenerationBatch,
         startGenerationRequest: generation.startGenerationRequest,
         finishGenerationRequest: generation.finishGenerationRequest,
     });
@@ -69,6 +82,32 @@ function Harness() {
 
     useEffect(() => {
         window.storyboardHarness = {
+            setupClips(includeSolo) {
+                const script = initialNodes[1];
+                const rows = ["a", "b"].map((id, index) => createStoryboardRow(index + 1, { id, durationSeconds: 4, videoNodeId: "clip", videoMotionPrompt: id }));
+                if (includeSolo) rows.push(createStoryboardRow(3, { id: "c", durationSeconds: 5, imageNodeId: "frame", videoMotionPrompt: "反打" }));
+                const prompt = "0–4 秒全景，4–8 秒近景";
+                setConnections([
+                    { id: "shared", fromNodeId: "script", toNodeId: "clip", relation: "storyboard-output" },
+                    { id: "first", fromNodeId: "frame", toNodeId: "clip", relation: "storyboard-asset-reference" },
+                ]);
+                setNodes([
+                    { ...script, metadata: { storyboard: { rows, visibleColumns: [], referenceNodeIds: [] } } },
+                    { ...script, type: CanvasNodeType.Image, id: "frame", metadata: { content: "frame.png" } },
+                    { ...script, type: CanvasNodeType.Video, id: "clip", metadata: { prompt, composerContent: prompt, seconds: "8", model: "fixture::combined", videoEditOperation: "image_to_video", videoStartFrameNodeId: "frame" } },
+                ]);
+            },
+            removeRow(rowId) {
+                latest.current.storyboard.removeScriptRow("script", rowId);
+            },
+            unbindRow(rowId) {
+                latest.current.storyboard.updateScriptRow("script", rowId, { videoNodeId: undefined });
+            },
+            generateClip(mode, ids) {
+                const { createAndGenerateScriptVideos, generateScriptVideos, createScriptVideoNodes } = latest.current.storyboard;
+                createScriptVideoNodes("script");
+                void (mode === "direct" ? createAndGenerateScriptVideos("script", ids) : generateScriptVideos("script", ids));
+            },
             generate() {
                 settledRef.current = "pending";
                 void latest.current.storyboard.generateScriptRows("script", "拆分镜头").then((result) => { settledRef.current = result ?? undefined; });
@@ -85,10 +124,10 @@ function Harness() {
                 setNodes((current) => current.map((node) => (node.id === "script" ? { ...node, metadata: { ...node.metadata, status: "loading", taskStage: "接管" } } : node)));
             },
             snapshot() {
-                return { nodes: nodesRef.current, settled: settledRef.current };
+                return { nodes: nodesRef.current, settled: settledRef.current, connections: connectionsRef.current, submissions: submissions.current };
             },
         };
-    }, [setNodes]);
+    }, [setNodes, setConnections]);
 
     return <pre id="snapshot">{JSON.stringify(nodes)}</pre>;
 }

@@ -168,7 +168,7 @@ export function AtelierToolFrame({ tool, runtime, initialSource, originCanvasId,
             return undefined;
         }) : undefined;
         if (!controller.signal.aborted) frame.contentWindow?.postMessage({
-            type: "beeftv:atelier:connect", toolId: tool.id, theme: useThemeStore.getState().theme, initialSource: file,
+            type: "catstv:atelier:connect", toolId: tool.id, theme: useThemeStore.getState().theme, initialSource: file,
             canPick: tool.kinds.length > 0, hasCanvas: Boolean(originCanvasId), localModels: localModels.map(({ id }) => id),
         }, runtime.origin, [port2]);
     };

@@ -603,19 +603,9 @@
         border-radius: var(--r-xl);
     }
 
-    .canvas-node-camera-switch:hover,
-    .canvas-node-camera-switch:focus-visible {
-        box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
-    }
-
     .canvas-node-camera-apply:hover,
     .canvas-node-camera-apply:focus-visible {
         background: rgba(128, 128, 128, 0.14) !important;
-    }
-
-    .canvas-reference-autolink-switch:hover,
-    .canvas-reference-autolink-switch:focus-visible {
-        box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 10%, transparent);
     }
 
     .canvas-node-composer-camera-tools-trigger:focus,

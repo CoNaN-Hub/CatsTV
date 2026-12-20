@@ -267,7 +267,7 @@ function VideoSession({ node, steps, list, select, index, close, download, edit,
                     </button>
                     <button disabled title="暂无可用的翻配渠道">
                         <Languages />
-                        翻配
+                        翻配（暂无渠道）
                         <ChevronRight />
                     </button>
                 </div>

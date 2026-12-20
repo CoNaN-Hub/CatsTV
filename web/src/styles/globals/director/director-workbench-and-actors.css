@@ -402,8 +402,10 @@
     bottom: 20px;
     left: 50%;
     display: flex;
-    width: min(360px, calc(100% - var(--space-8)));
-    align-items: center;
+    width: min(500px, calc(100% - var(--space-8)));
+    flex-wrap: wrap-reverse;
+    justify-content: center;
+    align-items: end;
     gap: 8px;
     transform: translateX(-50%);
 }
@@ -441,6 +443,37 @@
     transform: none;
 }
 
+.director-agent {
+    position: relative;
+    flex: 1 1 258px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.director-agent-options {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    display: grid;
+    gap: 6px;
+    padding: 8px 12px;
+    color: var(--director-dock-fg-strong);
+    background: var(--director-dock-surface);
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 16px;
+    font-size: 12px;
+    backdrop-filter: blur(18px);
+    right: 0;
+    left: auto;
+    width: min(330px, max(100%, 100cqw - 24px));
+    max-height: min(45vh, 340px);
+    overflow: auto;
+}
+
+.director-agent-options select {
+    color: var(--foreground);
+    background: var(--background);
+}
+
 .director-scene-control-bar .director-scene-composer {
     position: relative;
     left: auto;
@@ -448,15 +481,13 @@
     width: auto;
     min-width: 0;
     max-width: none;
-    height: 48px;
     min-height: 48px;
-    flex: 0 0 224px;
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) 32px;
     align-items: center;
     gap: 0;
-    padding: 0 8px;
-    border-radius: 999px;
+    padding: 6px 8px;
+    border-radius: 24px;
     transform: none;
 }
 
@@ -491,15 +522,19 @@
     grid-row: 1;
 }
 
-.director-scene-composer-actions button:hover:not(:disabled) {
+.director-scene-composer-actions button:first-child:hover:not(:disabled) {
     background: var(--director-control-hover);
 }
 
 .director-scene-composer-actions button:last-child {
     grid-column: 3;
     grid-row: 1;
-    background: var(--director-dock-fg-strong);
-    color: var(--director-dock-surface);
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.director-scene-composer-actions button:last-child:hover:not(:disabled) {
+    opacity: 0.88;
 }
 
 .director-scene-composer-actions button:disabled {
@@ -507,7 +542,7 @@
     opacity: 0.5;
 }
 
-.director-scene-composer-actions button[data-unavailable="true"]:disabled {
+.director-scene-composer-actions button:last-child:disabled {
     background: var(--director-control-hover);
     color: var(--director-dock-fg);
     opacity: 0.45;
@@ -534,11 +569,13 @@
 @media (max-width: 640px) {
     .director-scene-control-bar {
         bottom: var(--director-dock-bottom);
-        flex-direction: column-reverse;
+        flex-flow: column-reverse nowrap;
         align-items: stretch;
         gap: var(--space-1);
         width: min(480px, calc(100% - var(--space-8)));
     }
+
+    .director-agent { flex: none; }
 
     .director-scene-control-bar .director-viewport-dock {
         max-width: 100%;

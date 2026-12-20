@@ -85,7 +85,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "agnes-video-v20",
   "name": "Agnes Video V2.0",
   "version": "2.0.0",

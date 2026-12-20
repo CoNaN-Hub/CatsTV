@@ -46,7 +46,7 @@ test("GPT Image 39档在设置面板均能点击并原值提交，明暗主题�
                 await page.screenshot({ path: `${process.env.GPT_IMAGE_SETTINGS_SCREENSHOTS}/image2-default-${theme}-${width}.png`, fullPage: true });
             }
             for (const model of ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {
-                await page.getByRole("combobox", { name: "模型" }).selectOption(`beeftv::${model}`);
+                await page.getByRole("combobox", { name: "模型" }).selectOption(`catstv::${model}`);
                 const qualities = model === "gpt-image-2" ? ["low", "medium", "high"] : ["low", "medium", "high", "xhigh", "max"];
                 expect(await page.getByRole("button", { name: "最高", exact: true }).count()).toBe(model === "gpt-image-2" ? 0 : 1);
                 for (const quality of qualities) {
@@ -67,7 +67,7 @@ test("GPT Image 39档在设置面板均能点击并原值提交，明暗主题�
                     }
                 }
             }
-            await page.getByRole("combobox", { name: "模型" }).selectOption("beeftv::dola-seedream-5-0-pro-260628");
+            await page.getByRole("combobox", { name: "模型" }).selectOption("catstv::dola-seedream-5-0-pro-260628");
             const button = (name: string) => page.getByRole("button", { name, exact: true });
             await button("1.5K").click();
             expect(await page.getByText("自定义尺寸", { exact: true }).count()).toBe(0);
@@ -97,7 +97,7 @@ test("GPT Image 39档在设置面板均能点击并原值提交，明暗主题�
                 mkdirSync(process.env.GPT_IMAGE_SETTINGS_SCREENSHOTS, { recursive: true });
                 await page.screenshot({ path: `${process.env.GPT_IMAGE_SETTINGS_SCREENSHOTS}/${theme}-${width}.png`, fullPage: true });
             }
-            await page.getByRole("combobox", { name: "模型" }).selectOption("beeftv::doubao-seedream-5-0-260128");
+            await page.getByRole("combobox", { name: "模型" }).selectOption("catstv::doubao-seedream-5-0-260128");
             await page.getByText("生成张数", { exact: true }).waitFor();
             await page.getByRole("spinbutton", { name: "关联组图上限", exact: true }).fill("4");
             await page.getByText("生成组数", { exact: true }).waitFor();

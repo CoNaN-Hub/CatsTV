@@ -124,6 +124,7 @@ const angleDefaults = { horizontalAngle: -30, pitchAngle: 22.5, cameraDistance: 
 export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchProps, "angle">) {
     const [params, set] = useState(angleDefaults);
     const [src, load] = useState("");
+    const [loadError, setLoadError] = useState("");
     useEffect(() => {
         let live = true;
         readLayer(node)
@@ -131,7 +132,7 @@ export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchPro
                 if (live) load(i.src);
             })
             .catch(() => {
-                if (live) load("");
+                if (live) setLoadError("无法载入原图，请检查素材是否可用");
             });
         return () => {
             live = false;
@@ -173,13 +174,14 @@ export function AnglePanel({ node, back, angle }: PanelProps & Pick<WorkbenchPro
                 广角镜头
                 <input type="checkbox" role="switch" checked={params.wideAngle} onChange={(e) => patch({ wideAngle: e.target.checked })} />
             </label>
+            {loadError && <p role="alert">{loadError}</p>}
             <button className="mw-primary" disabled={!src} onClick={() => angle(node, params)}>
                 生成
             </button>
         </Panel>
     );
 }
-export function EnhancePanel({ node, back, clip, enhance, width, height }: PanelProps & Pick<WorkbenchProps, "enhance"> & { width: number; height: number }) {
+export function EnhancePanel({ node, back, clip, enhance, width, height, localResize, resizing }: PanelProps & Pick<WorkbenchProps, "enhance"> & { width: number; height: number; localResize?: () => void; resizing?: boolean }) {
     const kind = node.type === CanvasNodeType.Video ? "video" : "image";
     const video = kind === "video";
     const [caps, save] = useState<UpscaleCapabilities>();
@@ -242,7 +244,8 @@ export function EnhancePanel({ node, back, clip, enhance, width, height }: Panel
             ) : (
                 <p role="status">{error || (caps ? "暂无可用的放大模型" : "正在读取模型…")}</p>
             )}
-            <button className="mw-primary" disabled={!mult} onClick={apply}>
+            {localResize && <button disabled={resizing} onClick={localResize}>{resizing ? "正在放大…" : "本地放大 2×（插值）"}</button>}
+            <button className="mw-primary" disabled={resizing || !mult} onClick={apply}>
                 创建{video ? "增强" : "高清放大"}节点
             </button>
         </Panel>

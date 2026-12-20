@@ -17,7 +17,7 @@ import { resolveGoalTeamLimits } from './goal-workers.mjs';
 import { GOAL_SPECIALIST_TOOL_STEPS } from './goal-specialist.mjs';
 import { dispatchLocalModel } from './local-model.mjs';
 
-const PROVIDER_ID = 'beeftv';
+const PROVIDER_ID = 'catstv';
 
 function completeToolCall(call) {
   if (!call.id || !call.name) return false;

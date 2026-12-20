@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { canGenerateImageInPlace } from "@/lib/canvas/canvas-generation-layout";
 import { createPortraitTextureNode, isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
-import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
+import { canOpenCanvasNodePromptPanel, usesInlineMediaEditor } from "@/lib/canvas/canvas-node-semantics";
 import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
@@ -100,7 +100,11 @@ describe("上传图片是输入素材", () => {
             status: "success",
         });
         renderCanvasView(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: generatorNode })));
-        expect(panelOverlayCalls).toHaveLength(1);
+        // Result cards own their inline editor. The stage must not mount a duplicate panel.
+        expect(usesInlineMediaEditor(generatorNode)).toBe(true);
+        expect(canOpenCanvasNodePromptPanel(generatorNode)).toBe(true);
+        expect(panelOverlayCalls).toHaveLength(0);
+        expect(isCanvasImageSourceNode(makeCanvasNode("stored", CanvasNodeType.Image, { storageKey: "resource:stored" }))).toBe(true);
 
         const editorHtml = renderToStaticMarkup(
             createElement(CanvasImageMaskEditor, {

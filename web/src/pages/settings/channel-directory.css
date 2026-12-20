@@ -46,10 +46,6 @@
 .channel-directory-name small { color: var(--muted-foreground); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .channel-directory-row[data-enabled=false] :is(.service-mark, strong) { opacity: .68; }
 .channel-directory-row > [role=switch] { position: absolute; inset-inline-end: 50px; }
-:is(.channel-directory-row, .channel-model-dialog) [role=switch][data-state=off] {
-    background: color-mix(in srgb, var(--foreground) 32%, transparent);
-}
-:is(.channel-directory-row, .channel-model-dialog) .sc-switch-thumb { background: var(--background); }
 .channel-directory-arrow { position: absolute; inset-inline-end: 17px; color: var(--muted-foreground); }
 .channel-directory-actions { flex-wrap: wrap; margin-top: 12px; }
 .channel-directory-actions .ant-btn { color: var(--muted-foreground); font-size: 12px; }

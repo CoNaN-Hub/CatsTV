@@ -90,16 +90,14 @@ describe("voice-preview-player", () => {
         expect(statesB.at(-1)).toBeNull();
     });
 
-    test("falls back cleanly when speechSynthesis is unavailable and auto-stops after completion", async () => {
+    test("reports unavailable system speech without playing substitute tones", async () => {
         delete (globalThis as Record<string, unknown>).speechSynthesis;
         delete (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
 
         const states: Array<string | null> = [];
-        await previewAudioVoice("coral", (state) => states.push(state), { durationMs: 80 });
-        expect(getPlayingAudioVoiceId()).toBe("coral");
-        expect(states).toEqual(["coral"]);
-
-        await new Promise((resolve) => setTimeout(resolve, 110));
+        let failed = false;
+        await previewAudioVoice("coral", (state) => states.push(state), { onError: () => { failed = true; } });
+        expect(failed).toBe(true);
         expect(getPlayingAudioVoiceId()).toBeNull();
         expect(states).toEqual(["coral", null]);
     });

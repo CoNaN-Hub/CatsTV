@@ -11,7 +11,7 @@ import { beginLocalCanvasProject } from "@/services/local-workspace-repository";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { HomeHorizon } from "./home-horizon";
-import { HomeCover, HomePreview, previewPair } from "./home-preview";
+import { folderCovers, HomeCover, HomePreview, previewPair } from "./home-preview";
 import { blankCanvas, RecentCanvases } from "./recent-canvases";
 
 function lastEdited(value: string, english: boolean) {
@@ -36,7 +36,7 @@ function ResumeHint({ id, title, nodes }: { id: string; title: string; nodes: Ca
     const canvas = <span>{photo && <i><HomeCover id={id} sources={photo} /></i>}<b>{title}</b></span>;
     if (english) return <>Continue editing {canvas}
         {(photo || video) && <span className="catstv-home-kinds">· {photo && <span>Images</span>}{video && <span>Videos</span>}</span>}</>;
-    return <>继续编辑{canvas}
+    return <>继续创作{canvas}
         {(photo || video) && <span className="catstv-home-kinds">中的{photo && <span>图片</span>}{photo && video && "和"}{video && <span>视频</span>}</span>}</>;
 }
 
@@ -54,7 +54,11 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
     const selectedPath = id ? `/canvas/${encodeURIComponent(id)}` : blankCanvas;
     const title = selected?.title || (english ? "Untitled canvas" : "未命名画布");
     const nodes = useMemo(() => previewPair(selected), [selected]);
-    const showLastCanvas = selected === projects[0] && (!nodes.length || !selected?.title || /^未命名(画布|项目)$/.test(title));
+    const displayNodes = useMemo(() => {
+        if (nodes.length || !selected) return nodes;
+        return folderCovers(selected).filter(group => group.length);
+    }, [nodes, selected]);
+    const showLastCanvas = selected === projects[0] && (!selected?.title || /^未命名(画布|项目)$/.test(title));
     const label = showLastCanvas ? (english ? "your last canvas" : "上次那张画布") : title;
     const draft = drafts[id] ?? "";
     const [voicePreview, setVoicePreview] = useState<string | null>(null);
@@ -105,11 +109,11 @@ export function HomeDashboard({ projects, loading }: { projects: CanvasLibrarySu
     return (
         <main className="catstv-home" aria-label={english ? "New canvas" : "新建 Canvas"}>
             <section className="catstv-home-scene" aria-label={start} aria-busy={loading}>
-                <HomeHorizon gallery={gallery} />
+                <HomeHorizon gallery={gallery} selected={id} />
                 <Link className="catstv-home-hero" to={selectedPath} aria-label={selected
                     ? (english ? `Open ${title}` : `打开${title}`)
                     : (english ? "New blank canvas" : "新建空白画布")}>
-                    <HomePreview key={id} id={id} nodes={nodes} />
+                    <HomePreview key={id} id={id} nodes={displayNodes} />
                 </Link>
                 <RecentCanvases projects={projects} gallery={gallery} selected={projects.indexOf(selected)}
                     disabled={saving || loading} onSelect={next => { setSelectionId(next); setDraftError(false); }} />

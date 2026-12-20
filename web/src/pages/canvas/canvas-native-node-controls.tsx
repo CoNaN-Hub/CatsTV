@@ -158,7 +158,7 @@ export function useCanvasNativeNodeControls({
                 确认预计 {run.confirmationCredits} 积分
             </Button>
     ) : undefined;
-    const submitDisabled = Boolean(busy || referenceBlocked || !prompt.trim() || !connected || waitingForFlow ||
+    const submitDisabled = Boolean(!generation || busy || referenceBlocked || !prompt.trim() || !connected || waitingForFlow ||
         (flowTemplate && !referenceNodeId) || (needsVoice && !settings.voice?.trim()) || (provider === "libtv" && !settings.model));
     const submit = () => {
         if (!provider || !generation || submitDisabled) return false;
@@ -188,6 +188,10 @@ export function useCanvasNativeNodeControls({
             {templateProject && <a href={templateProject} target="_blank" rel="noreferrer">打开 Flow 项目</a>}
             {acceptsFirstFrame && (firstFrame || storedFirstFrame) && <span>已关联 Lovart 首帧</span>}
         </div>}
+        {!generation && <p role="status">当前画布无法提交任务，请检查编辑权限。</p>}
+        {status?.isError && <p role="alert">读取渠道状态失败。<button type="button" onClick={() => void status.refetch()}>重试</button></p>}
+        {!connected && status?.isSuccess && !onOpenProviderSettings && <p role="status">请在设置中连接 {channelName(provider, kind)}。</p>}
+        {provider === "libtv" && connected && !settings.model && <p role="status">请先选择生成模型。</p>}
         {!connected && status?.isSuccess && onOpenProviderSettings && <p><button type="button" onClick={() => onOpenProviderSettings?.(provider)}>连接 {channelName(provider, kind)}</button></p>}
         {flowProject && connected && status?.isSuccess && !status.data.flowSettings && <p role="status">请重新加载 0.1.6 或更新版本的浏览器桥接，以沿用 Flow 原始设置。</p>}
         {readOriginal && restored.isError && <p role="status">无法读到原始设置。请绑定原 Flow 项目后<button type="button" onClick={() => void restored.refetch()}>重试读取</button>。</p>}

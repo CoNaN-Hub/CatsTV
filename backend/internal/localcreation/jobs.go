@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 var (
@@ -54,11 +53,11 @@ type Jobs struct {
 	saveMedia SaveMedia
 	runners   map[string]Executor
 	mu        sync.Mutex
-	active    map[string]bool
+	active    map[string]context.CancelFunc
 }
 
 func NewJobs(root string, saveMedia SaveMedia, runners map[string]Executor) *Jobs {
-	return &Jobs{root: root, saveMedia: saveMedia, runners: runners, active: make(map[string]bool)}
+	return &Jobs{root: root, saveMedia: saveMedia, runners: runners, active: make(map[string]context.CancelFunc)}
 }
 
 func (s *Jobs) dir(owner, canvas, id string) (string, error) {
@@ -111,7 +110,7 @@ func (s *Jobs) Read(owner, canvas, id string) (Job, error) {
 	defer s.mu.Unlock()
 	job, err := loadJob(dir)
 	job.CanRetryMedia = job.canRecoverBrowserVideo()
-	if err == nil && job.State == "running" && !s.active[dir] {
+	if err == nil && job.State == "running" && s.active[dir] == nil {
 		job.State, job.Detail = "interrupted", "本机运行已中断。请到渠道查看原任务。"
 		if job.ProviderJobID != "" {
 			job.State, job.Detail = "pending", "已保留原任务编号，可继续取回结果。"
@@ -163,7 +162,7 @@ func (s *Jobs) Submit(owner, canvas, id, provider string, request Request) (Job,
 		if existing.Provider != provider || existing.Kind != request.Kind {
 			return Job{}, ErrInvalidRequest
 		}
-		if existing.State == "running" && !s.active[dir] {
+		if existing.State == "running" && s.active[dir] == nil {
 			existing.State, existing.Detail = "interrupted", "已有提交记录，请到渠道查看原任务。"
 		}
 		return existing, nil
@@ -184,6 +183,11 @@ func (s *Jobs) Submit(owner, canvas, id, provider string, request Request) (Job,
 		request.firstFrameProviderJobID = source.ProviderJobID
 	}
 	job := Job{ID: id, Provider: provider, Kind: request.Kind, Prompt: request.Prompt, Settings: &settings, State: "running"}
+	// Format only the outbound canvas text request. Keep the original prompt
+	// in receipts, retry history and tool calls that may require exact data.
+	if request.CanvasText && request.Kind == "text" {
+		request.Prompt = "仅撰写文档且未指定格式时，按内容使用自然段、标题和列表。同一组字段的多项对照用带表头及分隔行的 Markdown 表格，表格前后空一行。保留要求的语言及格式，纯文本、原文、提示词和结构化数据按原要求输出。\n\n" + request.Prompt
+	}
 	return s.launchLocked(owner, dir, job, request, runner)
 }
 
@@ -198,7 +202,7 @@ func (s *Jobs) Retrieve(owner, canvas, id string) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
-	if s.active[dir] || job.State == "completed" {
+	if s.active[dir] != nil || job.State == "completed" {
 		return job, nil
 	}
 	runner := s.runners[job.Provider]
@@ -228,7 +232,7 @@ func (s *Jobs) Confirm(owner, canvas, id string, credits float64) (Job, error) {
 		return Job{}, err
 	}
 	runner := s.runners[job.Provider]
-	if job.Provider != "lovart" || job.State != "awaiting_confirmation" || job.ProviderJobID == "" || job.ConfirmationCredits == nil || *job.ConfirmationCredits != credits || runner == nil || s.active[dir] {
+	if job.Provider != "lovart" || job.State != "awaiting_confirmation" || job.ProviderJobID == "" || job.ConfirmationCredits == nil || *job.ConfirmationCredits != credits || runner == nil || s.active[dir] != nil {
 		return Job{}, ErrInvalidRequest
 	}
 	request := Request{Kind: job.Kind, JobID: job.ProviderJobID, Confirm: true, ConfirmationCredits: job.ConfirmationCredits}
@@ -247,8 +251,9 @@ func (s *Jobs) launchLocked(owner, dir string, job Job, request Request, runner 
 	if err := saveJob(dir, job); err != nil {
 		return Job{}, err
 	}
-	s.active[dir] = true
-	go s.execute(owner, dir, workDir, job, request, runner)
+	ctx, cancel := ExecutionContext(context.Background(), s.root)
+	s.active[dir] = cancel
+	go func() { defer cancel(); s.execute(ctx, owner, dir, workDir, job, request, runner) }()
 	return job, nil
 }
 
@@ -261,13 +266,21 @@ func rememberProviderJob(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Jobs) execute(owner, dir, workDir string, job Job, request Request, runner Executor) {
-	limit := 10 * time.Minute
-	if job.Provider == "libtv" {
-		limit = 35 * time.Minute
+func (s *Jobs) Stop(owner, canvas, id string) (Job, error) {
+	dir, err := s.dir(owner, canvas, id)
+	if err != nil {
+		return Job{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	job, err := loadJob(dir)
+	if err == nil && s.active[dir] != nil {
+		s.active[dir]()
+	}
+	return job, err
+}
+
+func (s *Jobs) execute(ctx context.Context, owner, dir, workDir string, job Job, request Request, runner Executor) {
 	ctx = context.WithValue(ctx, providerJobReceiptKey{}, func(id string) error {
 		if len(id) == 0 || len(id) > 2048 || strings.ContainsAny(id, "\r\n\x00") {
 			return ErrInvalidRequest
@@ -304,7 +317,9 @@ func (s *Jobs) execute(owner, dir, workDir string, job Job, request Request, run
 	switch {
 	case err != nil:
 		job.State, job.Detail = "failed", err.Error()
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			job.Detail = "已停止本机等待，请在渠道确认原任务状态。"
+		} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			job.Detail = "任务等待超时，可在渠道查看原任务。"
 		}
 	case result.NeedsApproval:

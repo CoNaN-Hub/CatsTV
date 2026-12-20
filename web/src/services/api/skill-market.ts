@@ -17,8 +17,8 @@ const root = "/skills/market";
 const id = encodeURIComponent;
 const changed = <T>(promise: Promise<T>) => promise.finally(invalidateAddedSkillsCache);
 
-export const searchSkillMarket = (q: string, page = 1) => http.get<{ items: MarketItem[]; total: number }>(`${root}/search`, { params: { q, page, pageSize: 20 } });
-export const searchPublicSkillMarket = (q = "") => http.get<PublicMarketSearchResult>(`${root}/public`, { params: { q } });
+export const searchSkillMarket = (q: string, page = 1) => http.get<{ items: MarketItem[]; total: number; offline?: boolean }>(`${root}/search`, { timeout: 16_000, params: { q, page, pageSize: 20 } });
+export const searchPublicSkillMarket = (q = "") => http.get<PublicMarketSearchResult>(`${root}/public`, { timeout: 25_000, params: { q } });
 export const getPublicSkillsAbout = (ids: string[]) => http.post<{ about: Record<string, string> }>(`${root}/public/about`, { ids });
 export const getMarketRelease = (skillId: string, releaseId: string) => http.get<MarketRelease>(`${root}/releases/${id(skillId)}/${id(releaseId)}`);
 export const getMarketFile = (skillId: string, releaseId: string, path: string, offset = 0) => http.get<{ content: string; encoding: string; eof: boolean; nextOffset: number }>(`${root}/releases/${id(skillId)}/${id(releaseId)}/file`, { params: { path, offset } });

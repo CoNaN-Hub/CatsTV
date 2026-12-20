@@ -160,7 +160,7 @@ export function buildSmartEraseApiParams(
     if (controls.eraseType === "watermark") {
         return {
             resourceId,
-            channelId: "beeftv",
+            channelId: "catstv",
             eraseType: "watermark",
             eraseMethod: controls.eraseMethod,
             watermarkModel: controls.watermarkModel,
@@ -170,7 +170,7 @@ export function buildSmartEraseApiParams(
     if (controls.eraseType === "privacy") {
         return {
             resourceId,
-            channelId: "beeftv",
+            channelId: "catstv",
             eraseType: "privacy",
             privacyModel: controls.privacyModel,
             privacyTargets: controls.privacyTargets,
@@ -183,7 +183,7 @@ export function buildSmartEraseApiParams(
     const embedId = translateOn && controls.subtitleEmbedId && controls.subtitleEmbedId > 0 ? controls.subtitleEmbedId : undefined;
     return {
         resourceId,
-        channelId: "beeftv",
+        channelId: "catstv",
         eraseType: "subtitle",
         eraseMethod: effectiveMethod,
         subtitleModel: controls.subtitleModel,

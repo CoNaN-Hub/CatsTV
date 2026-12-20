@@ -47,11 +47,13 @@ const CanvasVideoFrameDialog = lazy(() => import("@/components/canvas/canvas-vid
 const CanvasVideoSubtitleEraseDialog = lazy(() => import("@/components/canvas/video-subtitle-erase-dialog").then((module) => ({ default: module.CanvasVideoSubtitleEraseDialog })));
 const LibTVImportDialog = lazy(() => import("./components/libtv-import-dialog").then((module) => ({ default: module.LibTVImportDialog })));
 const TapNowImportDialog = lazy(() => import("./components/tapnow-import-dialog").then((module) => ({ default: module.TapNowImportDialog })));
+const PrevisWorkbench = lazy(() => import("@/components/canvas/previs/workbench"));
 const CanvasDirectorWorkbench = lazy(() => import("@/components/canvas/director/canvas-director-workbench").then((module) => ({ default: module.CanvasDirectorWorkbench })));
 const CanvasDrawingEditorModal = lazy(() => import("@/components/canvas/canvas-drawing-editor-modal").then((module) => ({ default: module.CanvasDrawingEditorModal })));
 
 export type CanvasProjectEditorDialogsProps = {
     projectId: string;
+    domainProjectId?: string;
     readOnly?: boolean;
     theme: CanvasTheme;
     config: AiConfig;
@@ -87,6 +89,7 @@ export type CanvasProjectEditorDialogsProps = {
     directorOnboardingScope: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
     onAddDirectorImage: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => Promise<{ assetId?: string; persisted?: boolean } | void>;
+    dockPrevis?: boolean;
     onFlush: () => void | Promise<void>;
     onClearCanvas: () => void;
     onSetPrimaryVersion: (nodeId: string) => void;
@@ -114,10 +117,10 @@ function timelineSubtitleMetadata(node: CanvasNodeData | null, entries: SrtEntry
 }
 
 export function CanvasProjectEditorDialogs({
-    projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
+    projectId, domainProjectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
     nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onTextSaved,
     imports, timeline, directorOnboardingScope, onDeleteNodes, onAddDirectorImage,
-    onFlush, onClearCanvas, onSetPrimaryVersion, assets,
+    dockPrevis, onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
     const { message } = App.useApp();
     const { nodes, connections, setNodes } = document;
@@ -132,7 +135,8 @@ export function CanvasProjectEditorDialogs({
     const characterNode = findNode(dialogs.characterReferenceNodeId);
     const textNode = findNode(dialogs.textEditorNodeId);
     const drawingNode = findNode(dialogs.drawingNodeId);
-    const saveText = (nodeId: string, title: string, content: string, richText: Record<string, unknown>) => {
+    const previsNode = findNode(dialogs.previsNodeId);
+    const saveText = (nodeId: string, title: string, content: string, richText?: Record<string, unknown>) => {
         const original = findNode(nodeId);
         if (readOnly || !original || original.metadata?.locked) return;
         const now=Date.now();
@@ -302,6 +306,13 @@ export function CanvasProjectEditorDialogs({
                 onGenerateVideos={rowIds => { if (!activeScriptNode) return; if (activeScriptNode.metadata?.storyboardVideoInputMode === "keyframe") void generation.generateScriptVideos(activeScriptNode.id, rowIds); else void generation.createAndGenerateScriptVideos(activeScriptNode.id, rowIds); }}
                 onVideoInputModeChange={storyboardVideoInputMode => { if (activeScriptNode) nodeEditor.handleConfigNodeChange(activeScriptNode.id, { storyboardVideoInputMode }); }}
             />
+            {previsNode && !readOnly ? (
+                <Suspense fallback={null}>
+                    <PrevisWorkbench key={projectId + previsNode.id} node={previsNode} domainProjectId={domainProjectId} canvasId={projectId} document={document}
+                        docked={dockPrevis} onProgress={dialogs.setPrevisProgress} onSettled={() => dialogs.setPrevisRequest(undefined)}
+                        request={dialogs.previsRequest} onClose={() => { dialogs.setPrevisRequest(undefined); dialogs.setPrevisNodeId(null); if (dockPrevis) onFocusNode(previsNode.id); }} onFlush={onFlush} />
+                </Suspense>
+            ) : null}
             {dialogs.directorNodeId && activeDirectorScene ? (
                 <Suspense
                     fallback={
@@ -311,11 +322,14 @@ export function CanvasProjectEditorDialogs({
                     }
                 >
                     <CanvasDirectorWorkbench
+                        key={JSON.stringify([projectId, dialogs.directorNodeId, activeDirectorScene.id])}
                         open
                         scene={activeDirectorScene}
                         projectId={projectId}
+                        agentRequest={!readOnly && director.agentRequest?.sceneId === activeDirectorScene.id ? director.agentRequest : null}
+                        onConsumeAgentRequest={director.consumeAgentRequest}
                         imageNodes={nodes.filter(node => node.type === CanvasNodeType.Image && Boolean(node.metadata?.content))}
-                        onClose={() => dialogs.setDirectorNodeId(null)}
+                        onClose={() => { director.consumeAgentRequest(); dialogs.setDirectorNodeId(null); }}
                         onChange={director.saveDirectorScene}
                         onApply={director.applyDirectorOutput}
                         onShouldCaptureCover={director.shouldCaptureCover}

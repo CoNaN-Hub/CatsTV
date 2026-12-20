@@ -2,9 +2,9 @@ import type { ComponentType, MouseEventHandler, ReactNode } from "react";
 import type { Asset } from "@/stores/use-asset-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
-export const PLUGIN_API_VERSION = "beeftv.plugin/v1" as const;
-export const PLUGIN_API_VERSION_V2 = "beeftv.plugin/v2" as const;
-export const PLUGIN_API_VERSION_V3 = "beeftv.plugin/v3" as const;
+export const PLUGIN_API_VERSION = "catstv.plugin/v1" as const;
+export const PLUGIN_API_VERSION_V2 = "catstv.plugin/v2" as const;
+export const PLUGIN_API_VERSION_V3 = "catstv.plugin/v3" as const;
 
 export type EditorSlotKind =
     | "timeline-panel"

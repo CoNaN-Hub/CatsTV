@@ -30,7 +30,9 @@ mock.module("@/components/canvas/canvas-node-toolbar", () => ({
 mock.module("@/components/canvas/canvas-overlay-layer", () => ({ CanvasOverlayLayerContainer: () => null }));
 mock.module("@/components/canvas/canvas-asset-tray", () => ({ CanvasAssetTray: () => null }));
 mock.module("@/components/canvas/canvas-zoom-controls", () => ({ CanvasZoomControls: () => null }));
+const richText = await import("@/lib/canvas/canvas-rich-text");
 mock.module("@/lib/canvas/canvas-rich-text", () => ({
+    ...richText,
     canvasRichTextHTML: (doc?: Record<string, unknown>) => (doc ? "<p>富文本内容</p>" : ""),
     isSafeCanvasRichTextLink: () => true,
 }));

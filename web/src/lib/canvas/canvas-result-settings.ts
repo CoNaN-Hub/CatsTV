@@ -5,7 +5,7 @@ import { resolveActiveCanvasImageHistoryItem } from "./canvas-image-history";
 import { engines, toolEngines, type ImageTool, type ImageEdit } from "./image-edit";
 import { externalProviderLabel, localCreationModelLabel } from "@/lib/creation-channels";
 
-const actionTool: Record<ImageEdit["action"], ImageTool> = { layers: "自动分层", animate: "动点做图", edit: "动点做图", expand: "AI 扩图", cutout: "智能抠图" };
+const actionTool: Partial<Record<ImageEdit["action"], ImageTool>> = { layers: "自动分层", animate: "动点做图", edit: "动点做图", expand: "AI 扩图", cutout: "智能抠图" };
 export function hasResultSettings(node: CanvasNodeData) {
     const m = node.metadata;
     const origin = canvasMediaNodeOrigin(node);

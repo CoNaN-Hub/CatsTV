@@ -317,7 +317,7 @@ describe("plugin host slots, events, and lifecycle", () => {
     test("runGenerationBeforeSubmitHooks transforms payload and records plugin attribution", async () => {
         const pluginId = "watermark-guard";
         usePluginStore.getState().ensurePlugin({
-            apiVersion: "beeftv.plugin/v1",
+            apiVersion: "catstv.plugin/v1",
             id: pluginId,
             name: "提示词增强器",
             version: "1.0.0",
@@ -353,7 +353,7 @@ describe("plugin host slots, events, and lifecycle", () => {
     test("media-conversion plugin node can be registered, created via createCanvasNode without menu id collisions, and receives canvas.node:activate", () => {
         const pluginId = "catstv-plugin-media-conversion";
         usePluginStore.getState().ensurePlugin({
-            apiVersion: "beeftv.plugin/v2",
+            apiVersion: "catstv.plugin/v2",
             id: pluginId,
             name: "媒体转换节点",
             version: "0.2.0",
@@ -675,7 +675,7 @@ describe("plugin host slots, events, and lifecycle", () => {
 
         // Untrusted plugins without settings.write cannot read or mutate channels
         const untrustedHost = createCatsTVPluginHost("untrusted-plugin", {
-            apiVersion: "beeftv.plugin/v2",
+            apiVersion: "catstv.plugin/v2",
             id: "untrusted-plugin",
             name: "Untrusted",
             version: "1.0.0",
@@ -687,7 +687,7 @@ describe("plugin host slots, events, and lifecycle", () => {
 
         // Trusted plugin with settings.write gets redacted channel copies
         const trustedHost = createCatsTVPluginHost("catstv-plugin-ll2", {
-            apiVersion: "beeftv.plugin/v2",
+            apiVersion: "catstv.plugin/v2",
             id: "catstv-plugin-ll2",
             name: "LL2",
             version: "1.0.0",
@@ -764,7 +764,7 @@ describe("plugin host slots, events, and lifecycle", () => {
             [
                 {
                     manifest: {
-                        apiVersion: "beeftv.plugin/v2",
+                        apiVersion: "catstv.plugin/v2",
                         id: "catstv-plugin-eagle-asset-connector",
                         name: "Eagle 素材库连接器",
                         version: "0.2.0",
@@ -817,7 +817,7 @@ describe("plugin host slots, events, and lifecycle", () => {
         expect(uninstalledHtml).toContain("前往插件中心安装");
 
         usePluginStore.getState().ensurePlugin({
-            apiVersion: "beeftv.plugin/v2",
+            apiVersion: "catstv.plugin/v2",
             id: "catstv-plugin-media-conversion",
             name: "媒体转换节点",
             version: "0.2.0",

@@ -70,7 +70,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "google-lyria",
   "name": "Google Lyria",
   "version": "2.0.0",

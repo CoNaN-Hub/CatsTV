@@ -38,7 +38,7 @@ func TestOfficialProtocolPackagesAreSelfContainedDeclarativePlugins(t *testing.T
 		if err != nil {
 			t.Fatalf("parse %s: %v", filepath.Base(path), err)
 		}
-		if pkg.Manifest.APIVersion != "beeftv.plugin/v2" && pkg.Manifest.APIVersion != "beeftv.plugin/v3" {
+		if pkg.Manifest.APIVersion != "catstv.plugin/v2" && pkg.Manifest.APIVersion != "catstv.plugin/v3" {
 			t.Fatalf("%s apiVersion = %q", filepath.Base(path), pkg.Manifest.APIVersion)
 		}
 		if len(pkg.Files["README.md"]) == 0 || len(pkg.Files["docs/interface.md"]) == 0 {
@@ -148,7 +148,7 @@ func TestOpenAICompatibleChatServesRetiredVendorIDs(t *testing.T) {
 }
 
 func TestManifestRejectsLegacyAliasThatCollides(t *testing.T) {
-	manifest := Manifest{APIVersion: "beeftv.plugin/v2"}
+	manifest := Manifest{APIVersion: "catstv.plugin/v2"}
 	manifest.Metadata.ID, manifest.Metadata.Name, manifest.Metadata.Version = "dup", "Dup", "1.0.0"
 	manifest.Contributes.Providers = []ManifestProvider{{
 		ID: "chat-a", Label: "A", LegacyAliases: []string{"chat-a"},
@@ -952,7 +952,7 @@ func TestOfficialJimengVideoTreatsCode10000AsSuccess(t *testing.T) {
 
 func TestDeclarativeSuccessCodesOnlyApplyToProtocolsThatDeclareThem(t *testing.T) {
 	body := `{"code":10000,"data":{"status":"done","video_url":"https://cdn.example/clip.mp4"}}`
-	base := `{"apiVersion":"beeftv.plugin/v1","id":"success-code-test","version":"1.0.0","name":"Success Code Test","author":"Test","documentation":"# Success Code Test","contributes":{"providers":[{"id":"success-code-test","label":"Success Code Test","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks"},"response":{"statusPaths":["data.status"],"videos":["data.video_url"],"errorPaths":["code"],"messagePaths":["message"]%s}}]}}`
+	base := `{"apiVersion":"catstv.plugin/v1","id":"success-code-test","version":"1.0.0","name":"Success Code Test","author":"Test","documentation":"# Success Code Test","contributes":{"providers":[{"id":"success-code-test","label":"Success Code Test","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/tasks"},"response":{"statusPaths":["data.status"],"videos":["data.video_url"],"errorPaths":["code"],"messagePaths":["message"]%s}}]}}`
 	for name, test := range map[string]struct {
 		response string
 		want     Status

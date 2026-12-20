@@ -13,7 +13,49 @@ func (s *Service) UserAssetsByIDs(userID string, ids []string) ([]json.RawMessag
 	return s.Library().UserAssetsByIDs(userID, ids)
 }
 
+type HomeCoverHint struct {
+	PrevisKey string   `json:"previsKey,omitempty"`
+	ShotIDs   []string `json:"shotIds,omitempty"`
+}
+
+// Project only cover references, never the packed studio document or script.
+func homeCoverHint(nodes []map[string]any) *HomeCoverHint {
+	var hint HomeCoverHint
+	for _, node := range nodes {
+		meta, _ := node["metadata"].(map[string]any)
+		project, _ := meta["previs"].(map[string]any)
+		active, _ := project["active"].(string)
+		revisions, _ := project["revisions"].([]any)
+		for _, raw := range revisions {
+			revision, _ := raw.(map[string]any)
+			if active == "" || revision["id"] != active {
+				continue
+			}
+			cover, _ := revision["cover"].(map[string]any)
+			if key, ok := cover["storageKey"].(string); ok && key != "" && len(key) <= 512 {
+				return &HomeCoverHint{PrevisKey: key}
+			}
+		}
+		board, _ := meta["storyboard"].(map[string]any)
+		rows, _ := board["rows"].([]any)
+		for _, raw := range rows {
+			if len(hint.ShotIDs) == 3 {
+				break
+			}
+			row, _ := raw.(map[string]any)
+			if id, ok := row["imageNodeId"].(string); ok && id != "" && len(id) <= 256 {
+				hint.ShotIDs = append(hint.ShotIDs, id)
+			}
+		}
+	}
+	if len(hint.ShotIDs) == 0 {
+		return nil
+	}
+	return &hint
+}
+
 type CanvasLibrarySummary struct {
+	SummaryCover       *HomeCoverHint   `json:"summaryCover,omitempty"`
 	ID                 string           `json:"id"`
 	WorkspaceProjectID string           `json:"workspaceProjectId,omitempty"`
 	ProjectID          string           `json:"projectId,omitempty"`
@@ -72,6 +114,7 @@ func (s *Service) UserCanvasProjectsPage(userID string, page int, pageSize int, 
 			UpdatedAt:          project.UpdatedAt,
 			NodeCount:          len(parsed.nodes),
 			PreviewNodes:       preview,
+			SummaryCover:       homeCoverHint(parsed.nodes),
 			LocalMediaKeys:     parsed.localMediaKeys,
 		})
 	}

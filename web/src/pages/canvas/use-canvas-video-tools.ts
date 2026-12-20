@@ -488,7 +488,7 @@ export function useCanvasVideoTools({
     }, [beginMediaOperation, connectionsRef, extractVideoFrames, message, nodesRef, pageUi, persistMediaNodes, projectId, selectedNodeIdsRef, setConnections, setNodes, startUploadStatus]);
 
     const openInlineVideoTrim = useCallback((node: CanvasNodeData) => {
-        if (!node.metadata?.content) {
+        if (!node.metadata?.content && !node.metadata?.storageKey) {
             message.warning("视频节点为空，无法剪辑");
             return;
         }
@@ -503,7 +503,7 @@ export function useCanvasVideoTools({
     }, [pageUi, projectId, message]);
 
     const openVideoCrop = useCallback((node: CanvasNodeData) => {
-        if (!node.metadata?.content) {
+        if (!node.metadata?.content && !node.metadata?.storageKey) {
             message.warning("视频节点为空，无法裁切");
             return;
         }
@@ -522,7 +522,7 @@ export function useCanvasVideoTools({
     const confirmInlineVideoTrim = useCallback(async (node: CanvasNodeData, requestedRange: InlineVideoTrimRange) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
-        if (inlineTrimRunningRef.current || !node.metadata?.content) return;
+        if (inlineTrimRunningRef.current || (!node.metadata?.content && !node.metadata?.storageKey)) return;
         const sourceDurationMs = Math.max(100, node.metadata.durationMs || requestedRange.endMs);
         const range = normalizeInlineVideoTrimRange(requestedRange, sourceDurationMs);
         inlineTrimRunningRef.current = true;
@@ -530,7 +530,7 @@ export function useCanvasVideoTools({
         const progress = startUploadStatus("剪辑视频", "加载 FFmpeg", 4);
         try {
             const output = await operation.wait(trimVideoSegment(
-                { url: node.metadata.content, storageKey: node.metadata.storageKey },
+                { url: node.metadata.content || "", storageKey: node.metadata.storageKey },
                 range,
                 sourceDurationMs,
                 (status) => operation.run(() => progress.update(status.phase === "loading" ? "加载 FFmpeg" : status.phase === "reading" ? "读取视频资源" : "正在裁切片段 · " + Math.round(status.progress) + "%", status.phase === "encoding" ? 3 : 2)),
@@ -682,7 +682,7 @@ export function useCanvasVideoTools({
         if (mergeVideoRunningRef.current) return;
         const requestedIds = new Set(videoNodeIds);
         const videos = nodesRef.current
-            .filter((node) => requestedIds.has(node.id) && (sequence ? sequenceSource(node) : node.type === CanvasNodeType.Video && Boolean(node.metadata?.content)))
+            .filter((node) => requestedIds.has(node.id) && (sequence ? sequenceSource(node) : node.type === CanvasNodeType.Video && Boolean(sequenceSource(node))))
             .sort((left, right) => {
                 if (sequence) return videoNodeIds.indexOf(left.id) - videoNodeIds.indexOf(right.id);
                 const leftShot = left.metadata?.shotIndex ?? Number.MAX_SAFE_INTEGER;

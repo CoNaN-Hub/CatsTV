@@ -4,14 +4,13 @@ import { useReducedMotion } from "motion/react";
 import { Download, LoaderCircle, RotateCcw } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 
-import { AppChangelogButton, APP_VERSION } from "@/components/layout/app-changelog-modal";
+import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";
 import { cn } from "@/lib/utils";
 import {
     desktopUpdateActionLabel,
     desktopUpdateDetailLabel,
     desktopUpdateProgressLabel,
     desktopUpdateProgressPercent,
-    formatDesktopVersionLabel,
     hasResumableDesktopUpdate,
     shouldShowDesktopUpdaterControls,
     userFacingDesktopUpdateError,
@@ -54,8 +53,8 @@ export function WorkspaceSidebarUpdate({ collapsed, leading }: { collapsed: bool
     useEffect(() => {
         if (updater.canForceInstall) setSaveWarningOpen(true);
     }, [updater.canForceInstall]);
-    const installed = formatDesktopVersionLabel(state.currentVersion || APP_VERSION);
-    const latest = formatDesktopVersionLabel(state.latestVersion);
+    const installed = formatAppVersionLabel(state.currentVersion || APP_VERSION);
+    const latest = formatAppVersionLabel(state.latestVersion);
     const showControls = shouldShowDesktopUpdaterControls(updater.snapshot);
     const busy = persistBusy || actionBusy || state.status === "checking" || state.status === "downloading" || state.status === "installing";
     const percent = desktopUpdateProgressPercent(state);

@@ -219,7 +219,7 @@ export async function serveAtelierFileConvert(request, response, runtimeOrigin) 
             throw new Error("最多可转换 40 个非空文件。");
         }
         const settings = validateConversion(JSON.parse(configuration), files);
-        workspace = await mkdtemp(join(tmpdir(), "beeftv-atelier-convert-"));
+        workspace = await mkdtemp(join(tmpdir(), "catstv-atelier-convert-"));
         const output = join(workspace, "output");
         await mkdir(output);
         const input = [];

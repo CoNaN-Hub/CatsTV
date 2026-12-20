@@ -29,7 +29,7 @@ const ALLOWED_TEXT_ALIGNS = new Set(["left", "center", "right", "justify"]);
 const SAFE_CODE_LANG_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const SAFE_CSS_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([0-9\s.,%/+-]+\)|var\(--[A-Za-z0-9_-]+\)|[A-Za-z]{1,24})$/;
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
     return text
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")

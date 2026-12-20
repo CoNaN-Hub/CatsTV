@@ -3,11 +3,11 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"infinite-canvas/backend/internal/app"
@@ -16,7 +16,7 @@ import (
 
 // Skill previews have no canvas or assistant turn. Use the local UI guard and
 // isolated text executors without creating a chat or granting agent tools.
-func registerSkillRebuild(r gin.IRouter, allowUI func(*gin.Context) bool, codex, antigravity localcreation.Executor) {
+func registerSkillRebuild(r gin.IRouter, allowUI func(*gin.Context) bool, root string, codex, antigravity localcreation.Executor) {
 	r.POST("/assistant/local-creation/skill-rebuild", func(c *gin.Context) {
 		if !allowUI(c) {
 			return
@@ -54,10 +54,14 @@ func registerSkillRebuild(r gin.IRouter, allowUI func(*gin.Context) bool, codex,
 			return
 		}
 		defer os.RemoveAll(dir)
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 240*time.Second)
+		ctx, cancel := localcreation.ExecutionContext(c.Request.Context(), root)
 		defer cancel()
 		result, err := run(ctx, localcreation.Request{Kind: "text", Model: input.Model, Prompt: input.Prompt, AssistantImages: images}, dir)
 		if err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				fail(c, 504, app.BadAuthRequest("已达到设置的重建等待上限"))
+				return
+			}
 			fail(c, 502, err)
 			return
 		}

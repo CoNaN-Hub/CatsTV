@@ -11,6 +11,7 @@ import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, l
   normalizeSkillCatalog, sameSkillPin, skillsToLoad, activeSkillProjection, guardSkillModelRequests } from './skill-resource.mjs';
 import { missingSkillResources, restoredSkillMessage } from './active-skills.mjs';
 import { PLAN_UPDATE_PARAMETERS, applyPlanUpdate, emptyPlan, planContinuation, publicPlan, renderPlanSection } from './plan.mjs';
+import { storyboardReminder } from './storyboard-links.mjs';
 import { withCurrentStudio } from './studio-digest.mjs';
 import { normalizeModelTransportError } from './model-transport-error.mjs';
 import { GOAL_TEAM_TOOL } from './goal-team-tool.mjs';
@@ -572,48 +573,13 @@ export async function installDurableExtensions({
         const goalDecision = await goal.onYield(answer, doc?.active);
         if (goalDecision !== undefined) return goalDecision ?? undefined;
         if ((doc?.active?.supplementIds?.length || 0) > 0) return;
-        if (!entry.superAgent && !entry.generation.unboundReminderSent && entry.turn.createdNodeIds?.length > 0 && typeof readCanvas === 'function') {
+        if (!entry.generation.unboundReminderSent && entry.turn.createdNodeIds?.length > 0 && typeof readCanvas === 'function' &&
+            (!entry.superAgent || entry.log.some(call => !call.isError && call.tool?.startsWith('canvas.script.')))) {
           const canvas = await readCanvas(entry, undefined, entry.turn.turnId).catch(() => null);
-          const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : [];
-          const connections = Array.isArray(canvas?.connections) ? canvas.connections : [];
-          const byId = new Map(nodes.map((n) => [n.id, n]));
-          const scriptNodes = nodes.filter((n) => n.type === 'script' && (n.metadata?.storyboard?.rows?.length || 0) > 0);
-          if (scriptNodes.length > 0) {
-            const boundIds = new Set();
-            for (const s of scriptNodes) {
-              for (const r of s.metadata?.storyboard?.rows || []) {
-                if (r.imageNodeId) boundIds.add(r.imageNodeId);
-                if (r.videoNodeId) boundIds.add(r.videoNodeId);
-              }
-            }
-            const createdSet = new Set(entry.turn.createdNodeIds);
-            const unboundMedia = nodes.filter(
-              (n) => createdSet.has(n.id) && (n.type === 'image' || n.type === 'video') && !boundIds.has(n.id),
-            );
-            const createdImages = nodes.filter((n) => createdSet.has(n.id) && n.type === 'image');
-            const unlinkedVideos = createdImages.length > 0
-              ? nodes.filter(
-                  (n) =>
-                    createdSet.has(n.id) &&
-                    n.type === 'video' &&
-                    !connections.some((e) => e.toNodeId === n.id && byId.get(e.fromNodeId)?.type === 'image'),
-                )
-              : [];
-            if (unboundMedia.length > 0 || unlinkedVideos.length > 0) {
-              entry.generation.unboundReminderSent = true;
-              const hints = [];
-              if (unboundMedia.length > 0) {
-                const list = unboundMedia.map((n) => `${n.id}「${n.title || n.type}」`).join('、');
-                hints.push(`本轮新建的媒体节点（${list}）尚未通过 canvas_script_row_update 的 imageNodeId/videoNodeId 写回对应分镜行`);
-              }
-              if (unlinkedVideos.length > 0) {
-                const vList = unlinkedVideos.map((n) => `${n.id}「${n.title || n.type}」`).join('、');
-                hints.push(`本轮新建的视频节点（${vList}）尚未通过 canvas_edge_create 连接对应的首帧图节点`);
-              }
-              return {
-                continue: `[制作现场检查] ${hints.join('；')}（当前画布 expectedRevision=${canvas.revision}）。请先补齐上述绑定/连线后再回复用户。`,
-              };
-            }
+          const reminder = storyboardReminder(canvas, entry.turn, entry.superAgent);
+          if (reminder) {
+            entry.generation.unboundReminderSent = true;
+            return { continue: reminder };
           }
         }
         if (!entry.generation.planTouchedInTurn || !entry.generation.toolCalledSinceYield) return;

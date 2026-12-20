@@ -2,6 +2,9 @@ import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
 import { CanvasNode } from "@/components/canvas/canvas-node";
+import { App } from "antd";
+import { CanvasTextEditorModal } from "@/components/canvas/canvas-text-editor-modal";
+import { fitCanvasTextNodes } from "@/lib/canvas/canvas-text-node-layout";
 import { connectionHandleY } from "@/components/canvas/canvas-connections";
 import { getCanvasStarterSize } from "@/constant/canvas";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
@@ -82,4 +85,36 @@ function TextLayoutHarness() {
     </>;
 }
 
-createRoot(document.getElementById("root")!).render(params.get("type") === "text" ? <TextLayoutHarness /> : <Harness />);
+const sample = [
+    "# 那班车",
+    "傍晚的咖啡厅，两个人在末班车出发前做最后的道别。",
+    "",
+    "## 画面与声音",
+    "| 段落 | 画面 | 声音 |",
+    "| --- | --- | --- |",
+    "| 开场 | 靠窗的两人相对而坐，桌上是两杯咖啡。 | 远处的车流 |",
+    "| 停顿 | 苏遥抬头，**望向窗外**。 | 咖啡杯轻响 |",
+    "",
+    "## 拍摄提示",
+    "- 保持两人视线方向一致。",
+    "- 给最后的反应留出一秒。",
+].join("\n");
+
+function DocumentHarness() {
+    const [open, setOpen] = useState(false);
+    const [node, setNode] = useState(() => fitCanvasTextNodes([{
+        id: "document", type: CanvasNodeType.Text, title: "咖啡厅 · 拍摄方案", position: { x: 70, y: 75 }, width: 600, height: 240,
+        metadata: { content: params.get("content") || sample },
+    }])[0]);
+    return <App>
+        <CanvasNode data={node} scale={1} isSelected isRelated={false} isFocusRelated={false} isConnectionTarget={false} showImageInfo={false}
+            onMouseDown={noop} onHoverStart={noop} onHoverEnd={noop} onConnectStart={noop} onOpenTextEditor={() => setOpen(true)}
+            onResize={noop} onContextMenu={noop} />
+        {open && <CanvasTextEditorModal node={node} open onClose={() => setOpen(false)}
+            onSave={(_, title, content, richText) => setNode(fitCanvasTextNodes([{ ...node, title, metadata: { content, richText } }])[0])} />}
+    </App>;
+}
+
+if (params.has("dark")) document.documentElement.classList.add("dark");
+createRoot(document.getElementById("root")!).render(params.get("type") === "document" ? <DocumentHarness />
+    : params.get("type") === "text" ? <TextLayoutHarness /> : <Harness />);

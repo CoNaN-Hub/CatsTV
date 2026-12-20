@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "stageId", "setting", "blocking", "props", "missing", "cameraLane"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "stageId": { "type": "string", "minLength": 0, "maxLength": 300 },
+    "setting": { "type": "string", "minLength": 1, "maxLength": 1500, "pattern": "\\S" },
+    "blocking": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["who", "start", "route", "support"],
+        "properties": {
+          "who": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" },
+          "start": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S" },
+          "route": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+          "support": { "type": "string", "minLength": 0, "maxLength": 160 },
+          "at": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          }
+        }
+      }
+    },
+    "props": {
+      "type": "array", "minItems": 0, "maxItems": 500,
+      "items": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S" }
+    },
+    "missing": {
+      "type": "array", "minItems": 0, "maxItems": 500,
+      "items": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S" }
+    },
+    "cameraLane": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" }
+  }
+}

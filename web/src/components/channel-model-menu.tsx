@@ -15,7 +15,7 @@ export type ChannelModelOption = { value: string; label: string; channelId: stri
 export type ChannelModelEmptyState = { label: string; detail: string; action: string; onAction: () => void };
 
 export function ApiChannelIcon({ channel }: { channel?: ModelChannel }) {
-    if (channel && (channel.id === "beeftv" || isCatsTVEndpoint(channel.baseUrl))) {
+    if (channel && (channel.id === "catstv" || isCatsTVEndpoint(channel.baseUrl))) {
         return <BrandLogo className="size-3.5 shrink-0" fallback={<ModelIcon />} />;
     }
     if (!channel) return <ModelIcon />;
@@ -97,7 +97,7 @@ export function ChannelModelMenu({ label, options, value, disabled, placeholder,
     const filter = query.trim().toLowerCase();
     const emptyChannel = !filter && activeChannel ? emptyChannels?.[activeChannel] : undefined;
     const filtered = options.filter(option => (activeChannel === allGroup || filter || option.channelId === activeChannel) &&
-        [option.label, option.value].some(text => text.toLowerCase().includes(filter)));
+        [option.label, option.value, option.channelLabel].some(text => text.toLowerCase().includes(filter)));
     const changeChannel = (next: string) => {
         if (channelPreferenceKey) useCreationPreferencesStore.getState().rememberModelProvider(channelPreferenceKey, next);
         else setChannelId(next);

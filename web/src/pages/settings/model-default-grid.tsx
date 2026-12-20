@@ -1,3 +1,4 @@
+import { useDesktopChatOptions } from "@/hooks/use-desktop-chat-models";
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { AudioLines, Bot, Film, Image, MessageSquareText, ScanEye } from "lucide-react";
 import { Button, Select } from "antd";
@@ -46,7 +47,14 @@ const rows: Array<CapabilityRow | AssistantRow> = [
     { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
 ];
 
-export function ModelDefaultGrid({ config, modelKeys, onChange, onOpenChannels }: { config: AiConfig; modelKeys?: readonly DefaultModelKey[]; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void }) {
+type GridProps = { config: AiConfig; modelKeys?: readonly DefaultModelKey[]; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void };
+
+export function AssistantDefaultGrid(props: GridProps) {
+    const desktop = useDesktopChatOptions(workspaceCapabilities().local, props.config.assistantModel);
+    return <ModelDefaultGrid {...props} desktop={desktop} />;
+}
+
+export function ModelDefaultGrid({ config, modelKeys, onChange, onOpenChannels, desktop = [] }: GridProps & { desktop?: ReturnType<typeof useDesktopChatOptions> }) {
     const localMode = workspaceCapabilities().local;
     const rootRef = useRef<HTMLDivElement>(null);
     useEffect(() => (rootRef.current ? watchModelPickerBlockers(rootRef.current) : undefined), []);
@@ -73,12 +81,13 @@ export function ModelDefaultGrid({ config, modelKeys, onChange, onOpenChannels }
                     return { value: model, label, searchLabel: `${label} ${channel}`, channel };
                 });
                 if (isAssistant) {
+                    options.push(...desktop.map(option => ({ ...option, searchLabel: `${option.channel} ${option.label}` })));
                     const followUnsupported = Boolean(config.textModel?.trim()) && !normalizeAssistantModel(config, config.textModel);
                     const followLabel = followUnsupported ? "跟随默认文本模型（当前默认模型不支持助手）" : "跟随默认文本模型";
                     options.unshift({ value: "", label: followLabel, searchLabel: "跟随默认文本模型", channel: "" });
                 }
                 if (isMediaReview) options.unshift({ value: "", label: "不使用独立多模态模型", searchLabel: "不使用独立多模态模型", channel: "" });
-                const unavailable = isAssistant || isMediaReview ? Boolean(config[row.modelKey] && !selected) : Boolean(selected && !options.some((option) => option.value === selected));
+                const unavailable = isAssistant || isMediaReview ? Boolean(config[row.modelKey] && (!selected || !options.some(option => option.value === selected))) : Boolean(selected && !options.some((option) => option.value === selected));
                 const value = unavailable ? undefined : (isAssistant || isMediaReview) && !config[row.modelKey] ? "" : options.some((option) => option.value === selected) ? selected : undefined;
                 const Icon = row.icon;
                 const snapshot: ModelPickerSnapshot = { pickerId: row.id, title: row.title, optionCount: options.length, hasValue: value !== undefined && value !== "", unavailable, disabled: !options.length, buildMs: performance.now() - buildStartedAt };

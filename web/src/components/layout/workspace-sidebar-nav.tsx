@@ -15,6 +15,7 @@ import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useInterfaceLanguage } from "@/stores/use-interface-language";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
+import { MacNavigation } from "./mac-navigation";
 import { WorkspaceProjectTree } from "./workspace-project-tree";
 
 export type WorkspaceNavItem = {
@@ -237,8 +238,9 @@ function NavGroup({ group, activeId, onNavigate, onAction, collapsed, primary }:
     );
 }
 
-export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenAssets, onOpenAgents, onExpand, onCollapse }: {
+export function WorkspaceSidebarNav({ nativeMac, collapsed, assetsOpen, onNavigate, onOpenAssets, onOpenAgents, onExpand, onCollapse }: {
     collapsed: boolean;
+    nativeMac?: boolean;
     assetsOpen: boolean;
     onNavigate: () => void;
     onOpenAssets: () => void;
@@ -295,7 +297,8 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenA
 
     return (
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
-            <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onCollapse={onCollapse} />
+            {nativeMac ? <MacNavigation collapsed={collapsed} toggle={collapsed ? onExpand : onCollapse} english={english} />
+                : <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onCollapse={onCollapse} />}
 
             <LayoutGroup id="workspace-sidebar-nav">
             <div
@@ -307,7 +310,7 @@ export function WorkspaceSidebarNav({ collapsed, assetsOpen, onNavigate, onOpenA
                     <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onAction={onAction} collapsed={collapsed} primary={index === 0} />
                 ))}
                 {!collapsed ? <WorkspaceProjectTree onNavigate={onNavigate} /> : null}
-                {collapsed ? <button type="button" className="app-workspace-sidebar-rail-button app-workspace-sidebar-expand" aria-label={expandLabel} title={expandLabel} onClick={onExpand}>
+                {collapsed && !nativeMac ? <button type="button" className="app-workspace-sidebar-rail-button app-workspace-sidebar-expand" aria-label={expandLabel} title={expandLabel} onClick={onExpand}>
                     <ChevronRight size={15} strokeWidth={1.7} />
                 </button> : null}
             </div>

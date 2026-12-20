@@ -8,7 +8,7 @@ import { createModelChannel, useConfigStore } from "@/stores/use-config-store";
 
 const source: ToolSource = { kind: "video", name: "参考视频", url: "/api/resources/owned-source/file", resourceId: "owned-source" };
 setActiveUserScope("tools-upscale-test");
-useConfigStore.setState(state => ({ config: { ...state.config, channels: [createModelChannel({ id: "beeftv", pinned: true, enabled: true, credentialRef: "beeftv", baseUrl: "https://beeftv.app", models: [] })] } }));
+useConfigStore.setState(state => ({ config: { ...state.config, channels: [createModelChannel({ id: "catstv", pinned: true, enabled: true, credentialRef: "catstv", baseUrl: "https://beeftv.app", models: [] })] } }));
 
 function Harness() {
     const [busy, setBusy] = useState(false);

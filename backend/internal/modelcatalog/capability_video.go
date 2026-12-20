@@ -469,21 +469,8 @@ func validateVideoTaskParameters(profile *VideoCapabilityConfig, input TaskInput
 		}
 		return nil
 	}
-	seconds, err := strconv.ParseFloat(strings.TrimSpace(input.Config.VideoSeconds), 64)
-	allowed := false
-	if err == nil && !math.IsNaN(seconds) && !math.IsInf(seconds, 0) {
-		if profile.Duration.Continuous {
-			allowed = seconds >= durationMinimum(profile.Duration) && seconds <= float64(profile.Duration.Max)
-		} else if seconds == math.Trunc(seconds) {
-			allowed = videoDurationAllowed(profile.Duration, int(seconds))
-		}
-	}
-	if !allowed && videoDurationSupported(profile) {
-		requirement := videoDurationRequirement(profile.Duration)
-		if requirement == "" {
-			return kernel.BadAuthRequest("当前模型没有可用的输出时长，请先在模型能力里设置至少 4 秒的时长后再提交")
-		}
-		return kernel.BadAuthRequest(fmt.Sprintf("输出时长为 %s 秒，当前模型只支持 %s；请改成 %s 后再提交", strings.TrimSpace(input.Config.VideoSeconds), requirement, requirement))
+	if err := ValidateVideoSeconds(profile, input.Config.VideoSeconds); err != nil {
+		return err
 	}
 	if input.Config.Size != "" && !(hasServerVideoCapability(input.Config) && len(profile.Ratios) == 0) && !videoRatioAllowed(profile.Ratios, input.Config.Size) {
 		return kernel.BadAuthRequest("画面比例不在当前模型支持范围内")
@@ -498,6 +485,30 @@ func validateVideoTaskParameters(profile *VideoCapabilityConfig, input TaskInput
 		return validateVideoReferenceCounts(videoReferencesForOperation(profile, operation), input)
 	}
 	return validateVideoReferenceCounts(profile.References, input)
+}
+
+// ValidateVideoSeconds is shared by video submission and multi-shot draft preparation.
+func ValidateVideoSeconds(profile *VideoCapabilityConfig, raw string) error {
+	if profile == nil {
+		return kernel.BadAuthRequest("当前视频模型能力参数无效")
+	}
+	seconds, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	allowed := false
+	if err == nil && !math.IsNaN(seconds) && !math.IsInf(seconds, 0) {
+		if profile.Duration.Continuous {
+			allowed = seconds >= durationMinimum(profile.Duration) && seconds <= float64(profile.Duration.Max)
+		} else if seconds == math.Trunc(seconds) {
+			allowed = videoDurationAllowed(profile.Duration, int(seconds))
+		}
+	}
+	if !allowed && videoDurationSupported(profile) {
+		requirement := videoDurationRequirement(profile.Duration)
+		if requirement == "" {
+			return kernel.BadAuthRequest("当前模型没有可用的输出时长，请先在模型能力里设置至少 4 秒的时长后再提交")
+		}
+		return kernel.BadAuthRequest(fmt.Sprintf("输出时长为 %s 秒，当前模型只支持 %s；请改成 %s 后再提交", strings.TrimSpace(raw), requirement, requirement))
+	}
+	return nil
 }
 
 func videoDurationAllowed(value VideoDurationConfig, seconds int) bool {

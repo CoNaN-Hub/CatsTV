@@ -80,7 +80,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "pixverse-video",
   "name": "PixVerse Video",
   "version": "2.0.0",

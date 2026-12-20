@@ -1,0 +1,38 @@
+{
+  "assets": [
+    {
+      "id": "shot-1.jpg",
+      "kind": "frame",
+      "shot": 1
+    },
+    {
+      "id": "shot-2.jpg",
+      "kind": "frame",
+      "shot": 2
+    },
+    {
+      "id": "shot-3.jpg",
+      "kind": "frame",
+      "shot": 3
+    },
+    {
+      "id": "shot-4.jpg",
+      "kind": "frame",
+      "shot": 4
+    },
+    {
+      "id": "previs.mp4",
+      "kind": "previs"
+    }
+  ],
+  "attachments": [
+    {
+      "id": "previs.mp4",
+      "kind": "previs"
+    }
+  ],
+  "actualDuration": 14,
+  "fps": 24,
+  "style": "自然写实，温暖克制",
+  "evidence": []
+}

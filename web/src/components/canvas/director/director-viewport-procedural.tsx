@@ -4,6 +4,7 @@ import { Color, Object3D, Quaternion, Vector2, Vector3 } from "three";
 
 import { resolveDirectorActorShape, resolveDirectorCapsuleShape } from "@/lib/canvas/director/director-actor-presets";
 import { DIRECTOR_PROCEDURAL_ACTOR_SKELETON_EDGES, resolveDirectorProceduralActorPose } from "@/lib/canvas/director/director-procedural-pose";
+import { sampleDirectorPerformance } from "@/lib/canvas/director/director-performance";
 import type { DirectorHumanoidBone, DirectorObject, DirectorQuat, DirectorVec3 } from "@/types/director";
 import { useDirectorGizmoTransaction } from "./director-viewport-gizmo";
 import {
@@ -34,11 +35,13 @@ export function DirectorProceduralActor({ object, onPoseEvaluated, selected, sel
         : object.boneOverrides,
     [object.boneOverrides, selectedBone, stagedBoneRotation]);
     const shape = useMemo(() => resolveDirectorActorShape(preset), [preset]);
-    const frame = useMemo(() => resolveDirectorProceduralActorPose(object.pose || "stand", poseOverrides, shape, playhead, object.boneTracks), [object.boneTracks, object.pose, playhead, poseOverrides, shape]);
+    const performance = useMemo(() => sampleDirectorPerformance(object, playhead), [object.actorPreset, object.id, object.performance, playhead]);
+    const frame = useMemo(() => resolveDirectorProceduralActorPose(object.pose || "stand", poseOverrides, shape, playhead, object.boneTracks, performance), [object.boneTracks, object.pose, performance, playhead, poseOverrides, shape]);
     useEffect(() => {
         if (selected) onPoseEvaluated?.({ objectId: object.id, pose: object.pose || "stand", time: playhead, rotations: frame.rotations });
     }, [frame, object.id, object.pose, onPoseEvaluated, playhead, selected]);
     const lowPoly = preset === "geometric";
+    const ink = new Color(resolvedColor).getHSL({ h: 0, s: 0, l: 0 }).l > 0.25 ? "#201718" : "#fff7e9";
     const surfaceColor = useMemo(() => new Color(resolvedColor).multiplyScalar(0.92).getStyle(), [resolvedColor]);
     const highlightColor = useMemo(() => new Color(resolvedColor).lerp(new Color("#c5dafa"), 0.06).getStyle(), [resolvedColor]);
     const joints = frame.joints;
@@ -77,6 +80,19 @@ export function DirectorProceduralActor({ object, onPoseEvaluated, selected, sel
         {([-1, 1] as const).map((side) => <mesh key={`ear-${side}`} position={new Vector3(...joints.head).add(new Vector3(side * 0.105 * shape.head, -0.005 * shape.head, 0).applyQuaternion(new Quaternion(...frame.worldRotations.head)))} quaternion={new Quaternion(...frame.worldRotations.head)} scale={[0.021 * shape.head, 0.039 * shape.head, 0.027 * shape.head]} castShadow>
             <sphereGeometry args={[1, lowPoly ? 6 : 12, lowPoly ? 4 : 8]} /><meshStandardMaterial color={surfaceColor} roughness={0.84} flatShading={lowPoly} />
         </mesh>)}
+        {performance && lowPoly ? <group position={joints.head} quaternion={new Quaternion(...frame.worldRotations.head)} scale={shape.head}>
+            {[-1, 1].map(side => <group key={side}>
+                <mesh position={[side * 0.039 + performance.gazeX * 0.015, 0.022 + performance.gazeY * 0.014, 0.088]} scale={[0.012, 0.002 + performance.eyeOpen * 0.011, 0.008]}>
+                    <sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color={ink} />
+                </mesh>
+                <mesh position={[side * 0.038, 0.049 + performance.brow * 0.014, 0.083]} rotation={[0, side * 0.32, -side * performance.browTilt * 0.38]} scale={[0.022, 0.004, 0.007]}>
+                    <sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color={ink} />
+                </mesh>
+                <mesh position={[side * 0.012, -0.049, 0.088]} rotation={[0, side * 0.24, side * performance.smile * 0.35]} scale={[0.017, 0.003 + performance.jaw * 0.012, 0.007]}>
+                    <sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color={ink} />
+                </mesh>
+            </group>)}
+        </group> : null}
         {!lowPoly ? ([-1, 1] as const).map((side) => <group key={`face-${side}`}>
             <mesh position={new Vector3(...joints.head).add(new Vector3(side * 0.039 * shape.head, 0.024 * shape.head, 0.094 * shape.head).applyQuaternion(new Quaternion(...frame.worldRotations.head)))} scale={[0.009 * shape.head, 0.006 * shape.head, 0.006 * shape.head]}>
                 <sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color={surfaceColor} roughness={0.9} />
@@ -111,8 +127,8 @@ export function DirectorProceduralActor({ object, onPoseEvaluated, selected, sel
                 <sphereGeometry args={[1, lowPoly ? 6 : shape.radialSegments, lowPoly ? 4 : Math.max(8, shape.radialSegments - 4)]} /><meshStandardMaterial color={resolvedColor} roughness={0.84} flatShading={lowPoly} />
             </mesh>;
         })}
-        {selected && selectedBone ? DIRECTOR_PROCEDURAL_ACTOR_SKELETON_EDGES.filter(([from, to]) => from === selectedBone || to === selectedBone).map(([from, to]) => <Line key={`skeleton-${from}-${to}`} points={[joints[from], joints[to]]} color="#78a9ff" lineWidth={0.8} transparent opacity={0.24} depthTest={false} raycast={() => null} />) : null}
-        {selected && showBoneControls ? interactiveBones.map((bone) => <mesh key={`joint-${bone}`} position={joints[bone]} onPointerOver={(event) => { event.stopPropagation(); setHoveredBone(bone); }} onPointerOut={(event) => { event.stopPropagation(); setHoveredBone((current) => current === bone ? null : current); }} onPointerDown={(event) => { event.stopPropagation(); onSelectBone(bone); }} frustumCulled={false}>
+        {selected && selectedBone ? DIRECTOR_PROCEDURAL_ACTOR_SKELETON_EDGES.filter(([from, to]) => from === selectedBone || to === selectedBone).map(([from, to]) => <Line userData={{ directorEditorOnly: true }} key={`skeleton-${from}-${to}`} points={[joints[from], joints[to]]} color="#78a9ff" lineWidth={0.8} transparent opacity={0.24} depthTest={false} raycast={() => null} />) : null}
+        {selected && showBoneControls ? interactiveBones.map((bone) => <mesh userData={{ directorEditorOnly: true }} key={`joint-${bone}`} position={joints[bone]} onPointerOver={(event) => { event.stopPropagation(); setHoveredBone(bone); }} onPointerOut={(event) => { event.stopPropagation(); setHoveredBone((current) => current === bone ? null : current); }} onPointerDown={(event) => { event.stopPropagation(); onSelectBone(bone); }} frustumCulled={false}>
             <sphereGeometry args={[selectedBone === bone ? 0.055 : hoveredBone === bone ? 0.045 : 0.022, 10, 8]} />
             <meshBasicMaterial color={selectedBone === bone ? "#f0b36a" : "#78a9ff"} depthTest={false} transparent opacity={selectedBone === bone ? 0.95 : hoveredBone === bone ? 0.8 : 0.08} />
         </mesh>) : null}

@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from
 import { useLocation, useMatch, useNavigate } from "react-router";
 import { Menu } from "lucide-react";
 
+import { isDesktopShellRuntime } from "@/lib/desktop-shell";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
@@ -34,6 +35,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const canvasEditor = isCanvasEditorPath(pathname);
     const canvasQuery = new URLSearchParams(search);
     const standaloneCanvas = canvasEditor && (isEmbeddedRuntime() || canvasQuery.has("fixture") || canvasQuery.get("libtvChrome") === "1");
+    const nativeMac = isDesktopShellRuntime() && /Mac/.test(navigator.platform);
     const hideChrome = pathname.startsWith("/admin") || standaloneCanvas;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const toolsWorkspace = pathname === "/tools";
@@ -133,7 +135,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
 
     return (
         <>
-            <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", toolsWorkspace && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
+            <div className={cn(nativeMac && "mac-workspace", "app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", toolsWorkspace && "is-creation-workspace", canvasEditor && !hideChrome && "is-canvas-workbench")}>
                 {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label="收起侧栏" onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                 <div className="app-workspace-main-row flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -147,6 +149,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                             )}
                         >
                             <WorkspaceSidebarNav
+                                nativeMac={nativeMac}
                                 collapsed={sidebarCollapsed}
                                 assetsOpen={assetsOpen}
                                 onNavigate={handleNavClick}

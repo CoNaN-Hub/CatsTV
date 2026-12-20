@@ -203,7 +203,7 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.servingMCP {
-		req.Header.Set("X-BeefTV-MCP", "1")
+		req.Header.Set("X-CatsTV-MCP", "1")
 	}
 	if c.clientID != "" {
 		req.Header.Set("X-Catstv-Client", c.clientID)

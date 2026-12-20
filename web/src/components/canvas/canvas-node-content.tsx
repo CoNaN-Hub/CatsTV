@@ -1,13 +1,15 @@
 import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ErrorInfo, type ReactNode, type RefObject, type WheelEvent } from "react";
 import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Pencil, Play, RefreshCw, Video } from "lucide-react";
 
+import { Switch } from "@/components/ui/base/switch";
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { explainGenerationError } from "@/lib/generation-error";
 import { canvasNodeOperation } from "@/lib/operation-progress";
 import { useOperationProgress } from "@/stores/use-operation-progress";
-import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
+import { canvasDocumentHTML } from "@/lib/canvas/canvas-text-document";
+import "./canvas-document-view.css";
 import { canFitCanvasTextNode, canvasTextFontSize } from "@/lib/canvas/canvas-text-node-layout";
 import { fitImageNodeToDecodedSize, fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { activeImageHistoryIndex, resolveCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
@@ -330,10 +332,10 @@ function UnknownNodeContent({ theme }: Pick<CanvasNodeContentProps, "theme">) {
 
 function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
     const textStyle = { fontSize: canvasTextFontSize(node), color: theme.node.text };
-    const richTextHTML = useMemo(() => canvasRichTextHTML(node.metadata?.richText), [node.metadata?.richText]);
+    const richTextHTML = isEditingContent ? "" : canvasDocumentHTML(node.metadata);
     const fixed = !canFitCanvasTextNode(node);
     const stopWheel = fixed ? (event: WheelEvent) => event.stopPropagation() : undefined;
-    const bodyClass = `canvas-text-body w-full select-text ${fixed ? "thin-scrollbar overflow-y-auto" : "shrink-0"}`;
+    const bodyClass = `canvas-text-body w-full cursor-text select-text ${fixed ? "thin-scrollbar overflow-y-auto" : "shrink-0"}`;
 
     return (
         <div className="flex h-full w-full flex-col overflow-hidden">
@@ -373,18 +375,21 @@ function TextContent({ node, theme, readOnly, isEditingContent, textareaRef, men
                         <button type="button" onClick={onStopEditing}>完成</button>
                     </div>
                 </div>
-            ) : richTextHTML ? (
+            ) : richTextHTML || node.metadata?.content ? (
                 <div
                     className={bodyClass}
-                    data-rich-text
+                    data-rich-text={richTextHTML ? "" : undefined}
                     data-canvas-wheel-scroll={fixed || undefined}
                     style={textStyle}
                     onWheel={stopWheel}
-                    dangerouslySetInnerHTML={{ __html: richTextHTML }}
-                />
-            ) : node.metadata?.content ? (
-                <div className={bodyClass} data-canvas-wheel-scroll={fixed || undefined} style={textStyle} onWheel={stopWheel}>
-                    {node.metadata.content}
+                    onContextMenu={event => {
+                        const selection = window.getSelection();
+                        if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) event.stopPropagation();
+                    }}
+                >
+                    {richTextHTML
+                        ? <div data-canvas-selectable-text dangerouslySetInnerHTML={{ __html: richTextHTML }} />
+                        : <div data-canvas-selectable-text>{node.metadata?.content}</div>}
                 </div>
             ) : <CanvasNodeStarter node={node} readOnly={readOnly}>
                 <EmptyTextNodeContent theme={theme} />
@@ -652,7 +657,7 @@ function VideoRetakeNodeContent({ node, theme, mediaActive = false, onMediaPlayR
 }
 
 function ToggleLine({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-    return <label className="flex items-center justify-between text-white/65"><span>{label}</span><button type="button" role="switch" aria-checked={value} className={`relative h-4 w-7 rounded-full ${value ? "bg-white/70" : "bg-white/20"}`} onClick={() => onChange(!value)}><span className={`absolute top-0.5 size-3 rounded-full bg-black transition-transform ${value ? "translate-x-3.5" : "translate-x-0.5"}`} /></button></label>;
+    return <label className="flex items-center justify-between text-white/65"><span>{label}</span><Switch size="sm" aria-label={label} checked={value} onChange={onChange} /></label>;
 }
 
 function AudioNodeContent({ node, theme, readOnly }: CanvasNodeContentProps) {

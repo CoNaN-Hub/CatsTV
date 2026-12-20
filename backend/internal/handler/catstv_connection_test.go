@@ -43,7 +43,7 @@ func TestCatsTVConnectionRoutesRequireWorkspaceAndHideSecrets(t *testing.T) {
 	RegisterCatsTVConnectionRoutes(router.Group("/api"), service)
 
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/beeftv/connection", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/catstv/connection", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -60,7 +60,7 @@ func TestCatsTVConnectionRoutesRequireWorkspaceAndHideSecrets(t *testing.T) {
 		t.Fatalf("connection summary leaked apiKey: %#v", envelope.Data)
 	}
 	recorder = httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/beeftv/connection/models", strings.NewReader(`{"apiKey":"client-forged","models":[{"id":"seedance-2.0-portrait"}]}`)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/catstv/connection/models", strings.NewReader(`{"apiKey":"client-forged","models":[{"id":"seedance-2.0-portrait"}]}`)))
 	if recorder.Code == http.StatusOK || strings.Contains(recorder.Body.String(), "client-forged") {
 		t.Fatal("disconnected catalog endpoint accepted or exposed client credentials")
 	}
@@ -69,10 +69,10 @@ func TestCatsTVConnectionRoutesRequireWorkspaceAndHideSecrets(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{http.MethodGet, "/api/beeftv/connection?refresh=1", ""},
-		{http.MethodGet, "/api/beeftv/connection/topup/info", ""},
-		{http.MethodPost, "/api/beeftv/connection/topup/checkout", `{"paymentMethod":"wxpay","amount":100}`},
-		{http.MethodPost, "/api/beeftv/connection/topup/reconcile", `{"tradeNo":"T1"}`},
+		{http.MethodGet, "/api/catstv/connection?refresh=1", ""},
+		{http.MethodGet, "/api/catstv/connection/topup/info", ""},
+		{http.MethodPost, "/api/catstv/connection/topup/checkout", `{"paymentMethod":"wxpay","amount":100}`},
+		{http.MethodPost, "/api/catstv/connection/topup/reconcile", `{"tradeNo":"T1"}`},
 	} {
 		recorder = httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
@@ -174,7 +174,7 @@ func TestCatsTVTopUpAndRefreshErrorStatusMapping(t *testing.T) {
 	RegisterCatsTVConnectionRoutes(router.Group("/api"), stubCatsTVConnections{service: connection})
 
 	startRec := httptest.NewRecorder()
-	router.ServeHTTP(startRec, httptest.NewRequest(http.MethodPost, "/api/beeftv/connection/start", nil))
+	router.ServeHTTP(startRec, httptest.NewRequest(http.MethodPost, "/api/catstv/connection/start", nil))
 	if startRec.Code != http.StatusOK {
 		t.Fatalf("start status = %d body=%s", startRec.Code, startRec.Body.String())
 	}
@@ -193,10 +193,10 @@ func TestCatsTVTopUpAndRefreshErrorStatusMapping(t *testing.T) {
 		wantStatus int
 		wantReason string
 	}{
-		{http.MethodPost, "/api/beeftv/connection/topup/checkout", `{"paymentMethod":"unsupported"}`, http.StatusBadRequest, "invalid_argument"},
-		{http.MethodGet, "/api/beeftv/connection?refresh=1", "", http.StatusServiceUnavailable, "unavailable"},
-		{http.MethodGet, "/api/beeftv/connection/topup/info", "", http.StatusBadGateway, "bad_gateway"},
-		{http.MethodPost, "/api/beeftv/connection/topup/reconcile", `{"tradeNo":"T1"}`, http.StatusTooManyRequests, "rate_limited"},
+		{http.MethodPost, "/api/catstv/connection/topup/checkout", `{"paymentMethod":"unsupported"}`, http.StatusBadRequest, "invalid_argument"},
+		{http.MethodGet, "/api/catstv/connection?refresh=1", "", http.StatusServiceUnavailable, "unavailable"},
+		{http.MethodGet, "/api/catstv/connection/topup/info", "", http.StatusBadGateway, "bad_gateway"},
+		{http.MethodPost, "/api/catstv/connection/topup/reconcile", `{"tradeNo":"T1"}`, http.StatusTooManyRequests, "rate_limited"},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))

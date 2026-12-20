@@ -14,7 +14,7 @@ const tones: Record<Exclude<CanvasSoundPreset, "custom"> | "failure", Note[]> = 
     ding: [[1397, 0, 0.45]],
     failure: [[587, 0, 0.18], [440, 0.14, 0.29]],
 };
-const customTaskSoundStorage = localforage.createInstance({ name: "BeefTV", storeName: "canvas_task_sound" });
+const customTaskSoundStorage = localforage.createInstance({ name: "CatsTV", storeName: "canvas_task_sound" });
 const soundKey = () => scopedStorageKey("completion-sound");
 let audioContext: AudioContext | undefined;
 

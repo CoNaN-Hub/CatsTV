@@ -82,7 +82,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "aws-bedrock-invoke-model",
   "name": "AWS Bedrock InvokeModel",
   "version": "2.0.0",

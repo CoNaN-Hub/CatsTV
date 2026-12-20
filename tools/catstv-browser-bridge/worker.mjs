@@ -294,7 +294,7 @@ chrome.tabs.onRemoved.addListener(() => void wake());
 chrome.tabs.onUpdated.addListener((_id, info) => { if (info.status === 'complete') void wake(); });
 
 chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
-    if (!['catstv-browser-bridge-pair','beeftv-browser-bridge-pair'].includes(message?.type) || !/^[a-f0-9]{64}$/.test(message.code || '')) return;
+    if (message?.type !== 'catstv-browser-bridge-pair' || !/^[a-f0-9]{64}$/.test(message.code || '')) return;
     let page;
     try { page = new URL(sender.url); } catch { return; }
     if (!['127.0.0.1', 'localhost'].includes(page.hostname) || page.protocol !== 'http:' || sender.origin !== page.origin) return;

@@ -76,7 +76,7 @@ MiniMax Music 通过企业接口生成时，输出固定为 MP3，默认 44.1 kH
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v3",
+  "apiVersion": "catstv.plugin/v3",
   "id": "openai-audio",
   "name": "OpenAI Audio Speech",
   "version": "2.1.0",

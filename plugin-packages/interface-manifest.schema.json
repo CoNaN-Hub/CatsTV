@@ -7,7 +7,7 @@
   "required": ["apiVersion", "id", "name", "version", "contributes"],
   "properties": {
     "$schema": { "type": "string" },
-    "apiVersion": { "enum": ["beeftv.plugin/v1", "beeftv.plugin/v2", "beeftv.plugin/v3"], "description": "用到 variables、defaultPathPrefix 或图片流响应时要写 v3。" },
+    "apiVersion": { "enum": ["catstv.plugin/v1", "catstv.plugin/v2", "catstv.plugin/v3"], "description": "用到 variables、defaultPathPrefix 或图片流响应时要写 v3。" },
     "id": { "$ref": "#/$defs/identifier", "description": "插件 ID，小写字母、数字、- _ .，不超过 96 个字符。" },
     "name": { "type": "string", "minLength": 1, "maxLength": 160 },
     "version": { "type": "string", "minLength": 1 },

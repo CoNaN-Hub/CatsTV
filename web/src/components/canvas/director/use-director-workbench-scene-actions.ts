@@ -76,6 +76,15 @@ export function useDirectorWorkbenchSceneActions({
     const updateLight = (id: string, patch: Partial<DirectorLight>) => commit((current) => ({ ...current, lights: current.lights.map((item) => (item.id === id ? { ...item, ...patch } : item)) }));
     const updateShot = (id: string, patch: Partial<DirectorShot>) => commit((current) => ({ ...current, shots: current.shots.map((item) => (item.id === id ? { ...item, ...patch } : item)) }));
 
+    const selectCamera = (cameraId: string) => {
+        if (!activeShot || activeShot.cameraId === cameraId) return;
+        const bound = draft?.shots.find(shot => shot.cameraId === cameraId);
+        if (!bound) return updateShot(activeShot.id, { cameraId });
+        session.setPlaying(false);
+        session.setPlayhead(0);
+        session.replaceWithoutHistory(current => ({ ...current, activeShotId: bound.id }));
+    };
+
     const selectSceneItem = (id: string, shift: boolean, visibleIds?: string[]) => {
         setSelectedGroupId(null);
         const ids = visibleIds ?? (draft ? searchDirectorSceneItems(draft, "").map((entry) => entry.id) : []);
@@ -99,7 +108,7 @@ export function useDirectorWorkbenchSceneActions({
             setMode("camera");
             setSelectedObjectId(null);
             setSelectedLightId(null);
-            if (activeShot) updateShot(activeShot.id, { cameraId: id });
+            selectCamera(id);
         }
     };
 

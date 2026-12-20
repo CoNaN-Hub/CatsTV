@@ -155,9 +155,10 @@ export function resolveDirectorEffectiveViewport(input: { mode: DirectorViewMode
  *
  * position 取 playhead 上插值后的值，所以 CAM 模式下拖时间轴就是在预览成片运镜。
  */
-export function resolveDirectorViewFraming(input: { scene: DirectorScene; mode: DirectorViewMode; playhead: number }): DirectorViewFraming | null {
+export function resolveDirectorViewFraming(input: { scene: DirectorScene; mode: DirectorViewMode; playhead: number; cameraId?: string }): DirectorViewFraming | null {
     if (!directorViewModeCapabilities(input.mode).framed) return null;
-    const camera = resolveDirectorActiveCamera(input.scene);
+    // 指定机位审片时不能回退到活动机位，否则会把另一台摄影机的画面交给 Agent。
+    const camera = input.cameraId === undefined ? resolveDirectorActiveCamera(input.scene) : input.scene.cameras.find((item) => item.id === input.cameraId);
     if (!camera) return null;
     const local = resolveDirectorCameraLocalFraming(input.scene, camera, input.playhead);
     if (!local) return null;

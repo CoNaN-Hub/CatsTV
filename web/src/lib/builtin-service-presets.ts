@@ -96,7 +96,7 @@ export type BuiltinPresetPlugin = {
 export const TEXT_AUDIO_CANDIDATES: Partial<Record<ModelCapability, string>> = { text: "chat-completion", audio: "openai-audio" };
 export const COMPATIBLE_CANDIDATES: Partial<Record<ModelCapability, string>> = { ...TEXT_AUDIO_CANDIDATES, image: "openai-image" };
 
-const RESERVED_CORE_PRESET_IDS = new Set(["compatible", "openai", "gemini", "ark", "beeftv"]);
+const RESERVED_CORE_PRESET_IDS = new Set(["compatible", "openai", "gemini", "ark", "catstv"]);
 const STATIC_SHIPPED_PLUGIN_PRESET: Readonly<Record<string, string>> = {
     "catstv-plugin-ll2": LL2_CHANNEL_ID,
     "catstv-plugin-ysdui": YSDUI_CHANNEL_ID,

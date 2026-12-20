@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isCanvasNodeGenerating, hasCancellableCanvasNodeTask } from "@/lib/canvas/canvas-node-task-state";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
-import { bindNativeNodeMedia, matchesNativeJob } from "@/pages/canvas/canvas-native-node-media";
+import { bindNativeNodeMedia, bindNativeNodeText, matchesNativeJob } from "@/pages/canvas/canvas-native-node-media";
 import type { RemoteResource } from "@/services/api/resources";
 import { CanvasNodeType, type CanvasNativeCreationRun, type CanvasNodeData } from "@/types/canvas";
 
@@ -16,6 +16,18 @@ function fixture() {
         width: 400, height: 600, createdAt: "", updatedAt: "" };
     return { node, run, media };
 }
+
+test("native text replaces obsolete formatting but retains a restorable revision and respects concurrent edits", () => {
+    const richText = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "旧稿" }] }] };
+    const node = { ...fixture().node, type: CanvasNodeType.Text, metadata: { content: "旧稿", richText } };
+    const run: CanvasNativeCreationRun = { ...fixture().run, kind: "text", sourceMedia: mediaConversionSourceFingerprint(node) };
+    const updated = bindNativeNodeText(node, run, "# 新稿", "重新排版").metadata!;
+    expect(updated.content).toBe("# 新稿");
+    expect(updated.richText).toBeUndefined();
+    expect(updated.textRevisions?.[0]?.richText).toEqual(richText);
+    const edited = { ...node, metadata: { content: "期间改过的稿件" } };
+    expect(bindNativeNodeText(edited, run, "# 新稿").metadata?.content).toBe(edited.metadata.content);
+});
 
 test("a native result adopts server resource storage on the original node and keeps previous image history", () => {
     const { node, run, media } = fixture();

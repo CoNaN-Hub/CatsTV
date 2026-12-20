@@ -41,7 +41,7 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
     const createFromLink = params.get("create") === "1";
     const [items, setItems] = useState<MarketItem[]>([]);
     const [publicItems, setPublicItems] = useState<PublicMarketSkill[]>([]);
-    const [publicNotice, setPublicNotice] = useState("");
+    const [marketNotice, setMarketNotice] = useState("");
     const [publicDetail, setPublicDetail] = useState<PublicMarketSkill | null>(null);
     const [installed, setInstalled] = useState<Skill[]>([]);
     const [installedLoading, setInstalledLoading] = useState(true);
@@ -94,10 +94,11 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                     const result = await searchPublicSkillMarket(query);
                     if (stale) return;
                     setPublicItems(result.items || []);
-                    setPublicNotice(result.notice || "");
+                    setMarketNotice(result.notice || "");
                 } else {
                     const result = await searchSkillMarket(query, page);
                     if (stale || !clampPage(result.total)) return;
+                    setMarketNotice(result.offline ? "暂时无法连接在线市场，当前显示内置 Skill。可稍后刷新重试。" : "");
                     const entries = result.items || [];
                     setItems(query.trim() ? entries : entries.filter(item => item.skillId !== "official-interview-outline"));
                 }
@@ -229,8 +230,8 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
             current={tab} onChange={changeTab}
             filters={<>{search}{tab === "market" ? <Dropdown trigger={["click"]} menu={{
                 selectable: true,
-                selectedKeys: [publicDirectory ? "public" : "beeftv"],
-                items: [{ key: "beeftv", label: `${PRODUCT_NAME} 市场` }, { key: "public", label: "公共技能目录" }],
+                selectedKeys: [publicDirectory ? "public" : "catstv"],
+                items: [{ key: "catstv", label: `${PRODUCT_NAME} 市场` }, { key: "public", label: "公共技能目录" }],
                 onClick: ({ key }) => changeTab("market", key === "public" ? { skillSource: "public" } : {}),
             }}><Button type="text">{publicDirectory ? "公共技能目录" : "更多来源"}<ChevronDown size={14} aria-hidden /></Button></Dropdown>
                 : tab === "publish" ? <strong className="skill-publication-label">我的投稿</strong> : null}</>}
@@ -253,7 +254,7 @@ export default function SkillMarketplace({ query = "", search }: { query?: strin
                 ],
             })}
             <div ref={listRef} className="skill-market-content">
-            {publicDirectory && !loading && !error && publicNotice ? <Alert type="info" showIcon title={publicNotice} className="mb-3" /> : null}
+            {tab === "market" && !loading && !error && marketNotice ? <Alert type="info" showIcon title={marketNotice} className="mb-3" /> : null}
             {error ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={reload}>重试</Button>} /> : loading ? <Skeleton active paragraph={{ rows: 6 }} /> : <>
                 {tab === "market" && installedError ? <Alert type="warning" showIcon title={installedError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} /> : null}
                 <div className="skill-market-cards">

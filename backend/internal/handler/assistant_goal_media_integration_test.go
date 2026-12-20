@@ -114,7 +114,7 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 	}
 	state := harborJSON(t, map[string]any{"schemaVersion": 1, "status": "connected", "authorizationOrigin": media.URL,
 		"providerBaseUrl": media.URL, "encryptedApiKey": encrypted, "acked": true, "catalogOk": true})
-	if err := os.WriteFile(filepath.Join(dataDir, "beeftv-connection.json"), state, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dataDir, "catstv-connection.json"), state, 0600); err != nil {
 		t.Fatal(err)
 	}
 	localConnection, err := catstv.New(catstv.Options{DataDir: dataDir, Origin: media.URL, HTTPClient: media.Client()})
@@ -159,8 +159,8 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := env.service.SaveLocalModelConfig(harborJSON(t, map[string]any{
-		"imageModel": "beeftv::image", "videoModel": "beeftv::video", "audioModel": "beeftv::speech",
-		"channels": []any{map[string]any{"id": "beeftv", "enabled": true,
+		"imageModel": "catstv::image", "videoModel": "catstv::video", "audioModel": "catstv::speech",
+		"channels": []any{map[string]any{"id": "catstv", "enabled": true,
 			"models": []string{"image", "video", "speech"}, "modelProfiles": []any{
 				map[string]any{"model": "image", "capability": "image", "protocol": "openai-image", "pricing": map[string]any{"mode": "per_request", "per_request_cny": 0.4}},
 				map[string]any{"model": "video", "capability": "video", "protocol": "openai-videos", "videoPricing": map[string]any{"mode": "seconds", "currency": "CNY", "rates": map[string]any{"1080p": map[string]any{"output": 0.3}}}},
@@ -172,8 +172,8 @@ func TestGoalMediaUsesProductWorkerAndOriginalNodes(t *testing.T) {
 	const source = "aabbccee00112234"
 	input := assistantTurnInput(nil, nil)
 	input.GenerationPreferences = model.AssistantGenerationPreferences{
-		Image: model.AssistantMediaPreference{Model: "beeftv::image", Size: "1024x1536", Resolution: "high"},
-		Video: model.AssistantMediaPreference{Model: "beeftv::video", Size: "9:16", Resolution: "1080p"},
+		Image: model.AssistantMediaPreference{Model: "catstv::image", Size: "1024x1536", Resolution: "high"},
+		Video: model.AssistantMediaPreference{Model: "catstv::video", Size: "9:16", Resolution: "1080p"},
 	}
 	env.beginTurn(t, source, input)
 	turns := env.service.AssistantTurns()

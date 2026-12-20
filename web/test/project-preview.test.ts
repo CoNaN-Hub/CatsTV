@@ -85,6 +85,6 @@ describe("project library covers", () => {
         })));
         expect(home).toContain('aria-label="打开码头"');
         expect(home.match(/href="\/canvas\/child"/g)).toHaveLength(2);
-        expect(home).toContain("上次那张画布");
+        expect(home).toContain("<b>码头</b>");
     });
 });

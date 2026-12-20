@@ -34,6 +34,7 @@ type SearchItem struct {
 }
 
 type SearchResult struct {
+	Offline  bool         `json:"offline,omitempty"`
 	Items    []SearchItem `json:"items"`
 	Total    int          `json:"total"`
 	Page     int          `json:"page"`

@@ -534,7 +534,7 @@ describe("generation error classification", () => {
 
     test("diagnostics use the failed task model and distinguish body size from transmission", () => {
         const text = formatGenerationDiagnostics(explainGenerationError({ code: "request_not_sent" }), {
-            model: "beeftv::seedance-2.0-fast",
+            model: "catstv::seedance-2.0-fast",
             failureDiagnostics: {
                 source: "unknown",
                 input: { model: "minimax-h3", promptChars: 10, imageCount: 3, videoCount: 0, audioCount: 0 },

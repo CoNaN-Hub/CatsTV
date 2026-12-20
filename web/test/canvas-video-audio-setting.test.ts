@@ -98,9 +98,9 @@ describe("video audio setting at JSON boundaries", () => {
                 config: {
                     ...defaultConfig,
                     channels: [{
-                        id: "beeftv",
+                        id: "catstv",
                         name: "CatsTV",
-                        baseUrl: "https://api.beeftv.ai/v1",
+                        baseUrl: "https://api.catstv.ai/v1",
                         apiKey: "sk-test",
                         apiFormat: "openai",
                         pinned: true,

@@ -81,6 +81,8 @@ export function workflowStarterPrompt(kind: "character_cards" | "character_three
     return `请基于上游角色三视图，为「${workflowTitle}」制作分镜剧情视频方案：包含镜头顺序、景别、动作、节奏和画面连续性。`;
 }
 
+export const CANVAS_DOCUMENT_INSTRUCTION = "仅在撰写文档且用户未指定格式时，正文自然分段，按需用 Markdown 标题和列表。多项内容按相同字段对照时，用带表头和分隔行的 Markdown 表格，表格前后空一行。不要把整篇文档包在代码块中。纯文本、逐字输出、提示词和结构化数据按原要求交付。";
+
 export function buildTextRewritePrompt(sourceText: string, instruction: string) {
     return `请根据要求修改以下文本。\n\n原文：\n${sourceText}\n\n修改要求：\n${instruction}`;
 }

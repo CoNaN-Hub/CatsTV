@@ -186,7 +186,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             controls: { seed: true, promptExpansionModes: ["balanced", "quality"], damageLevels: ["light", "medium", "heavy"] },
         }) as VideoCapabilityConfig;
         const channel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             scope: "system",
             baseUrl: "https://beeftv.app/v1",
             models: ["opaque-future-video"],
@@ -200,7 +200,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             },
         ]);
         const config = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [channel], model: "beeftv::opaque-future-video", videoModel: "beeftv::opaque-future-video" },
+            config: { ...defaultConfig, channels: [channel], model: "catstv::opaque-future-video", videoModel: "catstv::opaque-future-video" },
         }).config;
         const node = {
             id: "cfg-opaque",
@@ -211,7 +211,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             height: 240,
             metadata: {
                 generationMode: "video" as const,
-                model: "beeftv::opaque-future-video",
+                model: "catstv::opaque-future-video",
                 seconds: "1.75",
                 videoMiddleFrameNodeId: "mid-1",
                 videoMiddleFrameTime: 1.0,
@@ -361,7 +361,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
         })!;
 
         // Omitted flags -> opaque even when hasDeclaredCapability = true; UI stays hidden (supported = false)
-        const omittedSupport = resolveVideoReferenceCapabilities("beeftv::opaque-legacy-cache", omittedCap, true);
+        const omittedSupport = resolveVideoReferenceCapabilities("catstv::opaque-legacy-cache", omittedCap, true);
         expect(omittedSupport.middleFrameSupport).toBe("opaque");
         expect(omittedSupport.middleFrameSupported).toBe(false);
         expect(omittedSupport.referenceOrderSupport).toBe("opaque");
@@ -370,13 +370,13 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
         expect(omittedSupport.controlsSupported).toBe(false);
 
         // Explicit false / empty controls -> unsupported
-        const offSupport = resolveVideoReferenceCapabilities("beeftv::opaque-explicit-off", explicitOffCap, true);
+        const offSupport = resolveVideoReferenceCapabilities("catstv::opaque-explicit-off", explicitOffCap, true);
         expect(offSupport.middleFrameSupport).toBe("unsupported");
         expect(offSupport.referenceOrderSupport).toBe("unsupported");
         expect(offSupport.controlsSupport).toBe("unsupported");
 
         const channel = createModelChannel({
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             baseUrl: "https://beeftv.app/v1",
             models: ["opaque-legacy-cache", "opaque-explicit-off"],
@@ -386,7 +386,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             { id: "opaque-explicit-off", supportedEndpointTypes: ["openai-video"], videoCapabilitiesVersion: "v2", videoCapabilities: explicitOffCap },
         ]);
         const config = normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [channel], model: "beeftv::opaque-legacy-cache", videoModel: "beeftv::opaque-legacy-cache" },
+            config: { ...defaultConfig, channels: [channel], model: "catstv::opaque-legacy-cache", videoModel: "catstv::opaque-legacy-cache" },
         }).config;
         const images = [
             { id: "img-1", name: "1.png", type: "image/png", dataUrl: "https://example.com/1.png", position: { x: 0, y: 0 } },
@@ -400,7 +400,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             width: 240,
             height: 180,
             metadata: {
-                model: "beeftv::opaque-legacy-cache",
+                model: "catstv::opaque-legacy-cache",
                 videoEditOperation: "reference_to_video" as const,
                 videoMiddleFrameNodeId: "img-2",
                 videoMiddleFrameTime: 1.5,
@@ -414,9 +414,9 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
         expect(legacyMeta.videoReferenceOrder).toEqual(["img-2", "img-1"]);
         expect(legacyMeta.videoH3Options).toEqual({ seed: 42, prompt_expansion_mode: "balanced" });
 
-        const offConfig = { ...config, model: "beeftv::opaque-explicit-off", videoModel: "beeftv::opaque-explicit-off" };
+        const offConfig = { ...config, model: "catstv::opaque-explicit-off", videoModel: "catstv::opaque-explicit-off" };
         const offMeta = buildVideoGenerationMetadata(
-            { ...savedNode, metadata: { ...savedNode.metadata, model: "beeftv::opaque-explicit-off" } },
+            { ...savedNode, metadata: { ...savedNode.metadata, model: "catstv::opaque-explicit-off" } },
             { referenceImages: images, referenceVideos: [], referenceAudios: [] },
             offConfig,
         );

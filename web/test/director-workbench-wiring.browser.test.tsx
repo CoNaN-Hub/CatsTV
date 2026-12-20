@@ -13,7 +13,21 @@ beforeAll(async () => {
                 useImperativeHandle(ref, () => ({
                     readCameraTransform: () => ({ position: [0, 2, 5], target: [0, 1, 0], fov: 45 }),
                     readPlacementIntent: () => null,
-                }), []);
+                    captureReviewFrame: async (id, scene, signal, time = 0) => {
+                        if (scene !== _props.scene || _props.playhead !== time || !scene.cameras.some(c => c.id === id)) {
+                            throw Error("incorrect frame");
+                        }
+                        const canvas = document.createElement("canvas");
+                        canvas.width = 144; canvas.height = 81;
+                        const ctx = canvas.getContext("2d");
+                        if (time > 0.1 && time < 3.8) {
+                            ctx.fillStyle = "#fffff0";
+                            ctx.fillRect(0, 35, 25, 25);
+                        }
+                        ctx.fillText(String(time), 5, 25);
+                        return new Promise(resolve => canvas.toBlob(resolve));
+                    },
+                }), [_props.scene, _props.playhead]);
                 return <div data-testid="stub-director-viewport" />;
             });
         `,
@@ -54,6 +68,9 @@ beforeAll(async () => {
 
     const harnessEntry = `
         import { App } from "antd";
+        import { QueryClientProvider } from "@tanstack/react-query";
+        import { appQueryClient } from "@/lib/query-client";
+        import { encodeChannelModel, useConfigStore } from "@/stores/use-config-store";
         import { useState } from "react";
         import { createRoot } from "react-dom/client";
 
@@ -122,8 +139,9 @@ beforeAll(async () => {
             );
         }
 
+        if (scenario === "agent") useConfigStore.getState().updateConfig("assistantModel", encodeChannelModel("local-codex", "scene-test"));
         createRoot(document.getElementById("root")!).render(
-            <App>{scenario === "path-line" ? <PathLineHarness /> : <WorkbenchHarness />}</App>,
+            <QueryClientProvider client={appQueryClient}><App>{scenario === "path-line" ? <PathLineHarness /> : <WorkbenchHarness />}</App></QueryClientProvider>,
         );
     `;
 
@@ -319,3 +337,129 @@ test("DirectorTransformPath binds onPointerDown on its rendered Line hit area to
         await page.close();
     }
 });
+
+test("director instruction uses the selected channel, supports follow-up edits, one-step undo and stopping late replies", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const sent: { prompt: string; model: string; provider: string }[] = [];
+    const replies = [
+        { objects: [{ kind: "standard_female", name: "店长", position: [1, 0, 0], pose: "wave" }] },
+        { updates: [{ index: 1, position: [2, 0, 0] }] },
+        { objects: [{ kind: "unknown" }] },
+    ];
+    try {
+        await page.route("**/api/assistant/**", async route => {
+            const url = new URL(route.request().url());
+            let data: unknown = {};
+            if (url.pathname.endsWith("/ui-session")) data = { token: "test", expiresAt: new Date(Date.now() + 120000).toISOString() };
+            if (url.pathname.endsWith("/providers/codex")) data = { connected: true, models: ["scene-test"] };
+            if (url.pathname.includes("/tools/director-scene/jobs/")) {
+                if (route.request().method() === "POST") {
+                    sent.push(route.request().postDataJSON());
+                    data = { kind: "text", state: "running" };
+                } else {
+                    if (sent.length > replies.length) await new Promise(resolve => setTimeout(resolve, 300));
+                    data = { kind: "text", state: "completed", text: JSON.stringify(replies[sent.length - 1] || replies[0]) };
+                }
+            }
+            await route.fulfill({ json: { code: 0, data, msg: "ok" } });
+        });
+        await page.goto(`${server.url}?scenario=agent`);
+        await page.getByRole("button", { name: "跳过引导" }).click();
+        const box = page.getByRole("textbox", { name: "场景描述" });
+        await box.fill("增加一位招手的店长");
+        await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-label="搭景模型"]')?.value);
+        await page.getByRole("checkbox", { name: "看图检查并调整" }).uncheck();
+        await box.press("Enter");
+        const positions = () => page.evaluate(() => (window as any).__latestScene.objects.map((o: any) => o.transform.position));
+        await page.waitForFunction(() => (window as any).__latestScene.objects.length === 2);
+        expect(sent[0]).toMatchObject({ provider: "codex", model: "scene-test" });
+        expect(sent[0].prompt).toContain("增加一位招手的店长");
+        expect(await positions()).toEqual([[0, 0.5, 0], [1, 0, 0]]);
+        await box.fill("店长再往右一米");
+        await page.getByRole("button", { name: "让 Agent 搭建场景" }).click();
+        await page.waitForFunction(() => (window as any).__latestScene.objects[1].transform.position[0] === 2);
+        expect(sent[1].prompt).toContain("店长");
+        await box.blur();
+        await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+        await page.waitForFunction(() => (window as any).__latestScene.objects[1].transform.position[0] === 1);
+        await box.fill("错误返回测试");
+        await box.press("Enter");
+        await page.getByRole("alert").filter({ hasText: "搭景方案" }).waitFor();
+        expect(await box.inputValue()).toBe("错误返回测试");
+        await box.fill("停止后不要应用");
+        const submitted = page.waitForRequest(req => req.url().includes("/tools/director-scene/jobs/") && req.method() === "GET");
+        await box.press("Enter");
+        await submitted;
+        await page.getByRole("button", { name: "停止等待搭景" }).click();
+        await page.waitForTimeout(400);
+        expect(await positions()).toEqual([[0, 0.5, 0], [1, 0, 0]]);
+        expect(sent).toHaveLength(4);
+    } finally {
+        await page.close();
+    }
+}, 30_000);
+
+test("visual review captures every angle, publishes once and switches shots without rebinding before undo", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const images: string[][] = [];
+    const prompts: string[] = [];
+    const plans = [
+        { cameras: [{ name: "反打", position: [2, 1.4, 1.2], target: [-1, 1.45, 0], focalLength: 55, duration: 4, motion: [{ time: 4, position: [1.85, 1.4, 1.4] }] }] },
+        { cameraUpdates: [{ index: 1, focalLength: 50 }] },
+        {},
+    ];
+    let uploads = 0;
+    try {
+        await page.route("**/api/**", async route => {
+            const path = new URL(route.request().url()).pathname;
+            let data: unknown = {};
+            if (path.endsWith("/ui-session")) data = { token: "test", expiresAt: new Date(Date.now() + 120000).toISOString() };
+            if (path.endsWith("/resources")) data = { resource: { id: String(++uploads).padStart(32, "0"), mimeType: "image/png" } };
+            if (path.endsWith("/providers/codex")) data = { connected: true, models: ["scene-test"] };
+            if (path.includes("/tools/director-scene/jobs/")) {
+                if (route.request().method() === "POST") {
+                    images.push(route.request().postDataJSON().images);
+                    prompts.push(route.request().postDataJSON().prompt);
+                    data = { kind: "text", state: "running" };
+                } else {
+                    data = { kind: "text", state: "completed", text: JSON.stringify({ assessment: "检查画面", plan: plans[images.length - 1] }) };
+                }
+            }
+            await route.fulfill({ json: { code: 0, data, msg: "ok" } });
+        });
+        await page.goto(`${server.url}?scenario=agent`);
+        await page.getByRole("button", { name: "跳过引导" }).click();
+        const box = page.getByRole("textbox", { name: "场景描述" });
+        await box.fill("增加反打");
+        const visual = page.getByRole("checkbox", { name: "看图检查并调整" });
+        await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-label="搭景模型"]')?.value);
+        expect(await visual.isChecked()).toBe(true);
+        await page.getByRole("checkbox", { name: "自动多机位" }).check();
+        await box.press("Enter");
+        const report = page.getByRole("region", { name: "机位检查结果" });
+        await report.or(page.locator(".director-agent").getByRole("alert")).first().waitFor({ timeout: 5000 });
+        expect(await page.locator(".director-agent").getByRole("alert").allTextContents()).toEqual([]);
+        expect(images.map(v => v.length)).toEqual([1, 2, 2]);
+        expect(prompts[0]).not.toContain("采样测光");
+        expect(prompts[1]).toContain("采样测光：机位1");
+        expect(prompts[2]).toContain("高亮");
+        expect(await page.evaluate(() => (window as any).__publishedScenes.length)).toBe(1);
+        const current = () => page.evaluate(() => (window as any).__latestScene);
+        const before = await current();
+        expect(before.cameras[1].focalLength).toBe(50);
+        await report.getByRole("button", { name: "反打" }).click();
+        const after = await current();
+        const samples = report.getByRole("button", { name: /[0-9] s$/ });
+        expect(await samples.count()).toBe(6);
+        await samples.nth(3).click();
+        expect(await samples.nth(3).getAttribute("aria-pressed")).toBe("true");
+        expect(after.shots).toEqual(before.shots);
+        expect(after.activeShotId).toBe(before.shots[1].id);
+        await page.getByRole("button", { name: "关闭检查结果" }).click();
+        await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+        await page.waitForFunction(() => (window as any).__latestScene.shots.length === 1, undefined, { timeout: 3000 });
+        expect((await current()).cameras).toHaveLength(1);
+    } finally {
+        await page.close();
+    }
+}, 20_000);

@@ -22,7 +22,8 @@ import {
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { videoSettingsConstraints } from "@/lib/video-settings-constraints";
 import type { Asset } from "@/stores/use-asset-store";
-import { isChannelModelEnabled, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { generationNames } from "@/pages/canvas/model-setup";
+import { useConfigStore, isChannelModelEnabled, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { CanvasConnection, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
@@ -234,6 +235,9 @@ export function CanvasNodePromptFooterControls({
     const showTools = toolsOpen || presetOpen;
     const { config, requirements, availableModels, resolvedRequirements } = preview;
     const nativeAction = native.action;
+    const ready = useConfigStore(state => state.isAiConfigReady);
+    const needsSetup = !nativeAction && !isRunning && !ready(config, config.model || "");
+    const setupMessage = generationNames[mode] + (config.model ? "的渠道未连接或未启用" : "需要选择模型");
     const costDisplay = nativeAction ? null : preview.costDisplay;
     const isSubmitDisabled = nativeAction?.disabled ?? preview.isSubmitDisabled;
     const monochromeAccent = theme.node.activeStroke;
@@ -254,7 +258,7 @@ export function CanvasNodePromptFooterControls({
                 }
                 onClick={onSubmit}
                 aria-label={actionLabel}
-                title={actionLabel}
+                title={needsSetup ? setupMessage : preview.livePreflightError && !nativeAction ? preview.livePreflightError : actionLabel}
             >
                 <span className="canvas-node-composer-submit-action" aria-hidden>
                     {isRunning ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : <ArrowUp className="size-3.5" strokeWidth={2.4} />}
@@ -490,6 +494,10 @@ export function CanvasNodePromptFooterControls({
             <div className="canvas-node-composer-footer" data-canvas-node-prompt-controls={mode}>
                 {footerActions}
             </div>
+            {needsSetup && <p role="status" className="mx-2.5 my-2 text-xs" style={{ color: "var(--status-warning)" }}>
+                {setupMessage}。请选择已连接的模型，或
+                <button type="button" className="underline" onClick={() => navigateToSettings({ section: "channels", continueCreation: true })}>配置渠道和 API</button>
+            </p>}
             {nativeAction?.statusLine}
             {tools}
         </>

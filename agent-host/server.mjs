@@ -110,6 +110,8 @@ const pluginController = createPluginPackageController({
 });
 
 const durable = createDurableSessionStore({
+  // The SDK requires a numeric timer. Local execution uses the workspace policy instead.
+  ...(process.env.CATSTV_AGENT_LOCAL_RUNTIME ? { settings: { stream: { timeoutMs: 2_147_483_647, maxRetries: 0 } } } : {}),
   sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT, buildTools: ops.buildTools,
   legacy,
   extensions: () => pluginController.getExtensions(),

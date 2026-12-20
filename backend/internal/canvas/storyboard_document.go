@@ -113,6 +113,9 @@ func removeStoryboardConnections(doc map[string]any, nodeID string, remove map[s
 			fromHandle, _ := edge["fromHandleId"].(string)
 			toHandle, _ := edge["toHandleId"].(string)
 			from, to := edge["fromNodeId"] == nodeID, edge["toNodeId"] == nodeID
+			if toID, _ := edge["toNodeId"].(string); sharedStoryboardOutput(edge, nodeID) && !storyboardVideoUsed(doc, nodeID, toID, remove) && canvasNodeType(findCanvasNode(doc, toID)) == "video" {
+				continue
+			}
 			if (from || to) && remove[rowID] || from && strings.HasPrefix(fromHandle, "row:") && remove[strings.TrimPrefix(fromHandle, "row:")] || to && strings.HasPrefix(toHandle, "row:") && remove[strings.TrimPrefix(toHandle, "row:")] {
 				continue
 			}

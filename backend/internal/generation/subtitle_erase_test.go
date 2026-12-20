@@ -172,7 +172,7 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 	defer srv.Close()
 
 	lookup := func() (string, string, string, string, error) {
-		return "test-key", srv.URL, "beeftv", "", nil
+		return "test-key", srv.URL, "catstv", "", nil
 	}
 	bind := func(ctx context.Context, _ CallMeta) context.Context {
 		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: srv.URL})
@@ -185,17 +185,17 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 	if len(modes) != 1 {
 		t.Fatalf("expected dynamic upstream catalog to omit unconfigured static modes, got %+v", modes)
 	}
-	if _, staticErr := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "beeftv", Mode: "precision", Model: "Proteus", Scale: 2}, "video", modes); staticErr == nil {
+	if _, staticErr := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "catstv", Mode: "precision", Model: "Proteus", Scale: 2}, "video", modes); staticErr == nil {
 		t.Fatal("expected withdrawn static model Proteus to be rejected when absent from dynamic catalog")
 	}
 	emptyFiltered := topaz.ModesFromUpstream([]topaz.UpstreamModel{{ID: "unknown-x", MediaType: "audio", Mode: "unknown"}})
 	if len(emptyFiltered) != 0 {
 		t.Fatalf("expected invalid upstream items to return empty modes rather than static defaults, got %+v", emptyFiltered)
 	}
-	if _, err := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "beeftv", Mode: "precision", Model: "Proteus", Scale: 2}, "video", emptyFiltered); err == nil {
+	if _, err := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "catstv", Mode: "precision", Model: "Proteus", Scale: 2}, "video", emptyFiltered); err == nil {
 		t.Fatal("expected empty filtered modes to reject static model Proteus")
 	}
-	resolved, err := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "beeftv", Mode: "precision", Model: "通用实拍增强", Scale: 2}, "video", modes)
+	resolved, err := topaz.ResolveModelID(topaz.Request{ResourceID: "r1", ChannelID: "catstv", Mode: "precision", Model: "通用实拍增强", Scale: 2}, "video", modes)
 	if err != nil || resolved != "vendor-video-real" {
 		t.Fatalf("ResolveModelID got %q, err=%v", resolved, err)
 	}
@@ -250,7 +250,7 @@ func TestDynamicUpscaleModesAndSubtitleEraseClient(t *testing.T) {
 	}
 	_, payload, err := BuildVideoSubtitleEraseTaskPayload(context.Background(), "u1", SubtitleEraseRequest{
 		ResourceID:        "r1",
-		ChannelID:         "beeftv",
+		ChannelID:         "catstv",
 		EraseMethod:       "auto",
 		SubtitleModel:     "standard",
 		ClientOperationID: "op-1",
@@ -430,7 +430,7 @@ func TestManagedEnvelopeSubtitleEraseCancelAndReconcile(t *testing.T) {
 		case "/v1/media/tasks/" + expectedTaskRef:
 			queryHits.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-BeefTV-Media-Protocol", "managed-media-v1")
+			w.Header().Set(catstv.MediaProtocolHeader, "managed-media-v1")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"task_ref":   expectedTaskRef,
 				"task_id":    "erase_env_job_1",
@@ -753,7 +753,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	defer capSrv.Close()
 
 	capLookup := func() (string, string, string, string, error) {
-		return "k", capSrv.URL, "beeftv", "", nil
+		return "k", capSrv.URL, "catstv", "", nil
 	}
 	restrictedCaps := SubtitleEraseCapabilities(context.Background(), capLookup, func(ctx context.Context, _ CallMeta) context.Context {
 		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: capSrv.URL})
@@ -809,7 +809,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 
 	disabledURL := capSrv.URL + "/disabled"
 	disabledCaps := SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
-		return "k", disabledURL, "beeftv", "", nil
+		return "k", disabledURL, "catstv", "", nil
 	}, func(ctx context.Context, _ CallMeta) context.Context {
 		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: disabledURL})
 	})
@@ -845,7 +845,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	}))
 	defer legacyCapSrv.Close()
 	legacyCaps := SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
-		return "k", legacyCapSrv.URL, "beeftv", "", nil
+		return "k", legacyCapSrv.URL, "catstv", "", nil
 	}, func(ctx context.Context, _ CallMeta) context.Context {
 		return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: legacyCapSrv.URL})
 	})
@@ -892,7 +892,7 @@ func TestSmartEraseModesMovAndSubtitlesMetadata(t *testing.T) {
 	fetchPartialCaps := func(prefix string) map[string]any {
 		baseURL := partialCapSrv.URL + prefix
 		return SubtitleEraseCapabilities(context.Background(), func() (string, string, string, string, error) {
-			return "k", baseURL, "beeftv", "", nil
+			return "k", baseURL, "catstv", "", nil
 		}, func(ctx context.Context, _ CallMeta) context.Context {
 			return WithEndpoints(ctx, Endpoints{CatsTVVideoBaseURL: baseURL})
 		})

@@ -74,7 +74,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "minimax-image",
   "name": "MiniMax Image",
   "version": "2.0.0",

@@ -22,8 +22,8 @@ func checkMediaWorkflow(t *testing.T, mode string) {
 	svc, canvasID, revision := newAssistantTurnService(t)
 	t.Cleanup(func() { closeDB(t, svc.Database()) })
 	if err := svc.SaveLocalModelConfig([]byte(`{
-		"imageModel":"beeftv::fixture-image","videoModel":"beeftv::fixture-video","audioModel":"beeftv::minimax-music-fixture",
-		"channels":[{"id":"beeftv","enabled":true,"baseUrl":"https://example.invalid/v1","apiKey":"fixture-only",
+		"imageModel":"catstv::fixture-image","videoModel":"catstv::fixture-video","audioModel":"catstv::minimax-music-fixture",
+		"channels":[{"id":"catstv","enabled":true,"baseUrl":"https://example.invalid/v1","apiKey":"fixture-only",
 		"models":["fixture-image","fixture-video","minimax-music-fixture","fixture-audio"],"modelProfiles":[
 		{"model":"fixture-image","capability":"image","protocol":"openai-image","pricing":{"mode":"per_request","per_request_cny":0.4}},
 		{"model":"fixture-video","capability":"video","protocol":"openai-videos","videoPricing":{"mode":"seconds","currency":"CNY","rates":{"720p":{"output":0.3}}}},
@@ -110,7 +110,7 @@ func checkMediaWorkflow(t *testing.T, mode string) {
 		if err != nil || !order.GoalMediaCanApprove || order.GoalMediaQuantity != 1 || order.GoalMediaQuote.Amount == nil || len(order.TaskIDs) != 0 {
 			t.Fatalf("pending quote: %+v %v", order, err)
 		}
-		if worker.Task.Kind == "audio" && (order.ModelKey != "beeftv::fixture-audio" || order.Targets[0].Metadata["audioOperation"] != "synthesize" ||
+		if worker.Task.Kind == "audio" && (order.ModelKey != "catstv::fixture-audio" || order.Targets[0].Metadata["audioOperation"] != "synthesize" ||
 			order.Targets[0].Prompt != "保留这句原样。") {
 			t.Fatalf("speech fell back to the workspace music model: %+v", order)
 		}

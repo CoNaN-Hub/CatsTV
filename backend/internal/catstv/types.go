@@ -22,7 +22,7 @@ const (
 	BalanceZero          = "zero"
 	BalanceAvailable     = "available"
 	connectionSchema     = 1
-	connectionStoreFile  = "beeftv-connection.json"
+	connectionStoreFile  = "catstv-connection.json"
 )
 
 type Account struct {

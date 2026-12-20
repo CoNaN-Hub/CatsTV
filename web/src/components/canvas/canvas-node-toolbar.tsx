@@ -2,6 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { App, Dropdown, Popover } from "antd";
 import type { MenuProps } from "antd";
 import {
+    Ellipsis,
     Check,
     Tag,
     Upload,
@@ -20,6 +21,7 @@ import {
     WandSparkles,
 } from "lucide-react";
 import { CanvasNodeGraphContext } from "./canvas-node-graph-context";
+import { CanvasDocumentCopy } from "./canvas-document-copy";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { AudioWorkbench } from "./canvas-audio-player";
 import { CanvasMediaWorkbench, type WorkbenchProps } from "./canvas-media-workbench";
@@ -242,14 +244,14 @@ export function CanvasNodeToolbar({
         };
     }, [anchor === null, containerRef, node, viewport.k, viewport.x, viewport.y]);
 
-    if (!node || !anchor || node.type === CanvasNodeType.Director || node.metadata?.directorSceneId) return null;
+    if (!node || !anchor || node.type === CanvasNodeType.Director || node.type === CanvasNodeType.Previs || node.metadata?.directorSceneId) return null;
 
     const isImage = node.type === CanvasNodeType.Image;
     const isVideo = node.type === CanvasNodeType.Video;
     const isAudio = node.type === CanvasNodeType.Audio;
     const hasImage = isImage && sequenceSource(node);
     const canDraftToFinal =
-        isVideo && Boolean(node.metadata?.content) && node.metadata?.draft === "true" && Boolean(node.metadata?.taskProviderRequestId?.trim());
+        isVideo && Boolean(sequenceSource(node)) && node.metadata?.draft === "true" && Boolean(node.metadata?.taskProviderRequestId?.trim());
     const copyImagePrompt = (target: CanvasNodeData) => {
         const prompt = target.metadata?.prompt?.trim();
         if (!prompt) {
@@ -458,6 +460,7 @@ export function CanvasNodeToolbar({
                 className="flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl"
                 style={{ ...dockStyle, border: 0 }}
             >
+                {isText && <CanvasDocumentCopy className="aceternity-dock-command" getDocument={() => node.metadata ?? {}} />}
                 {isText && (
                     <Popover
                         trigger="click"
@@ -518,6 +521,16 @@ export function CanvasNodeToolbar({
                             <Tag fill={node.metadata?.pinColor || "none"} color={node.metadata?.pinColor || "currentColor"} />
                         </button>
                     </Popover>
+                )}
+                {!empty && !sequence && more.size > 0 && (isText || ((isImage || isAudio || isVideo) && sequenceSource(node))) && (
+                    <NodeDockMenuButton
+                        menuId="actions"
+                        label="更多操作"
+                        icon={<Ellipsis />}
+                        tools={[...more.values()]}
+                        openMenuId={openMenuId}
+                        onOpenChange={handleMenuOpenChange}
+                    />
                 )}
                 {empty ? (
                     <>

@@ -41,7 +41,7 @@ func TestNodeHostProxyRoutesHTTPAndHTTPSWithoutLeakingLoopbackTokens(t *testing.
 	const targetHost = "catstv-proxy-test.invalid"
 	var localReads, proxyReads, leaked atomic.Int64
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-BeefTV-Agent-Token") == "synthetic-launch-token" {
+		if r.Header.Get("X-CatsTV-Agent-Token") == "synthetic-launch-token" {
 			localReads.Add(1)
 		}
 		_, _ = io.WriteString(w, "local fixture")
@@ -68,7 +68,7 @@ func TestNodeHostProxyRoutesHTTPAndHTTPSWithoutLeakingLoopbackTokens(t *testing.
 	_, tlsPort, _ := net.SplitHostPort(secure.Listener.Addr().String())
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		proxyReads.Add(1)
-		if r.Header.Get("X-BeefTV-Agent-Token") != "" {
+		if r.Header.Get("X-CatsTV-Agent-Token") != "" {
 			leaked.Add(1)
 		}
 		if r.Method != http.MethodConnect {
@@ -115,7 +115,7 @@ func TestNodeHostProxyRoutesHTTPAndHTTPSWithoutLeakingLoopbackTokens(t *testing.
 		env := host.buildEnv(provider, testPin(plain.URL, "synthetic-launch-token"))
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		command := exec.CommandContext(ctx, node, "--input-type=module", "-e", `try { const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(2500), headers: process.argv[2] === 'true' ? {'X-BeefTV-Agent-Token': process.env.CATSTV_AGENT_DESKTOP_TOKEN} : {}}); if (!response.ok) throw Error('http'); console.log(await response.text()); } catch(error) { console.log(error.cause?.code || error.code || error.name); process.exitCode=1; }`, target, map[bool]string{true: "true", false: "false"}[token])
+		command := exec.CommandContext(ctx, node, "--input-type=module", "-e", `try { const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(2500), headers: process.argv[2] === 'true' ? {'X-CatsTV-Agent-Token': process.env.CATSTV_AGENT_DESKTOP_TOKEN} : {}}); if (!response.ok) throw Error('http'); console.log(await response.text()); } catch(error) { console.log(error.cause?.code || error.code || error.name); process.exitCode=1; }`, target, map[bool]string{true: "true", false: "false"}[token])
 		command.Env = env
 		output, err := command.CombinedOutput()
 		return string(output), err

@@ -14,7 +14,7 @@ import { EDITOR_SHELL_PLUGIN_ID } from "../../official-applications";
 export { EDITOR_SHELL_PLUGIN_ID };
 
 const manifest: PluginManifestV2 = {
-    apiVersion: "beeftv.plugin/v2",
+    apiVersion: "catstv.plugin/v2",
     id: EDITOR_SHELL_PLUGIN_ID,
     name: "剪辑工作台",
     version: "0.1.0",

@@ -92,7 +92,7 @@ func PublicSystemChannelCatalog(channels []model.ModelChannel, modelsForChannel 
 		if err != nil {
 			return nil, err
 		}
-		managedCatsTV := providerpreset.IsCatsTVEndpoint(channel.BaseURL) || (strings.TrimSpace(channel.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(channel.ID), "beeftv"))
+		managedCatsTV := providerpreset.IsCatsTVEndpoint(channel.BaseURL) || (strings.TrimSpace(channel.BaseURL) == "" && strings.EqualFold(strings.TrimSpace(channel.ID), "catstv"))
 		publicModels := make([]PublicChannelModel, 0, len(channelModels))
 		for _, cm := range channelModels {
 			if !cm.Enabled {

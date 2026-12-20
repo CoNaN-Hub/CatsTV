@@ -19,10 +19,12 @@ import (
 
 // NodeDraft 是创建节点所需的最小输入；尺寸与 metadata 由 capability 描述符决定。
 type NodeDraft struct {
-	Title      string
-	Type       string
-	Prompt     string
-	PluginData map[string]any
+	Title        string         `json:"title"`
+	Type         string         `json:"type"`
+	Prompt       string         `json:"prompt"`
+	DirectorPlan map[string]any `json:"directorPlan,omitempty"`
+	// 插件专用节点数据，不暴露给模型。
+	PluginData map[string]any `json:"pluginData,omitempty"`
 }
 
 // CreatedNode 是创建成功后由领域返回的节点身份。
@@ -174,9 +176,20 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 		if existingTitles[title] {
 			return nil, kernel.NewAppError(http.StatusConflict, "标题已存在: "+title)
 		}
-		if _, ok := canvasCapabilityRegistry.Resolve(draft.Type); !ok {
+		descriptor, ok := canvasCapabilityRegistry.Resolve(draft.Type)
+		if !ok {
 			return nil, kernel.NewAppError(http.StatusBadRequest,
 				"不支持的节点类型: "+draft.Type+"（可用: "+strings.Join(canvasCapabilityRegistry.Types(), "|")+"）")
+		}
+		if descriptor.Type == "director" {
+			if draft.Type != "director" || draft.PluginData != nil {
+				return nil, kernel.NewAppError(http.StatusBadRequest, "3D 导演台需使用 type=director，且不支持 pluginData")
+			}
+			if err := validateDirectorPlan(draft.DirectorPlan); err != nil {
+				return nil, kernel.NewAppError(http.StatusBadRequest, err.Error())
+			}
+		} else if draft.DirectorPlan != nil {
+			return nil, kernel.NewAppError(http.StatusBadRequest, "只有 director 节点可填写 directorPlan")
 		}
 	}
 	// 从既有节点最右边缘开始，再按本批节点的累计宽度推进。
@@ -192,7 +205,10 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 			height = 220
 		}
 		metadata := descriptor.Metadata(draft.Prompt)
-		if strings.TrimSpace(draft.Prompt) != "" {
+		if draft.DirectorPlan != nil {
+			metadata["workflowTitle"] = draft.Title
+			metadata["directorPlan"] = draft.DirectorPlan
+		} else if strings.TrimSpace(draft.Prompt) != "" {
 			metadata["prompt"] = draft.Prompt
 		}
 		if len(draft.PluginData) > 0 {

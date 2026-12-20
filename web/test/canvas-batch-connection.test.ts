@@ -131,6 +131,24 @@ describe("planBatchConnections", () => {
 });
 
 describe("canvas connection anchors", () => {
+    it("snaps individual and batch inputs to the sheet center at different zooms and exposes one output", () => {
+        for (const scale of [0.25, 1, 2]) {
+            const input = { world: { x: 520, y: 260 }, scale, nodes };
+            const common = { connections: [], config: baseConfig };
+            const single = findConnectionDropTarget({ ...input, ...common, current: { nodeId: "text-a", handleType: "source" } });
+            const batch = findBatchConnectionDropTarget({ ...input, sourceNodeIds: ["text-a", "image-a"] });
+            expect(single.nodeId).toBe("script");
+            expect(single.handleId).toBe("storyboard:context");
+            expect(batch).toEqual(single);
+            const output = findConnectionDropTarget({ ...input, ...common, world: { x: 1160, y: 260 }, current: { nodeId: "text-a", handleType: "target" } });
+            expect(output.nodeId).toBe("script");
+            expect(output.handleId).toBeUndefined();
+        }
+        const plan = planBatchConnections({ nodes, config: baseConfig, connections: [], sourceNodeIds: ["text-a", "image-a"], targetNodeId: "script" });
+        expect(plan.connections.map((connection) => connection.toHandleId)).toEqual(["storyboard:context", "storyboard:context"]);
+        expect(buildBatchConnectionCreateRequest(["frame", "script"], nodes, { x: 0, y: 0 })?.batchSourceNodeIds).toEqual(["script"]);
+    });
+
     it("keeps ordinary node edges centered even when legacy ratios exist", () => {
         const connection: CanvasConnection = {
             id: "ratio-test",
@@ -145,7 +163,7 @@ describe("canvas connection anchors", () => {
         expect(result.endY).toBe(310);
     });
 
-    it("keeps storyboard row handles positioned independently from the node center", () => {
+    it("centers legacy storyboard row handles", () => {
         const connection: CanvasConnection = {
             id: "storyboard-row-test",
             fromNodeId: "text-a",
@@ -155,7 +173,7 @@ describe("canvas connection anchors", () => {
         const result = canvasConnectionPath(connection, nodes[0], nodes[4]);
 
         expect(result.startY).toBe(90);
-        expect(result.endY).toBeGreaterThan(90);
+        expect(result.endY).toBe(260);
     });
 });
 
@@ -171,7 +189,7 @@ describe("buildBatchConnectionCreateRequest", () => {
     });
 
     it("returns null when no selected node can be used as a batch source", () => {
-        expect(buildBatchConnectionCreateRequest(["frame", "script", "config"], nodes, { x: 0, y: 0 })).toBeNull();
+        expect(buildBatchConnectionCreateRequest(["frame", "config"], nodes, { x: 0, y: 0 })).toBeNull();
     });
 });
 

@@ -153,7 +153,7 @@ async function upscaleLocally(
             throw new Error(body.error || "本地放大未返回结果。");
         }
         const engine = creative ? "FLUX.2-klein-4B" : "Real-ESRGAN";
-        if (response.headers.get("X-BeefTV-Upscale-Backend") !== engine) throw new Error("本地放大结果缺少模型标识。");
+        if (response.headers.get("X-CatsTV-Upscale-Backend") !== engine) throw new Error("本地放大结果缺少模型标识。");
         return response.blob();
     } finally {
         window.removeEventListener("cancelPolling", cancel);
@@ -384,7 +384,7 @@ export async function browserConvert(request: ConvertRequest, id = crypto.random
         const batch: ConversionBatch = { id, options, rows, createdAt: Date.now() };
         conversionHistory = [batch, ...conversionHistory].slice(0, 20);
         const outputs = rows.flatMap(row => row.outputs.map(output => requireFile(output.path)));
-        window.dispatchEvent(new CustomEvent("beeftv-atelier-exportable", { detail: { outputs } }));
+        window.dispatchEvent(new CustomEvent("catstv-atelier-exportable", { detail: { outputs } }));
         return batch;
     } finally {
         active.delete(id);

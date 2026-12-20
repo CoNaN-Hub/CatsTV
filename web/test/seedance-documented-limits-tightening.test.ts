@@ -45,7 +45,7 @@ test("normalizeModelCapabilityDraft 请求后端能力规范化接口并返回�
 
     try {
         const result = await normalizeModelCapabilityDraft({
-            channelId: "beeftv",
+            channelId: "catstv",
             baseUrl: "https://beeftv.app",
             capability: "video",
             protocol: "newapi",
@@ -53,7 +53,7 @@ test("normalizeModelCapabilityDraft 请求后端能力规范化接口并返回�
         });
         expect(capturedUrl).toBe("/workspace/model-config/capability");
         expect(capturedBody).toEqual({
-            channelId: "beeftv",
+            channelId: "catstv",
             baseUrl: "https://beeftv.app",
             capability: "video",
             protocol: "newapi",

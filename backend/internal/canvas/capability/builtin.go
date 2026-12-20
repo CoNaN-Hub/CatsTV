@@ -105,7 +105,27 @@ func newBuiltinRegistry() *Registry {
 			},
 		},
 		{
+			Type: "previs", Version: "1", Label: "AI 白模预演", DefaultWidth: 440, DefaultHeight: 314,
+			Purpose:   "接入剧本、分镜和场景素材，在白模编辑器里预演，导出片段、分镜图和正式视频草稿。",
+			GoodFor:   []string{"白模预演", "动作与摄影复核", "正式视频参考"},
+			InputKind: "text", Connection: ConnectionPolicy{CanSource: true, CanTarget: true, AcceptedInputKinds: []string{"text", "image", "video", "upscale-result"}},
+			SummaryFields: []string{"workflowDescription"}, DetailFields: []string{"workflowDescription"},
+			CreateMetadata: func(prompt string) map[string]any {
+				return map[string]any{"status": "idle", "workflowDescription": prompt}
+			},
+		},
+		{
+			Type: "director", Version: "1", Label: "3D 导演台", DefaultWidth: 640, DefaultHeight: 640,
+			Purpose:       "用 directorPlan 搭建可编辑的 3D 场景，首次打开导演台时载入。",
+			GoodFor:       []string{"演员走位", "道具布置", "灯光与多机位预演"},
+			SummaryFields: []string{"workflowDescription"}, DetailFields: []string{"workflowDescription", "directorPlan"},
+			CreateMetadata: func(prompt string) map[string]any {
+				return map[string]any{"status": "idle", "workflowKind": "shot", "workflowDescription": prompt}
+			},
+		},
+		{
 			Type: "script", Version: "1", Label: "分镜脚本", DefaultWidth: 920, DefaultHeight: 360,
+			InputKind: "text", Connection: ConnectionPolicy{CanSource: true},
 			Purpose:       "维护结构化的多镜头脚本，支持镜头级审查、修改和媒体关联。",
 			GoodFor:       []string{"多镜头规划", "镜头连续性", "逐镜审查和微调", "逐镜生成图片或视频", "需要他人接手维护的内容"},
 			NotIdealFor:   []string{"只有一个画面的快速试验", "一次性临时提示词", "仅需要阅读排版的普通文档"},

@@ -210,13 +210,13 @@ describe('dsh 隔离配置', () => {
 
   test('指定模型时覆盖默认模型；缺 provider 时明确报错', () => {
     const yaml = buildOverlayPatch({
-      cli: 'beeftv', baseUrl: 'http://x', ownerToken: 't',
+      cli: 'catstv', baseUrl: 'http://x', ownerToken: 't',
       modelOverride: { provider: 'provider-b', model: 'model-b' },
     });
     expect(yaml).toContain('provider: "provider-b"');
     expect(yaml).toContain('model: "model-b"');
     expect(yaml).toContain('reasoningEffort');
-    expect(() => buildOverlayPatch({ cli: 'beeftv', baseUrl: 'u', ownerToken: 't', modelOverride: { provider: '', model: 'm' } })).toThrow('provider/model');
+    expect(() => buildOverlayPatch({ cli: 'catstv', baseUrl: 'u', ownerToken: 't', modelOverride: { provider: '', model: 'm' } })).toThrow('provider/model');
   });
 
   test('从源 profile 读默认模型、密钥环境变量名和模型覆盖格式', () => {
@@ -276,7 +276,7 @@ describe('dsh 隔离配置', () => {
       workDir: os.tmpdir(),
       baseUrl: 'http://127.0.0.1:1/api',
       ownerToken: 'tmp-token',
-      cli: 'beeftv',
+      cli: 'catstv',
       bin: path.join(os.tmpdir(), 'missing-dsh-binary-for-test'),
       sourceHome: path.join(os.tmpdir(), 'missing-dsh-source-for-test'),
     })).toThrow('dsh_profile_init_failed');

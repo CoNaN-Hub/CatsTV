@@ -1,3 +1,5 @@
+import { shouldSaveLocalModelConfig } from "@/services/model-config-autosave";
+export { shouldSaveLocalModelConfig };
 import { isBackendInterruption } from "@/services/backend-interruption";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -102,9 +104,13 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
 
     useEffect(() => {
         let ready = false;
-        const unsubscribe = useConfigStore.subscribe((state) => {
+        const unsubscribe = useConfigStore.subscribe((state, previous) => {
             // A repository mutation has already persisted this exact snapshot.
-            if (applyingHydratedModelConfig || state.config === getCanonicalModelConfig() || !shouldSaveLocalModelConfig({ subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length })) return;
+            if (applyingHydratedModelConfig || state.config === getCanonicalModelConfig()) return;
+            if (!shouldSaveLocalModelConfig({
+                subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length,
+                current: state.config, previous: previous.config,
+            })) return;
             void commitModelConfig(state.config);
         });
         const flush = () => { void flushModelConfig(); };
@@ -174,10 +180,6 @@ export function shouldHydrateCanvasProjects({ embedded, isRetry }: { embedded: b
     if (!isRetry) return embedded;
     const health = getCanvasHydrationHealth();
     return health.loading || Boolean(health.error);
-}
-
-export function shouldSaveLocalModelConfig({ subscriptionReady, modelConfigReady, channelCount }: { subscriptionReady: boolean; modelConfigReady: boolean; channelCount: number }) {
-    return subscriptionReady && modelConfigReady && channelCount > 0;
 }
 
 let applyingHydratedModelConfig = false;

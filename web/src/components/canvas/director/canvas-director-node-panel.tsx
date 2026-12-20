@@ -55,7 +55,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, readNode
                 onClick={(event) => { event.stopPropagation(); onOpen(); }}
             >
                 <Clapperboard className="size-8" aria-hidden />
-                {professional ? "打开导演台" : "专业模式可编辑"}
+                {professional ? node.metadata?.directorPlan && !scene ? "打开导演台 · 查看 Agent 搭景" : "打开导演台" : "专业模式可编辑"}
             </button>
         </div>
     );

@@ -23,7 +23,7 @@ const {
 test("plugin host treats canvas.nodes.get and task.wait as read-only and gates ops.call by declared permissions", async () => {
     calls.length = 0;
     const rwHost = createCatsTVPluginHost("probe-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "probe-plugin",
         name: "Probe",
         version: "1.0.0",
@@ -47,7 +47,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     await expect(rwHost.ops.call("canvas.generation.submit", { runId: "r1" })).rejects.toThrow("缺少执行操作 canvas.generation.submit 的权限");
 
     const readOnlyHost = createCatsTVPluginHost("readonly-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "readonly-plugin",
         name: "ReadOnly",
         version: "1.0.0",
@@ -71,7 +71,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     ]);
 
     const textOnlyHost = createCatsTVPluginHost("text-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "text-plugin",
         name: "TextOnly",
         version: "1.0.0",
@@ -83,7 +83,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     await expect(textOnlyHost.ops.call("skill.draft", { name: "x" })).rejects.toThrow("缺少执行操作 skill.draft 的权限");
 
     const skillWriteHost = createCatsTVPluginHost("skill-author-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "skill-author-plugin",
         name: "SkillAuthor",
         version: "1.0.0",
@@ -99,7 +99,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     );
 
     const assetReadOnlyHost = createCatsTVPluginHost("asset-read-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "asset-read-plugin",
         name: "AssetRead",
         version: "1.0.0",
@@ -111,7 +111,7 @@ test("plugin host treats canvas.nodes.get and task.wait as read-only and gates o
     await expect(assetReadOnlyHost.ops.call("asset.delete", { id: "a1" })).rejects.toThrow("缺少执行操作 asset.delete 的权限");
 
     const assetUploadOnlyHost = createCatsTVPluginHost("asset-upload-plugin", {
-        apiVersion: "beeftv.plugin/v2",
+        apiVersion: "catstv.plugin/v2",
         id: "asset-upload-plugin",
         name: "AssetUpload",
         version: "1.0.0",

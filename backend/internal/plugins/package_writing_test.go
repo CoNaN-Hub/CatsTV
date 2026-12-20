@@ -31,7 +31,7 @@ func TestInstallTellsHowToFixEveryOldManifestField(t *testing.T) {
 	writePluginFolder(t, src, map[string]string{
 		"client/index.js": "export function activate() {}\n",
 		"package.json": `{"name":"catstv-plugin-old-style","version":"0.1.0","catstv":{
-			"id":"catstv-plugin-old-style","apiVersion":"beeftv.plugin/v2","client":"./client/index.js",
+			"id":"catstv-plugin-old-style","apiVersion":"catstv.plugin/v2","client":"./client/index.js",
 			"canvasNodes":[{"id":"note"}],
 			"contributes":{"skills":["./skills"],"canvasNodes":[{"type":"note","label":"便签","defaultTitle":"便签","defaultWidth":240,"defaultSize":{"width":240,"height":180}}]}}}`,
 	})

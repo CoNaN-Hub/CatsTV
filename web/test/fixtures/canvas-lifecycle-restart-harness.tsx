@@ -78,7 +78,11 @@ function Harness() {
     const [projectLoaded, setProjectLoaded] = useState(false);
     const connectionsRef = useRef(connections), chatSessionsRef = useRef(chatSessions), activeChatIdRef = useRef(activeChatId), viewportRef = useRef(viewport);
     const history = useCanvasHistory({ pageUi, projectId, projectLoaded, nodes, connections, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo, setNodes, setConnections, setChatSessions, setActiveChatId, applyCanvasAppearance: setCanvasAppearance, setBackgroundMode, setShowImageInfo });
-    useCanvasProjectLifecycle({ projectId, projectLoaded, nodes, connections, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo, viewport, nodesRef, connectionsRef, chatSessionsRef, activeChatIdRef, viewportRef, historyPausedRef: history.historyPausedRef, setNodes, adoptNodes, setConnections, setChatSessions, setActiveChatId, setCanvasAppearance, setBackgroundMode, setShowImageInfo, setViewport, setProjectLoaded, resetHistory: history.resetHistory, adoptExternalSnapshot: history.adoptExternalSnapshot, cleanupAssetImages: noop, cleanupCanvasFiles: noop });
+    const { flushDirectorScene } = useCanvasProjectLifecycle({ projectId, projectLoaded, nodes, connections, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo, viewport, nodesRef, connectionsRef, chatSessionsRef, activeChatIdRef, viewportRef, historyPausedRef: history.historyPausedRef, setNodes, adoptNodes, setConnections, setChatSessions, setActiveChatId, setCanvasAppearance, setBackgroundMode, setShowImageInfo, setViewport, setProjectLoaded, resetHistory: history.resetHistory, adoptExternalSnapshot: history.adoptExternalSnapshot, cleanupAssetImages: noop, cleanupCanvasFiles: noop });
+    (harness as any).saveDirector = (scene: unknown) => {
+        useCanvasStore.getState().updateProject(projectId, { directorScenes: [scene as never] });
+        return flushDirectorScene();
+    };
     const generation = useCanvasGeneration({ projectId, projectLoaded: false, nodes, nodesRef, setNodes });
     const generate = useCanvasGenerationExecutor({ pageUi, projectId, addedSkills: [], assets: [], nodesRef, connectionsRef, setNodes, setConnections,
         setRunningNodeId: generation.setRunningNodeId, startGenerationRequest: generation.startGenerationRequest, finishGenerationRequest: generation.finishGenerationRequest, bindGenerationTask: generation.bindGenerationTask, applyGenerationTaskResult: generation.applyGenerationTaskResult });
@@ -152,7 +156,7 @@ function Harness() {
     (harness as any).refresh = () => refreshLocalCanvasProjectIfChanged(projectId);
     harness.save = async () => { await flushCanvasStorePersistence(); await syncLocalCanvasProjectToBackend("c1"); };
     return <>
-        <button onClick={() => setNodes(current => current.map(node => node.id === "n0" ? { ...node, metadata: { ...node.metadata, model: "beeftv::seedance-2.0-mini" } } : node))}>Switch video model</button>
+        <button onClick={() => setNodes(current => current.map(node => node.id === "n0" ? { ...node, metadata: { ...node.metadata, model: "catstv::seedance-2.0-mini" } } : node))}>Switch video model</button>
         <div data-testid="graph">{`${projectLoaded}:${nodes.length}:${connections.length}`}</div>
         {(scenario === "late-recovery" || scenario === "late-same-node-recovery") && <Recovery projectId={projectId} projectLoaded={projectLoaded} nodes={nodes} nodesRef={nodesRef} setNodes={setNodes} />}
     </>;

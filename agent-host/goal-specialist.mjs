@@ -151,7 +151,7 @@ export async function runGoalSpecialist({ model, models, prompt, brief, tools, i
     },
   }));
   const config = {
-    model, maxTokens: Math.min(model.maxTokens || maxOutputTokens, maxOutputTokens), maxRetries: 0, timeoutMs: budget?.goalLease && budget.localRuntime === 'codex' ? 250000 : 180000,
+    model, maxTokens: Math.min(model.maxTokens || maxOutputTokens, maxOutputTokens), maxRetries: 0, timeoutMs: budget?.localRuntime ? 2_147_483_647 : 180000,
     toolExecution: 'sequential', convertToLlm: messages => messages,
     async prepareRequest({ context }) {
       await guard(signal);

@@ -1,3 +1,4 @@
+import { isDesktopShellRuntime } from "@/lib/desktop-shell";
 import {resultSettings} from "@/lib/canvas/canvas-result-settings";
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -109,6 +110,7 @@ export function MediaEditorShell({ node, title, children, sidebar, close, previo
                 ref={root}
                 tabIndex={-1}
                 className="mw"
+                data-mac-window={isDesktopShellRuntime() && /Mac/.test(navigator.platform)}
                 aria-label={audio ? "音频编辑器" : video ? "视频编辑器" : "图片编辑器"}
                 data-media-editor
                 data-canvas-no-drag

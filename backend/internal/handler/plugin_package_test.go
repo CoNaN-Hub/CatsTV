@@ -112,7 +112,7 @@ func createSampleHandlerPluginPackage(t *testing.T, root string, id string, vers
     "extensions": ["./extensions/index.js"],
     "skills": ["./skills"]
   },
-  "beeftv": {
+  "catstv": {
     "name": "Story Card Plugin",
     "client": "./client/index.js",
     "contributes": {

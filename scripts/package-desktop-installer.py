@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {'darwin-arm64': '.dmg', 'darwin-amd64': '.dmg',
@@ -23,6 +24,7 @@ def package(version, platform, payload, output):
     exe = payload / ('Contents/MacOS/CatsTV' if platform.startswith('darwin-') else 'CatsTV.exe' if platform == 'windows-amd64' else 'CatsTV')
     if not exe.is_file():
         raise ValueError('Release payload executable is missing')
+    subprocess.run([sys.executable, str(ROOT / "scripts/privacy-check.py"), "payload", str(payload)], check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     if platform.startswith('darwin-'):
         subprocess.run(['codesign', '--verify', '--deep', '--strict', str(payload)], check=True)

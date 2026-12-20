@@ -90,7 +90,7 @@ function comparableConfig(config: AiConfig) {
     return canonicalize({
         ...rest,
         channels: config.channels.map((channel) => {
-            if (channel.id !== "beeftv" || !channel.pinned) return channel;
+            if (channel.id !== "catstv" || !channel.pinned) return channel;
             const { models: _cm, modelProfiles: _cp, apiKey: _ak, secretKey: _sk, credentialRef: _cr, hasApiKey: _hak, hasSecretKey: _hsk, baseUrl: _bu, ...channelRest } = channel;
             const videoQuotes = Object.fromEntries(
                 (channel.modelProfiles || [])

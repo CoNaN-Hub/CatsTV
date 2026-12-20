@@ -50,7 +50,10 @@ export async function awaitBusinessTasks(data, { opsRequest, turnId, signal, can
     await onProgress?.(value);
     previousProgress = serialized;
   };
-  const deadline = Date.now() + 20 * 60 * 1000;
+  // A quiet observer yields the receipt, without cancelling the provider job.
+  const idleMs = 20 * 60 * 1000;
+  let deadline = Date.now() + idleMs;
+  let observed;
   try { while (Date.now() < deadline) {
     signal?.throwIfAborted();
     const tasks = await Promise.all(ids.map(async (taskId) => {
@@ -58,6 +61,8 @@ export async function awaitBusinessTasks(data, { opsRequest, turnId, signal, can
       if (!response?.result || typeof response.result !== 'object') throw new Error('task_observation_unavailable');
       return response.result;
     }));
+    const state = JSON.stringify(tasks.map(t => [t.status, taskPhase(t), t.progress, t.delivery?.outputs?.map(o => o.state)]));
+    if (state !== observed) { deadline = Date.now() + idleMs; observed = state; }
     const failed = tasks.find(isTaskTerminalFailure);
     const saved = tasks.filter(isTaskSaved).length;
     const settled = tasks.every(task => isTaskTerminalFailure(task) || isTaskSaved(task) || isTaskMaterializationFailed(task));

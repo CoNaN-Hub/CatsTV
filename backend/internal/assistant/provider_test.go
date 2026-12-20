@@ -3,7 +3,7 @@ package assistant
 import "testing"
 
 func TestProviderFingerprintTracksEveryField(t *testing.T) {
-	base := Provider{ChannelID: "beeftv", Model: "MiniMax-M3",
+	base := Provider{ChannelID: "catstv", Model: "MiniMax-M3",
 		BaseURL: "https://beeftv.app/v1", Protocol: "chat-completion", APIKey: "one"}
 	variants := []Provider{
 		{ChannelID: "other", Model: base.Model, BaseURL: base.BaseURL, Protocol: base.Protocol, APIKey: base.APIKey},
@@ -19,7 +19,7 @@ func TestProviderFingerprintTracksEveryField(t *testing.T) {
 			t.Fatalf("指纹未随字段变化: %#v", variant)
 		}
 	}
-	if base.Fingerprint() != (Provider{ChannelID: "beeftv", Model: "MiniMax-M3",
+	if base.Fingerprint() != (Provider{ChannelID: "catstv", Model: "MiniMax-M3",
 		BaseURL: "https://beeftv.app/v1", Protocol: "chat-completion", APIKey: "one"}).Fingerprint() {
 		t.Fatal("相同配置应得到相同指纹")
 	}

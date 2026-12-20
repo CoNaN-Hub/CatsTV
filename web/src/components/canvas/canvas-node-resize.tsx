@@ -2,7 +2,6 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { getCanvasStarterSize } from "@/constant/canvas";
 import { canShowCanvasMediaStarter } from "@/lib/canvas/canvas-node-semantics";
 import { getNodeMinSize, shouldKeepAspectRatio } from "@/lib/canvas/node-registry";
-import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { fitCanvasTextResizeHeight } from "@/lib/canvas/canvas-text-node-layout";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 
@@ -25,9 +24,7 @@ function resizeFrom(node: CanvasNodeData, handle: Handle, dx: number, dy: number
     const starter = canShowCanvasMediaStarter(node) ? getCanvasStarterSize(node.type) : undefined;
     const mediaMinWidth = Math.min(min.width, starter?.width ?? min.width);
     const minWidth = horizontal ? Math.min(mediaMinWidth, node.width) : mediaMinWidth;
-    const minHeight = node.type === CanvasNodeType.Script
-        ? storyboardMinNodeHeight(node.metadata?.storyboardComposerHeight) || min.height
-        : Math.min(min.height, starter?.height ?? min.height);
+    const minHeight = Math.min(min.height, starter?.height ?? min.height);
     let width = Math.max(minWidth, node.width + (fromLeft ? -dx : dx));
     let height = horizontal ? node.height : Math.max(minHeight, node.height + (fromTop ? -dy : dy));
 

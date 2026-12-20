@@ -81,7 +81,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "minimax-text-native",
   "name": "MiniMax Text Native",
   "version": "2.0.0",

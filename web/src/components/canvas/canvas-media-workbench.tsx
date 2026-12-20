@@ -75,15 +75,15 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
         close();
         fn(node);
     };
-    const cut = async () => {
+    const resize = async () => {
         if (!runEdit || busy || changed.current) return;
         changed.current = true;
-        progress("正在抠图…");
+        progress("正在放大…");
         try {
-            const result = await runEdit(node, { action: "cutout", engine: "isnet", width: w, height: h, left: 0, top: 0, limit: 6, resolution: 768, marks: [], prompt: "" }, progress);
+            const result = await runEdit(node, { action: "resize", engine: "resize2x", width: w, height: h, left: 0, top: 0, limit: 6, resolution: 768, marks: [], prompt: "" }, progress);
             if (result.length) close();
         } catch (err) {
-            message.error(err instanceof Error ? err.message : "抠图失败");
+            message.error(err instanceof Error ? err.message : "放大失败");
         } finally {
             progress("");
             changed.current = false;
@@ -185,6 +185,8 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                 width={w}
                 height={h}
                 back={back}
+                localResize={editable ? () => void resize() : undefined}
+                resizing={!!busy}
                 enhance={(...args) => {
                     close();
                     enhance(...args);
@@ -206,7 +208,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                         基础图层
                     </div>
                     <div className="mw-ratios">
-                        <button disabled={!editable || !!busy} onClick={() => void cut()}>
+                        <button disabled={!editable || !!busy} onClick={() => show("智能抠图")}>
                             <span className="mw-cutout" />
                             抠图
                         </button>
@@ -224,7 +226,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
             <div className="mw-card mw-tools">
                 <h3>快捷操作</h3>
                 <div className="mw-quick">
-                    <button aria-label="抠图" title="智能抠图" disabled={!editable || !!busy} onClick={() => void cut()}>
+                    <button aria-label="抠图" title="智能抠图" disabled={!editable || !!busy} onClick={() => show("智能抠图")}>
                         <span className="mw-cutout" />
                         抠图
                     </button>
@@ -252,7 +254,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                     多角度
                     <ChevronRight />
                 </button>
-                <button disabled={!writable || !!busy} onClick={() => open("高清放大")}>
+                <button aria-label="高清放大" disabled={!writable || !!busy} onClick={() => open("高清放大")}>
                     <span className="mw-hd">HD</span>高清放大
                     <ChevronRight />
                 </button>
@@ -261,7 +263,7 @@ function ImageWorkbench({ node, inputs, save, runEdit, enhance, lighting, angle,
                     扩图
                     <ChevronRight />
                 </button>
-                <button disabled={!writable || !!busy} onClick={() => set("调整")}>
+                <button aria-label="调整" disabled={!writable || !!busy} onClick={() => set("调整")}>
                     <Expand />
                     调整<small>{dimensions}</small>
                     <ChevronRight />

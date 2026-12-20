@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 import { canvasLodContainRect, canvasLodHitTest, type CanvasLodDragOffset } from "@/lib/canvas/canvas-lod";
-import { clearCanvasLodThumbnails, getCanvasLodThumbnail, setCanvasLodRedrawListener } from "@/lib/canvas/canvas-lod-thumbnails";
+import { clearCanvasLodThumbnails, getCanvasLodThumbnail, setCanvasLodThumbnailWindow, setCanvasLodRedrawListener } from "@/lib/canvas/canvas-lod-thumbnails";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
+import { useCanvasBehaviorStore } from "@/stores/canvas/use-canvas-behavior-store";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 
@@ -39,6 +40,7 @@ function lodPixelRatio() {
  * lags the DOM cards that remain mounted for interaction.
  */
 export function CanvasLodLayer(props: CanvasLodLayerProps) {
+    const nodeTitles = useCanvasBehaviorStore(state => state.settings.nodeTitles);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const propsRef = useRef(props);
     propsRef.current = props;
@@ -68,8 +70,16 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     const orderedRef = useRef(orderedNodes);
     orderedRef.current = orderedNodes;
 
+    // Thumbnail completions repaint the same camera many times. Reuse its
+    // culled, paint-ordered node list and only update demand after a gesture.
+    const windowRef = useRef<{
+        source: CanvasNodeData[]; visible: CanvasNodeData[]; viewport: ViewportTransform;
+        width: number; height: number; drag: CanvasLodDragOffset; prepared: boolean;
+    } | null>(null);
+
     const draw = useCallback(() => {
         const { active, theme, selectedNodeIds } = propsRef.current;
+        const showTitles = useCanvasBehaviorStore.getState().settings.nodeTitles;
         const { width, height, dpr } = sizeRef.current;
         if (!active || !width || !height) return;
         const canvas = canvasRef.current;
@@ -92,13 +102,27 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         const requestRedraw = scheduleDrawRef.current;
         const container = propsRef.current.containerRef.current;
         const allowQueue = container?.dataset.canvasViewportInteracting !== "true" && container?.dataset.canvasNodeDragging !== "true";
-        for (const node of orderedRef.current) {
+        let current = windowRef.current;
+        if (!current || current.source !== orderedRef.current || current.viewport !== viewport ||
+            current.width !== width || current.height !== height || current.drag !== drag) {
+            const visible = orderedRef.current.filter(node => {
+                const moved = drag?.nodeIds.has(node.id);
+                const x = node.position.x + (moved ? drag!.x : 0);
+                const y = node.position.y + (moved ? drag!.y : 0);
+                return x <= viewRight && y <= viewBottom && x + node.width >= viewLeft && y + node.height >= viewTop;
+            });
+            current = windowRef.current = { source: orderedRef.current, visible, viewport, width, height, drag, prepared: false };
+        }
+        if (allowQueue && !current.prepared) {
+            setCanvasLodThumbnailWindow(current.visible);
+            current.prepared = true;
+        }
+        for (const node of current.visible) {
             const moved = drag?.nodeIds.has(node.id);
             const x = node.position.x + (moved ? drag!.x : 0);
             const y = node.position.y + (moved ? drag!.y : 0);
             const w = node.width;
             const h = node.height;
-            if (x > viewRight || y > viewBottom || x + w < viewLeft || y + h < viewTop) continue;
             const box = { x, y, width: w, height: h };
             const isMedia = (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) && Boolean(node.metadata?.content || node.metadata?.previewContent);
             if (isMedia) {
@@ -126,8 +150,8 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 context.lineWidth = 2 * pixel;
                 strokeBox(context, { x: x - 2 * pixel, y: y - 2 * pixel, width: w + 4 * pixel, height: h + 4 * pixel }, radius);
             }
-            if (!propsRef.current.pinnedNodeIds?.has(node.id) && !node.metadata?.reusableWorkflow) {
-                drawNodeTitle(context, node.title, box, k, selectedNodeIds.has(node.id) ? theme.node.text : theme.node.label);
+            if ((showTitles || selectedNodeIds.has(node.id)) && !propsRef.current.pinnedNodeIds?.has(node.id) && !node.metadata?.reusableWorkflow) {
+                drawNodeTitle(context, node, box, k, selectedNodeIds.has(node.id) ? theme.node.text : theme.node.label);
             }
         }
     }, []);
@@ -185,6 +209,8 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     useLayoutEffect(() => {
         const canvas = canvasRef.current;
         if (!props.active) {
+            windowRef.current = null;
+            setCanvasLodThumbnailWindow(null);
             if (canvas && canvas.width && canvas.height) {
                 canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
                 if (releaseTimerRef.current === null) {
@@ -214,7 +240,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             ensureCanvasBackingSize(canvas);
         }
         draw();
-    }, [draw, ensureCanvasBackingSize, orderedNodes, props.active, props.pinnedNodeIds, props.selectedNodeIds, props.theme, resolveContainer]);
+    }, [draw, ensureCanvasBackingSize, nodeTitles, orderedNodes, props.active, props.pinnedNodeIds, props.selectedNodeIds, props.theme, props.viewport, resolveContainer]);
 
     useLayoutEffect(() => {
         const container = resolveContainer();
@@ -230,6 +256,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         return () => {
             stopViewport();
             stopDrag();
+            windowRef.current = null;
             clearCanvasLodThumbnails();
         };
     }, [draw, resolveContainer]);
@@ -244,7 +271,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         };
         const hitNode = (event: MouseEvent) => {
             if (!isOverviewTarget(event.target)) return null;
-            return canvasLodHitTest(orderedRef.current, worldPoint(event), dragRef.current);
+            return canvasLodHitTest(windowRef.current?.visible ?? orderedRef.current, worldPoint(event), dragRef.current);
         };
         let hoverTimer: number | null = null;
         let pendingHoverId: string | null = null;
@@ -414,20 +441,26 @@ function drawTextHint(context: CanvasRenderingContext2D, box: { x: number; y: nu
     context.globalAlpha = 1;
 }
 
-function drawNodeTitle(context: CanvasRenderingContext2D, title: string, box: { x: number; y: number; width: number; height: number }, k: number, color: string) {
-    const trimmed = title?.trim();
-    if (!trimmed || box.width * k < 28 || typeof context.fillText !== "function") return;
-    const fontPx = 11 / k;
-    const maxWidth = Math.max(box.width, Math.min(180 / k, box.width * 1.35));
+// Measure once at screen size. Zooming previously created a new font and
+// measured every label (twice for a truncated title) on every input frame.
+const titleWidths = new WeakMap<CanvasNodeData, number>();
+
+function drawNodeTitle(context: CanvasRenderingContext2D, node: CanvasNodeData, box: { x: number; y: number; width: number }, k: number, color: string) {
+    const trimmed = node.title?.trim();
+    const screenWidth = box.width * k;
+    if (!trimmed || screenWidth < 28 || typeof context.fillText !== "function") return;
+    const maxWidth = Math.max(screenWidth, Math.min(180, screenWidth * 1.35));
     context.save();
-    context.font = `500 ${fontPx}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    context.scale(1 / k, 1 / k);
+    context.font = '500 11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
     context.fillStyle = color;
     context.textBaseline = "bottom";
-    let label = trimmed;
-    if (typeof context.measureText === "function" && context.measureText(label).width > maxWidth) {
-        const approxChars = Math.max(4, Math.floor((maxWidth / Math.max(1, context.measureText(label).width)) * label.length) - 1);
-        label = `${label.slice(0, approxChars)}…`;
+    let width = titleWidths.get(node);
+    if (width === undefined) {
+        width = context.measureText(trimmed).width;
+        titleWidths.set(node, width);
     }
-    context.fillText(label, box.x, box.y - 5 / k, maxWidth);
+    const label = width > maxWidth ? `${trimmed.slice(0, Math.max(4, Math.floor(maxWidth / width * trimmed.length) - 1))}…` : trimmed;
+    context.fillText(label, box.x * k, box.y * k - 5, maxWidth);
     context.restore();
 }

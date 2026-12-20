@@ -1,3 +1,4 @@
+import { offlineEdit } from "./offline-image-edit";
 import { atelierEndpoint } from "./atelier-local";
 import { ApiError } from "./api/request";
 import { editPrompt, type EditPoint, type ImageEdit } from "@/lib/canvas/image-edit";
@@ -173,7 +174,8 @@ export async function generateEdit(canvasId: string, node: CanvasNodeData, edit:
         return observeImageEdit(canvasId, node, edit, job, progress, signal);
     }
     const source = await editSource(node, signal);
+    if (["edge", "mirror", "resize2x"].includes(edit.engine)) return offlineEdit(source, edit, signal);
     const { images } = await local(source, edit, signal);
-    const labels = { cutout: "智能抠图", expand: "AI 扩图", animate: "动点做图 GIF", edit: "动点做图", layers: "自动分层" };
+    const labels = { resize: "本地放大", cutout: "智能抠图", expand: "AI 扩图", animate: "动点做图 GIF", edit: "动点做图", layers: "自动分层" };
     return images.map((blob, i) => ({ blob, label: edit.action === "layers" ? (i === 0 ? "背景" : "前景 " + i) : labels[edit.action] }));
 }

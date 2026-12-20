@@ -38,7 +38,7 @@ function setLatestOutputs(outputs) {
   updateHeader({ exportable: outputs.length > 0 });
 }
 
-window.addEventListener("beeftv-atelier-exportable", ({ detail }) => {
+window.addEventListener("catstv-atelier-exportable", ({ detail }) => {
   if (id === "file-convert" && Array.isArray(detail?.outputs)) {
     setLatestOutputs(detail.outputs.filter(file => file instanceof File));
   }
@@ -64,7 +64,7 @@ const generation = attachAtelierGeneration({
   async resolveOwnedMedia(media, entry) {
     const { m7: { assetStore } } = await import("./runtime/assets/main-Br84OTV5.js");
     await assetStore.init();
-    await assetStore.saveBlobAsset(entry.id, media.blob, "file://beeftv-atelier/" + entry.id);
+    await assetStore.saveBlobAsset(entry.id, media.blob, "file://catstv-atelier/" + entry.id);
     const url = await assetStore.getAssetUrl(entry.id);
     return { url, _assetId: entry.id };
   },
@@ -115,7 +115,7 @@ window.addEventListener("message", (event) => {
   if (standalone || connection || event.source !== window.parent || event.origin !== referrerOrigin) {
     return;
   }
-  if (event.data?.type !== "beeftv:atelier:connect" || event.data.toolId !== id || event.ports.length !== 1) {
+  if (event.data?.type !== "catstv:atelier:connect" || event.data.toolId !== id || event.ports.length !== 1) {
     return;
   }
   connection = event.ports[0];
@@ -154,7 +154,7 @@ window.addEventListener("message", (event) => {
     canPick: event.data.canPick, hasCanvas: event.data.hasCanvas,
     models: Boolean(event.data.localModels?.length),
   });
-  window.dispatchEvent(new Event("beeftv-atelier-connected"));
+  window.dispatchEvent(new Event("catstv-atelier-connected"));
   if (ready) {
     notify("ready");
     loadInitialSource();
@@ -323,10 +323,10 @@ async function start() {
         }
       };
       if (connection) void syncMaterials();
-      window.addEventListener("beeftv-atelier-connected", syncMaterials);
+      window.addEventListener("catstv-atelier-connected", syncMaterials);
       return () => {
         mounted = false;
-        window.removeEventListener("beeftv-atelier-connected", syncMaterials);
+        window.removeEventListener("catstv-atelier-connected", syncMaterials);
       };
     }, []);
     React.useEffect(() => {
@@ -360,11 +360,11 @@ async function start() {
         }
       };
       if (connection) void syncModels();
-      window.addEventListener("beeftv-atelier-connected", syncModels);
+      window.addEventListener("catstv-atelier-connected", syncModels);
       window.addEventListener("catstv-models-changed", syncModels);
       return () => {
         active = false;
-        window.removeEventListener("beeftv-atelier-connected", syncModels);
+        window.removeEventListener("catstv-atelier-connected", syncModels);
         window.removeEventListener("catstv-models-changed", syncModels);
       };
     }, []);

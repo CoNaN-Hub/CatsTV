@@ -9,7 +9,7 @@ import { applyClaySceneMaterials } from "@/lib/canvas/director/director-clay-mat
 import { directorGroundSettings } from "@/lib/canvas/director/director-ground";
 import { directorPanoramaSphere } from "@/lib/canvas/director/director-panorama-sphere";
 import { finiteDirectorGroundPoint, type DirectorGroundPoint } from "@/lib/canvas/director/director-placement";
-import { installDirectorContextListeners, restoreDirectorCapture, type DirectorLoadSignal } from "@/lib/canvas/director/director-recovery";
+import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/canvas/director/director-recovery";
 import { directorTransformPathLength, interpolateDirectorTransform, visibleDirectorCameras } from "@/lib/canvas/director/director-scene";
 import { directorStagePalette } from "@/lib/canvas/director/director-stage-palette";
 import { directorStageMatrix, directorStageTransform } from "@/lib/canvas/director/director-stage-transform";
@@ -73,7 +73,7 @@ export const DirectorCanvasSurface = memo(function DirectorCanvasSurface(props: 
     );
 });
 
-function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [], selectedCameraId = null, selectedBone, showBoneControls = false, transformMode, renderMode, playhead, showMotionPaths = false, drawActorPath = null, onDrawActorPath, drawCameraPath = null, onDrawCameraPath, onPenFirstPoint, onSelectPathKeyframe, onSelectPath, selectedPath, onMovePathPoint, onClaimPathPointer, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, onSelectObject, onSelectCamera, onCameraTransform, onSelectBone, onObjectTransform, onMultiObjectTransform, onBoneTransform, onActorRigReady, onPoseEvaluated, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onCameraOrientation, transformClaimRef: sharedTransformClaimRef }: DirectorCanvasSurfaceProps & { onClaimPathPointer: (holdMs: number) => void }) {
+function DirectorSceneContent({ scene, aspectRatioOverride, onSceneCommit, selectedObjectId, selectedObjectIds = [], selectedCameraId = null, selectedBone, showBoneControls = false, transformMode, renderMode, playhead, showMotionPaths = false, drawActorPath = null, onDrawActorPath, drawCameraPath = null, onDrawCameraPath, onPenFirstPoint, onSelectPathKeyframe, onSelectPath, selectedPath, onMovePathPoint, onClaimPathPointer, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, onSelectObject, onSelectCamera, onCameraTransform, onSelectBone, onObjectTransform, onMultiObjectTransform, onBoneTransform, onActorRigReady, onPoseEvaluated, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onCameraOrientation, transformClaimRef: sharedTransformClaimRef }: DirectorCanvasSurfaceProps & { onClaimPathPointer: (holdMs: number) => void }) {
     const { gl, camera, scene: threeScene, invalidate, set, size } = useThree();
     const orbitRef = useRef<DirectorOrbitControls>(null);
     const penPointsRef = useRef<DirectorGroundPoint[]>([]);
@@ -284,8 +284,11 @@ function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [],
         threeScene.background = new Color(scene.background);
         invalidate();
         if (scene.panorama?.url || scene.panorama?.storageKey) {
+            onLoadStateChange("scene:panorama", "loading");
+            const failLoad = () => { if (!cancelled) onLoadStateChange("scene:panorama", "error"); };
             void resolveImageUrl(scene.panorama.storageKey, scene.panorama.url || "", { cacheMiss: true, renderable: true }).then((url) => {
-                if (cancelled || !url) return;
+                if (cancelled) return;
+                if (!url) return failLoad();
                 new TextureLoader().load(url, (loaded) => {
                     if (cancelled) { loaded.dispose(); return; }
                     loaded.mapping = EquirectangularReflectionMapping;
@@ -303,11 +306,13 @@ function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [],
                     panoramaSphereRef.current = backdrop;
                     threeScene.add(backdrop);
                     invalidate();
-                });
-            }).catch(() => { /* 本地全景图已被清理时跳过加载，保留场景纯色背景。 */ });
+                    onLoadStateChange("scene:panorama", "ready");
+                }, undefined, failLoad);
+            }).catch(failLoad);
         }
         return () => {
             cancelled = true;
+            onLoadStateChange("scene:panorama", "unmounted");
             if (sphere) {
                 threeScene.remove(sphere);
                 if (panoramaSphereRef.current === sphere) panoramaSphereRef.current = null;
@@ -319,7 +324,7 @@ function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [],
                 texture.dispose();
             }
         };
-    }, [invalidate, scene.background, scene.panorama?.storageKey, scene.panorama?.url, threeScene]);
+    }, [invalidate, onLoadStateChange, scene.background, scene.panorama?.storageKey, scene.panorama?.url, threeScene]);
 
     useEffect(() => {
         threeScene.backgroundRotation.y = panoramaSettings.rotation * Math.PI / 180;
@@ -358,6 +363,11 @@ function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [],
         set({ camera: next });
         invalidate();
     }, [camCamera, effectiveViewport.camera, freeCamera, invalidate, orthoCamera, set]);
+
+    // 在 R3F 提交灯光、演员和背景后通知审片及机位预览。外层 DOM 的 effect 可能早一帧。
+    useEffect(() => {
+        onSceneCommit({ scene, playhead, aspectRatio: aspectRatioOverride ?? scene.aspectRatio ?? "adaptive" });
+    }, [aspectRatioOverride, onSceneCommit, playhead, scene]);
 
     const stagePalette = directorStagePalette(scene.background);
     const ground = directorGroundSettings(scene);
@@ -422,7 +432,7 @@ function DirectorSceneContent({ scene, selectedObjectId, selectedObjectIds = [],
     );
 }
 
-function DirectorObjectView({ object, selected, selectedBone, showBoneControls, showLabel, showGizmo = true, isMultiSelection = false, externalFrozenTransform, onTargetReady, isTransformingRef, transformClaimRef, transformMode, playhead, onSelect, onSelectBone, onTransforming, onTransform, onBoneTransform, onActorRigReady, onPoseEvaluated, onLoadStateChange }: { object: DirectorObject; selected: boolean; selectedBone: string | null; showBoneControls: boolean; showLabel: boolean; showGizmo?: boolean; isMultiSelection?: boolean; externalFrozenTransform?: DirectorTransform | null; onTargetReady?: (id: string, target: Group | null) => void; isTransformingRef?: { current: boolean }; transformClaimRef?: { current: boolean }; transformMode: DirectorViewportProps["transformMode"]; playhead: number; onSelect: () => void; onSelectBone: (bone: string | null) => void; onTransforming: (value: boolean) => void; onTransform: (from: DirectorTransform, to: DirectorTransform) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onPoseEvaluated?: DirectorViewportProps["onPoseEvaluated"]; onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void }) {
+function DirectorObjectView({ object, selected, selectedBone, showBoneControls, showLabel, showGizmo = true, isMultiSelection = false, externalFrozenTransform, onTargetReady, isTransformingRef, transformClaimRef, transformMode, playhead, onSelect, onSelectBone, onTransforming, onTransform, onBoneTransform, onActorRigReady, onPoseEvaluated, onLoadStateChange }: { object: DirectorObject; selected: boolean; selectedBone: string | null; showBoneControls: boolean; showLabel: boolean; showGizmo?: boolean; isMultiSelection?: boolean; externalFrozenTransform?: DirectorTransform | null; onTargetReady?: (id: string, target: Group | null) => void; isTransformingRef?: { current: boolean }; transformClaimRef?: { current: boolean }; transformMode: DirectorViewportProps["transformMode"]; playhead: number; onSelect: () => void; onSelectBone: (bone: string | null) => void; onTransforming: (value: boolean) => void; onTransform: (from: DirectorTransform, to: DirectorTransform) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onPoseEvaluated?: DirectorViewportProps["onPoseEvaluated"]; onLoadStateChange: DirectorCanvasSurfaceProps["onLoadStateChange"] }) {
     const [target, setTarget] = useState<Group | null>(null);
     const resolved = interpolateDirectorTransform(object.transform, object.keyframes, playhead);
     const [frozen, setFrozen] = useState<DirectorTransform | null>(null);

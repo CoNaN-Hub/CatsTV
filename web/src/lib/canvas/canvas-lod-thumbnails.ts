@@ -18,6 +18,7 @@ type Entry = {
     state: "pending" | "ready" | "failed";
     thumbnail?: CanvasLodThumbnail;
     bytes: number;
+    side: number;
     failedAt?: number;
     listeners: Set<() => void>;
 };
@@ -36,8 +37,48 @@ const queue: Array<{ key: string; node: CanvasNodeData }> = [];
 const prewarmQueue: Array<{ key: string; node: CanvasNodeData }> = [];
 const prewarmQueuedKeys = new Set<string>();
 let activeLoads = 0;
+let visibleKeys: Set<string> | null = null;
+let thumbnailSide = THUMBNAIL_MAX_SIDE;
+let entryLimit = MAX_ENTRIES;
 let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
 let redrawListener: (() => void) | null = null;
+
+// A fixed 256-entry LRU can evict a thumbnail before its first paint when
+// hundreds of other visible entries are still pending. Fit the entire visible
+// working set in the same byte budget, including square images.
+export function setCanvasLodThumbnailWindow(nodes: readonly CanvasNodeData[] | null) {
+    if (!nodes && !visibleKeys) return;
+    const keys = nodes ? new Set<string>() : null;
+    if (nodes && keys) {
+        for (const node of nodes) {
+            const key = canvasLodThumbnailKey(node);
+            if (key) keys.add(key);
+        }
+    }
+    visibleKeys = keys;
+    const demand = keys?.size || 1;
+    entryLimit = Math.max(MAX_ENTRIES, demand + MAX_CONCURRENT_LOADS);
+    thumbnailSide = Math.min(THUMBNAIL_MAX_SIDE, Math.max(1, Math.floor(Math.sqrt(MAX_MEMORY_BYTES / (4 * demand)))));
+    // Drop work left behind by the previous camera. In-flight loads may
+    // finish normally and are evicted before anything still on screen.
+    if (keys) {
+        // Promote undersized previews when returning from a very wide view.
+        for (const key of keys) {
+            const entry = entries.get(key);
+            if (entry?.thumbnail && entry.side * 2 <= thumbnailSide &&
+                Math.max(entry.thumbnail.width, entry.thumbnail.height) > entry.side) deleteEntry(key);
+        }
+        prewarmQueue.length = 0;
+        prewarmQueuedKeys.clear();
+    }
+    let kept = 0;
+    for (const job of queue) {
+        if (keys?.has(job.key)) queue[kept++] = job;
+        else deleteEntry(job.key);
+    }
+    queue.length = kept;
+    evictOverflow();
+}
 
 function disposeThumbnail(thumbnail?: CanvasLodThumbnail) {
     if (!thumbnail) return;
@@ -72,6 +113,9 @@ export function clearCanvasLodThumbnails() {
         clearTimeout(prewarmTimer);
         prewarmTimer = null;
     }
+    visibleKeys = null;
+    thumbnailSide = THUMBNAIL_MAX_SIDE;
+    entryLimit = MAX_ENTRIES;
     queue.length = 0;
     prewarmQueue.length = 0;
     prewarmQueuedKeys.clear();
@@ -116,7 +160,7 @@ export function getCanvasLodThumbnail(node: CanvasNodeData, onReady: () => void,
     const existing = entries.get(key);
     if (existing) {
         if (existing.state === "ready") {
-            if (allowQueue !== false) {
+            if (!visibleKeys && allowQueue !== false) {
                 entries.delete(key);
                 entries.set(key, existing);
             }
@@ -133,7 +177,7 @@ export function getCanvasLodThumbnail(node: CanvasNodeData, onReady: () => void,
     const canQueue = allowQueue ?? !isCanvasInteracting();
     if (!canQueue) return null;
     if (node.type === CanvasNodeType.Video && !canLoadVideoThumbnail(node)) return null;
-    const entry: Entry = { state: "pending", bytes: 0, listeners: new Set([onReady]) };
+    const entry: Entry = { state: "pending", bytes: 0, side: thumbnailSide, listeners: new Set([onReady]) };
     entries.set(key, entry);
     queue.push({ key, node });
     pumpQueue();
@@ -142,15 +186,23 @@ export function getCanvasLodThumbnail(node: CanvasNodeData, onReady: () => void,
 }
 
 function evictOverflow() {
-    if (entries.size <= MAX_ENTRIES && totalMemoryBytes <= MAX_MEMORY_BYTES) return;
+    if (entries.size <= entryLimit && totalMemoryBytes <= MAX_MEMORY_BYTES) return;
     for (const [key, entry] of entries) {
-        if (entries.size <= MAX_ENTRIES && totalMemoryBytes <= MAX_MEMORY_BYTES) break;
-        if (entry.state === "pending") continue;
-        deleteEntry(key);
+        if (entries.size <= entryLimit && totalMemoryBytes <= MAX_MEMORY_BYTES) return;
+        if (entry.state !== "pending" && !visibleKeys?.has(key)) deleteEntry(key);
+    }
+    // Older high-resolution entries may exceed the new per-image share
+    // after zooming out. Only these need to be decoded again at lower cost.
+    if (totalMemoryBytes > MAX_MEMORY_BYTES) {
+        for (const [key, entry] of entries) {
+            if (totalMemoryBytes <= MAX_MEMORY_BYTES) break;
+            if (entry.bytes > thumbnailSide * thumbnailSide * 4) deleteEntry(key);
+        }
     }
 }
 
 function pumpQueue() {
+    if (activeLoads >= MAX_CONCURRENT_LOADS) return;
     if (isCanvasInteracting()) {
         schedulePrewarmStep();
         return;
@@ -160,7 +212,8 @@ function pumpQueue() {
         const entry = entries.get(job.key);
         if (!entry || entry.state !== "pending") continue;
         activeLoads += 1;
-        void loadThumbnail(job.node)
+        entry.side = thumbnailSide;
+        void loadThumbnail(job.node, entry.side)
             .then((thumbnail) => {
                 if (entries.get(job.key) !== entry) {
                     disposeThumbnail(thumbnail || undefined);
@@ -191,7 +244,7 @@ function pumpQueue() {
 }
 
 export function prewarmCanvasLodThumbnails(nodes: readonly CanvasNodeData[]) {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || visibleKeys) return;
     for (const node of nodes) {
         if ((node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) || (!node.metadata?.content && !node.metadata?.previewContent)) continue;
         if (node.type === CanvasNodeType.Video && !canLoadVideoThumbnail(node)) continue;
@@ -225,7 +278,7 @@ function schedulePrewarmStep() {
             const job = prewarmQueue.shift()!;
             prewarmQueuedKeys.delete(job.key);
             if (entries.has(job.key)) continue;
-            const entry: Entry = { state: "pending", bytes: 0, listeners: new Set() };
+            const entry: Entry = { state: "pending", bytes: 0, side: thumbnailSide, listeners: new Set() };
             entries.set(job.key, entry);
             queue.push(job);
             pumpQueue();
@@ -235,10 +288,10 @@ function schedulePrewarmStep() {
     }, 120);
 }
 
-async function loadThumbnail(node: CanvasNodeData): Promise<CanvasLodThumbnail | null> {
-    if (node.type === CanvasNodeType.Video) return loadVideoThumbnail(node);
+async function loadThumbnail(node: CanvasNodeData, side: number): Promise<CanvasLodThumbnail | null> {
+    if (node.type === CanvasNodeType.Video) return loadVideoThumbnail(node, side);
     const url = await resolveImageThumbnailUrl(node);
-    return url ? rasterize(url) : null;
+    return url ? rasterize(url, side) : null;
 }
 
 async function resolveImageThumbnailUrl(node: CanvasNodeData) {
@@ -261,10 +314,10 @@ async function resolveImageThumbnailUrl(node: CanvasNodeData) {
     return fallback;
 }
 
-async function loadVideoThumbnail(node: CanvasNodeData) {
+async function loadVideoThumbnail(node: CanvasNodeData, side: number) {
     const serverPoster = resolveServerVideoPosterUrl(node);
     if (serverPoster) {
-        return rasterize(serverPoster);
+        return rasterize(serverPoster, side);
     }
     const previewKey = node.metadata?.videoPreview?.storageKey || "";
     const persisted = canvasNodeVideoPreviewUrl(node);
@@ -275,15 +328,15 @@ async function loadVideoThumbnail(node: CanvasNodeData) {
                 ? resourcePreviewAssetUrl(previewResId, IMAGE_PREVIEW_TIER)
                 : await cacheResourceObjectUrl(previewKey)
             : await resolveImageUrl(previewKey, persisted);
-        if (url) return rasterize(url);
+        if (url) return rasterize(url, side);
     }
-    if (persisted && !canvasVideoPreviewNeedsHydration(node)) return rasterize(persisted);
+    if (persisted && !canvasVideoPreviewNeedsHydration(node)) return rasterize(persisted, side);
     const cachedBlob = getCachedCanvasVideoPreviewBlob(node);
     if (cachedBlob && typeof createImageBitmap === "function") {
         try {
             const bitmap = await createImageBitmap(cachedBlob);
             try {
-                return await rasterizeSource(bitmap, bitmap.width, bitmap.height);
+                return await rasterizeSource(bitmap, bitmap.width, bitmap.height, side);
             } finally {
                 bitmap.close?.();
             }
@@ -294,16 +347,16 @@ async function loadVideoThumbnail(node: CanvasNodeData) {
     const lease = acquireCanvasVideoPreview(node);
     try {
         const preview = await lease.promise;
-        if (preview?.content) return await rasterize(preview.content);
-        return persisted ? await rasterize(persisted) : null;
+        if (preview?.content) return await rasterize(preview.content, side);
+        return persisted ? await rasterize(persisted, side) : null;
     } finally {
         lease.release();
     }
 }
 
-async function rasterizeSource(source: CanvasImageSource, naturalWidth: number, naturalHeight: number): Promise<CanvasLodThumbnail | null> {
+async function rasterizeSource(source: CanvasImageSource, naturalWidth: number, naturalHeight: number, side: number): Promise<CanvasLodThumbnail | null> {
     if (!naturalWidth || !naturalHeight) return null;
-    const ratio = Math.min(1, THUMBNAIL_MAX_SIDE / Math.max(naturalWidth, naturalHeight));
+    const ratio = Math.min(1, side / Math.max(naturalWidth, naturalHeight));
     const width = Math.max(1, Math.round(naturalWidth * ratio));
     const height = Math.max(1, Math.round(naturalHeight * ratio));
     const estimatedBytes = width * height * 4;
@@ -330,13 +383,13 @@ async function rasterizeSource(source: CanvasImageSource, naturalWidth: number, 
     return { source: canvas, width: naturalWidth, height: naturalHeight, bytes: estimatedBytes };
 }
 
-async function rasterize(url: string): Promise<CanvasLodThumbnail | null> {
+async function rasterize(url: string, side: number): Promise<CanvasLodThumbnail | null> {
     const image = new Image();
     image.decoding = "async";
     try {
         image.src = url;
         await image.decode();
-        return await rasterizeSource(image, image.naturalWidth, image.naturalHeight);
+        return await rasterizeSource(image, image.naturalWidth, image.naturalHeight, side);
     } finally {
         image.src = "";
     }

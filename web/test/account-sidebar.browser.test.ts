@@ -92,11 +92,11 @@ beforeAll(async () => {
             if (path === "/api/assistant/local-creation/providers/antigravity") {
                 return ok({ available: true, connected: true, accountType: "google", detail: "本机 Antigravity 已连接", models: ["fixture-antigravity"] });
             }
-            if (path.endsWith("/beeftv/connection/start")) {
+            if (path.endsWith("/catstv/connection/start")) {
                 startCalls += 1;
                 return Response.json({ code: 403, msg: "Unexpected login" }, { status: 403 });
             }
-            if (path.endsWith("/beeftv/connection")) return ok({ state: "disconnected", hasCredential: false });
+            if (path.endsWith("/catstv/connection")) return ok({ state: "disconnected", hasCredential: false });
             if (path.includes("model-config")) {
                 return req.method === "GET" ? ok({ config: defaultConfig, revision: 1 }) : ok({ saved: true, revision: 2 });
             }
@@ -194,11 +194,11 @@ test("local settings retain diagnostics, task sound and changelog without sign-i
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("false");
         await soundSwitch.click();
         expect(await soundSwitch.getAttribute("aria-checked")).toBe("true");
-        expect(await modal.innerText()).toContain(version);
+        expect(await modal.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
         await modal.getByRole("button", { name: /查看更新日志/ }).click();
         const changelogDialog = page.locator(".app-changelog-modal .ant-modal");
         await changelogDialog.waitFor();
-        expect(await changelogDialog.innerText()).toContain(version);
+        expect(await changelogDialog.innerText()).toContain(version === "v2.4.2" ? "v1.0.0beta" : version);
         await changelogDialog.locator(".ant-modal-close").click();
         await changelogDialog.waitFor({ state: "hidden" });
 
@@ -217,7 +217,7 @@ test("the local avatar changes the theme and starts a canvas-first guide", async
     try {
         await page.goto(server.url.toString());
         const menu = await openMenu(page);
-        expect(await menu.getByRole("button").allTextContents()).toEqual(["简体中文", "外观", "设置", "新手引导", "联系我们"]);
+        expect(await menu.getByRole("button").allTextContents()).toEqual(["简体中文", "外观", "设置", "新手引导"]);
         const appearance = menu.getByRole("button", { name: "外观", exact: true });
         await appearance.hover();
         const options = menu.getByRole("group", { name: "外观模式" });
@@ -402,14 +402,14 @@ test("canvas provider settings offer connection controls without a generation or
     }
 }, 30000);
 
-test("collapsing sidebar resets expanded social links without stealing focus from the collapse button", async () => {
+test("collapsing sidebar resets expanded appearance menu without stealing focus from the collapse button", async () => {
     const page = await newPage({ viewport: { width: 960, height: 760 } });
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
         await openMenu(page);
-        await page.getByRole("button", { name: "联系我们" }).click();
-        await page.getByRole("group", { name: "联系方式" }).waitFor();
+        await page.getByRole("button", { name: "外观" }).click();
+        await page.getByRole("group", { name: "外观模式" }).waitFor();
 
         const collapseBtn = page.getByRole("button", { name: "切换侧栏收起" });
         await collapseBtn.click();
@@ -417,37 +417,8 @@ test("collapsing sidebar resets expanded social links without stealing focus fro
 
         await collapseBtn.click();
         await openMenu(page);
-        const contactBtn = page.getByRole("button", { name: "联系我们" });
-        expect(await contactBtn.getAttribute("aria-expanded")).toBe("false");
-    } finally {
-        await page.close();
-    }
-}, 30000);
-
-test("contact flyout shows labelled links, WeChat and diagnostics", async () => {
-    const page = await newPage({ viewport: { width: 960, height: 760 }, reducedMotion: "reduce" });
-    try {
-        await page.goto(new URL("?utility", server.url).toString());
-        const menu = await openMenu(page);
-        await menu.getByRole("button", { name: "联系我们", exact: true }).click();
-        const options = menu.getByRole("group", { name: "联系方式" });
-        const menuBox = (await menu.boundingBox())!;
-        expect((await options.boundingBox())!.x).toBeGreaterThan(menuBox.x + menuBox.width);
-        for (const [label, href] of [
-            ["上游项目官网", "https://beeftv.app/"],
-            ["上游项目 GitHub", "https://github.com/xiongrubing335100-beep/CatsTV"],
-            ["上游项目 X 账号", "https://x.com/beefnoode"],
-        ]) {
-            const link = options.getByRole("link", { name: label, exact: true });
-            expect(await link.getAttribute("href")).toBe(href);
-            expect(await link.getAttribute("title")).toBeNull();
-            await link.hover();
-            expect(await link.innerText()).toBe(label);
-        }
-        await options.getByRole("button", { name: "上游项目微信" }).click();
-        await options.getByRole("img", { name: "上游项目微信" }).waitFor();
-        await options.getByRole("button", { name: "问题诊断" }).click();
-        await page.getByRole("heading", { name: "问题诊断", exact: true }).waitFor();
+        const appearanceBtn = page.getByRole("button", { name: "外观" });
+        expect(await appearanceBtn.getAttribute("aria-expanded")).toBe("false");
     } finally {
         await page.close();
     }

@@ -23,7 +23,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "video-generations-json",
   "name": "视频生成 JSON · ratio / duration",
   "version": "1.0.0",

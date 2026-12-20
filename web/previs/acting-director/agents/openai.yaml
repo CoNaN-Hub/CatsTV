@@ -1,0 +1,4 @@
+interface:
+  display_name: "白模表演导演"
+  short_description: "保持对白和切点，细化角色走位、视线、动作与无声反应节奏"
+  default_prompt: "用 $acting-director 为本场对白安排走位、视线和听者的无声反应。"

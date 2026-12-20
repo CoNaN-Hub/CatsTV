@@ -83,7 +83,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "vertex-gemini",
   "name": "Vertex AI Gemini",
   "version": "2.0.0",

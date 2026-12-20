@@ -23,7 +23,7 @@ import {
 } from "@/lib/generation-failure-ux";
 import { isRegenerateAllowed, isRegenerateBlocked, nodeRequiresFreshSubmission, nodeRequiresRegenerateConfirmation, readNodeTaskOutcome, taskOutcomeCopy } from "@/lib/task-outcome";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { navigateToSettings } from "@/lib/settings-navigation";
+import { promptModelSetup } from "./model-setup";
 import type { Skill } from "@/services/api/skills";
 import { skillRuntime, type SkillRuntimeMetadata } from "@/services/skill-runtime";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -232,7 +232,7 @@ export function useCanvasGenerationRetry({
                     : { ...sourceGenerationConfig, count: "1" };
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 surfaceRetryFailure(node.id, "当前模型尚未完成算力连接配置，请先在设置中完成连接后再重试", setNodes);
-                navigateToSettings({ continueCreation: true });
+                promptModelSetup(modal, "重新生成");
                 return;
             }
 

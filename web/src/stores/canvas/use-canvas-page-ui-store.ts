@@ -20,7 +20,6 @@ export type CanvasPageUiState = {
     toolbarNodeId: string | null;
     dialogNodeId: string | null;
     dialogAutoOpened: boolean;
-    scriptScrollTopById: Record<string, number>;
     uploadProgressByNodeId: Record<string, number>;
     nodeImageSettingsOpen: boolean;
     workflowLibraryOpen: boolean;
@@ -35,7 +34,6 @@ type CanvasPageUiActions = {
     setContextMenu: (value: ContextMenuState | null | ((current: ContextMenuState | null) => ContextMenuState | null)) => void;
     setToolbarNodeId: (value: string | null | ((current: string | null) => string | null)) => void;
     setDialogNodeId: (value: string | null | ((current: string | null) => string | null), source?: "automatic") => void;
-    setScriptScrollTopById: (value: Record<string, number> | ((current: Record<string, number>) => Record<string, number>)) => void;
     setUploadProgress: (nodeId: string, percent: number | undefined) => void;
     setNodeImageSettingsOpen: (value: boolean | ((current: boolean) => boolean)) => void;
     setWorkflowLibraryOpen: (value: boolean | ((current: boolean) => boolean)) => void;
@@ -60,7 +58,6 @@ export function emptyCanvasPageUiState(): CanvasPageUiState {
         toolbarNodeId: null,
         dialogNodeId: null,
         dialogAutoOpened: false,
-        scriptScrollTopById: {},
         uploadProgressByNodeId: {},
         nodeImageSettingsOpen: false,
         workflowLibraryOpen: false,
@@ -114,10 +111,6 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
             const dialogAutoOpened = next !== null && source === "automatic";
             return unchanged && dialogAutoOpened === state.dialogAutoOpened ? state : { dialogNodeId: next, dialogAutoOpened };
         }),
-        setScriptScrollTopById: (value) => set((state) => {
-            const next = resolve(value, state.scriptScrollTopById);
-            return next === state.scriptScrollTopById ? state : { scriptScrollTopById: next };
-        }),
         setUploadProgress: (nodeId, percent) => set((state) => {
             if (!nodeId) return state;
             const current = state.uploadProgressByNodeId[nodeId];
@@ -147,12 +140,6 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
             const toolbarNodeId = clearId(state.toolbarNodeId);
             const dialogNodeId = clearId(state.dialogNodeId);
             const contextMenu = state.contextMenu?.type === "node" && removedIds.has(state.contextMenu.nodeId) ? null : state.contextMenu;
-            let scriptScrollChanged = false;
-            const scriptScrollTopById: Record<string, number> = {};
-            for (const [id, scrollTop] of Object.entries(state.scriptScrollTopById)) {
-                if (removedIds.has(id)) scriptScrollChanged = true;
-                else scriptScrollTopById[id] = scrollTop;
-            }
             let uploadProgressChanged = false;
             const uploadProgressByNodeId: Record<string, number> = {};
             for (const [id, percent] of Object.entries(state.uploadProgressByNodeId)) {
@@ -164,7 +151,6 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
                 && toolbarNodeId === state.toolbarNodeId
                 && dialogNodeId === state.dialogNodeId
                 && contextMenu === state.contextMenu
-                && !scriptScrollChanged
                 && !uploadProgressChanged
             ) return state;
             return {
@@ -173,7 +159,6 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
                 dialogNodeId,
                 dialogAutoOpened: dialogNodeId !== null && state.dialogAutoOpened,
                 contextMenu,
-                scriptScrollTopById: scriptScrollChanged ? scriptScrollTopById : state.scriptScrollTopById,
                 uploadProgressByNodeId: uploadProgressChanged ? uploadProgressByNodeId : state.uploadProgressByNodeId,
                 nodeImageSettingsOpen: dialogNodeId ? state.nodeImageSettingsOpen : false,
             };

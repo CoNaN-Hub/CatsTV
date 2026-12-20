@@ -5,7 +5,7 @@ import { mergeManagedCatsTVCatalog } from "@/pages/settings/channel-settings-pan
 
 const textModels = ["deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flash", "gpt-6-astra", "claude-opus-5-5", "gemini-3.8-flash", "qwen3.8-flash"];
 const channel = createModelChannel({
-    id: "beeftv",
+    id: "catstv",
     pinned: true,
     models: [...textModels, "seedream-5", "unsupported-text"],
     modelProfiles: [
@@ -14,7 +14,7 @@ const channel = createModelChannel({
         { model: "unsupported-text", capability: "text", protocol: "unsupported" },
     ],
 });
-const config = { ...defaultConfig, channels: [channel], textModel: "beeftv::qwen3.8-flash" };
+const config = { ...defaultConfig, channels: [channel], textModel: "catstv::qwen3.8-flash" };
 
 test("assistant follows a custom default text model without modelProfiles", () => {
     const custom = createModelChannel({ id: "newapi-local", apiFormat: "openai", models: ["deepseek-v4-flash:free", "unclassified-model"] });
@@ -55,13 +55,13 @@ test("models-only fallback keeps channel and explicit profile restrictions", () 
 });
 
 test("managed assistant list follows all catalog text models with supported protocols", () => {
-    expect(assistantModelOptions(config)).toEqual(textModels.map(m => `beeftv::${m}`));
-    expect(assistantModelOptions({ ...config, channels: [{ ...channel, models: textModels.filter(m => m !== "glm-5.3-flash") }] })).not.toContain("beeftv::glm-5.3-flash");
-    expect(resolveAssistantModel(config)).toBe("beeftv::qwen3.8-flash");
-    expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::deepseek-v4-pro" })).toBe("beeftv::deepseek-v4-pro");
-    expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::seedream-5" })).toBe("");
-    expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::unsupported-text" })).toBe("");
-    expect(resolveAssistantModel({ ...config, assistantModel: "beeftv::missing", textModel: "beeftv::gpt-6-astra" })).toBe("");
+    expect(assistantModelOptions(config)).toEqual(textModels.map(m => `catstv::${m}`));
+    expect(assistantModelOptions({ ...config, channels: [{ ...channel, models: textModels.filter(m => m !== "glm-5.3-flash") }] })).not.toContain("catstv::glm-5.3-flash");
+    expect(resolveAssistantModel(config)).toBe("catstv::qwen3.8-flash");
+    expect(resolveAssistantModel({ ...config, assistantModel: "catstv::deepseek-v4-pro" })).toBe("catstv::deepseek-v4-pro");
+    expect(resolveAssistantModel({ ...config, assistantModel: "catstv::seedream-5" })).toBe("");
+    expect(resolveAssistantModel({ ...config, assistantModel: "catstv::unsupported-text" })).toBe("");
+    expect(resolveAssistantModel({ ...config, assistantModel: "catstv::missing", textModel: "catstv::gpt-6-astra" })).toBe("");
 });
 
 test("managed models without a catalog capability stay out of the assistant menu after hydration", () => {
@@ -70,7 +70,7 @@ test("managed models without a catalog capability stay out of the assistant menu
         ...channel.modelProfiles!, { model: unknown, capability: "" as never, protocol: "" },
     ] };
     const normalized = normalizeConfigSnapshot({ config: { ...config, channels: [managed] } }).config;
-    expect(assistantModelOptions(normalized)).toEqual(textModels.map(model => `beeftv::${model}`));
+    expect(assistantModelOptions(normalized)).toEqual(textModels.map(model => `catstv::${model}`));
 });
 
 test("custom channels remain unrestricted and explicit missing models do not silently fall back", () => {
@@ -83,21 +83,21 @@ test("custom channels remain unrestricted and explicit missing models do not sil
 
 test("managed aliases must resolve to an available text profile", () => {
     const alias = { ...channel, models: ["opus-catalog"], modelAliases: { "claude-opus-5-5": "opus-catalog" }, modelProfiles: [{ model: "opus-catalog", capability: "text" as const, protocol: "claude-api" as const }] };
-    expect(assistantModelOptions({ ...config, channels: [alias] })).toEqual(["beeftv::opus-catalog"]);
-    expect(resolveAssistantModel({ ...config, channels: [alias], assistantModel: "beeftv::claude-opus-5-5" })).toBe("beeftv::opus-catalog");
+    expect(assistantModelOptions({ ...config, channels: [alias] })).toEqual(["catstv::opus-catalog"]);
+    expect(resolveAssistantModel({ ...config, channels: [alias], assistantModel: "catstv::claude-opus-5-5" })).toBe("catstv::opus-catalog");
 });
 
 test("managed Gemini can follow the default text model without replacing an explicit assistant choice", () => {
-    const gemini = { ...config, textModel: "beeftv::gemini-3.8-flash", assistantModel: "" };
-    expect(resolveAssistantModel(gemini)).toBe("beeftv::gemini-3.8-flash");
-    expect(resolveAssistantModel({ ...gemini, assistantModel: "beeftv::claude-opus-5-5" })).toBe("beeftv::claude-opus-5-5");
+    const gemini = { ...config, textModel: "catstv::gemini-3.8-flash", assistantModel: "" };
+    expect(resolveAssistantModel(gemini)).toBe("catstv::gemini-3.8-flash");
+    expect(resolveAssistantModel({ ...gemini, assistantModel: "catstv::claude-opus-5-5" })).toBe("catstv::claude-opus-5-5");
     const removed = { ...channel, models: textModels.filter(model => model !== "gemini-3.8-flash") };
     expect(resolveAssistantModel({ ...gemini, channels: [removed] })).toBe("");
 });
 
 test("authorization adopts server default once while ordinary refresh preserves user choice", () => {
-    const current = { ...config, assistantModel: "beeftv::claude-opus-5-5" };
-    const server = { ...config, assistantModel: "beeftv::gpt-6-astra" };
+    const current = { ...config, assistantModel: "catstv::claude-opus-5-5" };
+    const server = { ...config, assistantModel: "catstv::gpt-6-astra" };
     expect(mergeManagedCatsTVCatalog(current, server, true).assistantModel).toBe(server.assistantModel);
     expect(mergeManagedCatsTVCatalog(current, server).assistantModel).toBe(current.assistantModel);
 });

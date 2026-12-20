@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,29 +27,29 @@ const StoryboardMaxShotSeconds = 60
 // storyboardNodeType 是承载分镜表的节点类型；分镜行操作只接受它。
 const storyboardNodeType = "script"
 
-// StoryboardRowDraft 是外部入口可写入的分镜行字段集合（白名单），全部为指针：
-// nil 表示本次不写该字段。行 ID、镜号、生成状态、角色与资产引用不在其中——它们由界面
-// 或生成流程维护，外部写入无法校验引用归属。生成产物节点绑定只在 StoryboardRowPatch 上。
+// StoryboardRowDraft 只接受创作字段与本画布的图片引用。行 ID、镜号和生成状态由画布维护。
+// 生成产物节点绑定只在 StoryboardRowPatch 上。
 type StoryboardRowDraft struct {
-	DurationSeconds       *float64  `json:"durationSeconds"`
-	PlotDescription       *string   `json:"plotDescription"`
-	Dialogue              *string   `json:"dialogue"`
-	NarrativeIntent       *string   `json:"narrativeIntent"`
-	ViewerPOV             *string   `json:"viewerPOV"`
-	PerformanceBlocking   *string   `json:"performanceBlocking"`
-	ShotSize              *string   `json:"shotSize"`
-	Emotion               *string   `json:"emotion"`
-	LightingAndAtmosphere *string   `json:"lightingAndAtmosphere"`
-	AudioEffects          *string   `json:"audioEffects"`
-	Camera                *string   `json:"camera"`
-	Motion                *string   `json:"motion"`
-	TimeBeats             *string   `json:"timeBeats"`
-	ImageGenerationPrompt *string   `json:"imageGenerationPrompt"`
-	VideoMotionPrompt     *string   `json:"videoMotionPrompt"`
-	MustHave              *[]string `json:"mustHave"`
-	OptionalDetails       *[]string `json:"optionalDetails"`
-	ContinuityOut         *string   `json:"continuityOut"`
-	NegativePrompt        *string   `json:"negativePrompt"`
+	DurationSeconds       *float64              `json:"durationSeconds"`
+	PlotDescription       *string               `json:"plotDescription"`
+	Dialogue              *string               `json:"dialogue"`
+	NarrativeIntent       *string               `json:"narrativeIntent"`
+	ViewerPOV             *string               `json:"viewerPOV"`
+	PerformanceBlocking   *string               `json:"performanceBlocking"`
+	ShotSize              *string               `json:"shotSize"`
+	Emotion               *string               `json:"emotion"`
+	LightingAndAtmosphere *string               `json:"lightingAndAtmosphere"`
+	AudioEffects          *string               `json:"audioEffects"`
+	Camera                *string               `json:"camera"`
+	Motion                *string               `json:"motion"`
+	TimeBeats             *string               `json:"timeBeats"`
+	ImageGenerationPrompt *string               `json:"imageGenerationPrompt"`
+	VideoMotionPrompt     *string               `json:"videoMotionPrompt"`
+	MustHave              *[]string             `json:"mustHave"`
+	OptionalDetails       *[]string             `json:"optionalDetails"`
+	ContinuityOut         *string               `json:"continuityOut"`
+	NegativePrompt        *string               `json:"negativePrompt"`
+	ImageRefs             *[]StoryboardImageRef `json:"imageRefs,omitempty"`
 }
 
 // StoryboardRowPatch 定位一行并给出要覆盖的字段子集。
@@ -103,7 +104,11 @@ func (s *Service) AppendUserCanvasStoryboardRows(userID, canvasID, nodeID string
 	created := make([]StoryboardRowIdentity, 0, len(drafts))
 	for _, draft := range drafts {
 		shotNumber := len(rows) + 1
-		rows = append(rows, buildStoryboardRow(shotNumber, draft))
+		row := buildStoryboardRow(shotNumber, draft)
+		if err := addStoryboardImages(doc, row, draft.ImageRefs, nil); err != nil {
+			return UserDataSummary{}, nil, err
+		}
+		rows = append(rows, row)
 		created = append(created, StoryboardRowIdentity{ID: rowIDOf(rows[len(rows)-1]), ShotNumber: shotNumber})
 	}
 	summary, err := s.saveStoryboardRows(userID, canvasID, doc, storyboard, rows, expectedRevision)
@@ -144,6 +149,10 @@ func (s *Service) UpdateUserCanvasStoryboardRows(userID, canvasID, nodeID string
 		oldImagePrompt, _ := row["imageGenerationPrompt"].(string)
 		oldVideoPrompt, _ := row["videoMotionPrompt"].(string)
 		oldPlot, _ := row["plotDescription"].(string)
+		if patch.ImageNodeID != nil && *patch.ImageNodeID != "" && row["imageNodeId"] != *patch.ImageNodeID &&
+			slices.Contains(storyboardReferenceIDs(doc, storyboard, row, nodeID, nil), *patch.ImageNodeID) {
+			return UserDataSummary{}, StoryboardRowUpdate{}, kernel.NewAppError(http.StatusBadRequest, "不能把本镜的输入参考图登记为该镜生成的首帧")
+		}
 		applyStoryboardRowDraft(row, patch.StoryboardRowDraft)
 		for _, binding := range []struct {
 			field, kind string
@@ -158,6 +167,9 @@ func (s *Service) UpdateUserCanvasStoryboardRows(userID, canvasID, nodeID string
 			}
 			result.CreatedEdgeIDs = append(result.CreatedEdgeIDs, created...)
 			result.DeletedEdgeIDs = append(result.DeletedEdgeIDs, deleted...)
+		}
+		if err := addStoryboardImages(doc, row, patch.ImageRefs, nil); err != nil {
+			return UserDataSummary{}, StoryboardRowUpdate{}, err
 		}
 		for _, syncSpec := range []struct {
 			field, kind string
@@ -176,6 +188,10 @@ func (s *Service) UpdateUserCanvasStoryboardRows(userID, canvasID, nodeID string
 			}
 			target := findCanvasNode(doc, boundID)
 			if target == nil || canvasNodeType(target) != syncSpec.kind {
+				continue
+			}
+			if meta, _ := target["metadata"].(map[string]any); syncSpec.kind == "video" && meta["storyboardRowIds"] != nil {
+				result.SkippedNodeIDs = appendUniqueStoryboardID(result.SkippedNodeIDs, boundID)
 				continue
 			}
 			if synced, fields := syncBoundStoryboardNodeDraft(target, syncSpec.oldPrompt, oldPlot, *syncSpec.nextPrompt); synced {
@@ -198,6 +214,7 @@ func (s *Service) UpdateUserCanvasStoryboardRows(userID, canvasID, nodeID string
 // bindStoryboardRowOutput 写入行的产出节点绑定，并让本行同类产出连线只剩指向绑定节点的一条。
 // 其他行、另一类产出、素材引用和指向已删除节点的连线原样保留。
 func bindStoryboardRowOutput(doc map[string]any, scriptID string, row map[string]any, field, kind, targetID string) ([]string, []string, error) {
+	previous, _ := row[field].(string)
 	if targetID != "" {
 		target := findCanvasNode(doc, targetID)
 		if target == nil {
@@ -219,6 +236,16 @@ func bindStoryboardRowOutput(doc map[string]any, scriptID string, row map[string
 	linked := false
 	for _, raw := range connections {
 		edge, ok := raw.(map[string]any)
+		if ok && kind == "video" && sharedStoryboardOutput(edge, scriptID) {
+			to, _ := edge["toNodeId"].(string)
+			if to == targetID && targetID != "" {
+				linked = true
+			} else if to != "" && to == previous && !storyboardVideoUsed(doc, scriptID, to, nil) {
+				id, _ := edge["id"].(string)
+				deleted = append(deleted, id)
+				continue
+			}
+		}
 		if ok && isStoryboardRowOutput(edge, scriptID, rowID) {
 			to, _ := edge["toNodeId"].(string)
 			if targetID != "" && to == targetID && !linked {

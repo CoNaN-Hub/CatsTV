@@ -1,0 +1,4 @@
+interface:
+  display_name: "白模摄影指导"
+  short_description: "依据已有走位和时间轴确定构图、视线、景别、机位与运镜"
+  default_prompt: "用 $cinematography 根据演员调度设计本场镜头，保持轴线、台词与切点。"

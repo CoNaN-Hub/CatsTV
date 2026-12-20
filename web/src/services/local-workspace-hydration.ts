@@ -111,6 +111,7 @@ function canvasProjectFromLibrarySummary(summary: RawCanvasLibrarySummary): Canv
         directorScenes: [],
         summaryOnly: true,
         summaryNodeCount: nodeCount,
+        summaryCover: summary.summaryCover,
         summaryMediaKeys: Array.isArray(summary.localMediaKeys) && summary.localMediaKeys.length ? summary.localMediaKeys : undefined,
     };
 }

@@ -1,4 +1,5 @@
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type StoryboardRow } from "@/types/canvas";
+import { uniqueStoryboardVideoRows } from "@/lib/canvas/canvas-storyboard-videos";
 
 export type StoryboardPipelineItemState = "missing" | "idle" | "loading" | "success" | "error";
 
@@ -43,17 +44,20 @@ export function deriveStoryboardPipelineProgress(scriptNode: CanvasNodeData, nod
             videoState: nodePipelineState(videoNode, CanvasNodeType.Video),
         };
     });
-    const imageNodes = pipelineRows.flatMap((item) => item.imageNode ? [item.imageNode] : []);
-    const videoNodes = pipelineRows.flatMap((item) => item.videoNode ? [item.videoNode] : []);
-    const videoNodeIds = new Set(videoNodes.map((node) => node.id));
+    const videoItems = uniqueStoryboardVideoRows(rows).map((row) => {
+        const node = row.videoNodeId ? nodeById.get(row.videoNodeId) : undefined;
+        return { state: nodePipelineState(node, CanvasNodeType.Video), node: node?.type === CanvasNodeType.Video ? node : undefined };
+    });
+    const videos = summarizeStage(videoItems, videoItems.length);
+    const videoNodeIds = new Set(videos.nodeIds);
     const linkedFinalNodes = nodes.filter((node) => node.type === CanvasNodeType.Video
         && node.metadata?.workflowKind === "final"
         && connections.some((connection) => connection.toNodeId === node.id && (connection.fromNodeId === scriptNode.id || videoNodeIds.has(connection.fromNodeId))));
-    const successfulVideoNodeIds = pipelineRows.flatMap((item) => item.videoState === "success" && item.videoNode ? [item.videoNode.id] : []);
+    const successfulVideoNodeIds = videoItems.flatMap((item) => item.state === "success" && item.node ? [item.node.id] : []);
     return {
         rows: pipelineRows,
         images: summarizeStage(pipelineRows.map((item) => ({ state: item.imageState, node: item.imageNode })), rows.length),
-        videos: summarizeStage(pipelineRows.map((item) => ({ state: item.videoState, node: item.videoNode })), rows.length),
+        videos,
         final: summarizeFinalStage(linkedFinalNodes, rows.length > 0 || linkedFinalNodes.length > 0),
         successfulVideoNodeIds,
         finalNodeIds: linkedFinalNodes.map((node) => node.id),

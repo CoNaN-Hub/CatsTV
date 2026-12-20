@@ -124,7 +124,7 @@ paths:
       responses:
         "200":
           description: 墓碑已写入
-  /beeftv/connection:
+  /catstv/connection:
     get:
       tags: [catstv]
       summary: 读取内置 Cat’s TV 连接状态
@@ -142,14 +142,14 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
-  /beeftv/connection/start:
+  /catstv/connection/start:
     post:
       tags: [catstv]
       summary: 开始企业授权并打开系统浏览器确认页
       responses:
         "200":
           description: 进入 pending 或返回已连接状态
-  /beeftv/connection/models:
+  /catstv/connection/models:
     post:
       tags: [catstv]
       summary: 使用当前企业连接刷新并保存模型目录
@@ -157,28 +157,28 @@ paths:
       responses:
         "200":
           description: 信封 data.models 为已保存的上游目录项
-  /beeftv/connection/cancel:
+  /catstv/connection/cancel:
     post:
       tags: [catstv]
       summary: 取消尚未完成的授权
       responses:
         "200":
           description: 当前连接摘要
-  /beeftv/connection/disconnect:
+  /catstv/connection/disconnect:
     post:
       tags: [catstv]
       summary: 断开当前连接并吊销本机这把密钥
       responses:
         "200":
           description: 当前连接摘要
-  /beeftv/connection/open-wallet:
+  /catstv/connection/open-wallet:
     post:
       tags: [catstv]
       summary: 在系统浏览器打开企业充值页 /console/topup
       responses:
         "200":
           description: 已打开
-  /beeftv/connection/topup/info:
+  /catstv/connection/topup/info:
     get:
       tags: [catstv]
       summary: 读取内置 Cat’s TV 账户充值配置与实时余额
@@ -191,7 +191,7 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
-  /beeftv/connection/topup/checkout:
+  /catstv/connection/topup/checkout:
     post:
       tags: [catstv]
       summary: 创建内置 Cat’s TV 账户充值订单并在系统浏览器打开收银台
@@ -207,7 +207,7 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
-  /beeftv/connection/topup/reconcile:
+  /catstv/connection/topup/reconcile:
     post:
       tags: [catstv]
       summary: 查询内置 Cat’s TV 账户充值订单支付结果并同步本地余额摘要

@@ -56,7 +56,7 @@ export function useTranscriptionModelPicker() {
         onChange: setSelection,
         options: [
             ...localOptions,
-            ...models.map(({ id, displayName }) => ({ value: `${cloudPrefix}${id}`, label: displayName || id, provider: "beeftv" })),
+            ...models.map(({ id, displayName }) => ({ value: `${cloudPrefix}${id}`, label: displayName || id, provider: "catstv" })),
         ],
     };
     return { picker, modelRequest, loading, status, refresh };

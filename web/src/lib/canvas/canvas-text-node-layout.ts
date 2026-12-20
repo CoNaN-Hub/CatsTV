@@ -1,7 +1,7 @@
 import { CANVAS_STARTER_SIZE, CANVAS_TEXT_MIN_HEIGHT, NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
-import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
+import { canvasDocumentHTML } from "@/lib/canvas/canvas-text-document";
 import { reflowCanvasTextGrowth } from "@/lib/canvas/canvas-text-reflow";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
@@ -48,7 +48,7 @@ function measureCanvasTextNodeHeights(nodes: CanvasNodeData[]) {
         element.className = "canvas-text-body";
         element.style.width = `${node.width - SHELL_BORDER}px`;
         element.style.fontSize = `${canvasTextFontSize(node)}px`;
-        const richHTML = canvasRichTextHTML(metadata.richText);
+        const richHTML = canvasDocumentHTML(metadata);
         if (richHTML) {
             element.dataset.richText = "";
             element.innerHTML = richHTML;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Slider } from "antd";
 
+import { Switch } from "@/components/ui/base/switch";
 import { motion, useReducedMotion } from "motion/react";
 import { RotateCcw, Send, Sun, X } from "lucide-react";
 
@@ -361,17 +362,7 @@ function PanelToggle({ label, checked, onChange, theme }: { label: string; check
     return (
         <div className="flex items-center gap-2">
             <span className="text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{label}</span>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={checked}
-                aria-label={label}
-                onClick={() => onChange(!checked)}
-                className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors"
-                style={{ background: checked ? theme.node.activeStroke : theme.toolbar.itemHover }}
-            >
-                <span className={`inline-block size-3.5 transform rounded-full shadow transition-transform ${checked ? "translate-x-4" : "translate-x-0.5"}`} style={{ background: checked ? theme.node.panel : theme.node.muted }} />
-            </button>
+            <Switch size="sm" aria-label={label} checked={checked} onChange={onChange} />
         </div>
     );
 }

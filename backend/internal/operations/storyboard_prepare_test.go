@@ -54,3 +54,16 @@ func TestOpStoryboardPrepareTreatsBlankTitleAsOmitted(t *testing.T) {
 		t.Fatalf("空白模板应等同省略: %#v", probe.input)
 	}
 }
+
+func TestStoryboardCombinedVideoDurationUsesModelRules(t *testing.T) {
+	native := clipDurationValidator(nil, "")
+	if native("10") != nil || native("61") == nil || native("4.5") == nil {
+		t.Fatal("local video duration contract")
+	}
+	probe := &configureCatalogProbe{configureProbe: configureFixture(t, "video"), catalog: videoResolutionCatalog("720p")}
+	probe.catalog.Channels[0].Models[0].CapabilityConfig["video"].(map[string]any)["duration"] = map[string]any{"selection": "enum", "values": []int{5, 10}, "default": 5}
+	api := clipDurationValidator(probe, "custom::video-model")
+	if api == nil || api("10") != nil || api("7") == nil {
+		t.Fatal("video model duration choices not applied")
+	}
+}

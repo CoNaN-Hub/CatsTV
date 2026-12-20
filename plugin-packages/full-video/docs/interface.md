@@ -13,7 +13,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "full-video",
   "name": "全参视频",
   "version": "1.0.0",

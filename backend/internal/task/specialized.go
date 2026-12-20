@@ -175,7 +175,7 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 		Language:       strings.TrimSpace(req.Language),
 	})
 	if req.Model != "" {
-		kind.Provider = "beeftv"
+		kind.Provider = "catstv"
 		kind.Model = req.Model
 	}
 	if err != nil {

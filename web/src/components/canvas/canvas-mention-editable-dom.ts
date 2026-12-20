@@ -342,8 +342,14 @@ export function serializeEditableValue(root: HTMLElement) {
 
 function serializeNodeList(nodes: NodeListOf<ChildNode> | ChildNode[], root: Node) {
     let text = "";
-    nodes.forEach((node) => {
-        text += serializeNode(node, root);
+    // Chromium can represent pasted lines as adjacent blocks instead of BRs.
+    let blockBefore = false;
+    nodes.forEach((node, index) => {
+        const block = node instanceof HTMLElement && (node.tagName === "DIV" || node.tagName === "P");
+        if (index && (block || blockBefore) && !isEditorSentinelBr(root, node) && (blockBefore || !text.endsWith("\n"))) text += "\n";
+        const empty = block && node.childNodes.length === 1 && node.firstChild instanceof HTMLBRElement;
+        if (!empty) text += serializeNode(node, root);
+        blockBefore = block;
     });
     return text;
 }

@@ -7,9 +7,9 @@ import { encodeChannelModel, modelOptionLabel } from "@/stores/use-config-store"
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { resizeCover } from "./cover";
 
-async function inlineExample(url: string) {
+async function inlineExample(url: string, signal?: AbortSignal) {
     try {
-        const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
+        const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error();
         return await resizeCover(await response.blob(), "image/png");
     } catch {
@@ -43,18 +43,18 @@ export function useRebuildModel() {
     return {
         models, preferred, loading,
         options: [...local, ...remote.map(value => ({ value, label: modelOptionLabel(config, value) }))],
-        async generate(model: string, prompt: string, image?: string, phase?: (label: string) => void) {
+        async generate(model: string, prompt: string, image?: string, phase?: (label: string) => void, signal?: AbortSignal) {
             const selected = local.find(o => o.value === model);
             if (selected) {
                 if (image && selected.provider === "antigravity") throw new Error("反重力当前仅支持文字重建。");
                 if (image) phase?.("正在读取并处理示例图");
-                const images = image ? [await inlineExample(image)] : [];
-                phase?.("等待本机模型返回文档，单次请求最多 4 分钟");
-                return (await rebuildLocalSkill(selected.provider, selected.model, prompt, images)).text;
+                const images = image ? [await inlineExample(image, signal)] : [];
+                phase?.("等待本机模型返回文档");
+                return (await rebuildLocalSkill(selected.provider, selected.model, prompt, images, signal)).text;
             }
             if (!remote.includes(model)) throw new Error("所选渠道已不可用，请重新选择模型。");
             const result = await runBackendGenerationTask({
-                mode: "text", streamText: false, prompt,
+                mode: "text", streamText: false, prompt, signal,
                 config: { ...config, model, textModel: model, systemPrompt: "" },
                 referenceImages: image ? [{ id: "example", name: "示例图", type: "image/png", dataUrl: "", url: image }] : [],
             });

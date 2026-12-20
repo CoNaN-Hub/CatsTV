@@ -45,6 +45,7 @@ export type CanvasProject = {
      */
     summaryOnly?: true;
     summaryNodeCount?: number;
+    summaryCover?: { previsKey?: string; shotIds?: string[] };
     summaryMediaKeys?: string[];
 };
 

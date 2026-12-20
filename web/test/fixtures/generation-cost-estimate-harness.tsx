@@ -17,7 +17,7 @@ declare global {
 }
 
 const channel = createModelChannel({
-    id: "beeftv",
+    id: "catstv",
     name: "Cat’s TV 官方算力",
     baseUrl: "https://catstv.example",
     apiKey: "fixture",
@@ -25,7 +25,7 @@ const channel = createModelChannel({
 });
 channel.pinned = true;
 useConfigStore.setState({
-    config: { ...defaultConfig, channels: [channel], imageModel: "beeftv::fixture-image", videoModel: "beeftv::fixture-video" },
+    config: { ...defaultConfig, channels: [channel], imageModel: "catstv::fixture-image", videoModel: "catstv::fixture-video" },
     isAiConfigReady: () => true,
 });
 
@@ -86,7 +86,7 @@ function Harness() {
         <main style={{ padding: 24 }}>
             <div data-testid="badge-wrap" style={{ marginBottom: 48 }}>
                 <GenerationCostBadge
-                    target={{ modelKey: "beeftv::fixture-video", kind: "video", parameters: { seconds, vquality: "720", count: "1" } }}
+                    target={{ modelKey: "catstv::fixture-video", kind: "video", parameters: { seconds, vquality: "720", count: "1" } }}
                     fetcher={(targets, signal) => window.__costEstimateFetcher(targets, signal)}
                 />
             </div>

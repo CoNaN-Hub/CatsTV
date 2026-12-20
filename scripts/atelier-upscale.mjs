@@ -162,7 +162,7 @@ export async function serveAtelierUpscale(request, response, runtimeOrigin) {
     try {
         const { image, width, height, model, creative } = await readImageRequest(request);
         if (creative && !await creativeConfigured()) return json(response, { error: "本机创意放大模型尚未安装完整。" }, 503);
-        directory = await mkdtemp(join(tmpdir(), "beeftv-atelier-upscale-"));
+        directory = await mkdtemp(join(tmpdir(), "catstv-atelier-upscale-"));
         const original = join(directory, "uploaded");
         const input = join(directory, "source.png");
         const restored = join(directory, "restored.png");
@@ -200,7 +200,7 @@ export async function serveAtelierUpscale(request, response, runtimeOrigin) {
         const png = await readFile(result);
         response.writeHead(200, {
             "Content-Type": "image/png", "Content-Length": png.length, "Cache-Control": "no-store",
-            "X-BeefTV-Upscale-Backend": creative ? "FLUX.2-klein-4B" : "Real-ESRGAN",
+            "X-CatsTV-Upscale-Backend": creative ? "FLUX.2-klein-4B" : "Real-ESRGAN",
         }).end(png);
     } catch (error) {
         if (response.destroyed) return;

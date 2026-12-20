@@ -16,7 +16,7 @@ function catsTVConfig(connected: boolean): AiConfig {
     const image = "gpt-image-2";
     const video = "seedance-2.0";
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         name: "CatsTV",
         pinned: true,
         baseUrl: "https://beeftv.app",
@@ -32,9 +32,9 @@ function catsTVConfig(connected: boolean): AiConfig {
     return {
         ...defaultConfig,
         channels: [channel],
-        imageModel: encodeChannelModel("beeftv", image),
-        videoModel: encodeChannelModel("beeftv", video),
-        model: encodeChannelModel("beeftv", image),
+        imageModel: encodeChannelModel("catstv", image),
+        videoModel: encodeChannelModel("catstv", video),
+        model: encodeChannelModel("catstv", image),
     };
 }
 
@@ -110,7 +110,7 @@ describe("managed CatsTV generation readiness", () => {
                 apiKey: "manual-secret",
             });
             const managed = createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 name: "CatsTV",
                 pinned: true,
                 baseUrl: "https://beeftv.app",
@@ -123,9 +123,9 @@ describe("managed CatsTV generation readiness", () => {
             const arrange = (manual: typeof manualEmpty): AiConfig => ({
                 ...defaultConfig,
                 channels: order === "manual-first" ? [manual, managed] : [managed, manual],
-                videoModel: encodeChannelModel("beeftv", sharedVideo),
-                audioModel: encodeChannelModel("beeftv", sharedAudio),
-                model: encodeChannelModel("beeftv", sharedVideo),
+                videoModel: encodeChannelModel("catstv", sharedVideo),
+                audioModel: encodeChannelModel("catstv", sharedAudio),
+                model: encodeChannelModel("catstv", sharedVideo),
             });
             const selectedManaged = arrange(manualEmpty);
             expect(ready(selectedManaged, selectedManaged.videoModel)).toBe(true);

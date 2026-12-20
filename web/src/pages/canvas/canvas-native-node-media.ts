@@ -1,6 +1,7 @@
 import { applyGeneratedMediaResultMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { buildImageHistoryItemFromMetadata, snapshotNodeImageHistoryBeforeRegenerate, upsertCanvasImageHistory } from "@/lib/canvas/canvas-image-history";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
+import { textCheckpoint } from "@/lib/canvas/text-revisions";
 import type { LocalCreationJob } from "@/services/api/local-creation";
 import { resourceFileUrl, resourceStorageKey, type RemoteResource } from "@/services/api/resources";
 import type { CanvasNativeCreationRun, CanvasNodeData } from "@/types/canvas";
@@ -58,7 +59,7 @@ export function bindNativeNodeMedia(node: CanvasNodeData, run: CanvasNativeCreat
 export function bindNativeNodeText(node: CanvasNodeData, run: CanvasNativeCreationRun, text: string, prompt?: string): CanvasNodeData {
     const unchanged = mediaConversionSourceFingerprint(node) === run.sourceMedia;
     return { ...node, metadata: { ...node.metadata, ...(unchanged ? {
-        content: text, status: "success" as const, prompt,
+        ...textCheckpoint(node, Date.now()), content: text, richText: undefined, status: "success" as const, prompt,
         composerContent: node.metadata?.composerContent ?? prompt,
         creationModelSelection: undefined,
         externalCreation: creationSource(run), nativeCreation: run,

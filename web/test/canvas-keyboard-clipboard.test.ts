@@ -12,7 +12,7 @@ type Listener = (event: Event) => void;
 type Internals = { H: unknown };
 
 const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: Internals }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-const globalNames = ["window", "document", "Element"] as const;
+const globalNames = ["window", "document", "Element", "getComputedStyle"] as const;
 const g = globalThis as Record<string, unknown>;
 const pageUi = createCanvasPageUiStore();
 
@@ -32,8 +32,9 @@ let saved: Record<string, unknown> = {};
 let keydownListeners: Listener[] = [];
 let pasteListeners: Listener[] = [];
 let activeElement: unknown = null;
+let contextMenuOpen = false;
 let cleanup: (() => void) | undefined;
-let state: { pasteSystem: number; pasteCopied: number; preferCopied: boolean };
+let state: { pasteSystem: number; pasteCopied: number; preferCopied: boolean; created: string[] };
 
 function mountHook() {
     const previous = internals.H;
@@ -77,6 +78,7 @@ function mountHook() {
             exitFocusMode: noop,
             toggleFocusMode: noop,
             onOpenSearch: noop,
+            onCreateShortcut: (command) => state.created.push(command),
             beginBatchConnection: noop,
         });
     } finally {
@@ -84,17 +86,13 @@ function mountHook() {
     }
 }
 
-function press(key: string, target: unknown, modifiers: { ctrlKey?: boolean; metaKey?: boolean } = {}) {
+function press(key: string, target: unknown, modifiers: Partial<KeyboardEvent> = {}) {
     const result = { defaultPrevented: false };
     const event = {
         key,
         code: "",
         target,
-        metaKey: modifiers.metaKey ?? false,
-        ctrlKey: modifiers.ctrlKey ?? false,
-        altKey: false,
-        shiftKey: false,
-        repeat: false,
+        ...modifiers,
         preventDefault: () => { result.defaultPrevented = true; },
         stopPropagation: () => undefined,
     } as unknown as KeyboardEvent;
@@ -120,11 +118,14 @@ beforeEach(() => {
     keydownListeners = [];
     pasteListeners = [];
     activeElement = null;
-    state = { pasteSystem: 0, pasteCopied: 0, preferCopied: false };
+    contextMenuOpen = false;
+    state = { pasteSystem: 0, pasteCopied: 0, preferCopied: false, created: [] };
     g.Element = FakeElement;
+    g.getComputedStyle = () => ({ visibility: "visible" });
     g.document = {
         get activeElement() { return activeElement; },
-        querySelectorAll: () => [],
+        querySelectorAll: (selector: string) =>
+            contextMenuOpen && selector.includes("[data-canvas-context-menu]") ? [{ getClientRects: () => [{}] }] : [],
     };
     g.window = {
         addEventListener: (type: string, listener: Listener) => {
@@ -147,6 +148,35 @@ afterEach(() => {
         if (saved[name] === undefined) delete g[name];
         else g[name] = saved[name];
     }
+});
+
+describe("canvas creation shortcuts", () => {
+    test("bare T/I/V/U create or upload only once, leaving Shift+V and paste alone", () => {
+        const canvas = new FakeElement("DIV");
+        for (const key of ["t", "i", "v", "u"]) {
+            expect(press(key, canvas).defaultPrevented).toBe(true);
+            expect(press(key, canvas, { repeat: true }).defaultPrevented).toBe(false);
+        }
+        expect(press("V", canvas, { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(press("v", canvas, { metaKey: true }).defaultPrevented).toBe(false);
+        expect(press("i", canvas, { altKey: true }).defaultPrevented).toBe(false);
+        expect(press("u", canvas, { isComposing: true }).defaultPrevented).toBe(false);
+        expect(state.created).toEqual(["text", "image", "video", "upload"]);
+    });
+
+    test("does not type through controls, the editor or an open menu with body focus", () => {
+        const body = new FakeElement("BODY");
+        expect(press("t", new FakeElement("BUTTON", ["[data-canvas-no-zoom]"])).defaultPrevented).toBe(false);
+        activeElement = new FakeInput("INPUT");
+        expect(press("i", body).defaultPrevented).toBe(false);
+        activeElement = body;
+        contextMenuOpen = true;
+        expect(press("v", body).defaultPrevented).toBe(false);
+        expect(state.created).toEqual([]);
+        contextMenuOpen = false;
+        expect(press("v", body).defaultPrevented).toBe(true);
+        expect(state.created).toEqual(["video"]);
+    });
 });
 
 describe("canvas clipboard keeps paste while focus sits on canvas controls", () => {

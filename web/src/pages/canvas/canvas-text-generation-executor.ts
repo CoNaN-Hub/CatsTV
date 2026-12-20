@@ -5,6 +5,7 @@ import { getGenerationCount, resetGenerationTaskMetadata, runCanvasGenerationTas
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { projectCanvasGenerationSubmission } from "@/lib/canvas/canvas-generation-live-target";
 import { findAvailableGenerationGroupPosition, planTextGenerationTargets } from "@/lib/canvas/canvas-generation-layout";
+import { CANVAS_DOCUMENT_INSTRUCTION } from "@/lib/prompts";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 
@@ -101,6 +102,10 @@ export async function executeTextGeneration({
         setConnections(nextConnections);
     }
 
+    const hasCustomInstructions = generationConfig.systemPrompt || sourceNode?.metadata?.promptTemplateOperation || skillMetadata?.skillIds?.length;
+    const requestConfig = isDirectTextTarget && !hasCustomInstructions
+        ? { ...generationConfig, systemPrompt: CANVAS_DOCUMENT_INSTRUCTION }
+        : generationConfig;
     textTargetIds.forEach((targetNodeId) => startGenerationRequest(targetNodeId, nodeId, nodeId, controller));
     const answers = await Promise.all(
         textTargetIds.map((targetNodeId) =>
@@ -112,7 +117,7 @@ export async function executeTextGeneration({
                     clientOperationId: retryContext?.clientOperationId || (clientOperationId ? `${clientOperationId}:${targetNodeId}` : undefined),
                     mode: "text",
                     prompt: effectivePrompt,
-                    config: generationConfig,
+                    config: requestConfig,
                     referenceImages: generationContext.referenceImages,
                     referenceVideos: generationContext.referenceVideos,
                     signal: controller.signal,

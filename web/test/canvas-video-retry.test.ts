@@ -52,7 +52,7 @@ test("accepted or completed original videos are recovered instead of resubmitted
 test("useCanvasGenerationRetry falls back to canvas video generation when stored task is not canvas_video, and surfaces error summary when prompt is missing", async () => {
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",
@@ -150,7 +150,7 @@ test("useCanvasGenerationRetry falls back to canvas video generation when stored
 test("edited prompt on a moderation-failed video skips stored task replay and unchanged moderation pops confirmation", async () => {
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",
@@ -320,7 +320,7 @@ test("edited prompt on a moderation-failed video skips stored task replay and un
 test("creative retry detects removed/reordered refs, ignores upstream text, catches stale mentions, and gates fixed-output batch roots", async () => {
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",
@@ -627,7 +627,7 @@ test("audio submittedReferences & retry baseline, charge warning preservation, a
 
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",
@@ -811,7 +811,7 @@ test("audio submittedReferences & retry baseline, charge warning preservation, a
 test("allowed canvas_image and allowed submission_unknown/submission_uncertain video submit fresh without retryOf or /retry", async () => {
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",
@@ -1014,7 +1014,7 @@ test("partitionRetryableBatchItems excludes confirm and pending-cancel items, an
     // Verify single-node canvas retry prompts confirmation with cancel-pending warning on requested & uncertain even when outcome=allowed.
     const readyChannel = {
         ...defaultConfig.channels[0]!,
-        id: "beeftv",
+        id: "catstv",
         pinned: true,
         baseUrl: "https://api.example.com",
         apiKey: "test-key",

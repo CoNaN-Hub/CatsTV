@@ -296,7 +296,7 @@ func TestConnectionHappyPathSavesBeforeAckAndHidesKey(t *testing.T) {
 	if strings.Contains(mustJSON(t, redacted), "ent-secret-key") {
 		t.Fatal("model config presentation leaked key")
 	}
-	channel := findChannel(effective.Config["channels"].([]any), "beeftv")
+	channel := findChannel(effective.Config["channels"].([]any), "catstv")
 	if channel["apiKey"] != "" {
 		t.Fatalf("managed key stored in model config: %#v", channel["apiKey"])
 	}
@@ -682,10 +682,10 @@ func TestSaveStateFailureIsDistinct(t *testing.T) {
 }
 
 func TestFrontendWriteCannotClobberManagedFields(t *testing.T) {
-	incoming := map[string]any{"channels": []any{map[string]any{"id": "beeftv", "apiKey": "from-ui", "deviceCode": "leak", "models": []any{}}}}
-	existing := map[string]any{"channels": []any{map[string]any{"id": "beeftv", "apiKey": "disk-secret", "models": []any{"gpt-image-2"}, "modelProfiles": []any{map[string]any{"model": "gpt-image-2", "capability": "image"}}}}}
+	incoming := map[string]any{"channels": []any{map[string]any{"id": "catstv", "apiKey": "from-ui", "deviceCode": "leak", "models": []any{}}}}
+	existing := map[string]any{"channels": []any{map[string]any{"id": "catstv", "apiKey": "disk-secret", "models": []any{"gpt-image-2"}, "modelProfiles": []any{map[string]any{"model": "gpt-image-2", "capability": "image"}}}}}
 	PreserveManagedChannel(incoming, existing, true)
-	channel := findChannel(incoming["channels"].([]any), "beeftv")
+	channel := findChannel(incoming["channels"].([]any), "catstv")
 	if channel["apiKey"] != "" || channel["deviceCode"] != nil {
 		t.Fatalf("managed fields leaked into write: %#v", channel)
 	}
@@ -696,15 +696,15 @@ func TestFrontendWriteCannotClobberManagedFields(t *testing.T) {
 
 func TestPreserveManagedChannelKeepsServerInventoryAndManualProviders(t *testing.T) {
 	incoming := map[string]any{"channels": []any{
-		map[string]any{"id": "beeftv", "enabled": false, "apiKey": "from-ui", "models": []any{"stale-a", "stale-b"}, "modelProfiles": []any{map[string]any{"model": "stale-a"}}},
+		map[string]any{"id": "catstv", "enabled": false, "apiKey": "from-ui", "models": []any{"stale-a", "stale-b"}, "modelProfiles": []any{map[string]any{"model": "stale-a"}}},
 		map[string]any{"id": "manual", "name": "工作室渠道", "apiKey": "keep-me", "models": []any{"local-image"}},
 	}}
 	existing := map[string]any{"channels": []any{
-		map[string]any{"id": "beeftv", "apiKey": "disk-secret", "baseUrl": "https://beeftv.app", "models": []any{"enterprise-image"}, "modelProfiles": []any{map[string]any{"model": "enterprise-image", "capability": "image", "protocol": "openai-image"}}},
+		map[string]any{"id": "catstv", "apiKey": "disk-secret", "baseUrl": "https://beeftv.app", "models": []any{"enterprise-image"}, "modelProfiles": []any{map[string]any{"model": "enterprise-image", "capability": "image", "protocol": "openai-image"}}},
 		map[string]any{"id": "manual", "name": "旧名称", "apiKey": "disk-manual", "models": []any{"old-image"}},
 	}}
 	PreserveManagedChannel(incoming, existing, true)
-	beef := findChannel(incoming["channels"].([]any), "beeftv")
+	beef := findChannel(incoming["channels"].([]any), "catstv")
 	manual := findChannel(incoming["channels"].([]any), "manual")
 	if catalogSize(beef["models"]) != 1 || beef["models"].([]any)[0] != "enterprise-image" {
 		t.Fatalf("stale nonempty inventory replaced catalog: %#v", beef["models"])
@@ -721,10 +721,10 @@ func TestPreserveManagedChannelKeepsServerInventoryAndManualProviders(t *testing
 }
 
 func TestPreserveManagedChannelClearsStaleInventoryAfterDisconnect(t *testing.T) {
-	incoming := map[string]any{"channels": []any{map[string]any{"id": "beeftv", "models": []any{"stale-a", "stale-b"}}}}
-	existing := map[string]any{"channels": []any{map[string]any{"id": "beeftv", "models": []any{}, "modelProfiles": []any{}}}}
+	incoming := map[string]any{"channels": []any{map[string]any{"id": "catstv", "models": []any{"stale-a", "stale-b"}}}}
+	existing := map[string]any{"channels": []any{map[string]any{"id": "catstv", "models": []any{}, "modelProfiles": []any{}}}}
 	PreserveManagedChannel(incoming, existing, false)
-	channel := findChannel(incoming["channels"].([]any), "beeftv")
+	channel := findChannel(incoming["channels"].([]any), "catstv")
 	if catalogSize(channel["models"]) != 0 {
 		t.Fatalf("disconnected catalog restored from stale frontend: %#v", channel["models"])
 	}

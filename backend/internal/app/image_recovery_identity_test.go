@@ -294,7 +294,7 @@ func TestAutomaticImageRecoveryStopsOnOriginalCredentialRejection(t *testing.T) 
 }
 
 func TestAutomaticImageRecoveryDirectChannelIdentity(t *testing.T) {
-	for _, id := range []string{"beeftv", "custom"} {
+	for _, id := range []string{"catstv", "custom"} {
 		for _, mode := range []string{"unchanged", "rotated", "disabled", "deleted"} {
 			t.Run(id+"/"+mode, func(t *testing.T) {
 				s, _, task, row, _ := imageSubmissionFixture(t, false)

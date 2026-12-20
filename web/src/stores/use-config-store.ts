@@ -609,7 +609,7 @@ function enrichCatsTVMediaChannel(channel: ModelChannel): ModelChannel {
         existing.delete(model);
     }
     for (const model of models.filter((model) => isVideoModelName(model) || Boolean(catsTVVideoContract(model)))) {
-        if (channel.id === "beeftv" || channel.credentialRef === MANAGED_CATSTV_CREDENTIAL_REF) continue;
+        if (channel.id === "catstv" || channel.credentialRef === MANAGED_CATSTV_CREDENTIAL_REF) continue;
         const current = existing.get(model);
         if (current?.videoCapabilitiesVersion?.trim() && current.capabilityConfig?.video) continue;
         // Repair known routes using the shared contract; preserve catalog and

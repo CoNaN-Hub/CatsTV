@@ -25,12 +25,12 @@ test("image transport does not depend on model names and server capabilities rep
         sourced.image!.references.maxImages = 7;
         sourced.image!.quality = { supported: true, values: ["ultra"], default: "ultra" };
         sourced.image!.fixedOutputs = 4;
-        const config = { channels: [{ id: "beeftv", baseUrl: "https://beeftv.app", models: [model], modelProfiles: [{ model, protocol: "openai-image", capabilityConfig: sourced, imageCapabilitiesVersion: "server-v2" }] }] } as AiConfig;
-        assert.deepEqual(modelCapabilityConfigFor(config, `beeftv::${model}`), sourced);
+        const config = { channels: [{ id: "catstv", baseUrl: "https://beeftv.app", models: [model], modelProfiles: [{ model, protocol: "openai-image", capabilityConfig: sourced, imageCapabilitiesVersion: "server-v2" }] }] } as AiConfig;
+        assert.deepEqual(modelCapabilityConfigFor(config, `catstv::${model}`), sourced);
     }
     const model = "dola-seedream-5-0-pro-260628";
-    const config = { channels: [{ id: "beeftv", baseUrl: "https://beeftv.app", models: [model], interfaceType: "openai-image" }] } as AiConfig;
-    assert.equal(modelCapabilityConfigFor(config, `beeftv::${model}`).image!.references.maxImageBytes, 30 * 1024 * 1024);
+    const config = { channels: [{ id: "catstv", baseUrl: "https://beeftv.app", models: [model], interfaceType: "openai-image" }] } as AiConfig;
+    assert.equal(modelCapabilityConfigFor(config, `catstv::${model}`).image!.references.maxImageBytes, 30 * 1024 * 1024);
 });
 
 test("backend-normalized Dreamina profile preserves editing, duration choices, and taskTypeConstraints", () => {
@@ -158,14 +158,14 @@ test("APIMart NewAPI channel exposes Seedance multimodal reference operations", 
 });
 
 test("CatsTV generic newapi Seedance accepts mixed image and video references when backend capability profile is present", () => {
-    const model = "beeftv::seedance-2.0-fast";
+    const model = "catstv::seedance-2.0-fast";
     const base = defaultModelCapabilityConfig("newapi", "seedance-2.0-fast");
     base.video!.operations = ["text_to_video", "image_to_video", "reference_to_video"];
     base.video!.references.maxVideos = 3;
     base.video!.references.maxAudios = 3;
     const config = {
         channels: [{
-            id: "beeftv",
+            id: "catstv",
             name: "CatsTV",
             baseUrl: "https://beeftv.app",
             apiKey: "test",

@@ -868,3 +868,16 @@
         grid-template-rows: minmax(0, 1fr);
     }
 }
+
+/* Native window controls stay above the modal portal. */
+.mw[data-mac-window="true"]:not([data-full="true"]) {
+    box-sizing: border-box;
+    padding-top: 44px;
+}
+.mw[data-mac-window="true"]:not([data-full="true"])::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 44px;
+    --wails-draggable: drag;
+}

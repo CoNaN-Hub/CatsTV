@@ -91,3 +91,5 @@ plugin-packages/*.catstv-plugin
 tools/depth-capture/**/__pycache__/
 *.py[cod]
 *.beeftv-plugin
+
+/web/public/previs-studio/

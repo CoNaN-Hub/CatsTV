@@ -2,20 +2,21 @@ import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useMemo } from "react";
 
-import { CanvasCreateMenu, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
+import { CanvasMenuRow, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { getNodeIcon } from "@/lib/canvas/node-registry";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { CanvasNodeType, type CanvasNodeData, type ConnectionHandle, type Position, type ViewportTransform } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId, type ConnectionHandle, type Position, type ViewportTransform } from "@/types/canvas";
 
 export type PendingConnectionCreate = {
     connection: ConnectionHandle;
     position: Position;
     quick?: boolean;
     batchSourceNodeIds?: string[];
+    anchorType?: CanvasNodeTypeId;
 };
 
 export function CanvasSelectionToolbar({ anchorRef, containerRef, count, children }: { anchorRef: RefObject<HTMLDivElement | null>; containerRef: RefObject<HTMLDivElement | null>; count: number; children: ReactNode }) {
@@ -163,6 +164,7 @@ export type ConnectionCreateNodeType =
     | CanvasNodeType.Text
     | CanvasNodeType.Script
     | CanvasNodeType.BatchTable
+    | CanvasNodeType.Previs
     | CanvasNodeType.Video
     | CanvasNodeType.Audio
     | CanvasNodeType.Drawing
@@ -193,31 +195,32 @@ export function buildConnectionCreateMenuSpec(
         command("audio", "音频", CanvasNodeType.Audio, getDisabledReason(CanvasNodeType.Audio)),
     ];
     if (pending.connection.handleType === "target") {
-        return { title: "添加上游输入", commands: baseCommands };
+        const commands = pending.anchorType === CanvasNodeType.Previs ? baseCommands.filter(item => !item.disabledReason) : baseCommands;
+        return { title: "添加上游输入", commands };
+    }
+    // A previs consumes a script and scene references. Its exported clips and
+    // frames, not the editor node itself, can be used as media references.
+    if (pending.anchorType && pending.anchorType !== CanvasNodeType.Previs && !getDisabledReason(CanvasNodeType.Previs)) {
+        baseCommands.push(command("previs", "AI 白模预演", CanvasNodeType.Previs));
     }
     const isBatch = Boolean(pending.batchSourceNodeIds && pending.batchSourceNodeIds.length > 1);
     return {
         title: isBatch ? "引用所选节点生成" : "引用该节点生成",
-        commands: [
-            ...baseCommands,
-            command("director", "导演台", CanvasNodeType.Config, "暂不可用"),
-            command("script", "脚本", CanvasNodeType.Script, "暂不可用"),
-        ],
+        commands: baseCommands,
     };
 }
 
 export function CanvasConnectionCreateMenu({ pending, viewport, viewportSize, containerRef, canCreateDrawing: _canCreateDrawing, getDisabledReason, onCreate, onClose }: { pending: PendingConnectionCreate; viewport: ViewportTransform; viewportSize: { width: number; height: number }; containerRef: RefObject<HTMLDivElement | null>; canCreateDrawing?: boolean; getDisabledReason: (type: ConnectionCreateNodeType) => string; onCreate: (type: ConnectionCreateNodeType) => void; onClose: () => void }) {
-    const theme = canvasThemes[useActiveTheme()];
     const menuRef = useRef<HTMLDivElement>(null);
     const { bringToFront, zIndex } = useCanvasOverlayLayer("connection-create-menu", "var(--z-modal-overlay)");
-    const menuWidth = Math.min(216, viewportSize.width - 24);
-    const menuHeight = pending.connection.handleType === "target" ? 248 : 350;
-    const gap = 12;
-    const initialPosition = getConnectionMenuPosition(pending.position, viewport, viewportSize, menuWidth, menuHeight, gap);
+    const menuWidth = Math.min(234, viewportSize.width - 24);
     const { title, commands } = useMemo(
         () => buildConnectionCreateMenuSpec(pending, getDisabledReason, onCreate, onClose),
         [getDisabledReason, onClose, onCreate, pending],
     );
+    const menuHeight = 32 + 38 * commands.length;
+    const gap = 12;
+    const initialPosition = getConnectionMenuPosition(pending.position, viewport, viewportSize, menuWidth, menuHeight, gap);
 
     useLayoutEffect(() => {
         bringToFront();
@@ -244,18 +247,21 @@ export function CanvasConnectionCreateMenu({ pending, viewport, viewportSize, co
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: aceternityMotion.duration.instant, ease: aceternityMotion.easing.enter }}
-            className="thin-scrollbar absolute origin-top-left overflow-x-hidden overflow-y-auto rounded-[var(--r-2xl)] border p-2"
+            className="canvas-create-menu-surface absolute origin-top-left"
             data-canvas-no-zoom
             data-connection-create-menu
             aria-label={title}
             onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
-            style={{ width: menuWidth, maxHeight: Math.max(120, viewportSize.height - 84), left: initialPosition.left, top: initialPosition.top, zIndex, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }}
+            style={{ width: menuWidth, maxHeight: Math.max(120, viewportSize.height - 84), left: initialPosition.left, top: initialPosition.top, zIndex }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDownCapture={bringToFront}
             onFocusCapture={bringToFront}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            <CanvasCreateMenu commands={commands} layout="list" title={title} showSectionTitles={false} showResources={false} />
+            <div className="canvas-quick-list">
+                <header>{title}</header>
+                {commands.map(command => <CanvasMenuRow key={command.id} {...command} />)}
+            </div>
         </motion.div>
     );
 }

@@ -46,6 +46,7 @@ export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Upscale]: { width: 420, height: 240, title: "AI超分" },
     [CanvasNodeType.BatchTable]: { width: 1280, height: 560, title: "批量创作表" },
     [CanvasNodeType.Director]: { width: 640, height: 640, title: "导演台" },
+    [CanvasNodeType.Previs]: { width: 440, height: 314, title: "AI 白模预演" },
 } satisfies Record<CanvasNodeType, { width: number; height: number; title: string }>;
 
 export const NODE_SPECS = {
@@ -144,6 +145,7 @@ export const NODE_SPECS = {
             },
         },
     },
+    [CanvasNodeType.Previs]: { ...NODE_DEFAULT_SIZE[CanvasNodeType.Previs], metadata: { status: "idle" } },
     [CanvasNodeType.Director]: {
         ...NODE_DEFAULT_SIZE[CanvasNodeType.Director],
         metadata: { status: "idle", workflowKind: "shot" },

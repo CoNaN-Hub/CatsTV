@@ -51,7 +51,7 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
             };
         }
     }
-    const modelOptions = [...options, ...nativeOptions];
+    const modelOptions = selected ? [...options, ...nativeOptions] : [...nativeOptions, ...options];
     function thinkingFor(value: string): string[] {
         const model = decodeChannelModel(value);
         if (model?.channelId !== "local-codex" || !codex.data?.connected) return [];
@@ -71,7 +71,12 @@ export function CanvasAssistantModelPicker({ busy, onManage }: { busy: boolean; 
         }
     }
     return <ChannelModelMenu variant="assistant" label="助手模型" value={selected} options={modelOptions} disabled={busy}
-        emptyChannels={emptyChannels} onManage={onManage} placeholder={modelOptions.length ? "选择助手模型" : "暂无可用模型"}
+        onOpenChange={open => {
+            if (!open) return;
+            for (const query of [codex, antigravity]) {
+                if (!query.isFetching && (query.isError || !query.data?.models?.length)) void query.refetch();
+            }
+        }} emptyChannels={emptyChannels} onManage={onManage} placeholder={modelOptions.length ? "选择助手模型" : "暂无可用模型"}
         triggerDetail={selectedThinking ? effortLabel(selectedThinking) : undefined}
         footer={supportedThinking.length && active ? <AssistantEffortMenu levels={supportedThinking} value={selectedThinking}
             modelDefault={codex.data?.defaultReasoningEfforts?.[active.model]}

@@ -45,7 +45,7 @@ func TestWorkflowsSavedUnderTheFormerOfficialIDStayOfficial(t *testing.T) {
 			t.Fatalf("%s is not treated as the official channel", id)
 		}
 	}
-	for _, id := range []string{"", "beeftv", "beefapi", "channel-2", "@channel-2"} {
+	for _, id := range []string{"", "catstv", "beefapi", "channel-2", "@channel-2"} {
 		if IsOfficialWorkflowChannel(id) {
 			t.Fatalf("%q is treated as the official channel", id)
 		}
@@ -65,16 +65,16 @@ func TestSavedWorkflowNodesUnderTheFormerOfficialIDReadAsOfficial(t *testing.T) 
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.Nodes[0].Config["modelOption"]; got != "beeftv::vision-x" {
+	if got := d.Nodes[0].Config["modelOption"]; got != "catstv::vision-x" {
 		t.Fatalf("describe modelOption = %v", got)
 	}
-	if got := d.Nodes[1].Config["channelId"]; got != "beeftv" {
+	if got := d.Nodes[1].Config["channelId"]; got != "catstv" {
 		t.Fatalf("upscale channelId = %v", got)
 	}
 	if d.Nodes[2].Config["modelOption"] != "channel-2::vision-x" || d.Nodes[2].Config["channelId"] != "channel-2" {
 		t.Fatalf("user channel node changed: %#v", d.Nodes[2].Config)
 	}
-	if request, _ := UpscaleRequest(d.Nodes[1]); request.ChannelID != "beeftv" {
+	if request, _ := UpscaleRequest(d.Nodes[1]); request.ChannelID != "catstv" {
 		t.Fatalf("upscale request channel = %q", request.ChannelID)
 	}
 }

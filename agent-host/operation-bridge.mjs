@@ -80,7 +80,7 @@ async function readInference(body, onActivity) {
   return (buffer + decoder.decode()).trim() || result;
 }
 
-function requestOverSocketPath({ socketPath, url, method, headers, body, signal, onActivity }) {
+function requestLocalOperation({ socketPath, url, method, headers, body, signal, onActivity }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason || Object.assign(new Error('aborted'), { name: 'AbortError' }));
@@ -101,7 +101,7 @@ function requestOverSocketPath({ socketPath, url, method, headers, body, signal,
       fn(value);
     };
     const req = http.request({
-      socketPath,
+      ...(socketPath ? { socketPath } : { hostname: target.hostname, port: target.port }),
       path: `${target.pathname}${target.search}`,
       method,
       headers: { ...headers, Host: target.host },
@@ -158,9 +158,10 @@ export function createOperationBridge({
   }
 
   async function opsRequest(method, apiPath, body, signal, turnId, goalLease, onActivity) {
-    const timeoutMs = apiPath === '/assistant/runtime/local-inference' ? (goalLease && body?.provider === 'codex' ? 245000 : 155000)
-      : apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
-    const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+    // Local inference is bounded by the caller's cancellation and the workspace wait policy.
+    const inference = apiPath === '/assistant/runtime/local-inference';
+    const timeoutMs = apiPath === '/ops/skill.script.run' ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS : apiPath.startsWith('/ops/media.') ? 95000 : 30000;
+    const combinedSignal = inference ? signal : signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const headers = {
       'Content-Type': 'application/json',
       ...(onActivity ? { Accept: 'application/x-ndjson' } : {}),
@@ -171,8 +172,9 @@ export function createOperationBridge({
     };
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const url = `${opsUrl}${apiPath}`;
-    const response = resolvedOpsPipe
-      ? await requestOverSocketPath({ socketPath: resolvedOpsPipe, url, method, headers, body: payload, signal: combinedSignal, onActivity })
+    // Node fetch imposes an independent headers/body timeout even on a healthy silent CLI.
+    const response = resolvedOpsPipe || (inference && url.startsWith('http://'))
+      ? await requestLocalOperation({ socketPath: resolvedOpsPipe, url, method, headers, body: payload, signal: combinedSignal, onActivity })
       : await fetch(url, { method, headers, body: payload, signal: combinedSignal });
     const text = onActivity && response.headers?.get('content-type')?.startsWith('application/x-ndjson')
       ? await readInference(response.body, onActivity) : await response.text();
@@ -218,6 +220,14 @@ export function createOperationBridge({
       }),
       ...(descriptor.readOnly ? {} : { executionMode: 'sequential' }),
       execute: async (toolCallId, args, signal, api = {}) => {
+        // A storyboard can bind multiple shots to one video. Keep the same
+        // unique target order for the review, proposal and confirmation card.
+        if (descriptor.id === 'canvas.generation.propose') {
+          args = { ...args };
+          for (const key of ['nodeIds', 'productionNodeIds']) {
+            if (Array.isArray(args[key])) args[key] = [...new Set(args[key])];
+          }
+        }
         const assertCurrent = () => {
           assertToolGeneration(generation, descriptor, signal, turn);
           if (specialist && canvasMutation(descriptor)) {

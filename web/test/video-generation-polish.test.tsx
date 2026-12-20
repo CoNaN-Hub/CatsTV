@@ -36,11 +36,11 @@ const edgesTo = (targetId: string, sourceIds: string[]) =>
 
 function createFixtureConfigs() {
     const catstvChannel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         name: "CatsTV",
         scope: "system",
         pinned: true,
-        credentialRef: "beeftv",
+        credentialRef: "catstv",
         baseUrl: "https://beeftv.app/v1",
         models: ["minimax-h3-max", "wan3.0-video", "single-frame-video", "single-ref-image", "text-only-image", "multi-ref-image"],
     });
@@ -91,22 +91,22 @@ function createFixtureConfigs() {
     ]);
     return {
         h3Config: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::minimax-h3-max", videoModel: "beeftv::minimax-h3-max" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::minimax-h3-max", videoModel: "catstv::minimax-h3-max" },
         }).config,
         wanConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::wan3.0-video", videoModel: "catstv::wan3.0-video" },
         }).config,
         singleFrameConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::single-frame-video", videoModel: "beeftv::single-frame-video" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::single-frame-video", videoModel: "catstv::single-frame-video" },
         }).config,
         singleRefImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::single-ref-image", imageModel: "beeftv::single-ref-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::single-ref-image", imageModel: "catstv::single-ref-image" },
         }).config,
         textOnlyImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::text-only-image", imageModel: "beeftv::text-only-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::text-only-image", imageModel: "catstv::text-only-image" },
         }).config,
         multiRefImageConfig: normalizeConfigSnapshot({
-            config: { ...defaultConfig, channels: [catstvChannel], model: "beeftv::multi-ref-image", imageModel: "beeftv::multi-ref-image" },
+            config: { ...defaultConfig, channels: [catstvChannel], model: "catstv::multi-ref-image", imageModel: "catstv::multi-ref-image" },
         }).config,
     };
 }
@@ -129,7 +129,7 @@ describe("Video & Canvas generation polish regressions", () => {
                 position: { x: 0, y: 100 },
                 width: 100,
                 height: 100,
-                metadata: { model: "beeftv::minimax-h3-max" },
+                metadata: { model: "catstv::minimax-h3-max" },
             },
             {
                 referenceImages: twoImageNodes,
@@ -189,7 +189,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 0 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::single-frame-video", prompt: "测试镜头" },
+            metadata: { model: "catstv::single-frame-video", prompt: "测试镜头" },
         };
         const twoRefs = makeImageRefs(2);
         const incompatiblePanelHtml = renderToStaticMarkup(
@@ -217,7 +217,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::minimax-h3-max", prompt: "@[node:img-1] @[node:img-2] 推镜" },
+            metadata: { model: "catstv::minimax-h3-max", prompt: "@[node:img-1] @[node:img-2] 推镜" },
         };
         const h3GraphNodes = [h3VideoTarget, ...fiveImageNodes];
         const h3GraphEdges = edgesTo("vid-h3-subset", fiveImageNodes.map((n) => n.id));
@@ -257,7 +257,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::single-frame-video", prompt: "@[node:txt-1] 按分镜生成" },
+            metadata: { model: "catstv::single-frame-video", prompt: "@[node:txt-1] 按分镜生成" },
         };
         const videoTextNodes = [videoTextTarget, ...fiveImageNodes, textNode];
         const videoTextEdges = edgesTo("vid-text-only", [...fiveImageNodes.map((n) => n.id), "txt-1"]);
@@ -304,7 +304,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::single-ref-image", prompt: "@[node:img-1] 局部重绘" },
+            metadata: { model: "catstv::single-ref-image", prompt: "@[node:img-1] 局部重绘" },
         };
         const imageSubsetNodes = [imageSubsetTarget, ...fiveImageNodes];
         const imageSubsetEdges = edgesTo("img-target-subset", fiveImageNodes.map((n) => n.id));
@@ -344,7 +344,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::text-only-image", prompt: "@[node:txt-nested-img] 生成概念图" },
+            metadata: { model: "catstv::text-only-image", prompt: "@[node:txt-nested-img] 生成概念图" },
         };
         const imageNestedNodes = [imageNestedTarget, fiveImageNodes[0]!, nestedMediaTextNode];
         const imageNestedEdges = edgesTo("img-nested-target", ["img-1", "txt-nested-img"]);
@@ -381,7 +381,7 @@ describe("Video & Canvas generation polish regressions", () => {
                         position: { x: 0, y: 0 },
                         width: 320,
                         height: 180,
-                        metadata: { model: "beeftv::single-frame-video", prompt: "重新生成新镜头", content: "https://example.com/old.mp4" },
+                        metadata: { model: "catstv::single-frame-video", prompt: "重新生成新镜头", content: "https://example.com/old.mp4" },
                     }}
                     config={singleFrameConfig}
                     projectId="proj-1"
@@ -422,7 +422,7 @@ describe("Video & Canvas generation polish regressions", () => {
                             position: { x: 0, y: 0 },
                             width: 320,
                             height: 180,
-                            metadata: { model: "beeftv::single-frame-video", prompt: "@[asset:asset-1] @[asset:asset-2] 双图运动" },
+                            metadata: { model: "catstv::single-frame-video", prompt: "@[asset:asset-1] @[asset:asset-2] 双图运动" },
                         }}
                         config={singleFrameConfig}
                         projectId="proj-1"
@@ -469,7 +469,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 320, y: 0 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::minimax-h3-max", prompt: "按线稿运动" },
+            metadata: { model: "catstv::minimax-h3-max", prompt: "按线稿运动" },
         };
         const convNodes = [videoTarget, imgSrc, pendingConversion];
         const convEdges = [
@@ -514,7 +514,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::multi-ref-image", prompt: "| IMAGE 1 | @镜头2 |\n合成海报" },
+            metadata: { model: "catstv::multi-ref-image", prompt: "| IMAGE 1 | @镜头2 |\n合成海报" },
         };
         const badTableNodes = [badTableTarget, ...twoImgs];
         const badTableEdges = edgesTo("img-bad-table", ["img-1", "img-2"]);
@@ -565,7 +565,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::minimax-h3-max", prompt: "| IMAGE 1 | @镜头2 |\n推镜" },
+            metadata: { model: "catstv::minimax-h3-max", prompt: "| IMAGE 1 | @镜头2 |\n推镜" },
         };
         const videoBadTableHtml = renderToStaticMarkup(
             <QueryClientProvider client={new QueryClient()}>
@@ -602,7 +602,7 @@ describe("Video & Canvas generation polish regressions", () => {
             position: { x: 0, y: 120 },
             width: 320,
             height: 180,
-            metadata: { model: "beeftv::wan3.0-video", prompt: "@[node:img-2] 主角出场\n| IMAGE 1 | @镜头1 |" },
+            metadata: { model: "catstv::wan3.0-video", prompt: "@[node:img-2] 主角出场\n| IMAGE 1 | @镜头1 |" },
         };
         const omniNodes = [omniShelfTarget, ...threeImgs];
         const omniEdges = edgesTo("vid-omni-table", ["img-1", "img-2", "img-3"]);
@@ -635,7 +635,7 @@ describe("Video & Canvas generation polish regressions", () => {
         const pickerWarningHtml = renderToStaticMarkup(
             <ModelPicker
                 config={singleFrameConfig}
-                value="beeftv::single-frame-video"
+                value="catstv::single-frame-video"
                 capability="video"
                 requirements={{ capability: "video", input: { textCount: 1, imageCount: 2, videoCount: 0, audioCount: 0, characterCount: 0 } }}
                 onChange={() => {}}

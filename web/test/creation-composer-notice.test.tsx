@@ -7,15 +7,15 @@ import { createModelChannel, defaultConfig } from "../src/stores/use-config-stor
 
 const model = "seedance-2.0";
 const capabilityConfig = defaultModelCapabilityConfig("newapi", model);
-const channel = createModelChannel({ id: "beeftv", name: "CatsTV", scope: "user", interfaceType: "newapi", baseUrl: "https://beeftv.app", models: [model] });
+const channel = createModelChannel({ id: "catstv", name: "CatsTV", scope: "user", interfaceType: "newapi", baseUrl: "https://beeftv.app", models: [model] });
 channel.modelProfiles = [{ model, displayName: model, capability: "video", protocol: "newapi", capabilityConfig, videoCapabilitiesVersion: "fixture-v1" }];
-const config = { ...defaultConfig, channels: [channel], model: `beeftv::${model}`, videoModel: `beeftv::${model}` };
-const videoProfile = modelCapabilityConfigFor(config, `beeftv::${model}`).video!;
+const config = { ...defaultConfig, channels: [channel], model: `catstv::${model}`, videoModel: `catstv::${model}` };
+const videoProfile = modelCapabilityConfigFor(config, `catstv::${model}`).video!;
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function render(notice?: string, currentConfig = config) {
-    const currentCapabilities = modelCapabilityConfigFor(currentConfig, `beeftv::${model}`);
+    const currentCapabilities = modelCapabilityConfigFor(currentConfig, `catstv::${model}`);
     return renderToStaticMarkup(
         <QueryClientProvider client={queryClient}>
         <CreationComposer
@@ -37,7 +37,7 @@ function render(notice?: string, currentConfig = config) {
             onReplaceReferenceFiles={() => {}}
             onOpenLibrary={() => {}}
             onModeChange={() => {}}
-            model={`beeftv::${model}`}
+            model={`catstv::${model}`}
             modelRequirements={{}}
             videoProfile={currentCapabilities.video!}
             imageProfile={currentCapabilities.image!}

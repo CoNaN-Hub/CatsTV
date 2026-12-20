@@ -728,14 +728,14 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, g
 	var rawVideoProfile, videoProfile *modelcatalog.VideoCapabilityConfig
 	declared := false
 	chID, modelID := modelcatalog.SplitModelKey(modelKey)
-	managedCatsTV := strings.EqualFold(strings.TrimSpace(chID), "beeftv")
+	managedCatsTV := strings.EqualFold(strings.TrimSpace(chID), "catstv")
 	if reader, ok := domain.(ModelCatalogReader); ok && reader != nil {
 		if catalog, err := reader.AgentModelCatalog(); err == nil && catalog != nil {
 			if foundChID, foundModel, found := findEstimateModel(catalog, modelKey); found {
 				if foundModel.ManagedCatsTV != nil {
 					managedCatsTV = *foundModel.ManagedCatsTV
 				} else {
-					managedCatsTV = strings.EqualFold(strings.TrimSpace(foundChID), "beeftv")
+					managedCatsTV = strings.EqualFold(strings.TrimSpace(foundChID), "catstv")
 				}
 				if capCfg := estimateCapability(foundModel.CapabilityConfig); capCfg != nil && capCfg.Video != nil {
 					rawVideoProfile = capCfg.Video

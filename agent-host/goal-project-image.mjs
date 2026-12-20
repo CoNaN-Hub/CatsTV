@@ -41,12 +41,18 @@ export async function runGoalProjectImage(job, { models, author, reviewer, signa
   }
   if (!admission) throw fail('等待模拟图片提交超时，请检查原卡上的任务。');
   if (!job.checkpoint?.imageAdmission) await save({ imagePrompt: prompt, imageAdmission: admission });
-  while (Date.now() < deadline) {
+  // Once admitted, observe the same receipt. The lease signal owns cancellation.
+  let unavailableSince;
+  while (true) {
     let image;
     try {
+      signal.throwIfAborted();
       image = await imageRuntime('observe', lease, signal);
+      unavailableSince = undefined;
     } catch (error) {
       if (error.reason === 'goal_lease_lost' || signal.aborted) throw error;
+      unavailableSince ??= Date.now();
+      if (Date.now() - unavailableSince > 180_000) throw fail('暂时无法查询已提交的图片，请检查原卡上的任务。');
       if (error.reason && !error.reason.startsWith('http_5')) throw fail('无法读取原卡上的实际图片进行审稿。');
       await delay(750, undefined, { signal });
       continue;
@@ -68,5 +74,4 @@ export async function runGoalProjectImage(job, { models, author, reviewer, signa
     }
     await delay(600, undefined, { signal });
   }
-  throw fail('等待模拟图片保存超时，可在原卡查看本次任务。');
 }

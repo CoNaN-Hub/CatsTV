@@ -1,14 +1,14 @@
 import { PRODUCT_NAME } from "@/lib/product-brand";
 import { createClientId } from "@/lib/client-id";
 import { Button, Dropdown } from "antd";
-import { ChevronDown, History, ExternalLink, LibraryBig, MessageSquarePlus, ListChecks, Settings2, Trash2, X } from "lucide-react";
+import { ChevronDown, History, ExternalLink, LibraryBig, MessageSquarePlus, ListChecks, ScanEye, Settings2, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
 import { canvasResourceMentionToken, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantAttachment, AssistantGenerationProposal, AssistantGoalProject, AssistantSkillSelection, AssistantPlan } from "@/services/api/agent-assistant";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import { SkillPackageEditor } from "@/pages/skills/skill-package-editor";
@@ -64,6 +64,11 @@ type Props = {
     onClose?: () => void;
     readOnly: boolean;
     selectedNodeIds: string[];
+    previsRequest?: import("@/components/canvas/previs/agent").Request;
+    previsActive?: boolean;
+    previsProgress?: string;
+    openPrevisNode?: (id: string) => void;
+    directorReview?: { title: string; open: (text: string) => boolean };
     references: CanvasResourceReference[];
     onLocateNodes: LocateAssistantNodes;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
@@ -74,6 +79,7 @@ type Props = {
     proposalFeedback?: Record<string, string>;
     runningProposalIds?: ReadonlySet<string>;
     nodes?: CanvasNodeData[];
+    connections?: CanvasConnection[];
     focusInputRequest?: number;
     taskDiscussion?: GoalTaskLocation;
     onGoalTaskLocated?: (location: GoalTaskLocation) => void;
@@ -263,6 +269,25 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     }, [assistant.streaming, assistant.streamed]);
 
     const turnCount = assistant.turns.length;
+    const toolTurns = useMemo(() => {
+        if (!props.openPrevisNode) return [];
+        const session = assistant.sessionId ?? "";
+        return (props.nodes ?? []).flatMap(n => n.type !== "previs" ? [] :
+            (n.metadata?.previs?.conversation ?? []).flatMap(({tool, reply}) =>
+                tool && tool.canvas === assistant.canvasId && tool.node === n.id && tool.session === session
+                    ? [{ ...tool, reply }] : [])).sort((a, b) => a.time - b.time);
+    }, [props.nodes, props.openPrevisNode, assistant.canvasId, assistant.sessionId]);
+    const pending = props.previsRequest;
+    const showPending = pending && pending.canvas === assistant.canvasId && pending.session === (assistant.sessionId ?? "")
+        && !toolTurns.some(t => t.id === pending.id);
+    const renderTools = (after: string) => toolTurns.filter(t => t.after === after).map(t => (
+        <Fragment key={t.id}>
+            <CanvasAssistantUserMessage text={t.text} nodes={props.nodes} />
+            <CanvasAssistantReply agentLabel="白模预演" text={t.reply} />
+            {!props.previsActive && t === toolTurns.at(-1) && <button type="button" className="canvas-assistant-meta self-start hover:underline"
+                onClick={() => props.openPrevisNode?.(t.node)}>继续白模预演 ↗</button>}
+        </Fragment>
+    ));
     const sessionGoals = useMemo(() => props.goalProjects?.filter(goal => goal.canvasId === assistant.canvasId && goal.sessionId === assistant.sessionId),
         [assistant.canvasId, assistant.sessionId, props.goalProjects]);
     const summaryTurnIds = useMemo(() => new Set(sessionGoals?.map(goal => goal.summaryTurnId)), [sessionGoals]);
@@ -292,7 +317,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
             }
         }
         if (followLatestRef.current) log.scrollTop = log.scrollHeight;
-    }, [activePluginPanel, assistant.activeTurnId, assistant.turns, assistant.sessionId, assistant.streamed, assistant.reasoning, assistant.goalTeam, assistant.pendingUserText,
+    }, [toolTurns, pending, props.previsProgress, activePluginPanel, assistant.activeTurnId, assistant.turns, assistant.sessionId, assistant.streamed, assistant.reasoning, assistant.goalTeam, assistant.pendingUserText,
         assistant.lifecycleNotice, props.onGoalTaskLocated, props.proposalFeedback, props.taskDiscussion]);
 
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
@@ -341,7 +366,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
     };
     const liveReply = superLive ? assistantPublicDecision(assistant.streamed) ||
         (!assistant.goalTeam ? assistantPublicOpening(assistant.streamed) : "") : assistant.streamed;
-    const welcome = assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length;
+    const welcome = !showPending && !toolTurns.length && !props.previsActive && assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length;
     const attachedMedia = new Set(attachments.map(item => item.nodeId));
     const pickedIds = pickedNodeIds.filter(id => references.some(reference => reference.nodeId === id));
     const handoffNode = latest?.nodeHandoff && !latest.cancelled && !latest.error &&
@@ -379,6 +404,14 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         setPickedNodeIds(ids => [...new Set([...ids, id])]);
     };
     const singleNode = attachedIds.length === 1 ? props.nodes?.find(node => node.id === attachedIds[0]) : undefined;
+    // This explicit handoff carries only the instruction and the editor's camera views.
+    const review = props.directorReview && !props.chat && !props.chatStart && !composerDisabled && !capturing &&
+        !activeRun && !assistant.modelBusy && !assistant.sessionBusy && !assistant.supplementBusy && assistant.historyLoaded &&
+        assistant.permissionMode !== "read-only" && !props.runningProposalIds?.size && !props.continuation?.pending &&
+        !handoffNode && !revisionTarget && !goalAdjustment && !selectedSkills.length && !attachments.length && !uploads.length &&
+        !pickedIds.length && !resultNodeIds.length && !skillsOpen && !referencePickerOpen && !skillPackageId && !skillInstallOpen &&
+        !/@\[(?:asset|node|skill|legacy-slot):/.test(draft) && (!draft.includes("@") || !references.some(ref => draft.includes(canvasResourceMentionToken(ref))))
+        ? props.directorReview : undefined;
     const textNode = !revisionTarget && !goalAdjustment && !resultNodeIds.length &&
         (singleNode?.type === "text" || singleNode?.type === "markdown") ? singleNode : undefined;
     const textScopeKey = textNode && JSON.stringify([assistant.canvasId, assistant.sessionId, textNode.id]);
@@ -460,7 +493,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
         window.addEventListener("pointercancel", done);
     }, [assistant]);
 
-    const sessionActionsDisabled = assistant.streaming || assistant.sessionBusy;
+    const sessionActionsDisabled = !!pending || assistant.streaming || assistant.sessionBusy;
     const sessionTitle = assistant.sessions.find(item => item.sessionId === assistant.sessionId)?.title;
     const showGoalResults = separateDispatch;
     const blockedSteps = showGoalResults ? assistant.plan?.items.filter(item => item.status === "blocked") : undefined;
@@ -539,12 +572,12 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     {sessionTitle && <span className="chat-session-title">{sessionTitle}</span>}
                 </>}
                 <div className="canvas-assistant-header-spacer" />
-                {props.onManageTasks && <button type="button" className="canvas-assistant-header-action dispatch-open"
+                {!props.previsActive && props.onManageTasks && <button type="button" className="canvas-assistant-header-action dispatch-open"
                     aria-label="任务与项目记忆" title="任务与项目记忆" disabled={capturing} onClick={props.onManageTasks}>
                     <ListChecks size={17}/>{props.goalProjects?.some(p => p.status === "running") && <i/>}
                 </button>}
                 {props.chat && !readOnly && <ChatHistory assistant={assistant} disabled={capturing || sessionActionsDisabled || Boolean(props.chatStart?.busy)}/>}
-                {props.chat ? !props.chatStart && <ChatCanvasMenu canvasId={assistant.canvasId} onOpen={props.onClose} readOnly={readOnly} disabled={capturing}/> :
+                {props.previsActive ? null : props.chat ? !props.chatStart && <ChatCanvasMenu canvasId={assistant.canvasId} onOpen={props.onClose} readOnly={readOnly} disabled={capturing}/> :
                 <button type="button" className="canvas-assistant-header-action" aria-label="关闭 Agent"
                     title={capturing ? "请先停止录屏或取消共享" : "关闭 Agent"} disabled={capturing}
                     onClick={props.onClose ?? (() => assistant.setOpen(false))}>
@@ -563,7 +596,12 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 <div className="canvas-assistant-notice" role="status">
                     <span>{notice.text}</span>
                     {notice.action === "model-settings" ? (
-                        <Button size="small" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
+                        <Button size="small" onClick={() => {
+                            if (assistant.status?.reason === "credential_missing") return onOpenModelSettings();
+                            const picker = panelRef.current?.querySelector<HTMLButtonElement>('.canvas-assistant-composer .channel-model-trigger[data-variant="assistant"]');
+                            if (picker && !picker.disabled) picker.click();
+                            else onOpenModelSettings();
+                        }}>{notice.actionLabel}</Button>
                     ) : notice.action === "retry" ? (
                         <Button size="small" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>{notice.actionLabel}</Button>
                     ) : null}
@@ -578,6 +616,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     setIdeaCaret(previous => ({ key: (previous?.key ?? 0) + 1, offset: next.length, draftId: draftIdentity }));
                 }}/> : <SuperAgentWelcome />)}
 
+                {renderTools("")}
                 {assistant.turns.map((turn) => (
                     <Fragment key={turn.turnId}>
                     <CanvasAssistantTurnView
@@ -621,13 +660,19 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                     />
                     {turn.nativeMedia && props.nodes && props.nativeGeneration && !turn.error && !turn.cancelled &&
                         !assistant.turnStatus[turn.turnId]?.undone &&
-                        <NativeChatDrafts canvasId={assistant.canvasId} turn={turn} nodes={props.nodes} generation={props.nativeGeneration} latest={turn.turnId === latest?.turnId}
+                        <NativeChatDrafts canvasId={assistant.canvasId} turn={turn} nodes={props.nodes} connections={props.connections}
+                            generation={props.nativeGeneration} latest={turn.turnId === latest?.turnId}
                             disabled={readOnly || activeRun || assistant.sessionBusy || !assistant.historyLoaded || !!assistant.historyError}
                             onLocate={onLocateNodes} />}
                     {props.chat && props.nodes && !assistant.turnStatus[turn.turnId]?.undone && <ChatMediaResults canvasId={assistant.canvasId} turn={turn} nodes={props.nodes}
                         onLocate={onLocateNodes} onPick={composerDisabled ? undefined : pickChatResult}/>}
+                    {renderTools(turn.turnId)}
                     </Fragment>
                 ))}
+                {showPending && <Fragment>
+                    <CanvasAssistantUserMessage text={pending.text} nodes={props.nodes} />
+                    <p role="status" className="canvas-assistant-meta">{props.previsProgress}</p>
+                </Fragment>}
 
                 {showGoalResults ? blockedSteps?.map(item => <div className="canvas-assistant-card" key={item.id}>
                     <strong>{item.title}</strong>{item.note ? <p>{item.note}</p> : null}
@@ -703,6 +748,20 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
             {props.chatStart?.controls}
             <CanvasAssistantComposer
                 key={draftIdentity}
+                directorControl={props.previsActive ? <div className="canvas-assistant-meta">正在操作右侧白模预演</div> : singleNode?.type === "previs" && props.openPrevisNode ? <div className="assistant-director-review">
+                    <button type="button" onClick={() => props.openPrevisNode?.(singleNode.id)}>
+                        <ScanEye size={15}/><span>白模预演</span>
+                        <span className="truncate">{singleNode.metadata?.previs?.conversation?.at(-1)?.reply || "说说想拍的场景"}</span>
+                    </button>
+                </div> : review && <div className="assistant-director-review">
+                    <button type="button" aria-label="让 Super Agent 看图调度"
+                        title={`打开「${review.title}」，按输入要求调度。留空时自动检查构图和站位。`}
+                        onClick={() => { if (review.open(draft)) setDraft(""); }}>
+                        <ScanEye size={15} aria-hidden/><span>看图调度</span>
+                        <span className="truncate">{review.title}</span>
+                    </button>
+                    <span>有动画时会发送多帧取景，最多 3 轮</span>
+                </div>}
                 onCaptureBusyChange={setCapturing}
                 welcome={welcome && !props.chat}
                 caretRequest={ideaCaret?.draftId === draftIdentity ? ideaCaret : undefined}
@@ -741,7 +800,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
                 canSupplement={assistant.canSupplement}
                 supplementBusy={assistant.supplementBusy}
                 hasAttachments={inputReady && !goalAdjustment && attachments.length > 0}
-                inputBusy={cannotAdjust || (!goalAdjustment && revisionSessionMismatch) || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || assistant.sessionBusy || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
+                inputBusy={!!pending || cannotAdjust || (!goalAdjustment && revisionSessionMismatch) || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || assistant.sessionBusy || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
                 onOpenSkills={() => { setSkillsOpen(value => !value); setReferencePickerOpen(false); void loadSkills(); }}
@@ -817,7 +876,7 @@ function AssistantConversation(props: Props & { onPendingFiles: (pending: boolea
 
     if (props.chat) return <div className="workspace-chat" data-welcome={welcome || undefined} hidden={props.hidden}>{content}</div>;
     return (
-        <aside ref={sidebarRef} hidden={props.hidden} className="canvas-assistant-sidebar" data-assistant-overlay={!dockable || undefined} aria-label={`${PRODUCT_NAME} Agent`} style={{ width: assistant.width }}>
+        <aside ref={sidebarRef} hidden={props.hidden} className="canvas-assistant-sidebar" data-assistant-overlay={!dockable || undefined} aria-label={`${PRODUCT_NAME} Agent`} style={{ width: props.previsActive ? `min(${assistant.width}px, 42%)` : assistant.width }}>
             {dockable ? <button
                 type="button"
                 className="canvas-assistant-resize"

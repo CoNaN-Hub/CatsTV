@@ -2,12 +2,24 @@ import { describe, expect, test } from "bun:test";
 
 import { DIRECTOR_PROCEDURAL_ACTOR_BONES, DIRECTOR_PROCEDURAL_ACTOR_SKELETON_EDGES, resolveDirectorProceduralActorPose } from "../src/lib/canvas/director/director-procedural-pose";
 import { resolveDirectorActorShape } from "../src/lib/canvas/director/director-actor-presets";
+import { sampleDirectorPerformance } from "../src/lib/canvas/director/director-performance";
 
 function distance(left: [number, number, number], right: [number, number, number]) {
     return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
 }
 
 describe("离线程序角色姿态", () => {
+    test("对话表演同步驱动几何演员，停用后可恢复托腮姿势", () => {
+        const shape = resolveDirectorActorShape("geometric");
+        const sample = sampleDirectorPerformance({ id: "actor", performance: { beats: [
+            { time: 0, action: "gesture", expression: "smile", intensity: 1 },
+        ] } }, 0.5);
+        const speaking = resolveDirectorProceduralActorPose("think", {}, shape, 0.5, [], sample);
+        const original = resolveDirectorProceduralActorPose("think", {}, shape, 0.5);
+        expect(speaking.joints.leftHand[1] - original.joints.leftHand[1]).toBeGreaterThan(0.2);
+        expect(original.joints.rightHand[1] - speaking.joints.rightHand[1]).toBeGreaterThan(0.15);
+    });
+
     test("程序化人偶关键帧覆盖求解姿势与手动值，局部读数和网格使用同一旋转", () => {
         const keyed: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
         const frame = resolveDirectorProceduralActorPose("phone", { rightHand: [0, 0, 0, 1] }, undefined, 0.5, [{ bone: "rightHand", keyframes: [{ id: "hand-key", time: 0.5, rotation: keyed }] }]);

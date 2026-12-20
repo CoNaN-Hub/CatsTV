@@ -9,6 +9,11 @@ import type { PluginState } from "@/services/api/plugins";
 export const PLUGIN_STORE_KEY = "infinite-canvas:plugin-store";
 
 export const LEGACY_PLUGIN_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
+    // Match upstream npm identities with the local registry before activating cached clients.
+    "beeftv-plugin-infistar": "catstv-plugin-infistar",
+    "beeftv-plugin-market": "catstv-plugin-market",
+    "beeftv-plugin-ll2": "catstv-plugin-ll2",
+    "beeftv-plugin-ysdui": "catstv-plugin-ysdui",
     "eagle-asset-connector": "catstv-plugin-eagle-asset-connector",
     "prompt-optimizer": "catstv-plugin-prompt-optimizer",
     "ai-art-critique": "catstv-plugin-ai-art-critique",
@@ -57,7 +62,7 @@ function now() {
 }
 
 function sameManifestRevision(a: PluginManifest | PluginManifestV2, b: PluginManifest | PluginManifestV2) {
-    return a.version === b.version && a.revision === b.revision && a.trusted === b.trusted;
+    return a.apiVersion === b.apiVersion && a.version === b.version && a.revision === b.revision && a.trusted === b.trusted;
 }
 
 function hasNonEmptyConfigValue(value: unknown): value is string | number | boolean {

@@ -214,21 +214,28 @@ export function useCanvasRenderModel({
     const retainedNodeIdsRef = useRef<Set<string>>(new Set());
     const domNodeIdsRef = useRef<Set<string>>(new Set());
     const visibleNodesRef = useRef<CanvasNodeData[]>([]);
-    const lodNodesRef = useRef<CanvasNodeData[]>(EMPTY_LOD_NODES);
+
     const lodActiveRef = useRef(false);
     const lodScaleRef = useRef<number | null>(null);
     const typicalExtentRef = useRef(0);
-    const { visibleNodes, lodNodes, lodActive, lodEnterScale } = useMemo(() => {
+    const largeDrag = (dragPreview?.nodeIds.size ?? 0) > CANVAS_GESTURE_RETAIN_LIMIT;
+    const { visibleNodes, lodActive, lodEnterScale } = useMemo(() => {
         const frames: CanvasNodeData[] = [];
         const regular: CanvasNodeData[] = [];
         const renderedNodeIds = renderedNodeIdsRef.current;
         // Spatial bounds may cull offscreen nodes; a count budget must not
         // discard visible media or displace it when selection is retained.
-        const forcedNodeIds = new Set([...selectedNodeIds, ...lodPinnedNodeIds, ...(dragPreview?.nodeIds || [])]);
+        // A selection is document state, not a request to mount every card.
+        // Keep individual controls live. Large group drags use the overview
+        // layer for cards that move into view from outside the DOM window.
+        const forcedNodeIds = new Set(lodPinnedNodeIds);
+        if (selectedNodeIds.size === 1) selectedNodeIds.forEach(id => forcedNodeIds.add(id));
+        if (!largeDrag) dragPreview?.nodeIds.forEach(id => forcedNodeIds.add(id));
         const candidates = nodeSpatialIndex
             .query(renderBounds.retain)
             .map((nodeId) => nodeById.get(nodeId))
             .filter((node): node is CanvasNodeData => Boolean(node));
+        const indexedCount = candidates.length;
         const candidateIds = new Set(candidates.map((node) => node.id));
         for (const nodeId of forcedNodeIds) {
             if (candidateIds.has(nodeId)) continue;
@@ -250,7 +257,7 @@ export function useCanvasRenderModel({
         // and gesture-retained cards. Reordering a mounted DOM card on hover or
         // selection calls insertBefore() under the pointer, which triggers a
         // mouseleave/mouseenter feedback loop (100%+ CPU) and reloads <video>.
-        candidates.sort((left, right) => (nodeIndexById.get(left.id) ?? 0) - (nodeIndexById.get(right.id) ?? 0));
+        if (candidates.length > indexedCount) candidates.sort((left, right) => (nodeIndexById.get(left.id) ?? 0) - (nodeIndexById.get(right.id) ?? 0));
         candidates.forEach((node) => {
             if (renderHiddenNodeIds.has(node.id)) return;
             const retained = forcedNodeIds.has(node.id) || renderedNodeIds.has(node.id) || gestureRetainedIds.has(node.id);
@@ -278,11 +285,7 @@ export function useCanvasRenderModel({
         lodActiveRef.current = nextLodActive;
         lodScaleRef.current = viewport.k;
         let domRegular = regular;
-        let nextLod = EMPTY_LOD_NODES;
         if (nextLodActive) {
-            // The overview canvas culls each frame against the live camera, so
-            // it receives every displayable node instead of a stale window.
-            nextLod = nodes.filter((node) => !isFrameNode(node) && !renderHiddenNodeIds.has(node.id));
             const dragging = Boolean(dragPreview?.nodeIds.size);
             // Cards already mounted when the gesture began stay in the DOM tree
             // and are hidden via CSS display:none while the overview canvas is
@@ -299,11 +302,18 @@ export function useCanvasRenderModel({
         const previous = visibleNodesRef.current;
         const nextVisible = previous.length === next.length && next.every((node, index) => node === previous[index]) ? previous : next;
         visibleNodesRef.current = nextVisible;
-        const previousLod = lodNodesRef.current;
-        const stableLod = previousLod.length === nextLod.length && nextLod.every((node, index) => node === previousLod[index]) ? previousLod : nextLod;
-        lodNodesRef.current = stableLod;
-        return { visibleNodes: nextVisible, lodNodes: stableLod, lodActive: nextLodActive, lodEnterScale };
-    }, [dragPreview, lodPinnedNodeIds, nodeById, nodeIndexById, nodeSpatialIndex, nodes, renderBounds, renderHiddenNodeIds, selectedNodeIds, viewport.k, viewportInteracting]);
+        return { visibleNodes: nextVisible, lodActive: nextLodActive, lodEnterScale };
+    }, [dragPreview, largeDrag, lodPinnedNodeIds, nodeById, nodeIndexById, nodeSpatialIndex, renderBounds, renderHiddenNodeIds, selectedNodeIds, viewport.k, viewportInteracting]);
+    // Hover, selection and camera changes do not change the overview source.
+    const overviewNodes = useMemo(() => lodActive
+        ? nodes.filter(node => !isFrameNode(node) && !renderHiddenNodeIds.has(node.id))
+        : EMPTY_LOD_NODES, [lodActive, nodes, renderHiddenNodeIds]);
+    const lodNodes = useMemo(() => {
+        if (lodActive || !largeDrag || !dragPreview) return overviewNodes;
+        const mounted = new Set(visibleNodes.map(node => node.id));
+        return nodes.filter(node => dragPreview.nodeIds.has(node.id) && !mounted.has(node.id) &&
+            !isFrameNode(node) && !renderHiddenNodeIds.has(node.id));
+    }, [dragPreview, largeDrag, lodActive, nodes, overviewNodes, renderHiddenNodeIds, visibleNodes]);
     useEffect(() => {
         domNodeIdsRef.current = new Set(visibleNodes.map((node) => node.id));
         // Enter/retain hysteresis tracks what is displayed in the camera window.
@@ -492,7 +502,7 @@ export function useCanvasRenderModel({
     const skillMentionReferences = useMemo(() => buildSkillMentionReferences(addedSkills), [addedSkills]);
     const mentionReferencesRef = useRef(new Map<string, CanvasResourceReference[]>());
     const mentionReferencesByNodeId = useMemo(() => {
-        const map = buildCanvasNodeMentionReferenceMap(semanticNodes, connections, visibleNodes);
+        const map = visibleNodes.length ? buildCanvasNodeMentionReferenceMap(semanticNodes, connections, visibleNodes) : new Map<string, CanvasResourceReference[]>();
         map.forEach((references, nodeId) => map.set(nodeId, reuseCanvasResourceReferences(mentionReferencesRef.current.get(nodeId), skillMentionReferences.length ? [...references, ...skillMentionReferences] : references)));
         return mentionReferencesRef.current = map;
     }, [connections, semanticNodes, skillMentionReferences, visibleNodes]);

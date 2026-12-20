@@ -184,3 +184,16 @@ func TestLocalMediaKeysSharedCrossLanguageContract(t *testing.T) {
 		})
 	}
 }
+
+func TestHomeCoverHint(t *testing.T) {
+	payload, err := parseCanvasSummaryPayload(`{"nodes":[{"metadata":{"storyboard":{"rows":[{"imageNodeId":"shot-a"},{"imageNodeId":"shot-b"}]}}},{"metadata":{"previs":{"active":"new","revisions":[{"id":"old","cover":{"storageKey":"image:old"}},{"id":"new","cover":{"storageKey":"image:new"}}]}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hint := homeCoverHint(payload.nodes); hint == nil || hint.PrevisKey != "image:new" {
+		t.Fatalf("active revision: %#v", hint)
+	}
+	if hint := homeCoverHint(payload.nodes[:1]); hint == nil || len(hint.ShotIDs) != 2 || hint.ShotIDs[1] != "shot-b" {
+		t.Fatalf("shot order: %#v", hint)
+	}
+}

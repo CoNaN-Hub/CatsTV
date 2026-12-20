@@ -7,10 +7,10 @@ export const NODE_VERSION = '24.22.1';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = { 'darwin/arm64': ['darwin', 'arm64'], 'darwin/amd64': ['darwin', 'x64'], 'windows/amd64': ['win32', 'x64'], 'linux/amd64': ['linux', 'x64'] };
 const runtimeModules = ['session-identity.mjs', 'canvas-turn.mjs', 'request-budget.mjs', 'durable-request-budget.mjs',
-  'goal-acceptance.mjs', 'goal-brief.mjs', 'goal-contract.mjs', 'goal-dialogue.mjs', 'goal-joint-review.mjs', 'goal-lessons.mjs',
+  'goal-acceptance.mjs', 'goal-brief.mjs', 'goal-contract.mjs', 'goal-dialogue.mjs', 'goal-joint-review.mjs', 'goal-review-policy.mjs', 'goal-lessons.mjs',
   'goal-outcomes.mjs', 'goal-planning.mjs', 'goal-save-approved.mjs', 'openai-route.mjs', 'project-memory-write.mjs', 'project-memory.mjs',
   'goal-team-tool.mjs', 'goal-specialist.mjs', 'goal-workers.mjs', 'goal-rule-checks.mjs', 'goal-delivery.mjs', 'goal-media.mjs',
-  'goal-extensions.mjs', 'goal-node-scope.mjs', 'goal-storyboard.mjs', 'goal-text-review.mjs', 'model-dispatch.mjs', 'gemini-overload.mjs', 'local-model.mjs', 'host-http.mjs',
+  'goal-extensions.mjs', 'goal-node-scope.mjs', 'goal-storyboard.mjs', 'storyboard-links.mjs', 'goal-text-review.mjs', 'model-dispatch.mjs', 'gemini-overload.mjs', 'local-model.mjs', 'host-http.mjs',
   'goal-project-tool.mjs', 'goal-project-worker.mjs', 'goal-project-image.mjs', 'goal-project-media.mjs',
   'goal-project-runtime.mjs', 'goal-project-summary.mjs', 'goal-draft-review.mjs', 'goal-media-evidence.mjs', 'vega-media-completion.mjs',
   'durable-session-owner.mjs', 'durable-session-repository.mjs', 'durable-turn-admission.mjs', 'durable-pointer-resolver.mjs', 'durable-detached-reconciler.mjs', 'durable-turn-projection.mjs', 'durable-extensions.mjs', 'durable-watch-observer.mjs', 'business-progress.mjs', 'durable-turn-budget.mjs', 'media-content.mjs', 'native-part-store.mjs', 'native-history.mjs', 'skill-resource.mjs', 'active-skills.mjs',

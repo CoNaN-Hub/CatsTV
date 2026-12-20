@@ -236,7 +236,7 @@ func TestVideoSubtitleEraseRoutesCapabilitiesContractAndModeGuard(t *testing.T) 
 		t.Fatalf("unexpected flat capability payload: %+v", capEnvelope.Data)
 	}
 
-	untrustedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"beeftv","eraseType":"subtitle","clientOperationId":"op-untrusted"}`)))
+	untrustedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"catstv","eraseType":"subtitle","clientOperationId":"op-untrusted"}`)))
 	untrustedReq.Header.Set("Content-Type", "application/json")
 	untrustedReq.Header.Set("X-Catstv-Client", "external-cli")
 	untrustedRec := httptest.NewRecorder()
@@ -245,7 +245,7 @@ func TestVideoSubtitleEraseRoutesCapabilitiesContractAndModeGuard(t *testing.T) 
 		t.Fatalf("expected external client header to fail with 403, got %d body=%s", untrustedRec.Code, untrustedRec.Body.String())
 	}
 
-	blockedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"beeftv","eraseType":"watermark","clientOperationId":"op-wm"}`)))
+	blockedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"catstv","eraseType":"watermark","clientOperationId":"op-wm"}`)))
 	blockedReq.Header.Set("Content-Type", "application/json")
 	blockedRec := httptest.NewRecorder()
 	router.ServeHTTP(blockedRec, blockedReq)
@@ -253,7 +253,7 @@ func TestVideoSubtitleEraseRoutesCapabilitiesContractAndModeGuard(t *testing.T) 
 		t.Fatalf("expected restricted watermark mode to fail with 400, got %d body=%s", blockedRec.Code, blockedRec.Body.String())
 	}
 
-	allowedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"beeftv","eraseType":"subtitle","subtitleModel":"standard","clientOperationId":"op-sub"}`)))
+	allowedReq := httptest.NewRequest(http.MethodPost, "/api/video-subtitle-erase/tasks", bytes.NewReader([]byte(`{"resourceId":"res-1","channelId":"catstv","eraseType":"subtitle","subtitleModel":"standard","clientOperationId":"op-sub"}`)))
 	allowedReq.Header.Set("Content-Type", "application/json")
 	allowedRec := httptest.NewRecorder()
 	router.ServeHTTP(allowedRec, allowedReq)

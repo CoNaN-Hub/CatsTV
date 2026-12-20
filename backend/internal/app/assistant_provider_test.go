@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"infinite-canvas/backend/internal/workspace"
 )
 
 func TestResolveAssistantProviderFromModelsOnlyLocalChannel(t *testing.T) {
@@ -163,17 +165,35 @@ func TestResolveAssistantProviderReasons(t *testing.T) {
 
 // 付费生成提议要把画布默认模型原样告诉用户：展示名去掉渠道前缀，modelKey 保留原值。
 func TestAssistantGenerationModelStripsChannelPrefix(t *testing.T) {
-	service := writeAssistantConfig(t, `{"schemaVersion":1,"revision":1,"config":{"imageModel":"beeftv::gpt-image-2","videoModel":"beeftv::wan3.0-video"}}`)
+	service := writeAssistantConfig(t, `{"schemaVersion":1,"revision":1,"config":{"imageModel":"catstv::gpt-image-2","videoModel":"catstv::wan3.0-video"}}`)
 
 	display, modelKey := service.AssistantGenerationModel("image")
-	if display != "gpt-image-2" || modelKey != "beeftv::gpt-image-2" {
+	if display != "gpt-image-2" || modelKey != "catstv::gpt-image-2" {
 		t.Fatalf("图片模型解析错误: display=%q modelKey=%q", display, modelKey)
 	}
 	display, modelKey = service.AssistantGenerationModel("video")
-	if display != "wan3.0-video" || modelKey != "beeftv::wan3.0-video" {
+	if display != "wan3.0-video" || modelKey != "catstv::wan3.0-video" {
 		t.Fatalf("视频模型解析错误: display=%q modelKey=%q", display, modelKey)
 	}
 	if display, _ := service.AssistantGenerationModel("audio"); display != "" {
 		t.Fatalf("只支持 image/video，得到 %q", display)
+	}
+}
+
+func TestDesktopAssistantWithoutAPIChannels(t *testing.T) {
+	dir := t.TempDir()
+	store, err := workspace.NewProviderConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, runtime := range []string{"codex", "antigravity"} {
+		key := "local-" + runtime + "::test-model"
+		if err := store.SaveLocalModelConfig([]byte(`{"assistantModel":"` + key + `","channels":[]}`)); err != nil {
+			t.Fatal(err)
+		}
+		provider, err := NewLocal(nil, dir).ResolveAssistantProvider()
+		if err != nil || provider.LocalRuntime != runtime || provider.ModelKey != key {
+			t.Fatalf("failed to resolve %s with empty API catalog: %v", key, err)
+		}
 	}
 }

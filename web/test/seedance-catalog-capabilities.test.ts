@@ -54,7 +54,7 @@ function legacyZeroVideo(model: string) {
         },
     };
     return createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         baseUrl: "https://beeftv.app",
         models: [model],
         modelProfiles: [{ model, capability: "video", protocol: "newapi", capabilityConfig }],
@@ -62,7 +62,7 @@ function legacyZeroVideo(model: string) {
 }
 
 test("fresh generic OpenAI catalog entries retain video quotes through refresh and reload", () => {
-    const channel = createModelChannel({ id: "beeftv", baseUrl: "https://beeftv.app", models: ["seedance-2.0-fast"] });
+    const channel = createModelChannel({ id: "catstv", baseUrl: "https://beeftv.app", models: ["seedance-2.0-fast"] });
     const catalog = ["seedance-2.0", "seedance-2.5", "seedance-2.0-fast"].map((id, index) => ({
         id,
         // Actual gateway shape: video contract and quote, no modelType.
@@ -84,23 +84,23 @@ test("fresh generic OpenAI catalog entries retain video quotes through refresh a
         expect(profile.protocol).toBe("openai-videos");
         expect(profile.videoPricing).toEqual(item.videoPricing);
         expect(profile.videoCapabilitiesVersion).toBe(item.videoCapabilitiesVersion);
-        expect(modelCompatibilityError(reloaded, `beeftv::${item.id}`, { capability: "video", input: { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 } })).toBe("");
+        expect(modelCompatibilityError(reloaded, `catstv::${item.id}`, { capability: "video", input: { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 } })).toBe("");
     }
     const missingPrice = applyFetchedChannelModelCatalog(refreshed, { models: catalog.map((item) => item.id), catalog: catalog.map((item) => ({ ...item, videoPricing: null })) });
     const cleared = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [missingPrice] } }).config;
     for (const item of catalog) {
         expect(cleared.channels[0]!.modelProfiles!.find((profile) => profile.model === item.id)?.videoPricing).toBeNull();
-        expect(modelCompatibilityError(cleared, `beeftv::${item.id}`, { capability: "video" })).toBe("");
+        expect(modelCompatibilityError(cleared, `catstv::${item.id}`, { capability: "video" })).toBe("");
     }
 });
 
 test("generic endpoints and prices alone do not classify an unknown catalog model as video", () => {
-    const channel = createModelChannel({ id: "beeftv", baseUrl: "https://beeftv.app", models: [] });
+    const channel = createModelChannel({ id: "catstv", baseUrl: "https://beeftv.app", models: [] });
     expect(mergeFetchedChannelModelProfiles(channel, [{ id: "unknown-upstream-model", supportedEndpointTypes: ["openai"], videoPricing: { currency: "CNY", mode: "tokens", rates: { "720p": { output: 69, reference_video: 42 } } } }])).toEqual([]);
 });
 
 test("catalog import stores managed video capabilities and version", () => {
-    const channel = createModelChannel({ id: "beeftv", baseUrl: "https://beeftv.app", models: ["seedance-2.0"] });
+    const channel = createModelChannel({ id: "catstv", baseUrl: "https://beeftv.app", models: ["seedance-2.0"] });
     const video = sampleVideo(2, 1);
     const profiles = mergeFetchedChannelModelProfiles(channel, [{ id: "seedance-2.0", modelType: "video", videoCapabilities: video, videoCapabilitiesVersion: "cap-v1" }]);
     expect(profiles[0]?.videoCapabilitiesVersion).toBe("cap-v1");
@@ -112,17 +112,17 @@ test("catalog zero prompt ceiling and UTF-16 limit survive import and reload", (
     const video = sampleVideo(0, 0);
     video.references.promptMaxChars = 0;
     video.references.promptMaxUtf16Units = 1000;
-    const channel = createModelChannel({ id: "beeftv", baseUrl: "https://beeftv.app", models: ["gen4_turbo"] });
+    const channel = createModelChannel({ id: "catstv", baseUrl: "https://beeftv.app", models: ["gen4_turbo"] });
     const profiles = mergeFetchedChannelModelProfiles(channel, [{ id: "gen4_turbo", modelType: "video", videoCapabilities: video, videoCapabilitiesVersion: "utf16-v1" }]);
     const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [{ ...channel, modelProfiles: profiles }] } }).config;
-    const references = modelCapabilityConfigFor(config, "beeftv::gen4_turbo").video!.references;
+    const references = modelCapabilityConfigFor(config, "catstv::gen4_turbo").video!.references;
     expect(references.promptMaxChars).toBe(0);
     expect(references.promptMaxUtf16Units).toBe(1000);
 });
 
 test("refresh replaces managed capabilities and keeps the new version", () => {
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         baseUrl: "https://beeftv.app",
         models: ["seedance-2.0"],
         modelProfiles: [{ model: "seedance-2.0", capability: "video", protocol: "newapi", capabilityConfig: { version: 1, video: sampleVideo(3, 3) }, videoCapabilitiesVersion: "v1" }],
@@ -151,7 +151,7 @@ test("explicit zero limits stay zero for a server-sourced CatsTV capability", ()
         },
     };
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         baseUrl: "https://beeftv.app",
         models: [model],
         modelProfiles: [{ model, capability: "video", protocol: "newapi", capabilityConfig, videoCapabilitiesVersion: "cap-v1" }],
@@ -159,8 +159,8 @@ test("explicit zero limits stay zero for a server-sourced CatsTV capability", ()
     const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config;
     const profile = config.channels[0]?.modelProfiles?.find((item) => item.model === model);
     expect(profile?.videoCapabilitiesVersion).toBe("cap-v1");
-    expect(modelCapabilityConfigFor(config, `beeftv::${model}`).video!.references.maxVideos).toBe(0);
-    expect(modelCapabilityConfigFor(config, `beeftv::${model}`).video!.references.maxAudios).toBe(0);
+    expect(modelCapabilityConfigFor(config, `catstv::${model}`).video!.references.maxVideos).toBe(0);
+    expect(modelCapabilityConfigFor(config, `catstv::${model}`).video!.references.maxAudios).toBe(0);
 });
 
 test("legacy CatsTV Seedance waits for a versioned server declaration", () => {
@@ -180,13 +180,13 @@ test("legacy CatsTV Seedance waits for a versioned server declaration", () => {
     };
     const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [repaired] } }).config;
     expect(config.channels[0]?.modelProfiles?.[0]?.videoCapabilitiesVersion).toBeUndefined();
-    expect(modelCapabilityConfigFor(config, `beeftv::${model}`).videoCapabilitiesUnavailable).toBeUndefined();
-    expect(modelCompatibilityError(config, `beeftv::${model}`, { capability: "video" })).toBe("");
+    expect(modelCapabilityConfigFor(config, `catstv::${model}`).videoCapabilitiesUnavailable).toBeUndefined();
+    expect(modelCompatibilityError(config, `catstv::${model}`, { capability: "video" })).toBe("");
 });
 
 test("invalid or missing catalog video does not clear a good sourced profile", () => {
     const channel = createModelChannel({
-        id: "beeftv",
+        id: "catstv",
         baseUrl: "https://beeftv.app",
         models: ["seedance-2.0"],
         modelProfiles: [{ model: "seedance-2.0", capability: "video", protocol: "newapi", capabilityConfig: { version: 1, video: sampleVideo(2, 2) }, videoCapabilitiesVersion: "keep" }],
@@ -222,12 +222,12 @@ test("custom channels adopt only server-declared versioned video capabilities", 
 });
 
 test("mergeManagedCatsTVCatalog copies sourced capabilities from the backend snapshot", () => {
-    const current = { ...defaultConfig, channels: [createModelChannel({ id: "beeftv", pinned: true, models: ["stale"] })] };
+    const current = { ...defaultConfig, channels: [createModelChannel({ id: "catstv", pinned: true, models: ["stale"] })] };
     const server = {
         ...defaultConfig,
         channels: [
             createModelChannel({
-                id: "beeftv",
+                id: "catstv",
                 pinned: true,
                 models: ["seedance-2.0"],
                 modelProfiles: [{ model: "seedance-2.0", capability: "video", protocol: "newapi", capabilityConfig: { version: 1, video: sampleVideo(0, 0) }, videoCapabilitiesVersion: "from-server" }],
@@ -235,7 +235,7 @@ test("mergeManagedCatsTVCatalog copies sourced capabilities from the backend sna
         ],
     };
     const merged = mergeManagedCatsTVCatalog(current, server);
-    const profile = merged.channels.find((channel) => channel.id === "beeftv")?.modelProfiles?.[0];
+    const profile = merged.channels.find((channel) => channel.id === "catstv")?.modelProfiles?.[0];
     expect(profile?.videoCapabilitiesVersion).toBe("from-server");
     expect(profile?.capabilityConfig?.video?.references.maxVideos).toBe(0);
 });
@@ -333,7 +333,7 @@ test("Auto duration reaches canvas model selection and final generation unchange
         id: "seedance-2.0", modelType: "video",
         videoCapabilities: video, videoCapabilitiesVersion: "auto-v1",
     }]);
-    const model = "beeftv::seedance-2.0";
+    const model = "catstv::seedance-2.0";
     const config = { ...defaultConfig, channels: [channel], models: [model], videoModels: [model], model, videoModel: model, videoSeconds: "-1", size: "16:9", vquality: "720" };
     const { CanvasNodeType } = await import("../src/types/canvas");
     const result = buildGenerationConfig(config, { id: "auto", type: CanvasNodeType.Video, title: "Auto", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { model, seconds: "-1" } }, "video");
@@ -418,7 +418,7 @@ test("Seedance 2.0 fast and mini cap default resolutions to 480p and 720p while 
         {
             channels: [
                 {
-                    id: "beeftv",
+                    id: "catstv",
                     baseUrl: "https://beeftv.app",
                     models: ["seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.0"],
                     modelProfiles: [
@@ -429,33 +429,33 @@ test("Seedance 2.0 fast and mini cap default resolutions to 480p and 720p while 
                 },
             ],
         },
-        "beeftv::seedance-2.0-fast",
+        "catstv::seedance-2.0-fast",
     ).video!;
     const mini = modelCapabilityConfigFor(
         {
             channels: [
                 {
-                    id: "beeftv",
+                    id: "catstv",
                     baseUrl: "https://beeftv.app",
                     models: ["seedance-2.0-mini"],
                     modelProfiles: [{ model: "seedance-2.0-mini", protocol: "openai-videos" }],
                 },
             ],
         },
-        "beeftv::seedance-2.0-mini",
+        "catstv::seedance-2.0-mini",
     ).video!;
     const standard = modelCapabilityConfigFor(
         {
             channels: [
                 {
-                    id: "beeftv",
+                    id: "catstv",
                     baseUrl: "https://beeftv.app",
                     models: ["seedance-2.0"],
                     modelProfiles: [{ model: "seedance-2.0", protocol: "newapi" }],
                 },
             ],
         },
-        "beeftv::seedance-2.0",
+        "catstv::seedance-2.0",
     ).video!;
     expect(fast.resolutions).toEqual(["480p", "720p"]);
     expect(mini.resolutions).toEqual(["480p", "720p"]);
@@ -482,7 +482,7 @@ test("buildVideoGenerationMetadata strips stale frame roles in reference_to_vide
             width: 100,
             height: 100,
             metadata: {
-                model: "beeftv::seedance-2.0-fast",
+                model: "catstv::seedance-2.0-fast",
                 videoStartFrameNodeId: "img-1",
                 videoEndFrameNodeId: "img-2",
             },
@@ -502,7 +502,7 @@ test("buildVideoGenerationMetadata strips stale frame roles in reference_to_vide
             width: 100,
             height: 100,
             metadata: {
-                model: "beeftv::minimax-h3-max",
+                model: "catstv::minimax-h3-max",
                 videoEditOperation: "reference_to_video",
                 videoStartFrameNodeId: "img-1",
                 videoEndFrameNodeId: "img-2",

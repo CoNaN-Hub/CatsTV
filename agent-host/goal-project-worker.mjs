@@ -8,6 +8,7 @@ import { storyboardScope, userCriteria } from './goal-contract.mjs';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { SCRIPT_DRAFT_INSTRUCTIONS } from './goal-delivery.mjs';
+import { TEXT_DOCUMENT_FORMAT } from './system-prompt.mjs';
 import { reviewGoalDraft } from './goal-draft-review.mjs';
 import { runGoalProjectImage } from './goal-project-image.mjs';
 import { runGoalProjectMedia } from './goal-project-media.mjs';
@@ -226,7 +227,7 @@ const authorRole = `你负责交付 deliverable.instruction 指定的当前子�
 const scriptFormat = `最终答复直接给出 JSON 数据。${SCRIPT_DRAFT_INSTRUCTIONS} 逐字保留固定对白。只返回 {"rows":[…]}，首个字符是 {，结尾是 }。不要用 Markdown、表格、代码围栏、标题或说明。`;
 const artifactOnly = '最终答复只提供可直接写入画布的完整作品。把技能选择、工具结果、核对过程、自检和交付说明留在工作过程中，不写进作品。';
 const shortTextFormat = '最终答复使用 JSON {"text":"完整正文"}。text 字段只放要写入卡片的正文，保留原标点，不放标题、标签和任何说明。';
-const cardTextFormat = '最终答复使用 JSON {"deliverableText":"完整卡片正文"}。字段中可保留正文所需的 Markdown 和换行，只放作品内容。';
+const cardTextFormat = `最终答复使用 JSON {"deliverableText":"完整卡片正文"}。字段中只放作品内容，保留换行。${TEXT_DOCUMENT_FORMAT}`;
 const supplementFormat = '保留现有稿件的内容，为末段续写一小段与主题和文风衔接的正文。遵守 deliverable 的新增字数范围与原任务约束。只返回 JSON {"addition":"新增正文"}，不要复述原稿、另写标题、解释补写过程或用空白和标点凑字。';
 const maxDrafts = 3;
 const maxSupplementShortfall = 40;

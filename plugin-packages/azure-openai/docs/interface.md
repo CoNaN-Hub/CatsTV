@@ -83,7 +83,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "azure-openai",
   "name": "Azure OpenAI",
   "version": "2.0.0",

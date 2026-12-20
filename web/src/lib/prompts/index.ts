@@ -5,6 +5,7 @@ export {
 } from "./operations";
 export {
     CANVAS_BUILTIN_PRESETS,
+    CANVAS_DOCUMENT_INSTRUCTION,
     IMAGE_PROMPT_REVERSE,
     VIDEO_PROMPT_REVERSE,
     buildSubtitleHighlightSystemPrompt,

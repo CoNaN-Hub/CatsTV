@@ -55,10 +55,6 @@
     transform: translateX(-50%);
 }
 .canvas-workbench-create--stacked .canvas-assistant-launcher { flex: 0 1 auto; }
-.canvas-main-toolbar:has(.canvas-workbench-create--stacked) .canvas-add-node-menu {
-    bottom: calc(var(--canvas-dock-popover-offset) + 60px);
-}
-
 .canvas-launcher-row { display: contents; }
 .canvas-launcher-start, .canvas-launcher-actions { display: flex; min-height: 32px; align-items: center; }
 .canvas-launcher-actions { flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; margin-inline-start: auto; }

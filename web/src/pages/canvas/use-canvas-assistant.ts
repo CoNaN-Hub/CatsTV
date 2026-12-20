@@ -81,6 +81,7 @@ export function clampAssistantWidth(width: number) {
 type Options = {
     canvasId: string;
     initialOpen?: boolean;
+    onPrevis?: (text: string, ids: string[]) => boolean | undefined;
     observeHistory?: boolean;
     /** 回合落地后画布要立刻拉取最新内容，并把改动过的节点高亮出来。 */
     onCanvasChanged?: (canvasId: string, changedNodeIds: string[]) => void;
@@ -98,7 +99,7 @@ function readStoredOpen(embedded: boolean, initialOpen: boolean) {
 }
 const readStoredWidth = () => clampAssistantWidth(Number(scopedLocalStorage.getItem(WIDTH_STORAGE_KEY)) || ASSISTANT_DEFAULT_WIDTH);
 
-export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistory = false, onCanvasChanged }: Options) {
+export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistory = false, onPrevis, onCanvasChanged }: Options) {
     const embedded = isEmbeddedRuntime();
     const [open, setOpenState] = useState(() => readStoredOpen(embedded, initialOpen));
     const [width, setWidthState] = useState(readStoredWidth);
@@ -118,6 +119,8 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
     activeCanvasRef.current = canvasId;
     const statusRef = useRef(status);
     statusRef.current = status;
+    const previsTool = useRef(onPrevis);
+    previsTool.current = onPrevis;
     const onCanvasChangedRef = useRef(onCanvasChanged);
     onCanvasChangedRef.current = onCanvasChanged;
 
@@ -341,6 +344,13 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
         }
         if (run.recovery) return;
         if (run.sessionBusy || run.supplementBusy) return;
+        // The 3D runtime lives in the canvas. Both Super Agent composers hand off
+        // here before starting a server turn. Never replay a tool as a supplement.
+        if (input.agentMode === "super" && !guard && !input.nodeHandoff && !input.goalAdjustmentId && !input.goalRevision &&
+            !attachments.length && !skills.length && !references.length && !message.includes("@") && input.permissionMode !== "read-only") {
+            const handled = previsTool.current?.(message, selectedSnapshot);
+            if (handled !== undefined) return handled ? undefined : false;
+        }
         const permissionMode = "canvas" as const;
         const controller = new AbortController();
         run.pendingUserText = message;
@@ -426,17 +436,20 @@ export function useCanvasAssistant({ canvasId, initialOpen = true, observeHistor
                 onDelta: (delta) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     run.streamed += delta;
+                    if (delta.trim() && run.activity) run.activity.lastProgressAt = Date.now();
                     if (delta.trim()) noteActivity(run, "正在组织回复");
                     rerenderIfActive(targetCanvas);
                 },
                 onText: (text) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    if (run.activity && text && text !== run.streamed) run.activity.lastProgressAt = Date.now();
                     run.streamed = text;
                     if (text.trim()) noteActivity(run, "正在组织回复");
                     rerenderIfActive(targetCanvas);
                 },
                 onReasoning: (segments) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    if (run.activity && segments.at(-1)?.text !== run.reasoning?.at(-1)?.text) run.activity.lastProgressAt = Date.now();
                     run.reasoning = segments;
                     noteActivity(run, reasoningActivity(segments) || "正在继续处理");
                     rerenderIfActive(targetCanvas);

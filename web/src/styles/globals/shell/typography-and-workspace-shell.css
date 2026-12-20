@@ -375,6 +375,11 @@
             left: 0;
         }
 
+        /* 展开窄屏侧栏时，将画布工具栏和浮层一起限制在遮罩下方。 */
+        .app-workspace-sidebar.is-mobile-expanded ~ .app-workspace-stage {
+            isolation: isolate;
+        }
+
         .app-workspace-shell .app-workspace-sidebar {
             width: 0 !important;
             border: 0 !important;

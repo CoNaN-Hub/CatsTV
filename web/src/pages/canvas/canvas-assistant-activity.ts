@@ -3,6 +3,7 @@ import { assistantLifecycleText } from "./canvas-assistant-copy";
 
 export type AssistantActivity = {
     startedAt: number;
+    lastProgressAt?: number;
     steps: Array<{ label: string; elapsedMs: number }>;
 };
 
@@ -30,7 +31,7 @@ export function noteActivity(run: { activity?: AssistantActivity }, label?: stri
     const activity = run.activity;
     if (!label || !activity || activity.steps.at(-1)?.label === label) return;
     const step = { label, elapsedMs: Math.max(0, Date.now() - activity.startedAt) };
-    run.activity = { ...activity, steps: [...activity.steps.slice(-39), step] };
+    run.activity = { ...activity, lastProgressAt: Date.now(), steps: [...activity.steps.slice(-39), step] };
 }
 
 export function lifecycleActivity(event?: AgentLifecycleEvent | null) {

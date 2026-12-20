@@ -21,6 +21,9 @@ export type DirectorOrbitControls = ComponentRef<typeof OrbitControls>;
 export type DirectorViewportHandle = {
     capture: (mode: DirectorRenderMode) => Promise<Blob>;
     captureCameraPreview: (playhead: number) => Promise<Blob>;
+    /** 调用方先将视口定位到对应时间，等待 R3F 提交同一场景、同一时刻的演员后再从指定机位拍摄。 */
+    captureReviewFrame: (cameraId: string, expectedScene?: DirectorScene, signal?: AbortSignal, playhead?: number, mode?: "review" | "shot") => Promise<Blob>;
+    subscribeCameraPreview: (refresh: () => void) => () => void;
     captureShot: (playhead: number) => Promise<Blob>;
     readCaptureCameraKind: () => "free" | "camera" | "orthographic" | null;
     recordVideo: (duration: number, fps: number) => Promise<Blob>;
@@ -79,13 +82,20 @@ export type CaptureContext = {
     suspendDisplayMaterialOverride: () => () => void;
 };
 
+export type DirectorMountedFrame = {
+    scene: DirectorScene;
+    playhead: number;
+    aspectRatio: DirectorAspectRatio;
+};
+
 // onViewModeChange 被显式排除：切换器活在 DOM 层，Canvas 子树只需要 viewMode 取值。
 export type DirectorCanvasSurfaceProps = Omit<DirectorViewportProps, "onViewModeChange" | "onCaptureReadyChange"> & {
     onCaptureContext: (context: CaptureContext) => void;
+    onSceneCommit: (frame: DirectorMountedFrame) => void;
     onRelease: () => void;
     onContextLost: () => void;
     onContextRestored: () => void;
-    onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void;
+    onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry?: () => void) => void;
     onGroundPoint: (owner: HTMLCanvasElement, point: DirectorGroundPoint | null) => void;
     onOrbitControls: (controls: DirectorOrbitControls | null) => void;
     onCameraOrientation: (orientation: DirectorOrientation) => void;

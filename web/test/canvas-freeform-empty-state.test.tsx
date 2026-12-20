@@ -54,25 +54,14 @@ describe("CatsTV freeform canvas empty state", () => {
         expect(markup).not.toContain("6 积分");
     });
 
-    test("renders the six primary nodes and preserves the resource entries", () => {
+    test("right-click, double-click and the launcher offer the same six creation choices", () => {
         const noop = () => {};
-        const context: AddNodeMenuContext = {
-            workspaceMode: "professional",
-            isProjectLinked: false,
-            handlers: {
-                onAddText: noop, onAddImage: noop, onAddVideo: noop, onAddAudio: noop, onAddScript: noop,
-                onAddFolder: noop, onAddDrawing: noop, onAddWorkflow: noop, onAddExtensionNode: noop,
-                onChooseStyle: noop, onOpenDirector: noop, onUpload: noop, onOpenMyAssets: noop, onOpenProjectCharacters: noop,
-            },
-        };
-        const menu = resolveAddNodeMenuCommands(context);
-        const markup = renderToStaticMarkup(<CanvasCreateMenu layout="list" commands={menu.map(command => ({
-            ...command, onClick: () => command.run(context),
-        }))} />);
-        const labels = [...markup.matchAll(/<button[^>]* title="([^"]+)"/g)].map(match => match[1]);
-        expect(labels).toEqual(["图片", "视频", "文本", "音频", "导演台", "分镜脚本", "上传", "从生成历史选择", "素材库"]);
-        expect(markup).not.toContain("添加节点");
-        expect(markup).not.toContain("搜索节点");
+        const actions = { onAdd: noop, onUndo: noop, onRedo: noop, onPaste: noop, canUndo: false, canRedo: false, canPaste: true };
+        const labels = (menu: React.ReactElement) => [...renderToStaticMarkup(menu).matchAll(/<button[^>]* aria-label="([^"]+)"/g)].map(match => match[1]);
+        const nodes = ["文本", "图片", "视频", "音频", "序列", "3D 导演台"];
+        expect(labels(<CanvasCreateMenu onChoose={noop} canvas={actions} />)).toEqual(["上传", "添加节点", "撤销", "重做", "粘贴"]);
+        expect(labels(<CanvasCreateMenu onChoose={noop} />)).toEqual(nodes);
+        expect(labels(<CanvasCreateMenu onChoose={noop} withUpload />)).toEqual([...nodes, "上传"]);
     });
 
     test("opens the existing director templates from the professional add-node menu", () => {
@@ -82,7 +71,7 @@ describe("CatsTV freeform canvas empty state", () => {
             workspaceMode: "professional",
             isProjectLinked: false,
             handlers: {
-                onAddText: noop, onAddImage: noop, onAddVideo: noop, onAddAudio: noop, onAddScript: noop,
+                onAddText: noop, onAddImage: noop, onAddVideo: noop, onAddAudio: noop,
                 onAddFolder: noop, onAddDrawing: noop, onAddWorkflow: noop, onAddExtensionNode: noop,
                 onChooseStyle: noop, onOpenDirector: () => { opened = true; }, onUpload: noop, onOpenMyAssets: noop, onOpenProjectCharacters: noop,
             },

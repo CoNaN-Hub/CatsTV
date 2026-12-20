@@ -11,7 +11,7 @@ export type MotionMark = {
 export type EditFrame = { width: number; height: number; left: number; top: number };
 export type ImageTool = "智能抠图" | "动点做图" | "自动分层" | "AI 扩图";
 export type ImageEdit = {
-    action: "cutout" | "animate" | "edit" | "layers" | "expand";
+    action: "cutout" | "animate" | "edit" | "layers" | "expand" | "resize";
     engine: string;
     marks: MotionMark[];
     prompt: string;
@@ -20,6 +20,9 @@ export type ImageEdit = {
 } & EditFrame;
 
 export const engines: Record<string, string> = {
+    edge: "纯色背景 · 离线",
+    mirror: "镜像延展 · 离线",
+    resize2x: "像素放大 · 离线",
     isnet: "ISNet · 本机",
     lama: "LaMa · 本机",
     flux: "FLUX.2 Klein · 本机",
@@ -29,10 +32,10 @@ export const engines: Record<string, string> = {
 };
 
 export const toolEngines: Record<ImageTool, string[]> = {
-    智能抠图: ["isnet"],
+    智能抠图: ["edge", "isnet"],
     动点做图: ["banana", "codex", "separate", "flux"],
-    自动分层: ["banana", "separate"],
-    "AI 扩图": ["lama", "flux"],
+    自动分层: ["edge", "banana", "separate"],
+    "AI 扩图": ["mirror", "lama", "flux"],
 };
 
 export function expansionFrame(width: number, height: number, ratio = width / height, scale = 1.22): EditFrame {

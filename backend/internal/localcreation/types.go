@@ -82,6 +82,7 @@ type ModelActivity struct {
 }
 
 type Request struct {
+	CanvasText              bool                   `json:"-"`
 	ModelParams             map[string]string      `json:"modelParams,omitempty"`
 	RequireChatGPT          bool                   `json:"-"`
 	Owner                   string                 `json:"-"`

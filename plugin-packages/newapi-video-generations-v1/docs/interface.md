@@ -88,7 +88,7 @@
 
 ```json
 {
-  "apiVersion": "beeftv.plugin/v2",
+  "apiVersion": "catstv.plugin/v2",
   "id": "newapi-video-generations-v1",
   "name": "NewAPI Video Generations Channel 2",
   "version": "2.0.0",

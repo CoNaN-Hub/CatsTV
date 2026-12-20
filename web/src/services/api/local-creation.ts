@@ -139,8 +139,20 @@ export async function confirmLocalCreation(canvasId: string, id: string, credits
     return http.post<LocalCreationJob>(`${root}/jobs/${encodeURIComponent(id)}/confirm?canvasId=${encodeURIComponent(canvasId)}`, { credits }, await config());
 }
 
-export async function rebuildLocalSkill(provider: "codex" | "antigravity", model: string, prompt: string, images: string[]) {
-    return http.post<{ text: string }>(`${root}/skill-rebuild`, { provider, model, prompt, images }, { ...(await config()), timeout: 250_000 });
+export function getLocalWaitLimit(signal: AbortSignal) {
+    return readLocalCreation<{ minutes: number }>("/wait-limit", signal);
+}
+
+export async function setLocalWaitLimit(minutes: number) {
+    return http.post<{ minutes: number }>(root + "/wait-limit", { minutes }, await config());
+}
+
+export async function stopLocalCreation(canvasId: string, id: string) {
+    return http.post<LocalCreationJob>(root + "/jobs/" + encodeURIComponent(id) + "/stop?canvasId=" + encodeURIComponent(canvasId), {}, await config());
+}
+
+export async function rebuildLocalSkill(provider: "codex" | "antigravity", model: string, prompt: string, images: string[], signal?: AbortSignal) {
+    return http.post<{ text: string }>(`${root}/skill-rebuild`, { provider, model, prompt, images }, { ...(await config()), timeout: 0, signal });
 }
 
 type ToolCreationInput = {

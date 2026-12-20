@@ -74,7 +74,7 @@ function fixtureVideoCapabilities(id: string, includeServerControls: boolean): V
 export function h3AspectConfig(model = "minimax-h3-max-turbo", baseUrl = "https://beeftv.app") {
     const models = [...h3Models, ...h3StyleModels];
     const includeServerControls = baseUrl === "https://beeftv.app";
-    const channel = createModelChannel({ id: "beeftv", baseUrl, models });
+    const channel = createModelChannel({ id: "catstv", baseUrl, models });
     channel.modelProfiles = mergeFetchedChannelModelProfiles(
         channel,
         models.map((id) => ({
@@ -84,5 +84,5 @@ export function h3AspectConfig(model = "minimax-h3-max-turbo", baseUrl = "https:
             videoCapabilities: fixtureVideoCapabilities(id, includeServerControls),
         })),
     );
-    return normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: `beeftv::${model}`, videoModel: `beeftv::${model}`, size: "9:16", vquality: "768p", videoSeconds: "15" } }).config;
+    return normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: `catstv::${model}`, videoModel: `catstv::${model}`, size: "9:16", vquality: "768p", videoSeconds: "15" } }).config;
 }

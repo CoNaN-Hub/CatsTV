@@ -6,7 +6,7 @@ import { canvasMediaNodeOrigin, canvasMediaNodeRole, mediaGeneratorMetadata } fr
 export function isCanvasImageSourceNode(node: CanvasNodeData | null | undefined): boolean {
     if (node?.type === CanvasNodeType.Image && isFileUploadOverlayActive(node.metadata)) return true;
     return node?.type === CanvasNodeType.Image
-        && Boolean(node.metadata?.content)
+        && Boolean(node.metadata?.content || node.metadata?.storageKey)
         && canvasMediaNodeRole(node) !== "generator"
         && canvasMediaNodeOrigin(node) !== "generated"
         && !node.metadata?.imageHistory?.length

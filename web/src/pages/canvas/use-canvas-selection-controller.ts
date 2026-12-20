@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type MouseEven
 
 import { applyCanvasNodeDragPreview, applyCanvasNodeSelectionPreview, applyCanvasSelectionPreview } from "@/lib/canvas/canvas-live-viewport";
 import { calculateNodeAlignment, createNodeAlignmentContext, sameStringSet, type NodeAlignmentContext } from "@/lib/canvas/canvas-project-domain";
-import { applyFrameDrop, buildCanvasFrameDropIndex, findFrameDropTargetFromIndex, getFrameChildIds, isFrameNode } from "@/lib/canvas/canvas-frame";
+import { applyFrameDrop, buildCanvasFrameDropIndex, findFrameDropTargetFromIndex, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { applyCanvasSelectionStrategy, canvasSelectionHitsBounds, createCanvasSelectionBounds, createCanvasSelectionSpatialIndexCache, resolveCanvasSelectionHitMode, resolveCanvasSelectionPreviewDelta, resolveCanvasSelectionStrategy } from "@/lib/canvas/canvas-selection";
 import { canExportWorkflowResult, workflowAtPoint } from "@/lib/canvas/reusable-workflow-instance";
 import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
@@ -211,7 +211,11 @@ export function useCanvasSelectionController({
             return;
         }
 
-        if (clickedNode?.metadata?.locked) {
+        // Drag a document from its header or padding. Leave body drags to
+        // native text selection, after processing reference picking/modifiers.
+        const selectingText = !isSelectionModifier && !isAltDuplicate && typeof Element !== "undefined" && event.target instanceof Element
+            && event.target.closest("[data-canvas-selectable-text]");
+        if (clickedNode && (clickedNode.metadata?.locked || selectingText)) {
             dragRef.current = { ...EMPTY_DRAG_STATE };
             onNodeClick(clickedNode);
             return;
@@ -219,9 +223,10 @@ export function useCanvasSelectionController({
 
         const draggedNodeIds = currentNodes.filter((node) => nextSelected.has(node.id) && !node.metadata?.locked && !(node.parentId && nextSelected.has(node.parentId))).map((node) => node.id);
         const dragIds = new Set(nextSelected);
+        const selectedFrames = new Set(currentNodes.filter(node => nextSelected.has(node.id) && isFrameNode(node)).map(node => node.id));
         currentNodes.forEach((node) => {
             if (nextSelected.has(node.id)) node.metadata?.batchChildIds?.forEach((childId) => dragIds.add(childId));
-            if (nextSelected.has(node.id) && isFrameNode(node)) getFrameChildIds(node.id, currentNodes).forEach((childId) => dragIds.add(childId));
+            if (node.parentId && selectedFrames.has(node.parentId)) dragIds.add(node.id);
         });
         currentNodes.forEach((node) => {
             if (dragIds.has(node.id)) node.metadata?.batchChildIds?.forEach((childId) => dragIds.add(childId));
@@ -237,7 +242,7 @@ export function useCanvasSelectionController({
         historyPausedRef.current = true;
         nodeDraggingRef.current = true;
         pendingNodeDragRef.current = { x: 0, y: 0 };
-        alignmentContextRef.current = createNodeAlignmentContext(currentNodes, initialSelectedNodes);
+        alignmentContextRef.current = null;
         lastFrameDropCheckRef.current = 0;
         setIsNodeDragging(true);
         if (containerRef.current) containerRef.current.dataset.canvasNodeDragging = "true";
@@ -260,7 +265,9 @@ export function useCanvasSelectionController({
         const initialPositions = dragRef.current.initialSelectedNodes;
         const initialById = new Map(initialPositions.map((item) => [item.id, item]));
         const { gridSpacing, alignmentGuides } = useCanvasBehaviorStore.getState().settings;
-        const alignedOffset = alignmentGuides ? calculateNodeAlignment(alignmentContextRef.current, rawOffset, 7 / currentViewport.k).offset : rawOffset;
+        const alignedOffset = alignmentGuides && !snapToGrid && dragRef.current.hasMoved
+            ? calculateNodeAlignment(alignmentContextRef.current ?? createNodeAlignmentContext(nodesRef.current, initialPositions), rawOffset, 7 / currentViewport.k).offset
+            : rawOffset;
         const { x: dx, y: dy } = snapToGrid && initialPositions[0]
             ? snapCanvasOffsetToGrid(rawOffset, initialPositions[0], gridSpacing)
             : alignedOffset;
@@ -318,6 +325,9 @@ export function useCanvasSelectionController({
             const { gridSpacing, alignmentGuides } = useCanvasBehaviorStore.getState().settings;
             const anchor = dragRef.current.initialSelectedNodes[0];
             const offset = pendingNodeDragRef.current;
+            if (alignmentGuides && !snapToGrid && dragRef.current.hasMoved && !alignmentContextRef.current) {
+                alignmentContextRef.current = createNodeAlignmentContext(nodesRef.current, dragRef.current.initialSelectedNodes);
+            }
             const aligned = alignmentGuides && !snapToGrid ? calculateNodeAlignment(alignmentContextRef.current, offset, 7 / viewportRef.current.k) : { offset, guides: {} };
             const latest = snapToGrid && anchor ? snapCanvasOffsetToGrid(offset, anchor, gridSpacing) : aligned.offset;
             pendingAlignmentGuidesRef.current = aligned.guides;

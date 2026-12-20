@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
+import { sharedStoryboardVideoIds } from "@/lib/canvas/canvas-storyboard-videos";
 import { defaultStoryboardRolePriority, storyboardAssetRoleForNode } from "@/lib/canvas/canvas-storyboard-assets";
 import { buildOrderedCanvasResourceReferences, canvasResourceMentionToken } from "@/lib/canvas/canvas-resource-references";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type StoryboardAssetBinding, type StoryboardRow } from "@/types/canvas";
@@ -82,6 +83,7 @@ export function syncBoundStoryboardNodesForRows(
     connections: CanvasConnection[],
 ) {
     const prevById = new Map(prevRows.map((row) => [row.id, row]));
+    const sharedVideos = sharedStoryboardVideoIds(scriptNode, connections, nodes, nextRows);
     const syncTargets = new Map<string, { expectedType: CanvasNodeData["type"]; allowedOldDrafts: Set<string>; nextComposer: string }>();
     for (const nextRow of nextRows) {
         const prevRow = prevById.get(nextRow.id);
@@ -104,7 +106,7 @@ export function syncBoundStoryboardNodesForRows(
                 nextComposer: storyboardComposerContent(nextRaw, refIds, nodes),
             });
         }
-        if (nextRow.videoNodeId && (nextRow.videoMotionPrompt || "") !== (prevRow.videoMotionPrompt || "")) {
+        if (nextRow.videoNodeId && !sharedVideos.has(nextRow.videoNodeId) && (nextRow.videoMotionPrompt || "") !== (prevRow.videoMotionPrompt || "")) {
             const videoNode = nodes.find((node) => node.id === nextRow.videoNodeId);
             const includeFirstFrame = Boolean(videoNode?.metadata?.videoStartFrameNodeId || videoNode?.metadata?.videoEditOperation === "image_to_video");
             const refIdsNoFrame = storyboardRowReferenceNodeIds(scriptNode, nextRow, nodes, connections, false, nextRow.videoNodeId);
@@ -136,6 +138,7 @@ export function syncBoundStoryboardNodesForRows(
                 metadata: {
                     ...node.metadata,
                     storyboard: {
+                        ...node.metadata?.storyboard,
                         rows: nextRows,
                         visibleColumns: node.metadata?.storyboard?.visibleColumns || ["shotNumber", "durationSeconds", "videoMotionPrompt", "dialogue", "assets"],
                         referenceNodeIds: node.metadata?.storyboard?.referenceNodeIds || [],

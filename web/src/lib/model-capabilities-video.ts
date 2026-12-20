@@ -629,7 +629,7 @@ export function alignDocumentedVideoRouteLimits(video: VideoCapabilityConfig | u
         return;
     }
     if (!isSeedance2Family(protocol, modelName)) return;
-    const materialHost = isManagedGatewayEndpoint(channel?.baseUrl) || channel?.id === "beeftv";
+    const materialHost = isManagedGatewayEndpoint(channel?.baseUrl) || channel?.id === "catstv";
     if ((isVolcengineArkVideoProtocol(protocol) || materialHost) && video.references.minVideoPixels === 409600 && video.references.maxVideoPixels === 8295044) video.references.minVideoPixels = 407696;
     // 输出时长下限官方 4 秒：区间、连续（fractionalMin）和枚举三种配置都要收紧，枚举里的 -1（自动）保留。
     video.duration = tightenDocumentedOutputDuration(video.duration);

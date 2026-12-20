@@ -37,3 +37,7 @@ web/out
 .settings-key
 .env*
 !.env.example
+
+web/previs/TrumanMap/node_modules
+web/previs/TrumanMap/dist
+web/public/previs-studio

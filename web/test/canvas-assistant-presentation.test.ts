@@ -27,9 +27,9 @@ describe("助手不可用原因映射成一句用户语加一个出路", () => {
     test("缺模型和协议不支持都指向模型配置", () => {
         for (const reason of ["model_not_configured", "model_protocol_unsupported"]) {
             const notice = assistantStatusNotice(reason);
-            expect(notice.text).toBe("还没有可用的助手模型");
+            expect(notice.text).toBe("请先选择助手模型");
             expect(notice.action).toBe("model-settings");
-            expect(notice.actionLabel).toBe("去模型配置");
+            expect(notice.actionLabel).toBe("选择助手模型");
         }
     });
 
@@ -217,7 +217,7 @@ describe("付费生成确认", () => {
 
     test("传入可读展示名时替换裸模型 ID", () => {
         const text = assistantProposalText(
-            { proposalId: "video-display", kind: "video", nodeIds: ["a"], model: "seedance-2.0", modelKey: "beeftv::seedance-2.0" },
+            { proposalId: "video-display", kind: "video", nodeIds: ["a"], model: "seedance-2.0", modelKey: "catstv::seedance-2.0" },
             ["720p：¥46 / 百万视频 Token"],
             true,
             "Seedance 2.0",

@@ -44,7 +44,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
 
     useEffect(() => {
         let active = true;
-        const coverKey = `beeftv-project-cover:${project.id}`;
+        const coverKey = `catstv-project-cover:${project.id}`;
         const storage = localForageStorageForScope();
         void Promise.resolve(storage.getItem(coverKey))
             .then((indexedCover) => {
@@ -88,7 +88,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
         onCoverError("");
         try {
             const dataUrl = await readCanvasLibraryCover(file);
-            const coverKey = `beeftv-project-cover:${project.id}`;
+            const coverKey = `catstv-project-cover:${project.id}`;
             setCoverUrl(dataUrl);
             void Promise.resolve(localForageStorageForScope().setItem(coverKey, dataUrl))
                 .then(() => {

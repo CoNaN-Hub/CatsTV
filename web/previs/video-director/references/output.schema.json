@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","mode","format","shots"],
+  "properties": {
+    "version": {"type":"integer","const":1},
+    "mode": {"type":"string","const":"draft"},
+    "format": {"type":"string","enum":["16:9","9:16","2.39:1","1.85:1","4:3"]},
+    "shots": {
+      "type": "array", "minItems":1, "maxItems":200,
+      "items": {
+        "type":"object", "additionalProperties":false,
+        "required":["shot","start","seconds","camera","line","prompt","continuityIn","continuityOut","references"],
+        "properties": {
+          "shot":{"type":"integer","minimum":1,"maximum":200},
+          "start":{"type":"number","minimum":0,"maximum":3600},
+          "seconds":{"type":"number","minimum":0.3,"maximum":3600},
+          "camera":{
+            "type":"object", "additionalProperties":false,
+            "required":["who","size","angle","move","side"],
+            "properties":{
+              "who":{"type":"string","minLength":0,"maxLength":80},
+              "size":{"type":"string","enum":["大全景","全景","中景","近景","特写"]},
+              "angle":{"type":"string","enum":["平视","俯拍","仰拍","顶拍","倾斜"]},
+              "move":{"type":"string","enum":["固定","推","拉","跟拍","左移","右移","升","降","左摇","右摇","环绕","手持","变焦"]},
+              "side":{"type":"string","minLength":0,"maxLength":100}
+            }
+          },
+          "line":{"type":"string","minLength":0,"maxLength":500},
+          "prompt":{"type":"string","minLength":1,"maxLength":3000,"pattern":"\\S"},
+          "continuityIn":{"type":"string","minLength":1,"maxLength":500,"pattern":"\\S"},
+          "continuityOut":{"type":"string","minLength":1,"maxLength":500,"pattern":"\\S"},
+          "references":{
+            "type":"array","minItems":0,"maxItems":64,
+            "items":{
+              "type":"object","additionalProperties":false,
+              "required":["id","kind","target"],
+              "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":512,"pattern":"\\S"},
+                "kind":{"type":"string","enum":["character","scene","prop","frame","views","clip","previs"]},
+                "target":{"type":"string","minLength":0,"maxLength":160}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

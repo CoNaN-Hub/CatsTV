@@ -4,12 +4,37 @@ import { requireBoundStoryboards } from './goal-storyboard.mjs';
 import { checkGoalDraft, normalizeGoalAcceptance } from './goal-rule-checks.mjs';
 import { parseScriptGoalDraft } from './goal-delivery.mjs';
 import { localStoryboardDraftFormat } from './goal-specialist.mjs';
+import { createGoalExtensions } from './goal-extensions.mjs';
 
 const rows = [{ durationSeconds: 5, plotDescription: '灯亮起', camera: '固定近景' }];
 const storyboard = { id: 'storyboard', title: '分镜', deliveryKind: 'script', version: 2, output: JSON.stringify({ rows }),
   status: 'completed', reviewHistory: [{ version: 2, approved: true, source: 'reviewer' }] };
 const ref = { nodeId: 'script-node', kind: 'script', revision: 2 };
 const savedNode = { id: ref.nodeId, type: 'script', metadata: { storyboard: { rows } } };
+
+test('a combined shot group is reviewed once as a single video and cannot be resubmitted through API in native mode', async () => {
+  const rows = [{ durationSeconds: 2, plotDescription: '灯亮起' }, { durationSeconds: 3, plotDescription: '演员入场' }];
+  const videoNodeId = 'group-video';
+  const board = { ...savedNode, metadata: { storyboard: { rows: rows.map(row => ({ ...row, videoNodeId })) } } };
+  const active = { turnId: 'turn', goalTeam: { tasks: [
+    { ...storyboard, output: JSON.stringify({ rows }), deliveryRef: ref },
+    { id: 'clip', media: { kind: 'video', nodeId: videoNodeId }, dependsOn: [storyboard.id] },
+  ] } };
+  const entry = { superAgent: true, turn: { turnId: 'turn', updatedNodeIds: [board.id] } };
+  const goal = createGoalExtensions({ entry, canvasId: 'canvas', state: async () => ({ active }),
+    update: async (_, mutate) => mutate({ active }), readCanvas: async () => ({ revision: 5, nodes: [board] }) });
+  const draft = { kind: 'video', nodeIds: [videoNodeId] };
+  const propose = specialist => goal.beforeCanvasWrite('canvas.generation.propose', draft, undefined, specialist);
+  await assert.rejects(propose(), /goal_team_run/);
+  assert.deepEqual(active.goalProposalHandoff.targets, [{ kind: 'video', nodeId: videoNodeId }]);
+  assert.equal(await propose({ taskId: 'clip' }), 5);
+  board.metadata.storyboard.rows[1].plotDescription = '不同的镜头';
+  await assert.rejects(propose({ taskId: 'clip' }), /验收/);
+  entry.input = { nativeMedia: { video: { model: 'local-video' } } };
+  await goal.beforeCanvasWrite('canvas.script.prepare', { nodeId: board.id, combineVideo: true });
+  await assert.rejects(goal.beforeCanvasWrite('canvas.script.prepare', { combineVideo: true, video: { model: 'api' } }), /省略 video/);
+  await assert.rejects(propose({ taskId: 'clip' }), /本机渠道/);
+});
 
 test('a proposal requires the current approved version and matching rows in the current canvas', () => {
   const bound = { ...storyboard, deliveryRef: ref };

@@ -5,15 +5,15 @@ import { shouldRefreshCanvasVirtualization } from "@/lib/canvas/canvas-viewport-
 import { useCanvasRenderModel } from "@/pages/canvas/use-canvas-render-model";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 
-type RenderOptions = { selectedNodeIds?: Set<string>; pinned?: Set<string>; viewport?: ViewportTransform };
+type RenderOptions = { selectedNodeIds?: Set<string>; pinned?: Set<string>; viewport?: ViewportTransform; dragPreview?: { nodeIds: Set<string>; x: number; y: number } };
 
-function renderModel(nodes: CanvasNodeData[], { selectedNodeIds = new Set<string>(), pinned, viewport = { x: 20, y: 20, k: 0.05 } }: RenderOptions = {}) {
-    let result = { dom: [] as string[], lod: [] as string[], lodActive: false };
+function renderModel(nodes: CanvasNodeData[], { selectedNodeIds = new Set<string>(), pinned, dragPreview = null, viewport = { x: 20, y: 20, k: 0.05 } }: RenderOptions = {}) {
+    let result = { dom: [] as string[], lod: [] as string[], lodActive: false, selected: 0 };
     function Probe() {
         const model = useCanvasRenderModel({
             nodes, connections: [], assets: [], viewport,
             viewportSize: { width: 1440, height: 900 }, mediaPerformanceMode: "auto",
-            selectedNodeIds, hoveredNodeId: null, dragPreview: null,
+            selectedNodeIds, hoveredNodeId: null, dragPreview,
             collapsingBatchIds: new Set(), addedSkills: [], infoNodeId: null,
             maskEditNodeId: null, annotationNodeId: null, splitNodeId: null,
             upscaleNodeId: null, angleNodeId: null, lightingNodeId: null,
@@ -21,7 +21,7 @@ function renderModel(nodes: CanvasNodeData[], { selectedNodeIds = new Set<string
             versionCompareRootId: null, directorNodeId: null, scriptEditorNodeId: null,
             dialogNodeId: null, lodPinnedNodeIds: pinned,
         });
-        result = { dom: model.visibleNodes.map(node => node.id), lod: model.lodNodes.map(node => node.id), lodActive: model.lodActive };
+        result = { dom: model.visibleNodes.map(node => node.id), lod: model.lodNodes.map(node => node.id), lodActive: model.lodActive, selected: model.selectedNodeBounds?.count ?? 0 };
         return null;
     }
     renderToStaticMarkup(<Probe />);
@@ -135,4 +135,20 @@ test("hovering or selecting a visible node never reorders mounted DOM nodes", ()
     const selected = renderModel(fixture, { viewport, selectedNodeIds: new Set([middleId]), pinned: new Set([middleId]) });
     expect(hovered.dom).toEqual(idle.dom);
     expect(selected.dom).toEqual(idle.dom);
+});
+
+test("selecting and dragging a large group preserves the selection without mounting offscreen cards", () => {
+    const fixture = nodes(512);
+    const selectedNodeIds = new Set(fixture.map(node => node.id));
+    const opts = { selectedNodeIds, pinned: new Set(["node-511"]), viewport: { x: 0, y: 0, k: 1 } };
+    const selected = renderModel(fixture, opts);
+    expect(selected.selected).toBe(512);
+    expect(selected.dom).toContain("node-511");
+    expect(selected.dom).toContain("node-0");
+    expect(selected.dom.length).toBeLessThan(50);
+    const drag = renderModel(fixture, { ...opts, dragPreview: { nodeIds: selectedNodeIds, x: -3600, y: -2400 } });
+    expect(drag.lodActive).toBe(false);
+    expect(drag.dom).toEqual(selected.dom);
+    expect(drag.dom.length + drag.lod.length).toBe(512);
+    expect(new Set([...drag.dom, ...drag.lod])).toEqual(selectedNodeIds);
 });

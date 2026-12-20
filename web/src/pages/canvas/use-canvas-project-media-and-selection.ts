@@ -144,7 +144,6 @@ export function useCanvasProjectMediaAndSelection({
     const setDialogNodeId = pageUi((state) => state.setDialogNodeId);
     const setToolbarNodeId = pageUi((state) => state.setToolbarNodeId);
     const setSelectedNodeIds = pageUi((state) => state.setSelectedNodeIds);
-    const scriptScrollTopById = pageUi((state) => state.scriptScrollTopById);
     const {
         applyGenerationTaskResult,
         bindGenerationTask,
@@ -314,7 +313,6 @@ export function useCanvasProjectMediaAndSelection({
         nodesRef,
         connectionsRef,
         viewportRef,
-        scriptScrollTopById,
         screenToCanvas,
         setNodes,
         setConnections,

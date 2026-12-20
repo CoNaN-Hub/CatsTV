@@ -57,7 +57,7 @@ type MediaImageRead struct {
 	Crop           *MediaImageCrop `json:"crop,omitempty"`
 }
 
-const mediaImageCropSchema = `{"type":"object","description":"图片局部原像素裁剪（0~1比例）","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"]}`
+const mediaImageCropSchema = `{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"]}`
 
 // 3 MiB becomes 4 MiB of base64, below the SDK's default 4.5 MiB inline budget.
 // This bounds payload bytes without imposing a pixel limit on detail inspection.

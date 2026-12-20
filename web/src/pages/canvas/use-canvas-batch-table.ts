@@ -7,7 +7,7 @@ import { batchInputColumns, batchPromptForRow, batchReferenceColumns, batchRefer
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { buildGenerationConfig, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { batchTableCostTargets, estimateBatchCostSummaryText } from "@/lib/generation-cost-estimate";
-import { navigateToSettings } from "@/lib/settings-navigation";
+import { promptModelSetup } from "./model-setup";
 import { modelDisplayName, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasBatchRow, type CanvasBatchTableData, type CanvasConnection, type CanvasGenerationBatchMode, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -164,7 +164,7 @@ export function useCanvasBatchTable({pageUi,  projectId, nodesRef, connectionsRe
         if (!sourceNode || !table) return;
         const imageModel = buildGenerationConfig(effectiveConfig, undefined, "image").model;
         if (!isAiConfigReady(effectiveConfig, imageModel)) {
-            navigateToSettings({ continueCreation: true });
+            promptModelSetup(modal, "批量生图");
             return;
         }
         const requested = requestedRowIds?.length ? new Set(requestedRowIds) : null;

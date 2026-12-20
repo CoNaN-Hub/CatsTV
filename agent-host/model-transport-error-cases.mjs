@@ -180,7 +180,7 @@ test('header timeout dispatches only once without overriding the production retr
 });
 
 test('delayed headers beyond idle allowance and normal tool continuation both succeed without retries', {timeout: 15000}, async t => {
-  assert.equal(DEFAULT_MODEL_STREAM_IDLE_MS, 95000);
+  assert.equal(DEFAULT_MODEL_STREAM_IDLE_MS, 15 * 60_000);
   const f = await fixture(t, response => {
     const timer = setTimeout(() => {
       if (response.call === 1) {

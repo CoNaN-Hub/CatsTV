@@ -16,17 +16,11 @@ fi
 
 mkdir -p ../dist
 work_temp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/catstv-delta.XXXXXX")"
-installer_pid=""
 cleanup() {
-  if [[ -n "$installer_pid" ]]; then
-    kill "$installer_pid" 2>/dev/null || true
-  fi
   rm -rf "$work_temp"
 }
 trap cleanup EXIT
 
-"$PYTHON_BIN" ../scripts/package-desktop-installer.py --platform "$PLATFORM" &
-installer_pid=$!
 
 case "$PLATFORM" in
   darwin-arm64|darwin-amd64)
@@ -43,6 +37,11 @@ case "$PLATFORM" in
     exit 1
     ;;
 esac
+
+if ! "$PYTHON_BIN" ../scripts/package-desktop-installer.py --platform "$PLATFORM"; then
+  echo "::error::Native installer packaging failed"
+  exit 1
+fi
 
 go run ./cmd/update-release package \
   --platform "$PLATFORM" \
@@ -72,13 +71,6 @@ if [[ -n "${PREVIOUS_VERSION:-}" ]] && "$PYTHON_BIN" -c 'import os, re, sys; m =
     echo "::warning::Previous release ${PREVIOUS_VERSION} ${PLATFORM} zip unavailable; skipping delta archive."
   fi
 fi
-
-if ! wait "$installer_pid"; then
-  installer_pid=""
-  echo "::error::Native installer packaging failed"
-  exit 1
-fi
-installer_pid=""
 
 "$PYTHON_BIN" ../scripts/smoke-packaged-cli_test.py
 "$PYTHON_BIN" ../scripts/smoke-packaged-cli.py --archive "../dist/CatsTV-${VERSION}-${PLATFORM}.zip" --platform "$PLATFORM"

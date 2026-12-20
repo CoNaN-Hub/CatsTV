@@ -4,6 +4,7 @@ import { lazy, Suspense, useLayoutEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { useDesktopChatOptions } from "@/hooks/use-desktop-chat-models";
 import { useUserStore } from "@/stores/use-user-store";
 import { channelValidationError, isChannelReady } from "./channel-settings-pane";
 import { isModelCatalogKeyPreset } from "./settings-model-catalog-config";
@@ -28,6 +29,7 @@ export default function SettingsPage() {
     const config = useConfigStore((state) => state.config);
     const effectiveConfig = useEffectiveConfig();
     const shouldPromptContinue = searchParams.get("continue") === "1";
+    const desktopOptions = useDesktopChatOptions(shouldPromptContinue, config.assistantModel);
     const userChannels = config.channels.filter((channel) => channel.scope !== "system" && !isModelCatalogKeyPreset(channel));
     useLayoutEffect(() => {
         document.body.classList.add("app-user-overlays");
@@ -52,7 +54,7 @@ export default function SettingsPage() {
             message.warning(`${invalidChannel.name || "未命名渠道"}：${channelValidationError(invalidChannel)}`);
             return;
         }
-        if (!effectiveConfig.channels.some(isChannelReady)) {
+        if (!effectiveConfig.channels.some(isChannelReady) && !desktopOptions.some(option => option.value === config.assistantModel)) {
             selectSection("channels");
             message.error(customChannelsEnabled ? (shouldPromptContinue ? "请先完成至少一个渠道的 Base URL、API Key 和模型配置" : "当前没有可用渠道，请先完成连接信息和模型配置") : "当前没有可用的系统模型，请联系管理员配置系统渠道");
             return;

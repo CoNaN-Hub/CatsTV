@@ -8,8 +8,7 @@ import { cn } from "@/lib/utils";
  * 设计约束（对齐 ui/README 与 ADR-0008）：
  * - <button type="button" role="switch" aria-checked> 承载语义与键盘（Space/Enter 原生），
  *   :focus-visible outline 落自身；无裸色、只消费三层 token。
- * - 开 = bg-foreground + 反色 thumb（bg-background 语义对齐 Checkbox 选中态），
- *   关 = bg-surface-tertiary + 发丝内描边 + surface-strong 抬升 thumb（同 SegmentedControl 选中面）。
+ * - 轨道与滑块使用全局开关色，明暗主题默认白色滑块。
  * - thumb 滑动用 translate-x 位移（尺寸档固定行程），motion-reduce 关闭过渡。
  * - data-state="on|off" 暴露给上下文 CSS 覆盖（admin 语义绿等保留于页面层，不侵入组件）。
  * - API 对齐 AntD Switch：checked/defaultChecked/onChange/disabled/size/checkedChildren/
@@ -84,9 +83,6 @@ export function Switch({ size = "md", checked: checkedProp, defaultChecked = fal
             onClick={handleClick}
             className={cn(
                 "relative inline-flex shrink-0 select-none items-center align-middle transition-colors motion-reduce:transition-none",
-                "data-[state=on]:bg-foreground",
-                "data-[state=off]:bg-surface-tertiary data-[state=off]:ring-1 data-[state=off]:ring-inset data-[state=off]:ring-foreground/15",
-                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                 "disabled:cursor-not-allowed disabled:opacity-45",
                 geometry.root,
                 hasText && size === "md" && geometry.hasTextRoot,
@@ -116,7 +112,7 @@ export function Switch({ size = "md", checked: checkedProp, defaultChecked = fal
                 <span
                     aria-hidden="true"
                     data-state={checked ? "on" : "off"}
-                    className={cn("sc-switch-thumb absolute left-0.5 top-1/2 -translate-y-1/2 rounded-full border border-border/80 bg-surface-strong transition-transform duration-200 ease-out motion-reduce:transition-none", thumbClass)}
+                    className={cn("sc-switch-thumb absolute left-0.5 top-1/2 -translate-y-1/2 rounded-full transition-transform duration-200 ease-out motion-reduce:transition-none", thumbClass)}
                 />
             )}
         </button>

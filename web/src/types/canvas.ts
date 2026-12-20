@@ -71,6 +71,7 @@ export enum CanvasNodeType {
     Upscale = "upscale",
     BatchTable = "batch-table",
     Director = "director",
+    Previs = "previs",
 }
 
 /** Runtime IDs contributed by plugins share the persisted node type field. */
@@ -423,6 +424,8 @@ export type CanvasNodeMetadata = {
     chapterId?: string;
     chapterTitle?: string;
     shotIndex?: number;
+    /** Ordered source shots for a single multi-shot video draft. */
+    storyboardRowIds?: string[];
     sceneId?: string;
     characterIds?: string[];
     referenceSetId?: string;
@@ -560,6 +563,10 @@ export type CanvasNodeMetadata = {
     versionPrimary?: boolean;
     copiedFromNodeId?: string;
     generationResultPlacement?: "replace-node" | "new-version";
+    /** Validated and consumed once when opening an Agent-created director node. */
+    directorPlan?: unknown;
+    previsOrigin?: { sourceId: string; version: string; key: string; shot?: number; draftFingerprint?: string };
+    previs?: import("@/lib/canvas/previs-project").PrevisProject;
     directorSceneId?: string;
     directorShotId?: string;
     directorPreviewNodeId?: string;

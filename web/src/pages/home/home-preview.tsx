@@ -4,8 +4,41 @@ import { ProjectPreview, projectPreviewMediaCandidates } from "@/components/canv
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
+function coverHint(project: CanvasLibrarySummary) {
+    if (project.summaryCover) return project.summaryCover;
+    const shotIds: string[] = [];
+    for (const node of project.previewNodes) {
+        const studio = node.metadata?.previs;
+        const previsKey = studio?.revisions?.find(item => item.id === studio.active)?.cover?.storageKey;
+        if (previsKey) return { previsKey };
+        for (const row of node.metadata?.storyboard?.rows ?? []) {
+            if (shotIds.length === 3) break;
+            if (row.imageNodeId) shotIds.push(row.imageNodeId);
+        }
+    }
+    return { shotIds };
+}
+
+export function folderCovers(project: CanvasLibrarySummary) {
+    const { previsKey, shotIds } = coverHint(project);
+    const fallback = previewPair(project)[0] ?? [];
+    if (previsKey) {
+        const cover: CanvasNodeData = {
+            id: project.id, type: CanvasNodeType.Image, title: project.title,
+            position: { x: 0, y: 0 }, width: 160, height: 90, metadata: { storageKey: previsKey },
+        };
+        return [[cover, ...fallback]];
+    }
+    const shots = shotIds?.flatMap(id => {
+        const shot = project.previewNodes.find(node => node.id === id && node.type === CanvasNodeType.Image);
+        return shot && projectPreviewMediaCandidates([shot]).length ? [[shot]] : [];
+    });
+    return shots?.length ? shots : [fallback];
+}
+
 export function previewPair(project?: CanvasLibrarySummary) {
     if (!project) return [];
+
     const candidates = projectPreviewMediaCandidates(project.previewNodes, true);
     // A summary can contain several paths per node, including stale browser-only keys.
     // Prefer recoverable sources, then keep older alternatives for each shot.

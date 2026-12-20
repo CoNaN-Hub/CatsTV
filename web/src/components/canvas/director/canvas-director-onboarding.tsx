@@ -210,8 +210,8 @@ export function DirectorOnboardingCard({
                 ))}
             </div>
 
-            <div className="flex items-center justify-between gap-[var(--space-2)]">
-                <button type="button" className={FOCUS_RING} onClick={onDismiss} disabled={busy} style={{ height: "var(--space-6)", padding: "0 var(--space-2)", borderRadius: "var(--r-sm)", color: "var(--cn-muted)", fontSize: "var(--fs-tiny)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-[var(--space-2)]" style={{ fontSize: "var(--fs-caption)" }}>
+                <button type="button" className={FOCUS_RING} onClick={onDismiss} disabled={busy} style={{ height: "var(--space-6)", padding: "0 var(--space-2)", borderRadius: "var(--r-sm)", color: "var(--cn-muted)" }}>
                     跳过引导
                 </button>
                 <div className="flex items-center gap-[var(--space-1)]">
@@ -227,7 +227,6 @@ export function DirectorOnboardingCard({
                             borderRadius: "var(--r-sm)",
                             background: "var(--control-selected-bg)",
                             color: isFirst ? "var(--control-disabled-fg)" : "var(--control-selected-fg)",
-                            fontSize: "var(--fs-tiny)",
                         }}
                     >
                         上一步
@@ -240,11 +239,10 @@ export function DirectorOnboardingCard({
                         style={{
                             height: "var(--space-6)",
                             padding: "0 var(--space-3)",
-                            border: "var(--stroke-1) solid var(--workspace-accent)",
+                            border: "var(--stroke-1) solid var(--primary)",
                             borderRadius: "var(--r-sm)",
-                            background: "var(--workspace-accent)",
-                            color: "var(--btn-solid-fg)",
-                            fontSize: "var(--fs-tiny)",
+                            background: "var(--primary)",
+                            color: "var(--primary-foreground)",
                         }}
                     >
                         {isLast ? "结束引导" : "下一步"}

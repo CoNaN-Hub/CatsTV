@@ -8,10 +8,10 @@ import "testing"
 func TestAssistantResolvesNodesSavedUnderTheFormerOfficialID(t *testing.T) {
 	snapshot := AssistantConfigSnapshot{Channels: []AssistantChannel{
 		{ID: "channel-2", Enabled: true, Models: []string{"shared-image"}, ModelProfiles: []AssistantModelProfile{{Model: "shared-image", Capability: "image", Protocol: "openai-image"}}},
-		{ID: "beeftv", Enabled: true, Pinned: true, LegacyIDs: []string{"beefapi"}, Models: []string{"shared-image"}, ModelProfiles: []AssistantModelProfile{{Model: "shared-image", Capability: "image", Protocol: "openai-image"}}},
+		{ID: "catstv", Enabled: true, Pinned: true, LegacyIDs: []string{"beefapi"}, Models: []string{"shared-image"}, ModelProfiles: []AssistantModelProfile{{Model: "shared-image", Capability: "image", Protocol: "openai-image"}}},
 	}}
 	choice := ResolveAssistantGenerationModel(snapshot, "image", "beefapi::shared-image")
-	if choice.ModelKey != "beeftv::shared-image" || !choice.FromNode {
+	if choice.ModelKey != "catstv::shared-image" || !choice.FromNode {
 		t.Fatalf("choice = %#v", choice)
 	}
 	// The current ID still wins over a legacy one.
@@ -24,9 +24,9 @@ func TestAssistantResolvesNodesSavedUnderTheFormerOfficialID(t *testing.T) {
 func TestAssistantChatModelSavedUnderTheFormerOfficialIDUsesTheOfficialChannel(t *testing.T) {
 	channels := []AssistantChannel{
 		{ID: "channel-2", Enabled: true, Models: []string{"chat-x"}},
-		{ID: "beeftv", Enabled: true, LegacyIDs: []string{"beefapi"}, Models: []string{"chat-x"}},
+		{ID: "catstv", Enabled: true, LegacyIDs: []string{"beefapi"}, Models: []string{"chat-x"}},
 	}
-	if channel, ok := FindAssistantChannel(channels, "beefapi", "chat-x"); !ok || channel.ID != "beeftv" {
+	if channel, ok := FindAssistantChannel(channels, "beefapi", "chat-x"); !ok || channel.ID != "catstv" {
 		t.Fatalf("channel = %#v ok=%v", channel, ok)
 	}
 }

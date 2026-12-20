@@ -1,13 +1,13 @@
-import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, PerspectiveCamera, SRGBColorSpace, Vector4, WebGLRenderTarget } from "three";
+import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, PerspectiveCamera, SRGBColorSpace, WebGLRenderTarget } from "three";
 
 import { cropDirectorCanvas, resolveDirectorPixelCrop, type DirectorAspectRatio } from "@/lib/canvas/director/director-aspect-ratio";
 import { applyClaySceneMaterials } from "@/lib/canvas/director/director-clay-materials";
 import { suspendDirectorEditorOverlays } from "@/lib/canvas/director/director-editor-overlays";
 import { suspendDirectorPanoramaSphere } from "@/lib/canvas/director/director-panorama-sphere";
 import { selectDirectorRecordingMimeType, waitForDirectorDecodedFrame } from "@/lib/canvas/director/director-recording-format";
-import { resolveDirectorViewFraming } from "@/lib/canvas/director/director-view-modes";
+import { resolveDirectorViewFraming, type DirectorViewFraming } from "@/lib/canvas/director/director-view-modes";
 import type { DirectorRenderMode, DirectorScene } from "@/types/director";
-import type { CaptureContext } from "./director-viewport-types";
+import type { CaptureContext, DirectorMountedFrame } from "./director-viewport-types";
 
 export async function captureFrame(context: CaptureContext | null, mode: DirectorRenderMode, aspectRatio: DirectorAspectRatio) {
     if (!context) throw new Error("3D 视口尚未就绪");
@@ -33,29 +33,61 @@ export async function captureFrame(context: CaptureContext | null, mode: Directo
     }
 }
 
-/**
- * 摄像机检查器缩略预览：在现有 renderer 的小型离屏 target 渲染，不创建第二个 WebGL context，
- * 且在同步读回像素后立刻恢复主视口 target / viewport / overlay 状态，避免污染用户当前取景。
- */
-export function captureCameraPreviewFrame(context: CaptureContext | null, directorScene: DirectorScene, playhead: number, width = 384, height = 216) {
+type CameraCaptureMode = "thumbnail" | "review" | "shot";
+
+/** 审片、缩略图和镜头封面共用主视口裁切，缩放只影响像素数。 */
+export function directorCameraCapture(
+    source: Pick<HTMLCanvasElement, "width" | "height" | "clientWidth" | "clientHeight">,
+    framing: DirectorViewFraming, aspectRatio: DirectorAspectRatio, mode: CameraCaptureMode,
+) {
+    if (!source.width || !source.height) throw new Error("3D 视口尚未就绪");
+    const crop = resolveDirectorPixelCrop(source.width, source.height, aspectRatio, { width: source.clientWidth, height: source.clientHeight });
+    const camera = new PerspectiveCamera(framing.fov, source.width / source.height, framing.near, framing.far);
+    camera.position.fromArray(framing.position);
+    camera.up.fromArray(framing.up);
+    camera.lookAt(...framing.target);
+    camera.setViewOffset(source.width, source.height, crop.x, crop.y, crop.width, crop.height);
+    camera.updateMatrixWorld(true);
+    const scale = mode === "shot" ? 1 : Math.min(1, (mode === "review" ? 900 : 384) / Math.max(crop.width, crop.height));
+    return { camera, width: Math.max(1, Math.round(crop.width * scale)), height: Math.max(1, Math.round(crop.height * scale)) };
+}
+
+/** DOM 和 R3F 分别提交。等同一份草稿和资源就绪，读取和离屏渲染之间不让出控制权。 */
+export async function captureReviewFrame(
+    read: () => { context: CaptureContext | null; frame: DirectorMountedFrame | null; loads: ReadonlyMap<string, "loading" | "error"> },
+    scene: DirectorScene, cameraId: string, signal?: AbortSignal, playhead = 0, mode: "review" | "shot" = "review",
+) {
+    if (!Number.isFinite(playhead) || playhead < 0) throw new Error("审片时间无效");
+    const deadline = performance.now() + 15_000;
+    while (true) {
+        signal?.throwIfAborted();
+        const { context, frame, loads } = read();
+        const ready = context && frame?.scene === scene && frame.playhead === playhead;
+        if (ready) {
+            if ([...loads.values()].includes("error")) throw new Error("场景素材加载失败，请检查模型、立牌或全景图后重试审片");
+            if (!loads.size) {
+                const blob = await captureCameraPreviewFrame(context, scene, playhead, frame.aspectRatio, mode, cameraId);
+                signal?.throwIfAborted();
+                return blob;
+            }
+        }
+        if (performance.now() >= deadline) throw new Error(ready ? "等待场景素材加载超时，请稍后重试审片" : `等待 3D 视口显示第 ${playhead.toFixed(2)} 秒画面超时，请重试审片`);
+        await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+}
+
+export function captureCameraPreviewFrame(context: CaptureContext | null, directorScene: DirectorScene, playhead: number, aspectRatio: DirectorAspectRatio, mode: CameraCaptureMode, cameraId?: string) {
     if (!context) throw new Error("3D 视口尚未就绪");
-    const framing = resolveDirectorViewFraming({ scene: directorScene, mode: "camera", playhead });
-    if (!framing) throw new Error("当前场景没有可用机位");
+    const framing = resolveDirectorViewFraming({ scene: directorScene, mode: "camera", playhead, cameraId });
+    if (!framing) throw new Error(cameraId === undefined ? "当前场景没有可用机位" : "待审机位不存在或镜头参数无效");
 
     const { gl, scene, camera: activeCamera } = context;
+    const { camera: previewCamera, width, height } = directorCameraCapture(gl.domElement, framing, aspectRatio, mode);
     const target = new WebGLRenderTarget(width, height, { depthBuffer: true, stencilBuffer: false });
     target.texture.colorSpace = SRGBColorSpace;
-    const previewCamera = new PerspectiveCamera(framing.fov, width / height, framing.near, framing.far);
-    previewCamera.position.fromArray(framing.position);
-    previewCamera.up.fromArray(framing.up);
-    previewCamera.lookAt(...framing.target);
-    previewCamera.updateProjectionMatrix();
-    previewCamera.updateMatrixWorld(true);
 
     const previousTarget = gl.getRenderTarget();
-    const previousViewport = gl.getViewport(new Vector4());
-    const previousScissor = gl.getScissor(new Vector4());
-    const previousScissorTest = gl.getScissorTest();
+    const previousMaterial = scene.overrideMaterial;
     const previousClearColor = gl.getClearColor(new Color()).clone();
     const previousClearAlpha = gl.getClearAlpha();
     const resumeDisplayMaterialOverride = context.suspendDisplayMaterialOverride();
@@ -66,9 +98,9 @@ export function captureCameraPreviewFrame(context: CaptureContext | null, direct
     canvas.height = height;
 
     try {
+        if (mode === "review") scene.overrideMaterial = null;
+        // 切换 target 已应用其物理像素视口与裁切状态。手动 setViewport 会再次乘屏幕 DPR。
         gl.setRenderTarget(target);
-        gl.setViewport(0, 0, width, height);
-        gl.setScissorTest(false);
         gl.setClearColor("#060608", 1);
         gl.clear(true, true, true);
         gl.render(scene, previewCamera);
@@ -84,10 +116,8 @@ export function captureCameraPreviewFrame(context: CaptureContext | null, direct
         }
         canvasContext.putImageData(imageData, 0, 0);
     } finally {
+        scene.overrideMaterial = previousMaterial;
         gl.setRenderTarget(previousTarget);
-        gl.setViewport(previousViewport);
-        gl.setScissor(previousScissor);
-        gl.setScissorTest(previousScissorTest);
         gl.setClearColor(previousClearColor, previousClearAlpha);
         target.dispose();
         resumeDisplayMaterialOverride();

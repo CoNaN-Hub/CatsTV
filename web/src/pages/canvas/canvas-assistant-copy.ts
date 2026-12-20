@@ -22,7 +22,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
     switch (reason) {
         case "model_not_configured":
         case "model_protocol_unsupported":
-            return { text: "还没有可用的助手模型", actionLabel: "去模型配置", action: "model-settings" };
+            return { text: "请先选择助手模型", actionLabel: "选择助手模型", action: "model-settings" };
         case "credential_missing":
             return { text: `${PRODUCT_NAME} 还没连接好`, actionLabel: "去连接", action: "model-settings" };
         case "host_starting":

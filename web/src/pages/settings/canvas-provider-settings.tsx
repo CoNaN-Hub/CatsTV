@@ -1,5 +1,7 @@
+import { desktopChatOptions, setAssistantSelection } from "@/hooks/use-desktop-chat-models";
+import { useConfigStore } from "@/stores/use-config-store";
 import { PRODUCT_NAME } from "@/lib/product-brand";
-import { Button, Input, Switch } from "antd";
+import { Button, Input, Select, Switch } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocalCreationStatus, localCreationStatusKey } from "@/hooks/use-local-creation-status";
@@ -98,6 +100,8 @@ function DesktopChatSettings({ provider }: { provider: "codex" | "antigravity" }
     const query = useLocalCreationStatus(provider);
     const status = query.data;
     const codex = provider === "codex";
+    const selected = useConfigStore(state => state.config.assistantModel);
+    const models = desktopChatOptions(provider, status);
     const product = codex ? "Codex" : "Antigravity";
     const account = status?.accountType === "google" ? "Google" : codexAccounts[status?.accountType || ""] || "本机账号";
     const failure = getTransportFailureKind(query.error) === "timeout" ? "检测本机账号超时，请重试。" : "无法读取渠道状态，请重试。";
@@ -114,6 +118,12 @@ function DesktopChatSettings({ provider }: { provider: "codex" | "antigravity" }
         <ProviderRow title="对话模型" detail={status?.models?.length ? status.models.join(" · ") : "连接后显示账户可用的模型。"}>
             {status?.connected && status.models?.length ? `${status.models.length} 个模型` : undefined}
         </ProviderRow>
+        {models.length > 0 && <ProviderRow title="Chat 与 Super Agent" detail="选择后，两个入口都会使用这个本机模型，无需另填 API Key。">
+            <Select aria-label={product + " 助手模型"} style={{ width: 238, maxWidth: "100%" }}
+                placeholder="选择助手模型" options={models} showSearch={{ optionFilterProp: "label" }}
+                value={models.find(option => option.value === selected)?.value}
+                disabled={query.isFetching || query.isError} onChange={setAssistantSelection} />
+        </ProviderRow>}
         {codex && <ProviderRow title="图像生成" detail={status?.imageModels?.length ? status.imageModels.join(" · ") : "在画布的图像节点中选择可用的 Codex 渠道。"} />}
         {codex && status?.available && (status.connected ? <details className="canvas-provider-billing">
             <summary>备用登录方式</summary>

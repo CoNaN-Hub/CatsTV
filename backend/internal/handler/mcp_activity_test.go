@@ -16,7 +16,7 @@ func TestMCPActivityTransportAndGenerationResult(t *testing.T) {
 	if activityFor(c) != nil {
 		t.Fatal("ordinary CLI request recorded")
 	}
-	req.Header.Set("X-BeefTV-MCP", "1")
+	req.Header.Set("X-CatsTV-MCP", "1")
 	c.Request = WithMCPClient(req, "claude", tool)
 	captureMCPResult(c, operations.Result{Result: map[string]any{"taskIds": []any{"t1", "t2"}}})
 	event := activityFor(c)

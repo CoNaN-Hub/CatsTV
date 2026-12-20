@@ -117,7 +117,7 @@ export function prepareAgentHome(kind, workDir, mcpEnv) {
     const skillTarget = path.join(home, 'skills', 'catstv-canvas');
     fs.mkdirSync(skillTarget, { recursive: true });
     fs.copyFileSync(path.join(canvasSkillDir, 'SKILL.md'), path.join(skillTarget, 'SKILL.md'));
-    const cli = process.env.CATSTV_CLI || 'beeftv';
+    const cli = process.env.CATSTV_CLI || 'catstv';
     if (kind === 'claude') {
       const mcpPath = path.join(home, 'mcp.json');
       fs.writeFileSync(mcpPath, JSON.stringify({ mcpServers: { catstv: { command: cli, args: ['mcp', 'serve'], env: mcpEnv } } }));
@@ -409,7 +409,7 @@ export async function runExternalEval(options = {}) {
         workDir,
         baseUrl: proxy.baseUrl,
         ownerToken,
-        cli: process.env.CATSTV_CLI || 'beeftv',
+        cli: process.env.CATSTV_CLI || 'catstv',
         bin: process.env.CATSTV_EVAL_DSH_BIN || 'dsh',
         model: process.env.CATSTV_EVAL_AGENT_MODEL,
       })

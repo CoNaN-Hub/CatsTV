@@ -2,14 +2,6 @@
    Layer 3: Component — 引用 Semantic，某组件专属
    ------------------------------------------------------------------------- */
 :root {
-    /* 插件页也消费统一的主题开关合同，不再维护一套脱离主题的固定色。 */
-    --plugin-switch-checked-bg: var(--control-switch-checked-bg);
-    --plugin-switch-checked-hover-bg: var(--control-switch-checked-hover-bg);
-    --plugin-switch-checked-handle: var(--control-switch-checked-handle);
-    --plugin-switch-off-bg: var(--control-switch-off-bg);
-    --plugin-switch-off-hover-bg: var(--control-switch-off-hover-bg);
-    --plugin-switch-off-handle: var(--control-switch-off-handle);
-
     /* Library 卡片组件：所有作品库共用同一表面和状态合同。 */
     --library-surface: var(--card-surface);
     --library-surface-hover: var(--card-surface-hover);

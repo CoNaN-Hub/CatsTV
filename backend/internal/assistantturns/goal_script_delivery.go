@@ -86,9 +86,13 @@ func parseGoalScriptAcceptance(raw json.RawMessage) (goalScriptAcceptance, error
 }
 
 func goalScriptRowField(name string) bool {
+	// Reviewed scripts author content only. Canvas tools resolve references against the live canvas.
+	if name == "imageRefs" {
+		return false
+	}
 	fields := reflect.TypeFor[canvas.StoryboardRowDraft]()
 	for i := range fields.NumField() {
-		if fields.Field(i).Tag.Get("json") == name {
+		if field, _, _ := strings.Cut(fields.Field(i).Tag.Get("json"), ","); field == name {
 			return true
 		}
 	}

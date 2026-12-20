@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Dropdown } from "antd";
-import { AlignLeft, ArrowRight, AudioLines, Check, ChevronDown, ChevronUp, CircleUserRound, Clapperboard, FolderKanban, ImagePlus, Images, MoreHorizontal, MousePointer2, Palette, Pencil, Plus, PlusCircle, ScanLine, Sparkles, Type, Upload, Video, X } from "lucide-react";
+import { AlignLeft, ArrowRight, AudioLines, Check, ChevronDown, ChevronUp, CircleUserRound, Clapperboard, FolderKanban, ImagePlus, Images, MoreHorizontal, MousePointer2, Palette, Pencil, Plus, PlusCircle, Sparkles, Type, Upload, Video, X } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
@@ -24,12 +24,11 @@ export function CanvasLinkedProjectEmptyState({ projectName, hasChapter, onAddFi
     );
 }
 
-export function CanvasShortDramaEmptyState({ onCreatePipeline, onStartFreeform, onUpload, onAddText, onAddScript }: {
-    onCreatePipeline: () => void;
+export function CanvasShortDramaEmptyState({ onOpenAssistant, onStartFreeform, onUpload, onAddText }: {
+    onOpenAssistant: () => void;
     onStartFreeform: () => void;
     onUpload: () => void;
     onAddText: () => void;
-    onAddScript: () => void;
 }) {
     const theme = canvasThemes[useActiveTheme()];
     const focusStyle = { "--tw-ring-color": theme.accent.primary } as CSSProperties;
@@ -43,13 +42,13 @@ export function CanvasShortDramaEmptyState({ onCreatePipeline, onStartFreeform, 
                 <div className="grid gap-3 md:grid-cols-2">
                     <PathCard
                         icon={<Clapperboard className="size-5" />}
-                        title="自己创作"
-                        description="搭好短剧骨架，再逐镜头编辑和生成。"
-                        action="创建短剧流水线"
+                        title="从故事开始"
+                        description="把创意或剧本发给 SuperAgent，需要分镜时让它在画布上生成可编辑的分镜表。"
+                        action="打开 SuperAgent"
                         accent={theme.accent.primary}
                         theme={theme}
                         focusStyle={focusStyle}
-                        onClick={onCreatePipeline}
+                        onClick={onOpenAssistant}
                     />
                     <PathCard
                         icon={<Plus className="size-5" />}
@@ -69,7 +68,6 @@ export function CanvasShortDramaEmptyState({ onCreatePipeline, onStartFreeform, 
                             items: [
                                 { key: "upload", icon: <Upload className="size-4" />, label: "导入素材", onClick: onUpload },
                                 { key: "text", icon: <Type className="size-4" />, label: "新建文本", onClick: onAddText },
-                                { key: "storyboard", icon: <Clapperboard className="size-4" />, label: "新建空白分镜", onClick: onAddScript },
                             ],
                         }}
                     >
@@ -99,12 +97,11 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant }: { comman
     }));
     const commandById = new Map(createCommands.map((command) => [command.id, command]));
     const quickStarts = [
-        { id: "script", label: "故事脚本生成", icon: <ScanLine className="size-4" />, commandId: "script", accent: "#9bcf6b" },
         { id: "character", label: "角色三视图", icon: <CircleUserRound className="size-4" />, commandId: "image", accent: "#ff6266" },
         { id: "reference-video", label: "全能参考生视频", icon: <ImagePlus className="size-4" />, commandId: "video", badge: "Lib SD 2.5", accent: "#8ec5ff" },
         { id: "audio-video", label: "音频生视频", icon: <AudioLines className="size-4" />, commandId: "audio", badge: "Lib SD 2.5", accent: "#b58be8" },
     ];
-    // These four shortcuts stay implemented, but remain hidden until their
+    // These shortcuts stay implemented, but remain hidden until their
     // corresponding workflows are ready for release.
     const showQuickStarts = false;
     return (

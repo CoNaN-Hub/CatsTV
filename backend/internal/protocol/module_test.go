@@ -12,7 +12,7 @@ func moduleManifest(provider map[string]any) []byte {
 	for key, value := range provider {
 		base[key] = value
 	}
-	raw, _ := json.Marshal(map[string]any{"apiVersion": "beeftv.plugin/v2", "id": "catstv-plugin-comfyui", "name": "ComfyUI", "version": "1.2.0", "contributes": map[string]any{"providers": []any{base}}})
+	raw, _ := json.Marshal(map[string]any{"apiVersion": "catstv.plugin/v2", "id": "catstv-plugin-comfyui", "name": "ComfyUI", "version": "1.2.0", "contributes": map[string]any{"providers": []any{base}}})
 	return raw
 }
 

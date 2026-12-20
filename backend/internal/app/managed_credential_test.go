@@ -11,7 +11,7 @@ import (
 
 func TestManagedGeminiCatalogCredentialProviderChain(t *testing.T) {
 	s, _, _, _ := creationTestService(t)
-	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","baseUrl":"https://beeftv.app","apiKey":"test-only-key"}]}`)); err != nil {
+	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","baseUrl":"https://beeftv.app","apiKey":"test-only-key"}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	manifest, err := os.ReadFile("../../../plugin-packages/google-gemini-generate-content/manifest.json")
@@ -27,7 +27,7 @@ func TestManagedGeminiCatalogCredentialProviderChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"gemini-generate-content", "google-gemini-generate-content"} {
-		resolved, err := s.resolveManagedCatsTVSecrets(map[string]any{"config": map[string]any{"channelId": "beeftv", "credentialRef": catstv.CredentialRef, "interfaceType": id}})
+		resolved, err := s.resolveManagedCatsTVSecrets(map[string]any{"config": map[string]any{"channelId": "catstv", "credentialRef": catstv.CredentialRef, "interfaceType": id}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +55,7 @@ func TestManagedGeminiCatalogCredentialProviderChain(t *testing.T) {
 
 func TestCustomRelayOnlyInjectsCatsTVKeyForExactConfiguredOrigin(t *testing.T) {
 	s, _, _, _ := creationTestService(t)
-	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","baseUrl":"https://beeftv.app","apiKey":"disk-secret"}]}`)); err != nil {
+	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","baseUrl":"https://beeftv.app","apiKey":"disk-secret"}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, target := range []string{
@@ -87,10 +87,10 @@ func TestCustomRelayOnlyInjectsCatsTVKeyForExactConfiguredOrigin(t *testing.T) {
 
 func TestResolveManagedCatsTVSecretsUsesStoredKeyAndDropsClientSentinel(t *testing.T) {
 	s, _, _, _ := creationTestService(t)
-	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","baseUrl":"https://beeftv.app","apiKey":"disk-secret","enabled":true,"models":["text-local"]}]}`)); err != nil {
+	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","baseUrl":"https://beeftv.app","apiKey":"disk-secret","enabled":true,"models":["text-local"]}]}`)); err != nil {
 		t.Fatal(err)
 	}
-	input := map[string]any{"config": map[string]any{"channelId": "beeftv", "credentialRef": catstv.CredentialRef, "apiKey": "from-webview", "baseUrl": "https://beeftv.app", "model": "text-local"}}
+	input := map[string]any{"config": map[string]any{"channelId": "catstv", "credentialRef": catstv.CredentialRef, "apiKey": "from-webview", "baseUrl": "https://beeftv.app", "model": "text-local"}}
 	resolved, err := s.resolveManagedCatsTVSecrets(input)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestResolveManagedCatsTVSecretsUsesStoredKeyAndDropsClientSentinel(t *testi
 
 func TestChannelCatalogManagedCredentialPinsOrigin(t *testing.T) {
 	s, _, _, _ := creationTestService(t)
-	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","baseUrl":"https://beeftv.app","apiKey":"test-only-key"}]}`)); err != nil {
+	if err := s.SaveLocalModelConfig([]byte(`{"channels":[{"id":"catstv","baseUrl":"https://beeftv.app","apiKey":"test-only-key"}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, input := range []ChannelModelsRequest{

@@ -28,7 +28,7 @@ func nativeVideoProgressFixture(t *testing.T, height int, rule operations.MediaA
 		t.Skipf("ffmpeg required for native frame fixture: %v", err)
 	}
 	svc, canvasID, revision := newAssistantTurnService(t)
-	if err := svc.SaveLocalModelConfig([]byte(`{"videoModel":"beeftv::seedance-2.0","channels":[{"id":"beeftv","enabled":true,"baseUrl":"https://example.invalid/v1","apiKey":"test-only","models":["seedance-2.0"],"modelProfiles":[{"model":"seedance-2.0","capability":"video","protocol":"volcengine-media"}]}]}`)); err != nil {
+	if err := svc.SaveLocalModelConfig([]byte(`{"videoModel":"catstv::seedance-2.0","channels":[{"id":"catstv","enabled":true,"baseUrl":"https://example.invalid/v1","apiKey":"test-only","models":["seedance-2.0"],"modelProfiles":[{"model":"seedance-2.0","capability":"video","protocol":"volcengine-media"}]}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	raw := []byte(`{"id":"canvas-1","title":"原生编码画幅","nodes":[
@@ -49,7 +49,7 @@ func nativeVideoProgressFixture(t *testing.T, height int, rule operations.MediaA
 	}
 	continuationID := confirmProgressFixture(t, svc, canvasID, doc, []string{"video", "next"}, "video")
 	order, err := operations.LookupGenerationOrderInTx(svc.Database(), progressProductionUser, progressProductionProposal)
-	if err != nil || order.Targets[0].ModelKey != "beeftv::seedance-2.0" {
+	if err != nil || order.Targets[0].ModelKey != "catstv::seedance-2.0" {
 		t.Fatalf("native profile fixture: %v %v", order, err)
 	}
 	specializeProgressProduction(t, svc, map[string]operations.MediaAcceptance{"video": rule})

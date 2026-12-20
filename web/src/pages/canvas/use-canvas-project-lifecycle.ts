@@ -701,6 +701,14 @@ export function useCanvasProjectLifecycle({
             .catch((error) => message.error(error instanceof Error ? error.message : "重命名项目失败"));
     }, [currentProject, message]);
 
+    // 导演台已把场景写入 store，纯场景编辑不会触发节点自动保存。等当前画布的写入回执再清除草稿。
+    const flushDirectorScene = useCallback(async () => {
+        const project = openProject(projectId);
+        if (!project || project.summaryOnly) throw new Error("画布尚未完整加载，无法保存导演台场景");
+        if (localMode) await syncLocalCanvasProjectToBackend(projectId);
+        else await flushCanvasStorePersistence();
+    }, [localMode, openProject, projectId]);
+
     const persistLocalEdits = useCallback(async () => {
         if (!projectLoaded || editorProjectIdRef.current !== projectId) return;
         const snapshot = { nodes: nodesRef.current, connections: connectionsRef.current, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo };
@@ -780,6 +788,7 @@ export function useCanvasProjectLifecycle({
         restoreCanvasProjectVersion,
         saveCanvasProject,
         forceSaveCanvasProject,
+        flushDirectorScene,
         updateProject,
     };
 }

@@ -1,7 +1,7 @@
 import { Component, forwardRef, useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type ReactNode } from "react";
 import { PerspectiveCamera } from "three";
 
-import { resolveDirectorFrameRect, resolveDirectorPixelCrop } from "@/lib/canvas/director/director-aspect-ratio";
+import { resolveDirectorFrameRect } from "@/lib/canvas/director/director-aspect-ratio";
 import { recordDirectorDiagnostic } from "@/lib/canvas/director/director-diagnostics-recorder";
 import { resolveDirectorFocusFrame } from "@/lib/canvas/director/director-focus";
 import type { DirectorOrientation } from "@/lib/canvas/director/director-orientation-gizmo";
@@ -19,12 +19,13 @@ import {
     resolveDirectorActorPoseDeltas,
     resolveDirectorActorVisualUrl,
 } from "./director-viewport-actors";
-import { captureCameraPreviewFrame, captureFrame, recordCanvas } from "./director-viewport-capture";
+import { captureCameraPreviewFrame, captureFrame, captureReviewFrame, recordCanvas } from "./director-viewport-capture";
 import { DirectorCanvasSurface } from "./director-viewport-scene";
 import {
     DIRECTOR_FREE_ORBIT_TARGET,
     directorCanvasCamera,
     type CaptureContext,
+    type DirectorMountedFrame,
     type DirectorOrbitControls,
     type DirectorPoseEvaluation,
     type DirectorViewportHandle,
@@ -63,6 +64,14 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
         return () => observer.disconnect();
     }, []);
     const aspectRatio = props.aspectRatioOverride ?? props.scene.aspectRatio ?? "adaptive";
+    const previewListener = useRef<(() => void) | null>(null);
+    const mountedFrame = useRef<DirectorMountedFrame | null>(null);
+    const assetLoads = useRef(new Map<string, "loading" | "error">());
+    const onSceneCommit = useCallback((next: DirectorMountedFrame) => {
+        mountedFrame.current = next;
+        previewListener.current?.();
+    }, []);
+    useEffect(() => { previewListener.current?.(); }, [aspectRatio, shellSize]);
     const frame = resolveDirectorFrameRect(shellSize.width, shellSize.height, aspectRatio);
     // 地面点连同 owner canvas 一起记录：owner 不是当前 renderer 的 canvas 就是陈旧值。
     const groundRef = useRef<{ owner: HTMLCanvasElement; point: DirectorGroundPoint } | null>(null);
@@ -132,6 +141,8 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
         releaseDirectorCapture({
             clearContext: () => {
                 captureContext.current = null;
+                mountedFrame.current = null;
+                assetLoads.current.clear();
             },
             onAvailability: dispatchCapture,
         });
@@ -144,8 +155,11 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
         setFailedLoads({});
         setRetryKey((value) => value + 1);
     }, [releaseCapture]);
-    const onLoadStateChange = useCallback((id: string, signal: DirectorLoadSignal, retryLoad: () => void) => {
-        setFailedLoads((current) => upsertDirectorFailedLoad(current, id, signal, retryLoad));
+    const onLoadStateChange = useCallback((id: string, signal: DirectorLoadSignal, retryLoad?: () => void) => {
+        if (signal === "loading" || signal === "error") assetLoads.current.set(id, signal);
+        else assetLoads.current.delete(id);
+        if (retryLoad) setFailedLoads((current) => upsertDirectorFailedLoad(current, id, signal, retryLoad));
+        if (signal === "ready") previewListener.current?.();
     }, []);
     const onContextLost = useCallback(() => {
         groundRef.current = null;
@@ -163,13 +177,15 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
     };
     useImperativeHandle(ref, () => ({
         capture: (mode) => captureFrame(usableContext(), mode, aspectRatio),
-        captureCameraPreview: (playhead) => captureCameraPreviewFrame(usableContext(), props.scene, playhead),
-        captureShot: (playhead) => {
-            const context = usableContext();
-            if (!context) throw new Error("3D 视口尚未就绪");
-            const canvas = context.gl.domElement;
-            const crop = resolveDirectorPixelCrop(canvas.width, canvas.height, aspectRatio, { width: canvas.clientWidth, height: canvas.clientHeight });
-            return captureCameraPreviewFrame(context, props.scene, playhead, crop.width, crop.height);
+        captureCameraPreview: (playhead) => captureCameraPreviewFrame(usableContext(), props.scene, playhead, aspectRatio, "thumbnail"),
+        captureReviewFrame: (cameraId, expectedScene = props.scene, signal, playhead, mode) => captureReviewFrame(
+            () => ({ context: usableContext(), frame: mountedFrame.current, loads: assetLoads.current }),
+            expectedScene, cameraId, signal, playhead, mode,
+        ),
+        captureShot: (playhead) => captureCameraPreviewFrame(usableContext(), props.scene, playhead, aspectRatio, "shot"),
+        subscribeCameraPreview: (refresh) => {
+            previewListener.current = refresh;
+            return () => { if (previewListener.current === refresh) previewListener.current = null; };
         },
         readCaptureCameraKind: () => usableContext()?.cameraKind ?? null,
         recordVideo: (duration, fps) => {
@@ -218,6 +234,7 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
                     key={`canvas-${retryKey}`}
                     {...sceneProps}
                     onCaptureContext={onCaptureContext}
+                    onSceneCommit={onSceneCommit}
                     onRelease={releaseCapture}
                     onContextLost={onContextLost}
                     onContextRestored={onContextRestored}

@@ -476,13 +476,9 @@
     pointer-events: none;
 }
 
-/* LibTV 风格拖拽反馈：拖拽中的卡片保持抓取光标并抬高阴影，避免与画布背景融在一起。 */
+/* 抬起效果由节点偏好控制，仅对实际拖动的卡片生效。 */
 [data-canvas-node-dragging="true"] .node-element[data-node-id] {
     cursor: grabbing;
-}
-
-[data-canvas-node-dragging="true"] .node-element[data-node-id] .canvas-node-shell {
-    box-shadow: 0 14px 34px rgba(0, 0, 0, .42);
 }
 
 .canvas-node-shell {

@@ -19,7 +19,8 @@ beforeAll(async () => {
     });
     if (!bundle.success) throw new Error(bundle.logs.join("\n"));
     const js = await bundle.outputs.find(output => output.path.endsWith(".js"))!.text();
-    const css = await productCss();
+    const bundledStyles = await Promise.all(bundle.outputs.filter(output => output.path.endsWith(".css")).map(output => output.text()));
+    const css = await productCss() + "\n" + bundledStyles.join("\n");
     server = Bun.serve({ port: 0, fetch(request) {
         const path = new URL(request.url).pathname;
         if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "text/javascript" } });
@@ -33,6 +34,72 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => { await browser?.close(); server?.stop(true); });
+
+test("generated documents fit their cards and keep editable source, Word tables and plain text in sync", async () => {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+    page.setDefaultTimeout(3500);
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, "clipboard", { value: {
+            writeText: async (text: string) => document.body.setAttribute("data-fallback", text),
+            write: async ([item]: ClipboardItem[]) => {
+                for (const type of item.types) {
+                    const text = await (await item.getType(type)).text();
+                    document.body.setAttribute(type.endsWith("html") ? "data-html" : "data-plain", text);
+                }
+            },
+        } });
+    });
+    try {
+        await page.goto(new URL("?type=document&dark", server.url).toString());
+        const card = page.locator('[data-node-id="document"]');
+        await card.getByRole("heading", { name: "那班车" }).waitFor();
+        expect(await card.locator("tbody td").count()).toBe(6);
+        expect(await card.locator("li").count()).toBe(2);
+        expect(await card.locator("td strong").innerText()).toBe("望向窗外");
+        expect(await card.locator("li").last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest("[data-node-id]")!.getBoundingClientRect().bottom)).toBe(true);
+        expect(await card.locator("td").first().evaluate(el => getComputedStyle(el).userSelect)).toBe("text");
+        const paragraph = (await card.locator("p").first().boundingBox())!;
+        await page.mouse.move(paragraph.x + 1, paragraph.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(paragraph.x + 120, paragraph.y + 10, { steps: 4 });
+        await page.mouse.up();
+        expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("傍晚的咖啡厅");
+        await card.getByRole("button", { name: "放大编辑文本" }).click();
+        const preview = page.locator(".doc-preview");
+        await preview.locator("table").waitFor();
+        await page.getByRole("button", { name: "复制全文" }).click();
+        await page.waitForSelector("body[data-plain][data-html]");
+        expect(await page.locator("body").getAttribute("data-plain")).toContain("段落\t画面\t声音\n开场\t");
+        const html = await page.locator("body").getAttribute("data-html");
+        expect(html).toContain("<table");
+        expect(html).toContain("border-collapse: collapse");
+        expect(html).toContain("<strong>望向窗外</strong>");
+        await page.evaluate(() => Object.defineProperty(window, "ClipboardItem", { value: undefined }) && null);
+        await page.getByRole("button", { name: "复制全文" }).click();
+        await page.waitForSelector("body[data-fallback]");
+        expect(await page.locator("body").getAttribute("data-fallback")).toEqual(await page.locator("body").getAttribute("data-plain"));
+        await page.getByRole("button", { name: "编辑原文" }).click();
+        const source = page.locator(".canvas-document .ProseMirror");
+        await source.click();
+        await page.keyboard.press("ControlOrMeta+End");
+        await page.keyboard.insertText("追加备注。");
+        await page.getByRole("button", { name: "排版预览" }).click();
+        expect(await preview.innerText()).toContain("追加备注。");
+        await page.getByRole("button", { name: "保存", exact: true }).click();
+        await page.getByRole("button", { name: "关闭文本编辑器" }).click();
+        expect(await card.innerText()).toContain("追加备注。");
+        expect(await card.locator("tbody td").count()).toBe(6);
+        const input = new URL("?type=document", server.url);
+        input.searchParams.set("content", "# 引用\n![图像](https://example.invalid/example.png)\n<img src='https://example.invalid/raw.png'>");
+        await page.goto(input.toString());
+        await card.getByRole("heading", { name: "引用" }).waitFor();
+        expect(await card.locator("img").count()).toBe(0);
+        const plain = "近景    无对白\n\n  画面渐暗。";
+        input.searchParams.set("content", plain);
+        await page.goto(input.toString());
+        expect(await card.locator("[data-canvas-selectable-text]").innerText()).toBe(plain);
+    } finally { await page.close(); }
+}, 20_000);
 
 async function drag(page: Page, grip: Locator, dx: number, dy: number) {
     const box = await grip.boundingBox({ timeout: 1500 });

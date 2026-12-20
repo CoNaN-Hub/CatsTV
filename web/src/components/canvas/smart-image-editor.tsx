@@ -210,8 +210,8 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                     </label>
                 )}
                 <label>
-                    默认模型
-                    <select aria-label="默认模型" value={engine} onChange={(e) => chooseEngine(e.target.value)}>
+                    处理方式
+                    <select aria-label="处理方式" value={engine} onChange={(e) => chooseEngine(e.target.value)}>
                         {models.map((key) => (
                             <option key={key} value={key}>
                                 {engines[key]}
@@ -219,9 +219,12 @@ export function SmartImageEditor({ initial, initialEngine, node, tool, run, back
                         ))}
                     </select>
                 </label>
-                {action === "cutout" && <p>自动识别主体，保留原始尺寸，输出透明 PNG。</p>}
+                {engine === "edge" && <small>适合纯色背景，移除与四角相连的相近颜色。{layers && "生成前景和背景两层，主体处留透明空位。"}</small>}
+                {engine === "mirror" && <small>镜像填充边缘，保留原图。需要生成新内容时可选择本机 AI 模型。</small>}
+                {["isnet","separate","flux","lama"].includes(engine) && <small>需要本机 Atelier 图片服务和对应模型。</small>}
+                {action === "cutout" && engine !== "edge" && <p>自动识别主体，保留原始尺寸，输出透明 PNG。</p>}
                 {expand && image && <FrameControls {...{ w, h, frame, setFrame }} />}
-                {layers && (
+                {layers && engine !== "edge" && (
                     <>
                         <label>
                             图层上限

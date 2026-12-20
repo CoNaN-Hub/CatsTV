@@ -99,7 +99,7 @@ export async function serveAtelierMedia(request, response, runtimeOrigin) {
         if (operation !== "download" || typeof formatId !== "string" || !parsed.get(source.href)?.formats.has(formatId)) {
             throw new Error("请重新解析链接并选择可用格式。");
         }
-        const directory = await mkdtemp(join(tmpdir(), "beeftv-atelier-media-"));
+        const directory = await mkdtemp(join(tmpdir(), "catstv-atelier-media-"));
         try {
             await runDownloader(["--format", `${formatId}+bestaudio/${formatId}`, "--merge-output-format", "mp4/webm/mkv", "--max-filesize", "2G", "--output", "media.%(ext)s", "--", source.href], {
                 cwd: directory, signal: controller.signal, timeout: 8 * 60_000,
@@ -110,7 +110,7 @@ export async function serveAtelierMedia(request, response, runtimeOrigin) {
             const file = join(directory, name);
             const { size } = await stat(file);
             const title = String(parsed.get(source.href)?.title || "媒体下载").slice(0, 120);
-            response.writeHead(200, { "Content-Type": types[extension], "Content-Length": size, "X-BeefTV-Title": encodeURIComponent(title), "X-BeefTV-Extension": extension });
+            response.writeHead(200, { "Content-Type": types[extension], "Content-Length": size, "X-CatsTV-Title": encodeURIComponent(title), "X-CatsTV-Extension": extension });
             await pipeline(createReadStream(file), response, { signal: controller.signal });
         } finally { await rm(directory, { recursive: true, force: true }); }
     } catch (error) {

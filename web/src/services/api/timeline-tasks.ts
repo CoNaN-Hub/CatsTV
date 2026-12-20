@@ -24,7 +24,7 @@ function transcriptionTransportError(error: unknown, submitting: boolean): unkno
 export async function getTranscriptionModels(config?: HttpRequestConfig) {
     const connectionEpoch = getCatsTVConnectionEpoch();
     try {
-        const result = await http.post<{ models: ChannelModelCatalogItem[] }>("/beeftv/connection/models", {}, { timeout: TRANSCRIPTION_ADMISSION_TIMEOUT_MS, ...config });
+        const result = await http.post<{ models: ChannelModelCatalogItem[] }>("/catstv/connection/models", {}, { timeout: TRANSCRIPTION_ADMISSION_TIMEOUT_MS, ...config });
         if (connectionEpoch !== getCatsTVConnectionEpoch()) throw new CatsTVConnectionChangedError();
         return result.models.filter(item => item.supportedEndpointTypes?.includes("audio.transcriptions"));
     } catch (error) { throw transcriptionTransportError(error, false); }

@@ -95,7 +95,7 @@ describe('node write receipts keep their identity within official tool output li
       result: {
         source: 'local',
         channels: [{
-          id: 'beeftv',
+          id: 'catstv',
           models: [{
             id: 'seedance-2.0',
             modelKey: 'seedance-2.0',
@@ -112,7 +112,7 @@ describe('node write receipts keep their identity within official tool output li
     const proposeData = {
       result: {
         proposalId: 'gp-1',
-        modelKey: 'beeftv::seedance-2.0',
+        modelKey: 'catstv::seedance-2.0',
         pricing: { currency: 'CNY', mode: 'tokens', rates: { '720p': { output: 28 } } },
         estimate: { amount: 4.968, approx: true, text: '预计费用：约 ¥4.97' },
         targets: [{
