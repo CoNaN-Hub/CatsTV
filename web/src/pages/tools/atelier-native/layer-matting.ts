@@ -1,6 +1,6 @@
 // Two passes in thirds of a pixel. Background repair needs a wider band on
 // large images than the small neighbourhood used for speck removal.
-function distanceFromCore(distance: Uint8Array | Uint16Array, width: number) {
+export function distanceFromCore(distance: Uint8Array | Uint16Array, width: number) {
     for (let p = 0; p < distance.length; p++) {
         if (!distance[p]) continue;
         const x = p % width;
@@ -86,14 +86,29 @@ export function cleanLayerAlpha({ width, height, data }: ImageData) {
     }
 }
 
-export function keyBackdrop(data: Uint8ClampedArray, backdrop: "alpha" | "green" | "magenta") {
+export function keyBackdrop(data: Uint8ClampedArray, backdrop: "alpha" | "green" | "magenta", pureGreen = false) {
     let transparent = false;
     for (let offset = 0; offset < data.length; offset += 4) {
         const red = data[offset],
             green = data[offset + 1],
             blue = data[offset + 2];
         const chroma = backdrop === "green" ? green - Math.max(red, blue) : Math.min(red, blue) - green;
-        if (backdrop !== "alpha" && chroma > 36) {
+        if (backdrop === "green" && pureGreen && chroma > 24) {
+            // Subpixel lines on a verified bright screen can carry much more
+            // green than foreground. Recover coverage before resizing, leave
+            // compression noise near pure green out, and unmix the edge RGB.
+            const coverage = Math.max(0, (236 - chroma) / 212);
+            data[offset + 3] *= coverage;
+            if (data[offset + 3]) {
+                // Chroma subsampling on green can tint a neutral hair or wire.
+                // Limit correction to weak colour differences in the transition.
+                const neutral = (red + blue) / 2;
+                const fade = Math.min(1, (chroma - 24) / 50, Math.max(0, (65 - Math.abs(red - blue)) / 35));
+                data[offset] = (red + fade * (neutral - red)) / coverage;
+                data[offset + 1] = neutral / coverage;
+                data[offset + 2] = (blue + fade * (neutral - blue)) / coverage;
+            }
+        } else if (backdrop !== "alpha" && chroma > 36) {
             data[offset + 3] *= 1 - Math.min(1, (chroma - 36) / 62);
             // Remove green spill only in the keyed transition, without
             // reducing the opacity of fine lines any further.

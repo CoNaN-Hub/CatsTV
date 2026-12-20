@@ -22,6 +22,7 @@ test("3D 拆件、修改和高清放大保留画面坐标及源透明度，失�
                         return {id:"layer"};
                     }
                     export async function cancelAtelierGeneration() { globalThis.cancelled++; }
+                    export async function findAtelierGeneration() { throw Error("unexpected task lookup"); }
                     export async function submitAtelierGeneration(request, options) {
                         if (options.projectId !== "project" || request.toolId !== "image-extract" || request.images[0].resourceId !== "layer") throw Error("invalid request");
                         globalThis.calls.push(request);

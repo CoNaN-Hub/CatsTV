@@ -14,6 +14,7 @@ test("拆层按所选模型执行，验证原图坐标、透明度与中断后�
             builder.onLoad({ filter: /.*/, namespace: "fake" }, () => ({ contents: `
                 export async function uploadResourceFile(){ throw Error("existing resource should be reused"); }
                 export async function cancelAtelierGeneration(){}
+                export async function findAtelierGeneration(){ throw Error("unexpected task lookup"); }
                 export async function submitAtelierGeneration(request, options){
                     if (options.projectId !== "canvas" || request.images[0].resourceId !== "source") throw Error("wrong source");
                     globalThis.calls.push(request);

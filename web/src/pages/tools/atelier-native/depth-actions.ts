@@ -1,12 +1,15 @@
 import { createClientId } from "@/lib/client-id";
 import type { AtelierGenerationResult, AtelierModel } from "@/services/tool-generation/bridge";
 import { imageToolOptions } from "@/services/tool-generation/visual-routing";
-import { alignedPlane, checkedElements, imageAt, nativeLayers, prepare, readArtworkSource, validatePixels, type ArtworkSource } from "./artwork-layers";
+import { alignedPlane, checkedElements, imageAt, nativeLayers, prepare, readArtworkSource, validatePixels, type ArtworkSource, type LayerJournal } from "./artwork-layers";
 import { canvasPng, createRasterCanvas, type RasterLayer } from "./psd-project";
 import { assertSketchSize } from "./sketch-project";
 
 export type DepthAction = "split" | "edit" | "upscale";
 export type DepthRequest = {
+    journal?: LayerJournal;
+    completedMasks?: Blob[];
+    saveMask?: (mask: Blob) => Promise<void>;
     action: DepthAction;
     layer: RasterLayer;
     model: AtelierModel;
@@ -117,7 +120,7 @@ export async function processDepthLayer(request: DepthRequest): Promise<RasterLa
     const source = await readArtworkSource(file, signal);
     const { width, height } = source;
     if (action === "upscale") assertSketchSize(width + 1, height + 1);
-    const run = { source, model, projectId, signal, toolId: "image-extract" };
+    const run = { source, model, projectId, signal, journal: request.journal, toolId: "image-extract" };
     const placement = `保持 ${width}×${height} 参考图的画幅比例、原始构图和相对位置。保留透明区域，不移位、不裁切、不添加背景或边框。`;
     const generate = await prepare(run);
     if (action !== "split") return modify(request, source, generate, placement);
@@ -148,11 +151,19 @@ export async function processDepthLayer(request: DepthRequest): Promise<RasterLa
             signal.throwIfAborted();
             onProgress(`正在提取 ${name}（${index + 1}/${elements.length}）…`);
             const prompt = `只输出「${name}」在原图中可见部分的黑白蒙版。目标区域纯白，其他区域纯黑，只在边缘允许灰阶。不要输出彩色图片或棋盘格。保持原图 ${width}×${height} 的构图、尺寸和位置，不裁切。`;
-            const { canvas, context } = await alignedPlane(oneImage(await generate("image", prompt, options)), source);
+            // Reapply saved masks locally to the unmodified pixels so resuming
+            // does not repeatedly quantize the remaining layer or bill again.
+            const saved = request.completedMasks?.[index];
+            const blob = saved ?? oneImage(await generate("image", prompt, options));
+            const { canvas, context } = await alignedPlane(blob, source);
             const mask = context.getImageData(0, 0, width, height);
             canvas.width = 0;
             const image = await encode(extractPart(base, mask, layer.opacity), signal);
             output.push({ ...layer, id: createClientId(), name, image });
+            if (!saved && index + 1 < elements.length) {
+                await request.saveMask?.(blob);
+                if (request.journal?.recover) return [];
+            }
         }
         if (hasPixels(base)) {
             output.unshift({ ...layer, id: createClientId(), name: layer.name + " · 剩余", image: await encode(base, signal) });

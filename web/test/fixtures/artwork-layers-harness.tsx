@@ -6,6 +6,14 @@ import { ArtworkLayersTool } from "@/pages/tools/atelier-native/artwork-layers-t
 import "@/pages/tools/atelier-native/atelier-native.css";
 import type { AtelierGenerationRequest } from "@/services/tool-generation/bridge";
 
+export type FixtureAction =
+    | { action: "submit"; request: AtelierGenerationRequest; projectId?: string }
+    | { action: "find"; operation: string; toolId: string; projectId?: string }
+    | { action: "read" | "cancel"; id: string; toolId: string; projectId?: string };
+export type FixtureJob = { id: string; request: AtelierGenerationRequest; pause?: boolean };
+// Restart tests host this channel in the test process. No browser state is used for its job ledger.
+declare const layerChannel: undefined | ((event: FixtureAction) => Promise<FixtureJob | undefined>);
+
 const input = new URLSearchParams(location.search);
 const pending = new Map<string, AtelierGenerationRequest>();
 const log: string[] = [];
@@ -31,17 +39,37 @@ async function image(base: string, ink?: string) {
 
 export async function submitAtelierGeneration(request: AtelierGenerationRequest, options: { projectId?: string }) {
     if (request.toolId !== (input.has("depth") ? "image-extract" : input.has("cutout") ? "cutout-repair" : "layers")) throw Error("工具身份错误");
+    if (typeof layerChannel === "function") {
+        const job = await layerChannel({ action: "submit", request, projectId: options.projectId });
+        if (!job) throw Error("未收到模拟回执");
+        if (job.pause) return hold("submit");
+        return { id: job.id, mode: request.mode, toolId: request.toolId };
+    }
     const id = "task-" + pending.size;
     pending.set(id, request);
     log.push([options.projectId ?? "upload", request.mode, request.images?.[0].resourceId].join("/"));
     document.getElementById("calls")!.textContent = log.join(",");
     return { id };
 }
-export const cancelAtelierGeneration = async () => {};
+function hold(action: "submit" | "read"): Promise<never> {
+    document.getElementById("calls")!.textContent = "waiting-" + action;
+    return new Promise(() => {});
+}
+type Scope = { toolId: string; projectId?: string };
+export const cancelAtelierGeneration = async (id: string, { toolId, projectId }: Scope) => {
+    if (typeof layerChannel === "function") await layerChannel({ action: "cancel", id, toolId, projectId });
+};
+export async function findAtelierGeneration(toolId: string, operation: string, { projectId }: Scope) {
+    if (typeof layerChannel !== "function") return;
+    const job = await layerChannel({ action: "find", operation, toolId, projectId });
+    if (job) return { id: job.id, mode: job.request.mode, toolId, status: "succeeded" };
+}
 let maskFailed = false;
-export async function readAtelierGeneration(id: string) {
-    const request = pending.get(id)!;
-    const task = { id, mode: request.mode };
+export async function readAtelierGeneration(id: string, { toolId, projectId }: Scope) {
+    const job = typeof layerChannel === "function" ? await layerChannel({ action: "read", id, toolId, projectId }) : undefined;
+    if (job?.pause) return hold("read");
+    const request = job?.request ?? pending.get(id)!;
+    const task = { id, mode: request.mode, toolId: request.toolId };
     if (request.mode === "text" && input.has("cutout")) return {
         task, text: JSON.stringify([{ name: "红色标志", box: [100, 100, 550, 850], occlusion: "下方被挡" }]),
     };
@@ -84,8 +112,8 @@ function Harness() {
     const Tool = input.has("cutout") ? CutoutRepairTool : input.has("depth") ? ImageExtractTool : ArtworkLayersTool;
     return <>
         <output id="path">{decodeURIComponent(current.pathname + current.search)}</output>
-        <Tool projectId={input.has("upload") ? undefined : "canvas-A"}
-            initialSource={input.has("upload") ? undefined : { kind: "image", name: "画布.png", url: "", resourceId: "source" }} />
+        <Tool projectId={input.has("upload") ? undefined : input.get("canvas") ?? "canvas-A"}
+            initialSource={input.has("upload") ? undefined : { kind: "image", name: "画布.png", url: "", resourceId: input.get("source") ?? "source" }} />
     </>;
 }
 

@@ -82,7 +82,8 @@ function ToolsWorkspace({ launch, initialTool }: { launch: ToolsLaunch | null; i
         runtimeEnabled(originalTool.id);
     if (originalTool && isNativeTool(originalTool.id) && !useOriginalLayers) return <WorkspacePage className="tools-page tools-detail">
         <Suspense fallback={<p role="status">正在打开工作台…</p>}>
-            <NativeTool title={originalTool.title} key={originalTool.id} toolId={originalTool.id} projectId={origin} initialSource={originalSource} onBack={() => setActiveTool(undefined)} />
+            <NativeTool sourceNodeId={launch?.sourceNodeId} title={originalTool.title} key={JSON.stringify([originalTool.id, origin, launch?.sourceNodeId, originalSource?.resourceId])}
+                toolId={originalTool.id} projectId={origin} initialSource={originalSource} onBack={() => setActiveTool(undefined)} />
         </Suspense>
     </WorkspacePage>;
 

@@ -11,17 +11,18 @@ import "./atelier-native.css";
 
 export type AtelierNativeToolId = "psd-ui" | "sketch-ui-psd" | "see-through" | "psd-workbench" | "layers" | "image-extract" | "cutout-repair";
 
-export function AtelierNativeTool({ toolId, title, onBack, projectId, initialSource }: {
+export function AtelierNativeTool({ toolId, title, onBack, projectId, initialSource, sourceNodeId }: {
     toolId: AtelierNativeToolId;
     title: string;
     onBack: () => void;
     projectId?: string;
     initialSource?: ToolSource;
+    sourceNodeId?: string;
 }) {
     return <div className="atelier-native">
         <ToolHeader title={title} onBack={onBack} canvasId={projectId} />
-        {toolId === "image-extract" ? <ImageExtractTool projectId={projectId} initialSource={initialSource} /> :
-            toolId === "cutout-repair" ? <CutoutRepairTool projectId={projectId} initialSource={initialSource} /> :
+        {toolId === "image-extract" ? <ImageExtractTool sourceNodeId={sourceNodeId} projectId={projectId} initialSource={initialSource} /> :
+            toolId === "cutout-repair" ? <CutoutRepairTool sourceNodeId={sourceNodeId} projectId={projectId} initialSource={initialSource} /> :
             toolId === "layers" ? <ArtworkLayersTool projectId={projectId} initialSource={initialSource} /> :
             toolId === "psd-ui" ? <PsdUnityTool /> :
             toolId === "sketch-ui-psd" ? <SketchUiTool projectId={projectId} initialSource={initialSource} /> :

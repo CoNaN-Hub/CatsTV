@@ -2,6 +2,7 @@ import { canvasPng, createRasterCanvas, encodeLayeredPsd, type RasterLayer } fro
 import { exportGameToolArchive, exportGameToolFile, type GameToolFile } from "./game-tool-delivery";
 import { assertSketchSize } from "./sketch-project";
 import { cleanLayerAlpha, keyBackdrop } from "./layer-matting";
+import { guideMaskEdges, reduceLayer, type GuideBox } from "./layer-detail";
 
 export const characterParts = [
     ["back-hair", "后发"], ["wings-tail", "翅膀或尾部"], ["legs", "腿部"],
@@ -54,7 +55,7 @@ async function clippedLayer(pixels: ImageData) {
     return { ...bounds, image: await canvasPng(canvas) };
 }
 
-export async function extractCharacterMask(source: Blob, mask: Blob) {
+export async function extractCharacterMask(source: Blob, mask: Blob, guide?: GuideBox) {
     const [base, alpha] = await Promise.allSettled([createImageBitmap(source), createImageBitmap(mask)]);
     try {
         if (base.status === "rejected") throw base.reason;
@@ -69,10 +70,18 @@ export async function extractCharacterMask(source: Blob, mask: Blob) {
         context.drawImage(alpha.value, 0, 0);
         const maskPixels = context.getImageData(0, 0, width, height).data;
         const usesAlpha = maskPixels.some((value, index) => index % 4 === 3 && value < 255);
+        // Reuse the decoded mask's buffer for the single-channel coverage.
+        const coverage = maskPixels.subarray(0, width * height);
         for (let offset = 0; offset < pixels.data.length; offset += 4) {
-            const coverage = usesAlpha ? maskPixels[offset + 3] :
+            coverage[offset / 4] = usesAlpha ? maskPixels[offset + 3] :
                 (maskPixels[offset] * 54 + maskPixels[offset + 1] * 183 + maskPixels[offset + 2] * 19) / 256;
-            pixels.data[offset + 3] *= coverage / 255;
+        }
+        if (guide) guideMaskEdges(pixels, coverage, guide);
+        for (let p = 0; p < coverage.length; p++) {
+            // Generated grayscale masks can carry near-black JPEG ringing.
+            // Never threshold a user-supplied mask or native transparency.
+            const amount = guide && !usesAlpha && coverage[p] <= 3 ? 0 : coverage[p];
+            pixels.data[4 * p + 3] *= amount / 255;
         }
         return await clippedLayer(pixels);
     } finally {
@@ -81,22 +90,54 @@ export async function extractCharacterMask(source: Blob, mask: Blob) {
     }
 }
 
+function reduceGeneratedLayer(image: ImageBitmap, width: number, height: number, backdrop: Backdrop, pureGreen: boolean) {
+    assertSketchSize(image.width, image.height);
+    const scale = image.height / height;
+    // Keep the high-resolution scratch canvas and each pixel readback near
+    // one megapixel. Neighbouring strips share a row for fractional scales.
+    const rows = Math.max(1, Math.floor(1_048_576 / image.width / scale));
+    const { canvas, context } = createRasterCanvas(image.width, Math.min(image.height, Math.ceil(rows * scale) + 1));
+    try {
+        const output = context.createImageData(width, height);
+        context.globalCompositeOperation = "copy";
+        let clear = false;
+        for (let start = 0; start < height; start += rows) {
+            const end = Math.min(height, start + rows);
+            const top = Math.floor(start * scale), bottom = Math.min(image.height, Math.ceil(end * scale));
+            context.drawImage(image, 0, -top);
+            const pixels = context.getImageData(0, 0, image.width, bottom - top);
+            if (keyBackdrop(pixels.data, backdrop, pureGreen)) clear = true;
+            reduceLayer(pixels, output, { fullHeight: image.height, start, end });
+        }
+        return clear ? output : undefined;
+    } finally {
+        canvas.width = 0;
+    }
+}
+
 export async function normalizeGeneratedCharacterLayer(
-    blob: Blob, width: number, height: number, backdrop: Backdrop,
+    input: Blob | ImageData, width: number, height: number, backdrop: Backdrop, pureGreen = false,
 ) {
     assertSketchSize(width, height);
-    const image = await createImageBitmap(blob);
-    try {
-        const { context } = createRasterCanvas(width, height);
-        context.drawImage(image, 0, 0, width, height);
-        const pixels = context.getImageData(0, 0, width, height);
-        if (!keyBackdrop(pixels.data, backdrop)) {
-            throw new Error("模型图片没有可分离的背景。可以换用纯色底，或为该部件导入蒙版。");
+    let output: ImageData | undefined;
+    if (input instanceof Blob) {
+        const image = await createImageBitmap(input);
+        try {
+            if (image.width > width && image.height > height) {
+                output = reduceGeneratedLayer(image, width, height, backdrop, pureGreen);
+            } else {
+                const { canvas, context } = createRasterCanvas(width, height);
+                context.drawImage(image, 0, 0, width, height);
+                input = context.getImageData(0, 0, width, height);
+                canvas.width = 0;
+            }
+        } finally {
+            image.close();
         }
-        return await clippedLayer(pixels);
-    } finally {
-        image.close();
     }
+    if (input instanceof ImageData && keyBackdrop(input.data, backdrop, pureGreen)) output = input;
+    if (!output) throw new Error("模型图片没有可分离的背景。可以换用纯色底，或为该部件导入蒙版。");
+    return clippedLayer(output);
 }
 
 export async function exportCharacterLayers(

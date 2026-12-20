@@ -1,7 +1,7 @@
 import { createClientId } from "@/lib/client-id";
 import { uploadResourceFile } from "@/services/api/resources";
 import {
-    cancelAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
+    cancelAtelierGeneration, findAtelierGeneration, readAtelierGeneration, submitAtelierGeneration,
     type AtelierGenerationRequest, type AtelierGenerationResult, type AtelierImageLayer, type AtelierModel,
 } from "@/services/tool-generation/bridge";
 import { imageToolOptions } from "@/services/tool-generation/visual-routing";
@@ -14,7 +14,13 @@ import type { ToolSource } from "../tools-ai-contract";
 import { assertSketchSize } from "./sketch-project";
 
 export type ArtworkSource = { file: File; width: number; height: number; uploadKey: string; resourceId?: string };
-type Run = { toolId?: string; source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
+export type LayerJournal = {
+    recover?: { operation: string; taskId?: string };
+    start: () => Promise<string>;
+    received: (taskId: string) => Promise<void>;
+    invalid: () => Promise<void>;
+};
+type Run = { journal?: LayerJournal; toolId?: string; source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
 type Split = Run & {
     instructions?: string;
     layerCount?: number;
@@ -53,19 +59,43 @@ export async function prepare(run: Run) {
     const { source, model, signal, projectId } = run;
     const { file, width, height } = source;
     assertSketchSize(width, height);
+    const scope = { toolId: run.toolId ?? "layers", projectId };
+    const { journal } = run;
+    const recover = journal?.recover;
+    if (recover) {
+        // Recovery has no path to upload, submit or cancel, even when the
+        // client quit before it received the original task id.
+        return async (mode: "image" | "text") => {
+            signal.throwIfAborted();
+            let id = recover.taskId;
+            if (!id) {
+                const found = await findAtelierGeneration(scope.toolId, recover.operation, { ...scope, signal });
+                if (!found || found.mode !== mode) throw Error("暂时查不到原任务。请稍后取回，未重新提交。");
+                id = found.id;
+                await journal.received(id);
+            }
+            const result = await readAtelierGeneration(id, { ...scope, signal });
+            signal.throwIfAborted();
+            if (result.task.id !== id || result.task.mode !== mode) throw Error("原任务与图层不匹配，未重新提交。");
+            return result;
+        };
+    }
     if (!model.id || !model.supportsImageReference) throw Error("请选用支持输入图片的模型。");
     signal.throwIfAborted();
     const resourceId = source.resourceId ?? (await uploadResourceFile(file, "image", {
         fileName: file.name, width, height, idempotencyKey: source.uploadKey,
     }, undefined, signal)).id;
-    const scope = { toolId: run.toolId ?? "layers", projectId };
     return async (mode: "image" | "text", prompt: string, options?: AtelierGenerationRequest["options"]) => {
         signal.throwIfAborted();
+        const clientOperationId = await journal?.start();
+        signal.throwIfAborted();
         const task = await submitAtelierGeneration({
+            clientOperationId,
             toolId: scope.toolId, mode, model: model.id, prompt, options,
             images: [{ resourceId, width, height, name: file.name }],
         }, { ...scope, signal });
-        const cancel = () => { void cancelAtelierGeneration(task.id, scope).catch(() => {}); };
+        await journal?.received(task.id);
+        const cancel = () => { if (!journal) void cancelAtelierGeneration(task.id, scope).catch(() => {}); };
         if (signal.aborted) cancel();
         signal.throwIfAborted();
         signal.addEventListener("abort", cancel, { once: true });
@@ -128,9 +158,20 @@ export async function alignedPlane(blob: Blob, source: ArtworkSource, layer?: At
             throw Error("返回的图片与原图比例不符，无法准确对齐。");
         }
         context.drawImage(image, x * width / w, y * height / h, crop ? image.width * width / w : width, crop ? image.height * height / h : height);
-        return { canvas, context, size: [image.width, image.height] };
+        return { canvas, context, blob, size: [image.width, image.height] };
     } finally {
         image.close();
+    }
+}
+
+class InvalidLayerOutput extends Error {}
+
+export async function checkedMask(data: Uint8ClampedArray, journal?: LayerJournal) {
+    try {
+        return validatePixels(data, "mask");
+    } catch (error) {
+        if (error instanceof InvalidLayerOutput) await journal?.invalid();
+        throw error;
     }
 }
 
@@ -147,10 +188,10 @@ export function validatePixels(data: Uint8ClampedArray, mode: "mask" | "foregrou
         if (low > 220) light++;
         if (high - low > 28) color++;
     }
-    if (!solid) throw Error("返回的图层为空，已停止拆分。");
+    if (!solid) throw new InvalidLayerOutput("返回的图层为空，已停止拆分。");
     if (mode === "foreground" && !clear) throw Error("前景没有透明区域，已停止拆分。");
     if (mode === "mask" && !clear && (!dark || !light || color > data.length / 400)) {
-        throw Error("模型未返回有效的黑白蒙版，已停止后续生成。");
+        throw new InvalidLayerOutput("模型未返回有效的黑白蒙版，已停止后续生成。");
     }
     return clear;
 }
@@ -180,7 +221,7 @@ export async function nativeLayers(run: Split, result: AtelierGenerationResult) 
         verified.push(raster(label, await canvasPng(frame.canvas), width, height));
     }
     signal.throwIfAborted();
-    verified.forEach(layer => run.onLayer(layer));
+    for (const layer of verified) await run.onLayer(layer);
 }
 
 export async function splitArtwork(run: Split) {
@@ -221,12 +262,13 @@ export async function splitArtwork(run: Split) {
         if (step.kind === "complete") {
             const layer = await completedLayer(source, frame, name);
             signal.throwIfAborted();
-            onLayer(layer);
+            await onLayer(layer);
+            if (run.journal?.recover) return;
             continue;
         }
         const { canvas, context } = frame;
         const pixels = context.getImageData(0, 0, width, height);
-        const clear = validatePixels(pixels.data, step.kind === "mask" ? "mask" : "background");
+        const clear = step.kind === "mask" ? await checkedMask(pixels.data, run.journal) : validatePixels(pixels.data, "background");
         if (step.kind === "mask" && !clear) {
             // Ignore tiny encoding noise in otherwise opaque grayscale masks.
             for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
@@ -234,8 +276,9 @@ export async function splitArtwork(run: Split) {
         }
         const blob = await canvasPng(canvas);
         const layer = raster(name, blob, width, height);
-        if (step.kind === "mask") Object.assign(layer, await extractCharacterMask(source.file, blob));
+        if (step.kind === "mask") Object.assign(layer, await extractCharacterMask(source.file, blob, { x: 0, y: 0, width, height }));
         signal.throwIfAborted();
-        onLayer(layer);
+        await onLayer(layer);
+        if (run.journal?.recover) return;
     }
 }

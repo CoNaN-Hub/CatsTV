@@ -8,9 +8,10 @@ import { atelierModelOptions } from "@/services/tool-generation/bridge";
 import { getAtelierInputFile } from "../atelier/transfer";
 import type { ToolSource } from "../tools-ai-contract";
 
-export function useLayeredModel(mode: "text" | "image", withReference: boolean) {
+export function useLayeredModel(mode: "text" | "image", withReference: boolean, fixedSelection?: string) {
     const config = useEffectiveToolConfig();
-    const [selected, setSelected] = useState("");
+    const [choice, setSelected] = useState("");
+    const selected = fixedSelection ?? choice;
     const channels = useToolModels(mode, withReference ? 1 : 0);
     const apiModels = useMemo(() => atelierModelOptions(config, mode).filter(item =>
         !withReference || item.supportsImageReference === true), [config, mode, withReference]);

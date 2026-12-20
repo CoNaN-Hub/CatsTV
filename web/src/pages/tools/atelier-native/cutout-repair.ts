@@ -1,13 +1,13 @@
 import type { AtelierModel } from "@/services/tool-generation/bridge";
 import { imageToolOptions } from "@/services/tool-generation/visual-routing";
-import { alignedPlane, imageAt, prepare, raster, validatePixels, type ArtworkSource } from "./artwork-layers";
+import { alignedPlane, imageAt, prepare, raster, checkedMask, type LayerJournal, type ArtworkSource } from "./artwork-layers";
 import { completedLayer, completionPrompt } from "./layer-completion";
 import { extractCharacterMask } from "./character-layers";
 import { parseTargets, pixelBox, type Target } from "./cutout-repair-targets";
 import { canvasPng, createRasterCanvas, type RasterLayer } from "./psd-project";
 import { addRepairTarget, featherRepair } from "./layer-matting";
 
-type Run = { source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
+type Run = { journal?: LayerJournal; source: ArtworkSource; projectId?: string; model: AtelierModel; signal: AbortSignal };
 export type RepairStep = { mode: "extract" | "complete"; target: Target } | { mode: "background"; targets: Target[] };
 
 const coords = "位置用原图左、上、右、下四个坐标表示，左上角是 [0,0]，右下角是 [1000,1000]。";
@@ -42,7 +42,7 @@ function instruction(step: RepairStep) {
 
 type Plane = Awaited<ReturnType<typeof alignedPlane>>;
 
-async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairStep, { mode: "background" }>) {
+async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairStep, { mode: "background" }>, journal?: LayerJournal) {
     const { width, height } = source;
     const { canvas, context } = frame;
     const box = pixelBox(step.target.box, width, height);
@@ -59,7 +59,7 @@ async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairS
     const base = raster(name, source.file, width, height);
     // Resolve alpha or grayscale before clipping. A transparent border on a grayscale
     // mask would cause extractCharacterMask to read its alpha instead of luminance.
-    const alpha = validatePixels(pixels.data, "mask");
+    const alpha = await checkedMask(pixels.data, journal);
     if (!alpha) {
         for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
         context.putImageData(pixels, 0, 0);
@@ -70,7 +70,7 @@ async function cutout(source: ArtworkSource, frame: Plane, step: Exclude<RepairS
     context.clip("evenodd");
     if (alpha) context.clearRect(0, 0, width, height);
     else context.fillRect(0, 0, width, height);
-    return { ...base, ...await extractCharacterMask(source.file, await canvasPng(canvas)) };
+    return { ...base, ...await extractCharacterMask(source.file, await canvasPng(canvas), box) };
 }
 
 async function background(source: ArtworkSource, frame: Plane, targets: Target[], layers: (RasterLayer | undefined)[]) {
@@ -141,9 +141,10 @@ export async function repairTargets(run: Run, steps: RepairStep[], onProgress: (
         const frame = await alignedPlane(imageAt(result, 0), source);
         const layer = step.mode === "background"
             ? await background(source, frame, step.targets, step.targets.map(target => masks.get(target.id)))
-            : await cutout(source, frame, step);
+            : await cutout(source, frame, step, run.journal);
         signal.throwIfAborted();
         if (step.mode !== "background") masks.set(step.target.id, layer);
-        onLayer(step, layer);
+        await onLayer(step, layer);
+        if (run.journal?.recover) return;
     }
 }

@@ -1,7 +1,7 @@
 import { createClientId } from "@/lib/client-id";
 import type { alignedPlane, ArtworkSource } from "./artwork-layers";
 import { normalizeGeneratedCharacterLayer } from "./character-layers";
-import { canvasPng, type RasterLayer } from "./psd-project";
+import type { RasterLayer } from "./psd-project";
 
 export function completionPrompt(name: string, detail: string) {
     return [
@@ -15,7 +15,8 @@ export function completionPrompt(name: string, detail: string) {
 export async function completedLayer(source: ArtworkSource, frame: Awaited<ReturnType<typeof alignedPlane>>,
     name: string): Promise<RasterLayer> {
     const { width, height } = source;
-    const { data } = frame.context.getImageData(0, 0, width, height);
+    const pixels = frame.context.getImageData(0, 0, width, height);
+    const { data } = pixels;
     let clear = 0, solid = 0, green = 0, greenEdges = 0;
     for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] < 24) clear++;
@@ -36,6 +37,8 @@ export async function completedLayer(source: ArtworkSource, frame: Awaited<Retur
     const greenScreen = greenEdges === 15 && green > solid * 0.5;
     const alpha = !greenScreen && clear >= width * height * 0.01;
     if (!alpha && green < width * height * 0.01) throw Error("补全结果没有透明区域或可分离的纯绿背景，未加入图层。");
-    const result = await normalizeGeneratedCharacterLayer(await canvasPng(frame.canvas), width, height, alpha ? "alpha" : "green");
+    // A resized green-screen frame already mixes narrow lines with the screen.
+    const input = frame.size[0] > width && frame.size[1] > height ? frame.blob : pixels;
+    const result = await normalizeGeneratedCharacterLayer(input, width, height, alpha ? "alpha" : "green", greenScreen);
     return { id: createClientId(), name, visible: true, opacity: 1, ...result };
 }

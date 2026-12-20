@@ -5,7 +5,9 @@ import { useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createAtelierResultSaver } from "../atelier/transfer";
 import { toolCanvasResultPath } from "../tools-delivery";
-import { type ArtworkSource, checkedElements } from "./artwork-layers";
+import type { DetailPlan, LayerTicket } from "./layer-draft";
+import { readOnlyModel } from "./use-layer-draft";
+import { type ArtworkSource, type LayerJournal, checkedElements } from "./artwork-layers";
 import { depthActionCount, processDepthLayer, type DepthAction } from "./depth-actions";
 import { maxLayerWidth } from "./sketch-project";
 import { DepthStage } from "./depth-stage";
@@ -14,7 +16,16 @@ import { useBlobPreview, useLayeredModel, useLayeredToolOperation } from "./laye
 import type { RasterLayer } from "./psd-project";
 import "./layer-editor.css";
 
+type DetailSession = {
+    plan?: DetailPlan;
+    ticket?: LayerTicket;
+    journal: (plan: () => DetailPlan) => LayerJournal;
+    progress: (plan?: DetailPlan) => Promise<void>;
+    publish: (layers: RasterLayer[]) => Promise<void>;
+};
+
 type EditorProps = {
+    detailSession?: DetailSession;
     source: ArtworkSource;
     layers: RasterLayer[];
     onChange: (layers: RasterLayer[]) => void;
@@ -31,12 +42,16 @@ function Thumbnail({ layer }: { layer: RasterLayer }) {
     return url && <img src={url} alt="" draggable={false} />;
 }
 
-function LayerCommand({ layer, action, projectId, onCancel, onCommit }: {
+function LayerCommand({ layer, action, projectId, session, onCancel, onCommit }: {
+    session: DetailSession;
     layer: RasterLayer; action: DepthAction; projectId?: string;
-    onCancel: () => void; onCommit: (next: RasterLayer[]) => void;
+    onCancel: () => void; onCommit: (next: RasterLayer[]) => Promise<void>;
 }) {
-    const { model, picker } = useLayeredModel("image", true);
-    const [text, setText] = useState("");
+    const { plan, ticket } = session;
+    const { model: live, picker } = useLayeredModel("image", true, plan?.modelId);
+    const model = ticket ? readOnlyModel(plan?.modelId, plan?.native) : live;
+    const [text, setText] = useState(plan?.text ?? "");
+    const [discard, setDiscard] = useState(false);
     const [progress, setProgress] = useState("");
     const operation = useLayeredToolOperation();
     let elements: string[] = [];
@@ -46,32 +61,54 @@ function LayerCommand({ layer, action, projectId, onCancel, onCommit }: {
             elements = checkedElements(text.split(/\r?\n/).map(item => item.trim()).filter(Boolean));
         } catch (error) { problem = (error as Error).message; }
     }
-    const count = model ? depthActionCount(action, model, elements) : 0;
+    const done = plan?.masks.length ?? 0;
+    const count = model ? depthActionCount(action, model, elements) - done : 0;
+    if (model && plan && plan.native !== !!model.supportsImageLayers) problem = "原模型的拆分能力发生变化，已暂停。";
     const ready = !!model && count > 0 && !problem && (action !== "edit" || !!text.trim());
-    const close = () => { if (operation.busy) operation.cancel(); else onCancel(); };
+    const close = () => {
+        if (operation.busy) operation.cancel();
+        else if (plan) setDiscard(true);
+        else onCancel();
+    };
     function submit() {
         if (!ready || !model) return;
         void operation.run("", async signal => {
             try {
-                const result = await processDepthLayer({ action, layer, model, projectId, signal, prompt: text, elements, onProgress: setProgress });
+                if (ticket && (ticket.action.kind !== "detail" || ticket.action.index !== done)) throw Error("进度与原图层不符。");
+                let work: DetailPlan = plan ?? { action, layerId: layer.id, modelId: model.id, native: !!model.supportsImageLayers, text, masks: [] };
+                const journal = session.journal(() => work);
+                const result = await processDepthLayer({ action, layer, model, projectId, signal, prompt: text, elements,
+                    journal, completedMasks: work.masks, onProgress: setProgress, saveMask: async mask => {
+                        work = { ...work, masks: [...work.masks, mask] };
+                        await session.progress(work);
+                    } });
                 signal.throwIfAborted();
-                onCommit(result);
+                if (result.length) await onCommit(result);
             } finally { setProgress(""); }
         });
     }
     return <AppModal open title={labels[action] + " · " + layer.name} onCancel={close} onOk={submit}
-        okText="确认提交" cancelText={operation.busy ? "停止等待" : "取消"}
+        okText={ticket ? "取回原任务" : done ? "继续拆分" : "确认提交"} cancelText={operation.busy ? "停止等待" : "取消"}
         okButtonProps={{ disabled: !ready, loading: operation.busy }}>
         <div className="layer-command">
-            <label>处理模型<Select {...picker} aria-label="处理模型" disabled={operation.busy} /></label>
+            <label>处理模型<Select {...picker} aria-label="处理模型" disabled={operation.busy || !!plan} /></label>
             <label>{action === "split" ? "要继续拆出的元素" : action === "edit" ? "图层修改要求" : "细节要求（可选）"}
-                <Input.TextArea value={text} rows={3} disabled={operation.busy} onChange={event => setText(event.target.value)}
+                <Input.TextArea value={text} rows={3} disabled={operation.busy || !!plan} onChange={event => setText(event.target.value)}
                     aria-label="单层要求" placeholder={action === "split"
                         ? "每行一个元素" + (model?.supportsImageLayers ? "，留空自动拆分" : "，其余像素保留为单独一层")
                         : action === "edit" ? "例如，把车身改成深蓝色" : "保持图层位置，单层 PNG 保留高清像素"} />
             </label>
             {problem && <p role="alert" className="tools-error">{problem}</p>}
-            {count > 0 && !problem && <p>仅发送选中图层，提交 {count} 次图像任务。费用按渠道计算，停止等待后已提交的任务仍可能计费。</p>}
+            {ticket && <p>这一步可能已计费，只查询原任务，不会重新生成。</p>}
+            {done > 0 && <p>已保存 {done} 个结果，继续时会复用。</p>}
+            <AppModal open={discard} title="放弃此次图层处理？" okText="确认放弃" cancelText="保留进度"
+                onCancel={() => setDiscard(false)} onOk={() => {
+                    setDiscard(false);
+                    void operation.run("", async () => { await session.progress(); onCancel(); });
+                }}>
+                <p>原图层仍会保留。此次处理的中间结果和取回记录将被清除，已发出的任务可能仍会计费。</p>
+            </AppModal>
+            {!ticket && count > 0 && !problem && <p>仅发送选中图层，提交 {count} 次图像任务。费用按渠道计算，停止等待后已提交的任务仍可能计费。</p>}
             {progress && <p role="status">{progress}</p>}
             {operation.error && <p role="alert" className="tools-error">{operation.error}</p>}
         </div>
@@ -89,13 +126,13 @@ function LayerName({ layer, disabled, change }: { layer: RasterLayer; disabled: 
         }} />;
 }
 
-export function LayerEditor({ source, layers, onChange, projectId, disabled, toolId }: EditorProps) {
+export function LayerEditor({ source, layers, onChange, projectId, disabled, toolId, detailSession }: EditorProps) {
     const [view, setView] = useState(toolId === "image-extract" ? "3D" : "2D");
-    const [selection, setSelection] = useState<string[]>([]);
+    const [selection, setSelection] = useState<string[]>(detailSession?.plan ? [detailSession.plan.layerId] : []);
     const [locked, setLocked] = useState<string[]>([]);
     const [past, setPast] = useState<Snapshot[]>([]);
     const [future, setFuture] = useState<Snapshot[]>([]);
-    const [command, setCommand] = useState<DepthAction>();
+    const [command, setCommand] = useState<DepthAction | undefined>(detailSession?.plan?.action);
     const dragLayer = useRef("");
     const navigate = useNavigate();
     const [saveResults] = useState(createAtelierResultSaver);
@@ -237,16 +274,19 @@ export function LayerEditor({ source, layers, onChange, projectId, disabled, too
                             onChange={v => v && v > 0 && change(current.id, { width: v, height: Math.max(1, Math.round(v * current.height / current.width)) })} /></label>
                     </div>
                     <div className="atelier-native-toolbar">
-                        {toolId === "image-extract" && (Object.keys(labels) as DepthAction[]).map(action =>
+                        {detailSession && (Object.keys(labels) as DepthAction[]).map(action =>
                             <Button key={action} size="small" disabled={!editable} onClick={() => setCommand(action)}>{labels[action]}</Button>)}
                         <Button size="small" disabled={busy} onClick={() => deliver("single")}>导出单层 PNG</Button>
                     </div>
                 </> : <small>已选 {chosen.length} 层。合并后使用最上方所选层的位置，隐藏或锁定的图层不能合并。</small>}
             </section>
         </div>
-        {command && current && <LayerCommand action={command} layer={current} projectId={projectId} onCancel={() => setCommand(undefined)}
-            onCommit={next => {
-                commit(layers.flatMap(l => l === current ? next : [l]), [next.at(-1)!.id]);
+        {detailSession && command && current && <LayerCommand session={detailSession} action={command} layer={current} projectId={projectId} onCancel={() => setCommand(undefined)}
+            onCommit={async next => {
+                await detailSession.publish(layers.flatMap(l => l === current ? next : [l]));
+                setPast(items => [...items.slice(1 - historyLimit), snapshot]);
+                setFuture([]);
+                setSelection([next.at(-1)!.id]);
                 setCommand(undefined);
             }} />}
     </div>;
