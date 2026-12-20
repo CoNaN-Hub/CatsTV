@@ -20,7 +20,7 @@ type Split = Run & {
 const background = /^(?:background|bg|背景|背景层|底图)$/i;
 const flattened = /^(?:original|composite|merged|原图|合成图)$/i;
 
-function checkedElements(input: unknown): string[] {
+export function checkedElements(input: unknown): string[] {
     if (!Array.isArray(input) || input.length > 7) throw Error("请保留最多 7 个前景元素。");
     const names = input.map(item => {
         if (typeof item !== "string" || !item.trim() || item.length > 100 || /[\r\n]/.test(item)) throw Error("每个前景元素请用一行简短文字描述。");

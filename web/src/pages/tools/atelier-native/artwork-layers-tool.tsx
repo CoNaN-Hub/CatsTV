@@ -7,7 +7,7 @@ import { createClientId } from "@/lib/client-id";
 import { createAtelierResultSaver } from "../atelier/transfer";
 import type { ToolSource } from "../tools-ai-contract";
 import { toolCanvasResultPath } from "../tools-delivery";
-import { analyzeArtwork, splitArtwork, type ArtworkSource } from "./artwork-layers";
+import { analyzeArtwork, checkedElements, splitArtwork, type ArtworkSource } from "./artwork-layers";
 import { exportGameToolArchive, exportGameToolFile } from "./game-tool-delivery";
 import { FileButton, LayeredPreview, useBlobPreview, useInitialLayeredImage, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
 import { canvasPng, createRasterCanvas, encodeLayeredPsd, type RasterLayer } from "./psd-project";
@@ -15,6 +15,14 @@ import { assertSketchSize } from "./sketch-project";
 
 type View = "source" | "composition" | "layer";
 type Confirmation = { title: string; detail: string; accept: string; action: () => void };
+
+function parseDraft(draft: string) {
+    try {
+        return { elements: checkedElements(draft.split(/\r?\n/).map(name => name.trim()).filter(Boolean)), problem: "" };
+    } catch (error) {
+        return { elements: [], problem: error instanceof Error ? error.message : "请检查前景元素。" };
+    }
+}
 
 function PreviewLayer({ layer, source }: { layer: RasterLayer; source: ArtworkSource }) {
     const url = useBlobPreview(layer.image);
@@ -65,9 +73,7 @@ export function ArtworkLayersTool({ projectId, initialSource }: { projectId?: st
     const { busy } = operation;
     const planner = useLayeredModel("text", true);
     const painter = useLayeredModel("image", true);
-    const elements = draft.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-    const problem = elements.length > 7 ? "最多填写 7 个前景元素。" :
-        new Set(elements).size !== elements.length ? "前景元素重复，请分别说明它们的位置或特征。" : "";
+    const { elements, problem } = parseDraft(draft);
     const multi = painter.model?.supportsImageLayers === true;
     const calls = multi ? 1 : elements.length + 1;
     const visible = layers.filter(layer => layer.visible);

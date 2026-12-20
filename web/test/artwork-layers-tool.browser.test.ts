@@ -65,6 +65,8 @@ test("画布原图经确认才提交，蒙版图层按原坐标预览、导出�
         await button("开始拆分 · 2 次图像任务").waitFor();
         const draft = page.getByRole("textbox", { name: "前景元素" });
         expect(await draft.inputValue()).toBe("红色标志");
+        await draft.fill("背景");
+        expect(await button("开始拆分").isDisabled()).toBe(true);
         await draft.fill("左侧\n左侧");
         expect(await button("开始拆分").isDisabled()).toBe(true);
         await draft.fill("红色标志");
@@ -122,5 +124,7 @@ test("本地上传后可空列表发起一次多层任务，重新拆分后可�
         await page.getByText("确认拆分", { exact: true }).click();
         await page.getByText("恢复上一版", { exact: true }).click();
         expect(await background.isChecked()).toBe(false);
+        await page.setViewportSize({ width: 390, height: 720 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     } finally { await page.close(); }
 }, 18_000);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { createElement } from "react";
 
 import { CANVAS_MAIN_DOCK_CLEARANCE, getNodePanelPosition } from "@/components/canvas/canvas-workspace-overlays";
+import { usesInlineMediaEditor } from "@/lib/canvas/canvas-node-semantics";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasStageOverlayProps, makeCanvasNode } from "./helpers/canvas-stage-overlays-fixture";
 import { renderCanvasView } from "./helpers/render-canvas-view";
@@ -53,7 +54,18 @@ describe("canvas media prompt panel placement", () => {
         expect(position.top).toBe(756);
     });
 
-    test("wires the fixed-below policy to all media prompt panels", () => {
+    test("generated media use the inline editor without a duplicate floating panel", () => {
+        for (const type of [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Audio]) {
+            const node = makeCanvasNode(`result-${type}`, type, {
+                content: "https://example.com/result", status: "success", resultOrigin: "generated",
+            });
+            expect(usesInlineMediaEditor(node)).toBeTrue();
+            renderCanvasView(createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: node })));
+            expect(panelOverlayCalls).toHaveLength(0);
+        }
+    });
+
+    test("keeps external media panels for batch roots below the node while text can flip", () => {
         for (const [type, expected] of [
             [CanvasNodeType.Image, true],
             [CanvasNodeType.Video, true],
@@ -64,7 +76,7 @@ describe("canvas media prompt panel placement", () => {
             const node = makeCanvasNode(`node-${type}`, type, {
                 content: type === CanvasNodeType.Text ? "提示词" : "https://example.com/result",
                 status: "success",
-                ...(expected ? { resultOrigin: "generated" } : {}),
+                ...(expected ? { resultOrigin: "generated", isBatchRoot: true } : {}),
             });
             renderCanvasView(
                 createElement(CanvasProjectStageOverlays, createCanvasStageOverlayProps({ dialogNode: node })),
