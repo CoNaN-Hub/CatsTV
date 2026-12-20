@@ -31,8 +31,11 @@ test("3D 拆解确认后才生成，平面与空间视图共用图层，可细�
         await page.getByRole("checkbox", { name: "多选红色标志 · 剩余" }).check();
         await button("合并所选").click();
         await button("合并 · 红色标志").waitFor();
+        const mergedNotice = page.getByText("已合并到所选图层的最上方。", { exact: true });
+        expect(await mergedNotice.isVisible()).toBe(true);
         await button("撤销").click();
         await button("红色标志 · 剩余").waitFor();
+        expect(await mergedNotice.isVisible()).toBe(false);
         await button("重做").click();
         await button("合并 · 红色标志").waitFor();
         await button("显示背景").click();

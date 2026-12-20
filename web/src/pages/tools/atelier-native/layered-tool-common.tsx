@@ -99,7 +99,11 @@ export function useLayeredToolOperation() {
             if (mounted.current) setBusy(false);
         }
     }
-    return { busy, error, message, setError, run, cancel: () => active.current?.abort() };
+    function clearFeedback() {
+        setError("");
+        setMessage("");
+    }
+    return { busy, error, message, setError, clearFeedback, run, cancel: () => active.current?.abort() };
 }
 
 export function useInitialLayeredImage(

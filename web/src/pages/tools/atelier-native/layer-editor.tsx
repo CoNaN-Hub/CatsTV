@@ -109,6 +109,7 @@ export function LayerEditor({ source, layers, onChange, projectId, disabled, too
     const editable = !busy && !selected.some(id => locked.includes(id));
     const snapshot = { layers, selected, locked };
     function apply(next: Snapshot) {
+        operation.clearFeedback();
         setSelection(next.selected);
         setLocked(next.locked);
         onChange(next.layers);
