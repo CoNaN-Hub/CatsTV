@@ -26,10 +26,17 @@ export type SketchProject = {
 
 const maxLayers = 100;
 const maxDocumentArea = 32 * 1024 * 1024;
+const maxDocumentSide = 8192;
+
+export function maxLayerWidth(aspect: number) {
+    let width = Math.max(1, Math.floor(Math.min(maxDocumentSide, maxDocumentSide * aspect, Math.sqrt(maxDocumentArea * aspect))));
+    while (width > 1 && width * Math.round(width / aspect) > maxDocumentArea) width--;
+    return width;
+}
 
 export function assertSketchSize(width: number, height: number) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-        width > 8192 || height > 8192 || width * height > maxDocumentArea) {
+        width > maxDocumentSide || height > maxDocumentSide || width * height > maxDocumentArea) {
         throw new Error("请输入有效的画布尺寸。边长上限为 8192 像素，像素总数上限为 3355 万。");
     }
 }

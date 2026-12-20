@@ -4,6 +4,10 @@ export const appChangelogZh: { version: string; changes: { title: string; text: 
         version: "v1.0.1",
         changes: [
             {
+                title: "智能抠补与 3D 图层拆解",
+                text: "在基础工具中框选或识别目标，提取前景、补齐遮挡和修复背景。在图像创作中拆出深度图层，也可以导入分层 PSD，旋转查看、修改单层、再次拆分或合并。",
+            },
+            {
                 title: "图层拆分",
                 text: "在「工具 → 图像创作」打开图层拆分。可以分别选择看图模型与拆分模型，也可以手填前景清单，核对生成任务数后再拆分。",
             },

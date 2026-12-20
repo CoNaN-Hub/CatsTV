@@ -1,5 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router";
+import { CutoutRepairTool } from "@/pages/tools/atelier-native/cutout-repair-tool";
+import { ImageExtractTool } from "@/pages/tools/atelier-native/image-extract-tool";
 import { ArtworkLayersTool } from "@/pages/tools/atelier-native/artwork-layers-tool";
 import "@/pages/tools/atelier-native/atelier-native.css";
 import type { AtelierGenerationRequest } from "@/services/tool-generation/bridge";
@@ -27,6 +29,7 @@ async function image(base: string, ink?: string) {
 }
 
 export async function submitAtelierGeneration(request: AtelierGenerationRequest, options: { projectId?: string }) {
+    if (request.toolId !== (input.has("depth") ? "image-extract" : input.has("cutout") ? "cutout-repair" : "layers")) throw Error("工具身份错误");
     const id = "task-" + pending.size;
     pending.set(id, request);
     log.push([options.projectId ?? "upload", request.mode, request.images?.[0].resourceId].join("/"));
@@ -37,12 +40,16 @@ export const cancelAtelierGeneration = async () => {};
 export async function readAtelierGeneration(id: string) {
     const request = pending.get(id)!;
     const task = { id, mode: request.mode };
+    if (request.mode === "text" && input.has("cutout")) return {
+        task, text: JSON.stringify([{ name: "红色标志", box: [100, 100, 550, 850], occlusion: "下方被挡" }]),
+    };
+    if (request.prompt.includes("纯绿色")) return { task, images: [{ blob: await image("transparent", "red") }] };
     if (request.mode === "text") return { task, text: JSON.stringify(["红色标志"]) };
     if (request.options?.imageLayers) return {
         task, images: [{ blob: await image("blue") }, { blob: await image("transparent", "red") }],
         imageLayers: [{ imageIndex: 0, type: "background" }, { imageIndex: 1, name: "红色标志" }],
     };
-    return { task, images: [{ blob: await (request.prompt.includes("蒙版") ? image("black", "white") : image("blue")) }] };
+    return { task, images: [{ blob: await (!input.has("invalid-mask") && request.prompt.includes("蒙版") ? image("black", "white") : image("blue")) }] };
 }
 export const uploadResourceFile = async () => ({ id: "uploaded" });
 export const resourceStorageKey = (id: string) => "resource:" + id;
@@ -64,9 +71,10 @@ export const saveOwnedOrBrowserBlob = async (name: string, blob: Blob) => {
 
 function Harness() {
     const current = useLocation();
+    const Tool = input.has("cutout") ? CutoutRepairTool : input.has("depth") ? ImageExtractTool : ArtworkLayersTool;
     return <>
         <output id="path">{decodeURIComponent(current.pathname + current.search)}</output>
-        <ArtworkLayersTool projectId={input.has("upload") ? undefined : "canvas-A"}
+        <Tool projectId={input.has("upload") ? undefined : "canvas-A"}
             initialSource={input.has("upload") ? undefined : { kind: "image", name: "画布.png", url: "", resourceId: "source" }} />
     </>;
 }

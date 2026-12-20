@@ -1,0 +1,130 @@
+.layer-editor {
+    container: layer-editor / inline-size;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.layer-editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(252px, 29%);
+    gap: 14px;
+    height: 100%;
+}
+
+.layer-editor-main,
+.layer-editor-side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.layer-editor-side {
+    border-inline-start: 1px solid var(--user-border);
+    padding-inline-start: 14px;
+    overflow-y: auto;
+}
+
+.layer-editor-side strong {
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+.layer-editor-list {
+    flex: 1;
+    min-height: 102px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: auto;
+}
+
+.layer-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px;
+    border-radius: var(--r-md);
+    border: 1px solid transparent;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+}
+
+.layer-editor-row[draggable="true"] > svg { cursor: grab; }
+.layer-editor-row[data-selected="true"] {
+    border-color: var(--user-accent);
+    background: var(--user-control-pressed);
+    color: var(--user-ink);
+}
+
+.layer-editor-row button {
+    border: 0;
+    background: none;
+    padding: 4px;
+    border-radius: var(--r-sm);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: inherit;
+    cursor: pointer;
+    min-height: 30px;
+    gap: 8px;
+}
+
+.layer-editor-row button:hover { background: var(--user-surface-hover); }
+.layer-editor-row button:focus-visible { outline: 2px solid var(--user-ink); }
+.layer-editor-row button:disabled { cursor: default; }
+.layer-editor-row .layer-select {
+    flex: 1;
+    min-width: 0;
+    text-align: start;
+    justify-content: flex-start;
+    color: var(--user-ink);
+    font-size: var(--fs-caption);
+}
+.layer-editor-row .layer-select span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.layer-editor-row img {
+    width: 34px;
+    height: 30px;
+    object-fit: contain;
+    background: repeating-conic-gradient(var(--user-surface-muted) 0 25%, var(--user-surface) 0 50%) 0 0 / 10px 10px;
+}
+.layer-editor-actions { display: flex; gap: 5px; align-items: center; }
+.layer-editor-actions .ant-input { min-width: 0; }
+.layer-editor-main .atelier-depth { min-height: 220px; }
+.layer-command, .layer-command label { display: grid; min-width: 0; gap: 8px; }
+.layer-command { gap: 14px; padding-block: 8px; }
+.layer-command .ant-select { min-width: 0; width: 100%; }
+.layer-command p { margin: 0; overflow-wrap: anywhere; }
+.image-extract .extract-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 330px);
+    align-items: start;
+    gap: 12px;
+}
+.image-extract .extract-preview { grid-template-rows: auto minmax(320px, 55vh); }
+.image-extract .extract-preview .atelier-native-drop { min-height: 0; }
+.image-extract .extract-preview .atelier-native-preview { min-height: 0; background: var(--user-page-bg); }
+.image-extract .ant-select { width: 100%; min-width: 0; }
+.image-extract .extract-document { height: clamp(530px, calc(100dvh - 205px), 1100px); min-width: 0; }
+.image-extract .extract-workspace[hidden] { display: none; }
+.image-extract .extract-workspace { grid-template-rows: auto minmax(0, 1fr); }
+.image-extract .extract-brief { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+@container layer-editor (max-width: 700px) {
+    .layer-editor-layout { height: auto; grid-template-columns: minmax(0, 1fr); }
+    .layer-editor-side { border-inline-start: none; padding-inline-start: 0; }
+    .layer-editor-main .atelier-depth { min-height: 340px; }
+    .layer-editor-list { max-height: 280px; flex: auto; }
+}
+@container layered-tool (max-width: 685px) {
+    .image-extract .extract-layout { grid-template-columns: minmax(0, 1fr); }
+    .image-extract .extract-preview { grid-template-rows: auto 300px; }
+    .image-extract .extract-preview .atelier-native-preview img { max-height: 270px; }
+}

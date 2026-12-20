@@ -3,15 +3,14 @@ import { Upload } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { sanitizeDownloadFileName } from "@/lib/canvas/canvas-media-download";
-import { createClientId } from "@/lib/client-id";
+import { pngFiles } from "./layer-files";
 import { createAtelierResultSaver } from "../atelier/transfer";
 import type { ToolSource } from "../tools-ai-contract";
 import { toolCanvasResultPath } from "../tools-delivery";
-import { analyzeArtwork, checkedElements, splitArtwork, type ArtworkSource } from "./artwork-layers";
+import { analyzeArtwork, checkedElements, readArtworkSource, splitArtwork, type ArtworkSource } from "./artwork-layers";
 import { exportGameToolArchive, exportGameToolFile } from "./game-tool-delivery";
 import { FileButton, LayeredPreview, useBlobPreview, useInitialLayeredImage, useLayeredModel, useLayeredToolOperation } from "./layered-tool-common";
-import { canvasPng, createRasterCanvas, encodeLayeredPsd, type RasterLayer } from "./psd-project";
-import { assertSketchSize } from "./sketch-project";
+import { encodeLayeredPsd, type RasterLayer } from "./psd-project";
 
 type View = "source" | "composition" | "layer";
 type Confirmation = { title: string; detail: string; accept: string; action: () => void };
@@ -32,30 +31,6 @@ function PreviewLayer({ layer, source }: { layer: RasterLayer; source: ArtworkSo
         left: `${layer.x / width * 100}%`, top: `${layer.y / height * 100}%`,
         inlineSize: `${layer.width / width * 100}%`, blockSize: `${layer.height / height * 100}%`,
     }} /> : null;
-}
-
-// PNG files keep their positions on transparent, original-size canvases.
-async function pngFiles(source: ArtworkSource, layers: RasterLayer[], signal: AbortSignal) {
-    const files: File[] = [];
-    for (const [index, layer] of layers.entries()) {
-        signal.throwIfAborted();
-        if (!layer.image) throw new Error("图层缺少图片，无法导出。");
-        const name = String(index + 1).padStart(2, "0") + "-" + sanitizeDownloadFileName(layer.name, "图层") + ".png";
-        if (layer.image.type === "image/png" && layer.opacity === 1 && !layer.x && !layer.y &&
-            layer.width === source.width && layer.height === source.height) {
-            files.push(new File([layer.image], name, { type: "image/png" }));
-            continue;
-        }
-        const bitmap = await createImageBitmap(layer.image);
-        try {
-            const { canvas, context } = createRasterCanvas(source.width, source.height);
-            context.globalAlpha = layer.opacity;
-            context.drawImage(bitmap, layer.x, layer.y);
-            files.push(new File([await canvasPng(canvas)], name, { type: "image/png" }));
-        } finally { bitmap.close(); }
-    }
-    signal.throwIfAborted();
-    return files;
 }
 
 export function ArtworkLayersTool({ projectId, initialSource }: { projectId?: string; initialSource?: ToolSource }) {
@@ -80,12 +55,7 @@ export function ArtworkLayersTool({ projectId, initialSource }: { projectId?: st
     const shown = view === "layer" ? layers.filter(layer => layer.id === selected) : visible;
 
     async function load(file: File, signal: AbortSignal, incoming?: ToolSource) {
-        const image = await createImageBitmap(file).catch(() => { throw new Error("无法读取图片，请选择有效的 PNG、JPEG 或 WebP 文件。"); });
-        const { width, height } = image;
-        image.close();
-        assertSketchSize(width, height);
-        signal.throwIfAborted();
-        setSource({ file, width, height, resourceId: incoming?.resourceId, uploadKey: "layers-source:" + createClientId() });
+        setSource(await readArtworkSource(file, signal, incoming));
         setLayers([]);
         setPrevious([]);
         setDraft("");

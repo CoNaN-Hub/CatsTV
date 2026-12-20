@@ -63,7 +63,8 @@ const runtimeSetting = import.meta.env.VITE_ATELIER_RUNTIME_URL as string | unde
 const enabledOriginal = new Set((import.meta.env.VITE_ATELIER_ENABLED_TOOLS as string | undefined)?.split(",").filter(Boolean));
 const NativeTool = lazy(async () => ({ default: (await import("./atelier-native")).AtelierNativeTool }));
 const isNativeTool = (id: string | undefined): id is AtelierNativeToolId =>
-    id === "psd-ui" || id === "sketch-ui-psd" || id === "see-through" || id === "psd-workbench" || id === "layers";
+    id === "psd-ui" || id === "sketch-ui-psd" || id === "see-through" || id === "psd-workbench" || id === "layers" ||
+    id === "cutout-repair" || id === "image-extract";
 
 function ToolsWorkspace({ launch, initialTool }: { launch: ToolsLaunch | null; initialTool?: string }) {
     const source = launch?.source;
@@ -77,7 +78,8 @@ function ToolsWorkspace({ launch, initialTool }: { launch: ToolsLaunch | null; i
     const tool = tools.find((item) => item.id === activeTool);
     const originalTool = originalEntries.find((item) => originalId(item.id) === activeTool && originalAvailable(item));
     const originalSource = source && (originalTool?.kinds as readonly ToolSource["kind"][] | undefined)?.includes(source.kind) ? source : undefined;
-    const useOriginalLayers = originalTool?.id === "layers" && runtimeEnabled("layers");
+    const useOriginalLayers = originalTool && ["layers", "cutout-repair", "image-extract"].includes(originalTool.id) &&
+        runtimeEnabled(originalTool.id);
     if (originalTool && isNativeTool(originalTool.id) && !useOriginalLayers) return <WorkspacePage className="tools-page tools-detail">
         <Suspense fallback={<p role="status">正在打开工作台…</p>}>
             <NativeTool title={originalTool.title} key={originalTool.id} toolId={originalTool.id} projectId={origin} initialSource={originalSource} onBack={() => setActiveTool(undefined)} />

@@ -1,0 +1,159 @@
+.atelier-depth {
+    container: depth-stage / inline-size;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background-color: var(--user-surface);
+    color: var(--user-ink);
+    font-size: var(--fs-caption, 12px);
+    line-height: 18px;
+}
+
+.atelier-depth-viewport {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    background-color: var(--user-page-bg);
+    background-image: radial-gradient(var(--user-border-strong) .75px, transparent 1px);
+    background-position: center;
+    background-size: 18px 18px;
+}
+
+.atelier-depth-viewport:focus-visible {
+    outline: 2px solid var(--user-accent);
+    outline-offset: -2px;
+}
+
+.atelier-depth-viewport[tabindex="0"] { cursor: grab; }
+.atelier-depth-viewport[tabindex="0"]:active { cursor: grabbing; }
+
+.atelier-depth-scene {
+    position: absolute;
+    transform-origin: 0 0;
+    transform-style: preserve-3d;
+    pointer-events: none;
+}
+
+.atelier-depth-board,
+.atelier-depth [data-depth-layer] {
+    position: absolute;
+    inset: auto;
+}
+
+.atelier-depth-board {
+    background: repeating-conic-gradient(var(--user-surface-muted) 0 25%, var(--user-surface) 0 50%) 0 0 / 20px 20px;
+    box-shadow: 0 0 0 1px var(--user-border), 0 4px 20px rgb(0 0 0 / .08);
+}
+
+.atelier-depth [data-depth-layer] > img {
+    display: block;
+    pointer-events: auto;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
+    border-radius: 0;
+}
+
+.atelier-depth[data-depth="true"] .atelier-depth-board {
+    background-size: 14px 14px;
+    box-shadow: 0 0 0 1px var(--user-border-strong), 0 8px 24px rgb(0 0 0 / .16);
+}
+
+.atelier-depth[data-depth="true"] [data-depth-layer] {
+    outline: 1px solid var(--user-border-strong);
+    background: color-mix(in srgb, var(--user-surface) 4%, transparent);
+    box-shadow: 0 2px 8px rgb(0 0 0 / .06);
+}
+
+.atelier-depth-viewport [data-depth-layer][data-selected="true"] {
+    --edge: var(--user-accent);
+    outline: 2px solid var(--edge);
+    box-shadow: 0 0 0 3px var(--user-surface), inset 0 0 0 1px var(--user-surface);
+}
+
+.atelier-depth-empty {
+    position: relative;
+    padding: 5px 10px;
+    border-radius: var(--user-radius-control);
+    background-color: var(--user-surface);
+    color: var(--user-ink-muted);
+}
+
+.atelier-depth-controls {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    margin: 0;
+    padding: 6px 10px;
+    border: 0;
+    border-top: 1px solid var(--user-border);
+    color: var(--user-ink-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.atelier-depth-controls button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-md, 6px);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.atelier-depth-controls button:enabled:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.atelier-depth-controls button[aria-pressed="true"] {
+    background: var(--user-control-pressed);
+    color: var(--user-ink);
+    box-shadow: inset 0 0 0 1px var(--user-border-strong);
+}
+
+.atelier-depth-controls button:disabled { opacity: .45; cursor: default; }
+.atelier-depth-controls button svg { width: 16px; height: 16px; }
+.atelier-depth-zoom { min-width: 4ch; color: var(--user-ink); text-align: center; }
+.atelier-depth-controls input[type="range"] {
+    margin: 0 4px;
+    width: clamp(56px, 13cqi, 118px);
+    min-width: 36px;
+    height: 28px;
+    accent-color: var(--user-accent);
+    cursor: pointer;
+}
+.atelier-depth-help { flex: 1; text-align: center; }
+
+@container depth-stage (max-width: 630px) {
+    .atelier-depth-help { visibility: hidden; min-width: 0; overflow: hidden; }
+    .atelier-depth-controls input[type="range"] { width: clamp(40px, 17cqi, 110px); }
+}
+
+@container depth-stage (max-width: 400px) {
+    .atelier-depth-controls { gap: 2px; padding: 4px; }
+    .atelier-depth-controls button { width: 28px; }
+    .atelier-depth-controls input[type="range"] { width: 14cqi; margin: 0; }
+}
+
+@container depth-stage (max-width: 306px) {
+    .atelier-depth-controls { flex-wrap: wrap; justify-content: center; }
+    .atelier-depth-help { flex-basis: 100%; height: 0; }
+    .atelier-depth-controls input[type="range"] { width: 24cqi; }
+}
