@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Cat’s TV 浏览器桥接",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "description": "连接 Google 创作网页，或将当前 Flova、Lovart 或即梦的技能资料送到 Cat’s TV 核对。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnqVyPyrLlSA/m1SLvJohqGovXgue7RhM38E3FyLCCylL2ob87bc+kCkzZq1IvL4C8f0iXYA8G7dzuGHlZMGCZmDPG4Mdy29HMXwKlNpjZLJE9HyCkfvPt6MH+bkDAEf6///8F1Cmi35YPS0mTrGRN31Sr9Jk8+ciHelQCCIp9HMp6l1X227EHUEb/wIm3DK1mqU7Ejk+TgJ//59KFMNskyzmXYlMtCF0onC6coJlnHDTDTxUTLQHkKooeNwShHj2p5r8mZZV3AvnjEHtPZn3hTqmGd0RS6yKwqVDGZ3KM04RCo8ZzYjj81RFo5VXoGO/A5nvvxxAjVzCCLzPzHoDzQIDAQAB",
   "permissions": ["storage", "alarms", "scripting", "activeTab"],

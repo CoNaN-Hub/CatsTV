@@ -623,6 +623,16 @@ test("Flow 图片任务先切出智能体，验证原图、横幅与单张数量
         expect(await send("prepare")).toEqual({previous:[]});
         expect(await send("submit")).toEqual({outcome:"reference_upload"});
         expect(await page.locator("body").getAttribute("data-receipt")).toBeNull();
+        // Flow can render the attachment host without a box. Its loaded
+        // thumbnail still counts both for upload validation and draft safety.
+        await page.addStyleTag({content:"flow-ingredient-chip { display: contents; }"});
+        await page.evaluate(() => {
+            const box = document.querySelector("flow-base-prompt-box")!;
+            const chip = document.querySelector("flow-ingredient-chip")!;
+            box.append(chip.cloneNode(true));
+        });
+        expect(await send("prepare")).toEqual({outcome:"controls"});
+        await page.locator("flow-base-prompt-box flow-ingredient-chip").evaluate(chip=>chip.remove());
         await page.evaluate(()=>document.body.dataset.accept="yes");
         expect(await send("submit")).toEqual({submitted:true});
         expect(await page.locator("body").getAttribute("data-receipt")).toBe(job.prompt+"|1|16:9|true");

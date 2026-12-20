@@ -37,7 +37,10 @@ export async function flowPage(action, request, previous = []) {
     // Only inspect the active composer. The project gallery also contains
     // ingredient thumbnails, including the just-uploaded reference itself.
     const composer = () => editor()?.closest("flow-base-prompt-box, .base-prompt-box, form");
-    const ingredients = () => [...(composer()?.querySelectorAll("flow-ingredient-chip") ?? [])].filter(visible);
+    // A display:contents chip has no rect of its own, even when its image,
+    // other ingredient or upload indicator is visible in the prompt.
+    const ingredients = () => [...(composer()?.querySelectorAll("flow-ingredient-chip") ?? [])].filter(chip =>
+        visible(chip) || [...chip.querySelectorAll("*")].some(visible));
     const hasDraft = () => !editor() || !!compact(editor().textContent) || ingredients().length > 0;
     const attachedImage = () => {
         const chips = ingredients();
