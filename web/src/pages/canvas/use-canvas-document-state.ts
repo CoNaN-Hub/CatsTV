@@ -65,7 +65,7 @@ export function useCanvasNodeState() {
     return { nodes, nodesRef, setNodes, setNodesState, adoptNodes };
 }
 
-export function useCanvasDocumentState(projectId: string) {
+export function useCanvasDocumentState(projectId: string, projectLoaded = true) {
     const { nodes, nodesRef, setNodes, setNodesState, adoptNodes } = useCanvasNodeState();
     const content = useCanvasNodeContent({ canvasId: projectId, nodesRef, setNodesState });
     const [connections, setConnections] = useState<CanvasConnection[]>([]);
@@ -92,7 +92,8 @@ export function useCanvasDocumentState(projectId: string) {
         });
     }, [nodes]);
     useEffect(() => {
-        if (!projectId || !isLocalWorkspaceMode()) return;
+        if (!projectLoaded || !projectId || !isLocalWorkspaceMode()) return;
+        const lifetime = new AbortController();
         let disposed = false;
         let sseConnected = false;
         let debounceTimer: number | null = null;
@@ -105,7 +106,7 @@ export function useCanvasDocumentState(projectId: string) {
         };
 
         const sync = () => {
-            if (!disposed) void refreshLocalCanvasProjectIfChanged(projectId);
+            if (!disposed) void refreshLocalCanvasProjectIfChanged(projectId, lifetime.signal);
         };
 
         const scheduleFallbackPoll = () => {
@@ -134,7 +135,7 @@ export function useCanvasDocumentState(projectId: string) {
                 }
                 return;
             }
-            sync();
+            // subscribeWorkspaceResume coalesces visibility and focus changes.
             if (pollTimer === null) {
                 scheduleFallbackPoll();
             }
@@ -174,6 +175,7 @@ export function useCanvasDocumentState(projectId: string) {
 
         return () => {
             disposed = true;
+            lifetime.abort();
             if (debounceTimer !== null) window.clearTimeout(debounceTimer);
             if (pollTimer !== null) window.clearTimeout(pollTimer);
             if (typeof document !== "undefined") {
@@ -182,6 +184,6 @@ export function useCanvasDocumentState(projectId: string) {
             unsubscribeResume();
             unsubscribeStream();
         };
-    }, [projectId]);
+    }, [projectId, projectLoaded]);
     return { nodes, nodesRef, setNodes, setNodesState, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId, nodeStackOrder, bringNodeToFront, ...content };
 }

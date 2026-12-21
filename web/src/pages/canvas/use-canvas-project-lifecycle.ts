@@ -27,7 +27,6 @@ import { hasUnconfirmedCanvasEdits, markCanvasMergeOverlap, scheduleLocalCanvasB
 import { isCanvasSubmitControlError } from "@/services/canvas-revision-conflict";
 import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
-import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { readCanvasSyncDrafts } from "@/services/canvas-sync-drafts";
 import { useUserStore } from "@/stores/use-user-store";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
@@ -384,7 +383,8 @@ export function useCanvasProjectLifecycle({
         // hydration. Blocking local editing here leaves projectLoaded=false:
         // nodes appear on screen but every persistence effect is skipped.
         if (!localMode && (!hydrated || !sessionHydrated)) return;
-        let cancelled = false;
+        const controller = new AbortController();
+        const { signal } = controller;
         setInitialReadComplete(false);
         // Keep history restore intent on the ref until this attempt finishes
         // so React Strict Mode remounts do not turn a restore into a normal open.
@@ -399,8 +399,8 @@ export function useCanvasProjectLifecycle({
             observedStoreRef.current = null;
         }
         const applyRestoredProject = (targetProject: CanvasProject, options: { mergeLiveEdits?: boolean } = {}) => {
-            traceCanvasGraph(cancelled ? "editor.restore.cancelled" : "editor.restore.apply", { target: targetProject, render: { id: projectId, nodes, connections }, live: { id: projectId, nodes: nodesRef.current, connections: connectionsRef.current } });
-            if (cancelled || targetProject.id !== projectId) return;
+            traceCanvasGraph(signal.aborted ? "editor.restore.cancelled" : "editor.restore.apply", { target: targetProject, render: { id: projectId, nodes, connections }, live: { id: projectId, nodes: nodesRef.current, connections: connectionsRef.current } });
+            if (signal.aborted || targetProject.id !== projectId) return;
             const observed = observedContentRef.current;
             const observedStore = observedStoreRef.current;
             if (
@@ -474,9 +474,9 @@ export function useCanvasProjectLifecycle({
             }
             // An explicit history restore replaces the editor on purpose.
             const mergeLiveEdits = !historyRestore;
-            const loadedProject = await loadCanvasProjectForEditing(projectId, { historyRestore: historyRestore || undefined, onLoad: (project) => applyRestoredProject(project, { mergeLiveEdits }) });
+            const loadedProject = await loadCanvasProjectForEditing(projectId, { signal, historyRestore: historyRestore || undefined, onLoad: (project) => applyRestoredProject(project, { mergeLiveEdits }) });
             traceCanvasGraph("editor.load.return", { loaded: loadedProject, stored: useCanvasStore.getState().openProject(projectId) });
-            if (cancelled) return;
+            if (signal.aborted) return;
             if (historyRestoreRef.current === historyRestore) {
                 historyRestoreRef.current = null;
                 historyRestore?.resolve();
@@ -497,23 +497,23 @@ export function useCanvasProjectLifecycle({
             // 画布媒体由节点自己的视口观察器按需加载；打开时遍历并解析全部节点会让大画布形成 N+1 资源读取。
             void hydrateAssistantImages(project.chatSessions || [])
                 .then((hydratedSessions) => {
-                    if (!cancelled) setChatSessions((current) => {
+                    if (!signal.aborted) setChatSessions((current) => {
                         const merged = mergeHydratedSessions(current, hydratedSessions);
                         if (observedContentRef.current?.chatSessions === current) observedContentRef.current = { ...observedContentRef.current, chatSessions: merged };
                         return merged;
                     });
                 })
                 .catch(() => {
-                    if (!cancelled) message.warning("部分助手会话素材恢复失败，已使用项目记录继续打开");
+                    if (!signal.aborted) message.warning("部分助手会话素材恢复失败，已使用项目记录继续打开");
                 });
         };
         void load()
             .then(() => {
-                if (cancelled) return;
+                if (signal.aborted) return;
                 setInitialReadComplete(true);
             })
             .catch((error) => {
-                if (cancelled) return;
+                if (signal.aborted) return;
                 // A failed first read leaves the cache unreconciled; do not
                 // capture failures or backfill outcomes on top of it.
                 if (historyRestoreRef.current === historyRestore) {
@@ -521,13 +521,12 @@ export function useCanvasProjectLifecycle({
                     historyRestore?.reject(error);
                 }
                 const detail = error instanceof Error ? error.message : "读取本地画布失败，请重试";
-                useSyncProgressStore.getState().setProjectProgress(projectId, { phase: "error", message: detail });
+                // A failed read must not overwrite an actual save's status or
+                // offer a write retry when all we need is to reopen the canvas.
                 if (keepEditor) message.error(detail);
                 else setLoadError(detail);
             });
-        return () => {
-            cancelled = true;
-        };
+        return () => controller.abort();
     }, [hydrated, sessionHydrated, loadAttempt, message, navigate, openProject, projectId, resetHistory, setActiveChatId, setBackgroundMode, setCanvasAppearance, setChatSessions, setConnections, setNodes, adoptNodes, setShowImageInfo, setViewport]);
 
     useEffect(() => {

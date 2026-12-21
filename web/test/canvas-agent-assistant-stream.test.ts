@@ -460,6 +460,28 @@ describe("撤销失败原因", () => {
 });
 
 
+test("leaving a canvas releases the idle collaboration body without another event", async () => {
+    const controller = new AbortController();
+    let cancelled = 0;
+    const body = new ReadableStream<Uint8Array>({
+        start(stream) { stream.enqueue(new TextEncoder().encode("event: snapshot\ndata: []\n\n")); },
+        cancel() { cancelled++; },
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input, init) => String(input).endsWith("/goal-collaboration")
+        ? new Response(body, { headers: { "Content-Type": "text/event-stream" } })
+        : original(input, init)) as typeof fetch;
+    let notify!: () => void;
+    const ready = new Promise<void>(resolve => { notify = resolve; });
+    const done = watchAssistantGoalCollaboration("canvas", () => notify(), controller.signal);
+    await ready;
+    controller.abort();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(cancelled).toBe(1);
+    await done;
+    expect(body.locked).toBe(false);
+});
+
 test("goal presence reconnect renews the UI session rejected after backend restart", async () => {
     let issuances = 0;
     sessionResponse = () => Response.json({ code: 0, data: {

@@ -250,9 +250,10 @@ export function configureDesktopRuntime(config: DesktopRuntimeConfig) {
         }
         const request = new Request(input, init);
         if (request.url === baseURL || request.url.startsWith(`${baseURL}/`)) {
-            const headers = new Headers(request.headers);
-            headers.set("X-Desktop-Token", config.launchToken);
-            return baseFetch(new Request(request, { headers }));
+            request.headers.set("X-Desktop-Token", config.launchToken);
+            // Pass the caller's signal directly through to WebKit, without
+            // depending on a chain of intermediate Request objects.
+            return baseFetch(request, init?.signal ? { signal: init.signal } : undefined);
         }
         return baseFetch(request);
     }) as typeof fetch;

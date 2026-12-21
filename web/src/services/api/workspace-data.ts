@@ -1,6 +1,6 @@
 import type { Asset } from "@/stores/use-asset-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { http, type HttpRequestConfig } from "@/services/api/request";
+import { ApiError, getTransportFailureKind, http, type HttpRequestConfig } from "@/services/api/request";
 
 export type AssetFolder = {
     id: string;
@@ -136,12 +136,40 @@ export type CanvasHistoryEntry = {
     contentUpdatedAt: string;
 };
 
+// 大画布和版本记录可能在桌面端排队。仅重试一次无响应的读取，不重发恢复或保存。
+async function readCanvasData<T>(url: string, subject: string, signal?: AbortSignal): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        signal?.throwIfAborted();
+        try {
+            const result = await http.get<T>(url, { timeout: 8_000, signal });
+            signal?.throwIfAborted();
+            return result;
+        } catch (error) {
+            signal?.throwIfAborted();
+            const kind = getTransportFailureKind(error);
+            if (!kind) throw error;
+            if (attempt === 0) {
+                // Switching canvases can close a WebKit socket while its next
+                // GET is being dispatched. Give the new connection a turn.
+                if (kind === "network") await new Promise(resolve => setTimeout(resolve, 120));
+                continue;
+            }
+            const message = kind === "timeout" ? `${subject}读取超时，请重新加载。` : `暂时无法连接本地服务，请稍后重新加载${subject}。`;
+            throw new ApiError(message, { cause: error instanceof ApiError ? error.cause : error, retryable: true });
+        }
+    }
+}
+
+export function getCanvasProjectDocument(id: string, signal?: AbortSignal) {
+    return readCanvasData<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}`, "画布", signal);
+}
+
 export function listCanvasHistory(id: string, signal?: AbortSignal) {
-    return http.get<{ snapshots: CanvasHistoryEntry[]; currentRevision: number }>(`/canvas-projects/${encodeURIComponent(id)}/history`, { signal });
+    return readCanvasData<{ snapshots: CanvasHistoryEntry[]; currentRevision: number }>(`/canvas-projects/${encodeURIComponent(id)}/history`, "历史版本列表", signal);
 }
 
 export function getCanvasHistoryEntry(id: string, snapshotId: string, signal?: AbortSignal) {
-    return http.get<{ snapshot: CanvasHistoryEntry; project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}/history/${encodeURIComponent(snapshotId)}`, { signal });
+    return readCanvasData<{ snapshot: CanvasHistoryEntry; project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}/history/${encodeURIComponent(snapshotId)}`, "历史版本", signal);
 }
 
 export type CanvasHistoryRestoreSummary = Pick<CanvasProject, "id" | "title" | "createdAt" | "updatedAt"> & {

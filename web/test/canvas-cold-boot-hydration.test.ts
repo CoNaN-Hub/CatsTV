@@ -4,6 +4,7 @@ import localforage from "localforage";
 import { apiClient } from "@/services/api/request";
 import { getCanvasHydrationHealth, setCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { hydrateLocalCanvasProjectsFromBackend } from "@/services/local-workspace-repository";
+import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { shouldHydrateCanvasProjects } from "@/components/workspace/workspace-bootstrap-hydrator";
 import { applyUserSession } from "@/lib/user-session";
 import { getActiveUserScope, scopedStorageKey, setActiveUserScope, setWorkspaceStorageScope } from "@/lib/user-scope";
@@ -85,6 +86,31 @@ describe("desktop cold-boot canvas hydration", () => {
         if (originalWindowDescriptor) Object.defineProperty(globalThis, "window", originalWindowDescriptor);
         else Reflect.deleteProperty(globalThis, "window");
         setActiveUserScope(originalScope);
+    });
+
+    test("switching away cancels the detail read without publishing a late result or opening a cached draft", async () => {
+        installDesktopWindow();
+        setActiveUserScope("desktop-cancelled-open");
+        spies.push(spyOn(localforage, "getItem").mockResolvedValue(null));
+        spies.push(spyOn(localforage, "setItem").mockImplementation(async (_key, value) => value));
+        const draft = makeDraftCanvas("cancelled", "未保存草稿");
+        useCanvasStore.setState({ projects: [draft] });
+        const controller = new AbortController();
+        let reads = 0;
+        let loads = 0;
+        apiClient.defaults.adapter = async (config) => {
+            reads++;
+            expect(config.signal).toBe(controller.signal);
+            controller.abort();
+            return envelope({ project: { ...draft, revision: 2, title: "较晚返回的版本" } });
+        };
+        await expect(loadCanvasProjectForEditing(draft.id, {
+            signal: controller.signal,
+            onLoad: () => { loads++; },
+        })).rejects.toMatchObject({ name: "AbortError" });
+        expect(reads).toBe(1);
+        expect(loads).toBe(0);
+        expect(useCanvasStore.getState().openProject(draft.id)).toEqual(draft);
     });
 
     test("preserves SQLite-hydrated summary canvases across applyUserSession on desktop cold boot with empty IndexedDB", async () => {

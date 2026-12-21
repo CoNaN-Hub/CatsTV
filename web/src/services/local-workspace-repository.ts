@@ -563,7 +563,8 @@ export function resetLocalCanvasBackendSaveState() {
  * 合并判断在 GET 返回之后、投影锁之内进行：等待网络期间用户仍可能继续编辑，
  * 用请求发出时的判断会漏掉这些新编辑。
  */
-export async function refreshLocalCanvasProjectIfChanged(id: string) {
+export async function refreshLocalCanvasProjectIfChanged(id: string, signal?: AbortSignal) {
+    if (signal?.aborted) return undefined;
     const scope = getActiveUserScope();
     const existed = Boolean(openLocalCanvasProject(id));
     try {
@@ -574,12 +575,10 @@ export async function refreshLocalCanvasProjectIfChanged(id: string) {
             if (!(error instanceof CanvasJournalError)) throw error;
             return undefined;
         }
-        const response = await http.get<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}`);
-        if (!response.project) return undefined;
-        const remote = normalizeCanvasProjectGraph(response.project);
-        if (existed && !openLocalCanvasProject(id)) return undefined;
+        const remote = await readLocalCanvasProjectFromBackend(id, signal);
+        if (signal?.aborted || (existed && !openLocalCanvasProject(id))) return undefined;
         return withCanvasProjection(scope, id, async () => {
-            if (existed && !openLocalCanvasProject(id)) return undefined;
+            if (signal?.aborted || (existed && !openLocalCanvasProject(id))) return undefined;
             // 读取可能早于本机提交回执：在同一投影锁内对照已确认版本，相同或更旧的快照直接忽略。
             const outcome = await reconcileRemoteCanvasUnlocked({
                 id,

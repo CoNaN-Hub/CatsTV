@@ -12,14 +12,15 @@ const canvasRefreshListeners = new Set<(project: CanvasProject, previous: Canvas
 
 export async function loadCanvasProjectForEditing(
     id: string,
-    options: { historyRestore?: { snapshotId: string; revision: number }; onLoad?: (project: CanvasProject) => void } = {},
+    options: { signal?: AbortSignal; historyRestore?: { snapshotId: string; revision: number }; onLoad?: (project: CanvasProject) => void } = {},
 ) {
     if (options.historyRestore) {
         const restored = await restoreLocalCanvasProjectFromHistory(id, options.historyRestore);
         options.onLoad?.(restored);
         return restored;
     }
-    const project = await openLocalCanvasProjectFromBackend(id);
+    const project = await openLocalCanvasProjectFromBackend(id, options.signal);
+    options.signal?.throwIfAborted();
     if (project?.summaryOnly) throw new Error("画布尚未完整加载，请重试");
     if (project) options.onLoad?.(project);
     return project || undefined;

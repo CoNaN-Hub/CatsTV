@@ -1,6 +1,23 @@
 /** 应用内只记录 Cat’s TV 的产品更新。发布流程使用仓库根目录的 CHANGELOG.md。 */
 export const appChangelogZh: { version: string; changes: { title: string; text: string }[] }[] = [
     {
+        version: "v1.0.2",
+        changes: [
+            {
+                title: "画布切换",
+                text: "离开画布时及时释放旧的预览和协作连接，减少连续切换画布时的卡顿。",
+            },
+            {
+                title: "画布与历史记录",
+                text: "读取时遇到短暂超时或断连会自动重试一次。若仍未加载成功，可以手动重新加载，已有记录会保留。",
+            },
+            {
+                title: "浏览器扩展",
+                text: "本版附带 0.1.47 版 Cat’s TV 浏览器桥接。已经使用该版本的用户可以继续使用。",
+            },
+        ],
+    },
+    {
         version: "v1.0.1",
         changes: [
             {

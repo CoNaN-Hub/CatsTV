@@ -23,6 +23,7 @@ import (
 	"infinite-canvas/backend/internal/prompts"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // userDataUsage is the storage meter the resource page still reads from the
@@ -566,7 +567,11 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 		}
 		project, err := canvasData.UserCanvasProject(user.ID, c.Param("id"))
 		if err != nil {
-			fail(c, http.StatusNotFound, err)
+			// The desktop client may evict a cached canvas on a detail 404.
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				err = kernel.NotFound("画布不存在或无权访问")
+			}
+			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"project": project})

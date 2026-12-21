@@ -126,7 +126,7 @@ function InfiniteCanvasPage({ chat }: { chat: boolean }) {
         [workspaceCanvases],
     );
     const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
-    const document = useCanvasDocumentState(projectId);
+    const document = useCanvasDocumentState(projectId, projectLoaded);
     const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
     const workflowsRef = useRef<CanvasWorkflowsHandle>(null);
     // 选中、悬停和面板属于这个页面实例。切画布时这些 id 不属于新画布，

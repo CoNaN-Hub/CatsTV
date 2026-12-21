@@ -167,6 +167,7 @@ mock.module("@/lib/canvas/canvas-document-rebase", () => ({
 mock.module("@/services/api/request", () => ({
     apiBaseURL: "/api",
     ApiError: MockApiError,
+    getTransportFailureKind: () => undefined,
     compactApiParams: (params: Record<string, unknown>) => params,
     serializeApiParams: () => "",
     http: {

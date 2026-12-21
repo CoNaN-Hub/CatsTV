@@ -12,6 +12,33 @@ export function createTaskTextStreamParser(): TaskTextStreamParser {
     return { buffer: "" };
 }
 
+// WebKit may keep a response alive after fetch resolves. Cancel the locked
+// reader on abort as well, including when the request finishes after unmount.
+export async function readCanvasEventStream(
+    body: ReadableStream<Uint8Array>,
+    signal: AbortSignal,
+    onEvent: (event: TaskTextStreamEvent) => void,
+) {
+    const reader = body.getReader();
+    const cancel = () => { void reader.cancel().catch(() => undefined); };
+    signal.addEventListener("abort", cancel, { once: true });
+    const parser = createTaskTextStreamParser();
+    const decoder = new TextDecoder();
+    try {
+        while (!signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done || signal.aborted) break;
+            consumeTaskTextStream(parser, decoder.decode(value, { stream: true }), event => {
+                if (!signal.aborted) onEvent(event);
+            });
+        }
+    } finally {
+        signal.removeEventListener("abort", cancel);
+        cancel();
+        reader.releaseLock();
+    }
+}
+
 export function consumeTaskTextStream(
     parser: TaskTextStreamParser,
     chunk: string,

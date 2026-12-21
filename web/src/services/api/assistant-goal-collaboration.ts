@@ -1,6 +1,6 @@
 import { withAgentUiReadSession } from "./agent-ui-session";
 import { ApiError, apiBaseURL } from "./request";
-import { consumeTaskTextStream, createTaskTextStreamParser } from "./task-text-stream";
+import { readCanvasEventStream } from "./task-text-stream";
 
 type CollaborationTask = {
     projectId: string;
@@ -52,25 +52,12 @@ export async function watchAssistantGoalCollaboration(
             await response.body?.cancel().catch(() => undefined);
             throw new Error("画布协作接口未返回事件流");
         }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        const parser = createTaskTextStreamParser();
-        try {
-            while (!signal.aborted) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                consumeTaskTextStream(parser, decoder.decode(value, { stream: true }), event => {
-                    if (signal.aborted) return;
-                    if (event.event === "error") throw new Error("画布协作事件暂时不可用");
-                    if (event.event !== "snapshot") return;
-                    if (!Array.isArray(event.data)) throw new Error("画布协作事件格式无效");
-                    onSnapshot(event.data as AssistantGoalCollaborationEvent[]);
-                });
-            }
-        } finally {
-            await reader.cancel().catch(() => undefined);
-            reader.releaseLock();
-        }
+        await readCanvasEventStream(response.body, signal, event => {
+            if (event.event === "error") throw new Error("画布协作事件暂时不可用");
+            if (event.event !== "snapshot") return;
+            if (!Array.isArray(event.data)) throw new Error("画布协作事件格式无效");
+            onSnapshot(event.data as AssistantGoalCollaborationEvent[]);
+        });
     } catch (error) {
         if (!signal.aborted) throw error;
     }

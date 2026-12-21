@@ -24,6 +24,25 @@ afterEach(() => {
 });
 
 describe("桌面端实时画布 SSE 与外部改动记录", () => {
+    test("switching desktop canvases cancels each idle body, even when fetch ignores abort after headers", async () => {
+        configureApiRuntime("http://127.0.0.1:18090/api", "desktop-test");
+        globalThis.window = { location: { protocol: "wails:" } } as Window & typeof globalThis;
+        let open = 0;
+        let peak = 0;
+        globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
+            start() { peak = Math.max(peak, ++open); },
+            cancel() { open--; },
+        }))) as typeof fetch;
+        for (let i = 0; i < 12; ++i) {
+            const stop = subscribeCanvasEventsStream("canvas-" + i, () => {});
+            if (i % 2) await Promise.resolve();
+            stop();
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        expect(open).toBe(0);
+        expect(peak).toBe(1);
+    });
+
     test("background tabs release their canvas SSE socket and reconnect on return", () => {
         configureApiRuntime("/api");
         globalThis.window = { location: { protocol: "http:" } } as Window & typeof globalThis;

@@ -2,7 +2,7 @@ import { clearCanvasDocumentBase, flushCanvasStorePersistence, useCanvasStore, t
 import { ApiError, http } from "@/services/api/request";
 import { appPathname, type AppRoutingRuntime } from "@/lib/app-routing";
 import { beginCanvasHydration, finishCanvasHydration } from "./canvas-hydration-health";
-import { restoreCanvasHistory, type CanvasLibrarySummary } from "@/services/api/workspace-data";
+import { getCanvasProjectDocument, restoreCanvasHistory, type CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { CanvasBackendSubmitPausedError, isCanvasRevisionConflict } from "@/services/canvas-revision-conflict";
 import { CanvasJournalError, loadCanvasOperationJournal, peekCanvasOperationJournal, updateCanvasOperationJournal } from "@/services/canvas-operation-journal";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -201,9 +201,7 @@ export async function hydrateLocalCanvasProjectsFromBackend() {
         // whose revision moved, that carry unconfirmed local drafts, or that are open.
         const projects = (await Promise.all(summariesNeedingFullRead.map(async (summary) => {
             try {
-                const detail = await http.get<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(summary.id)}`);
-                if (!detail.project) throw new Error("项目内容未返回");
-                return normalizeCanvasProjectGraph(detail.project);
+                return await readLocalCanvasProjectFromBackend(summary.id);
             } catch (error) {
                 if (isNotFoundApiError(error)) {
                     await evictDeletedCanvasIfClean(summary.id, scope, { allowOpenEditor: false });
@@ -275,13 +273,18 @@ export async function hydrateLocalCanvasProjectsFromBackend() {
 }
 
 /** Read the durable document without adopting it or hiding errors behind local state. */
-export async function readLocalCanvasProjectFromBackend(id: string): Promise<CanvasProject> {
-    const response = await http.get<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}`);
-    if (!response.project) throw new Error("画布读取失败，请重试");
-    return normalizeCanvasProjectGraph(response.project);
+export async function readLocalCanvasProjectFromBackend(id: string, signal?: AbortSignal): Promise<CanvasProject> {
+    const result = await getCanvasProjectDocument(id, signal);
+    const project = result?.project;
+    // 正文接口会返回两个数组。拒绝在规范化时把缺少正文的响应转换成可编辑空画布。
+    if (project?.id !== id || project.summaryOnly || !Array.isArray(project.nodes) || !Array.isArray(project.connections)) {
+        throw new Error("画布读取失败，请重试");
+    }
+    return normalizeCanvasProjectGraph(project);
 }
 
-export async function openLocalCanvasProjectFromBackend(id: string) {
+export async function openLocalCanvasProjectFromBackend(id: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const scope = getActiveUserScope();
     const existed = Boolean(openLocalCanvasProject(id));
     try {
@@ -291,8 +294,8 @@ export async function openLocalCanvasProjectFromBackend(id: string) {
         } catch (error) {
             if (!(error instanceof CanvasJournalError) && !(error instanceof CanvasProjectionError)) throw error;
         }
-        const backendProject = await readLocalCanvasProjectFromBackend(id);
-        if (!backendProject) return openLocalCanvasProject(id);
+        const backendProject = await readLocalCanvasProjectFromBackend(id, signal);
+        signal?.throwIfAborted();
         const project = await applyBackendCanvasRead(openLocalCanvasProject(id), backendProject, existed);
         if (existed && !openLocalCanvasProject(id)) return openLocalCanvasProject(id);
         // 读取结果已在投影锁内落到本地，这里只补上缺失的画布，不再整份覆盖：
@@ -307,6 +310,7 @@ export async function openLocalCanvasProjectFromBackend(id: string) {
         }
         return resolved;
     } catch (error) {
+        signal?.throwIfAborted();
         if (isNotFoundApiError(error)) {
             const evicted = await evictDeletedCanvasIfClean(id, scope, { allowOpenEditor: true });
             if (evicted) {

@@ -1,3 +1,4 @@
+import { readCanvasEventStream } from "@/services/api/task-text-stream";
 import { apiBaseURL, apiClient, http } from "@/services/api/request";
 import { isDesktopStreamingAvailable, subscribeDesktopBootSnapshot } from "@/services/workspace-startup-state";
 
@@ -182,42 +183,28 @@ function openCanvasEventsStream(
                 signal: controller.signal,
                 credentials: "include",
             });
-            if (response.status === 401 || response.status === 403) {
-                options?.onConnectionChange?.(false);
-                return;
-            }
-            if (!response.ok || !response.body) {
+            if (disposed || !response.ok || !response.body) {
+                void response.body?.cancel().catch(() => undefined);
+                if (disposed || response.status === 401 || response.status === 403) {
+                    if (!disposed) options?.onConnectionChange?.(false);
+                    return;
+                }
                 throw new Error(`SSE status ${response.status}`);
             }
             attempts = 0;
             options?.onConnectionChange?.(true);
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            while (!disposed) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-                let boundary = buffer.indexOf("\n\n");
-                while (boundary >= 0) {
-                    const frame = buffer.slice(0, boundary);
-                    buffer = buffer.slice(boundary + 2);
-                    const lines = frame.split("\n");
-                    if (lines.some((line) => line.trim() === "event: canvas.updated")) {
-                        const dataPayload = lines
-                            .filter((line) => line.startsWith("data:"))
-                            .map((line) => line.slice(5).trim())
-                            .join("\n");
-                        onUpdate(parseRevisionFromEventData(dataPayload));
-                    }
-                    boundary = buffer.indexOf("\n\n");
-                }
-            }
+            await readCanvasEventStream(response.body, controller.signal, ({ event, data }) => {
+                if (event !== "canvas.updated" && event !== "ready") return;
+                const revision = (data as { revision?: unknown } | null)?.revision;
+                if (typeof revision === "number" && Number.isFinite(revision)) onUpdate(revision);
+                else if (event === "canvas.updated") onUpdate();
+            });
         } catch {
             // Reconnect below unless disposed.
         }
+        if (disposed) return;
         options?.onConnectionChange?.(false);
-        if (!disposed && isDesktopStreamingAvailable()) {
+        if (isDesktopStreamingAvailable()) {
             const delayMs = 1500 * Math.min(8, 2 ** attempts);
             attempts = Math.min(attempts + 1, 4);
             reconnectTimer = setTimeout(() => {
