@@ -358,6 +358,20 @@ describe("buildVideoFrameNodes", () => {
         expect(nodes[2].position.y).toBeGreaterThan(nodes[0].position.y);
     });
 
+    test("截帧整批避让来自其他工具的排队节点，保留原布局", () => {
+        const frame = { timeMs: 0, image: { url: "blob:first", storageKey: "image:first", width: 1280, height: 720, bytes: 10, mimeType: "image/png" } };
+        const [first, second] = buildVideoFrameNodes(sourceNode, [frame, frame]);
+        const queued = { ...sourceNode, id: "depth", position: second.position,
+            metadata: { depthSourceNodeId: sourceNode.id, status: "loading" as const } };
+        const live = [sourceNode, queued];
+        const before = structuredClone(live);
+        const outputs = buildVideoFrameNodes(sourceNode, [frame, frame], live);
+        expect(outputs[0].position).not.toEqual(first.position);
+        expect(outputs[0].position.y).toBe(outputs[1].position.y);
+        expect(outputs[1].position.x - outputs[0].position.x).toBe(second.position.x - first.position.x);
+        expect(live).toEqual(before);
+    });
+
     test("重复截取同一视频时把新结果放在已有结果之外", () => {
         const frame = { timeMs: 0, image: { url: "blob:first", storageKey: "image:first", width: 1280, height: 720, bytes: 10, mimeType: "image/png" } };
         const first = buildVideoFrameNodes(sourceNode, [frame]);

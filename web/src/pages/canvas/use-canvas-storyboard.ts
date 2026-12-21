@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
+import { placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { equalSerializedValue } from "@/lib/canvas/canvas-node-metadata-contract";
 import {
@@ -331,6 +332,7 @@ export function useCanvasStoryboard({
                 : createCanvasNode(CanvasNodeType.Image, { x: startX + imageSpec.width / 2, y: scriptNode.position.y + index * (imageSpec.height + 36) + imageSpec.height / 2 }, { prompt, composerContent, ...storyboardPromptTemplateMetadata(row, "image"), workflowKind: "shot", workflowTitle: `镜头 ${row.shotNumber} 分镜图`, shotIndex: row.shotNumber, status: NODE_STATUS_IDLE });
             if (!existing) {
                 imageNode.title = `镜头 ${row.shotNumber} · 分镜图`;
+                imageNode.position = placeNewResultGroup(nextNodes, [imageNode])[0].position;
                 nextNodes.push(imageNode);
             } else {
                 const existingIndex = nextNodes.findIndex((node) => node.id === existing.id);
@@ -442,6 +444,7 @@ export function useCanvasStoryboard({
                 nextNodes[existingIndex] = output;
                 updatedCount += 1;
             } else {
+                output.position = placeNewResultGroup(nextNodes, [output])[0].position;
                 nextNodes.push(output);
                 createdCount += 1;
             }
@@ -570,6 +573,7 @@ export function useCanvasStoryboard({
             imageNode.title = `镜头 ${row.shotNumber} · 动作板`;
             if (existingIndex >= 0) nextNodes[existingIndex] = imageNode;
             else {
+                imageNode.position = placeNewResultGroup(nextNodes, [imageNode])[0].position;
                 nextNodes.push(imageNode);
                 nextConnections.push({ id: nanoid(), fromNodeId: scriptNode.id, toNodeId: imageNode.id, fromHandleId: `row:${row.id}` });
             }

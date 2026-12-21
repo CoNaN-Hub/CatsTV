@@ -4,6 +4,8 @@ import { CANVAS_OWNER_CHANGED_PROPOSAL_MESSAGE, executeAssistantProposal } from 
 import { rebaseInsertedCanvasNode, runOwnedCanvasHistoryInsert } from "@/pages/canvas/canvas-generation-orchestration";
 import { captureCanvasOwnerEpoch, canvasOwnerEpochMatches, createCanvasOwnerLifetime, readOwnedCanvasNodes, runOwnedCanvasCreatedNodes, runOwnedCanvasEnsureQueue, runOwnedCanvasPageCommit } from "@/pages/canvas/canvas-owner-epoch";
 import { applyArchivedCanvasNodeAssets, CANVAS_HANDOFF_PERSIST_FAILED_MESSAGE, commitOwnedCanvasAssetHandoff, rebaseCreatedCanvasNodes } from "@/pages/canvas/canvas-resource-handoff-commit";
+import { placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
+import { applyCanvasOperations } from "@/lib/canvas/canvas-operation-contract";
 import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -227,6 +229,42 @@ describe("history insert ownership", () => {
         expect(persistCalls).toBe(0);
         expect(committed).toBe(false);
     });
+});
+
+test("Agent fallback positions avoid prior outputs but explicit coordinates remain exact", () => {
+    const old = node("old");
+    const result = applyCanvasOperations({
+        projectId: "canvas-a", title: "test", nodes: [old], connections: [], selectedNodeIds: [], viewport: { x: 0, y: 0, k: 1 },
+    }, [
+        { type: "add_node", nodeType: CanvasNodeType.Image, id: "a" },
+        { type: "add_node", nodeType: CanvasNodeType.Image, id: "b" },
+        { type: "add_node", nodeType: CanvasNodeType.Image, id: "manual", position: old.position },
+    ]);
+    expect(result.nodes[0]).toBe(old);
+    expect(result.nodes[1].position.y).toBeGreaterThan(old.height);
+    expect(result.nodes[2].position).not.toEqual(result.nodes[1].position);
+    expect(result.nodes[3].position).toEqual(old.position);
+});
+
+test("automatic tool handoff persists exactly the placed layers before rendering", async () => {
+    const existing = node("occupied");
+    const layers = [node("bg"), node("subject"), node("foreground")];
+    let persisted: CanvasNodeData[] = [];
+    let displayed: CanvasNodeData[] = [];
+    const outcome = await commitOwnedCanvasAssetHandoff({
+        owner: captureCanvasOwnerEpoch("canvas-a", "user-a"),
+        getLiveCanvasId: () => "canvas-a", getLiveUserScope: () => "user-a",
+        searchParams: new URLSearchParams("mode=handoff"), createdNodes: layers,
+        readLiveNodes: () => [existing], placeCreated: (live, created) => placeNewResultGroup(live, created, 2),
+        persist: async nodes => { persisted = nodes; },
+        applyCreated: nodes => { displayed = nodes; },
+        consumeUrl: () => {}, resetAttempt: () => {},
+    });
+    expect(outcome).toBe("committed");
+    expect(displayed).toHaveLength(3);
+    expect(persisted).toEqual([existing, ...displayed]);
+    expect(displayed[0].position.y).toBeGreaterThan(existing.height);
+    expect(displayed[2].position.y).toBeGreaterThan(displayed[0].position.y + displayed[0].height);
 });
 
 describe("handoff ownership", () => {

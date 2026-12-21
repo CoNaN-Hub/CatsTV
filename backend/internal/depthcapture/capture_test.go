@@ -477,7 +477,9 @@ func TestProcessConforms24FPSPreviewTo30FPS(t *testing.T) {
 		},
 		Run: func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error {
 			preview := filepath.Join(outputDir, "clip_depth_preview.mp4")
-			cmd := exec.CommandContext(ctx, ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=64x48:r=24:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", preview)
+			args := []string{"-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x180:r=24:d=1"}
+			args = append(args, mediatools.PreferredH264VideoArgs(ffmpeg, "", "18", "2M", "4M")...)
+			cmd := exec.CommandContext(ctx, ffmpeg, append(args, preview)...)
 			return cmd.Run()
 		},
 	})

@@ -1,4 +1,4 @@
-import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { derivedResultPosition, findAvailableGenerationGroupPosition, placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
 import { sequenceSource } from "@/lib/canvas/canvas-sequence";
 import { renderSequence, type SequenceOutput } from "@/lib/canvas/canvas-sequence-export";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -111,7 +111,7 @@ export function useCanvasVideoTools({
         const size = fitNodeSize(normalizedCrop.width, normalizedCrop.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
         const pendingChild: CanvasNodeData = {
             id: childId, type: CanvasNodeType.Video, title: `${node.title || "视频"} · 裁切`,
-            position: { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height,
+            position: derivedResultPosition(nodesRef.current, node, size), width: size.width, height: size.height,
             metadata: mediaResultMetadata("derived", {
                 status: NODE_STATUS_LOADING, processingLabel: "正在裁切视频", prompt: `从「${node.title || "视频"}」裁切画面`,
                 videoCrop: normalizedCrop, videoCropSourceNodeId: node.id,
@@ -120,7 +120,7 @@ export function useCanvasVideoTools({
         };
         // The source remains available as soon as the crop is confirmed. The
         // downstream node owns the asynchronous FFmpeg work and its outcome.
-        setNodes((current) => [...current, pendingChild]);
+        setNodes((current) => [...current, ...placeNewResultGroup(current, [pendingChild])]);
         setConnections((current) => [...current, connection]);
         pageUi.getState().setSelectedNodeIds(new Set([childId]));
         pageUi.getState().setSelectedConnectionId(null);
@@ -129,10 +129,12 @@ export function useCanvasVideoTools({
             const output = await operation.wait(cropVideo(source, normalizedCrop));
             const uploaded = await operation.wait(uploadMediaFile(output, "video"));
             const fitted = fitNodeSize(uploaded.width || normalizedCrop.width, uploaded.height || normalizedCrop.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
+            const live = nodesRef.current.find(item => item.id === childId);
+            if (!live) return;
             const completedChild: CanvasNodeData = {
-                ...pendingChild, width: fitted.width, height: fitted.height,
+                ...live, ...(live.metadata?.manualSize || live.metadata?.locked ? {} : fitted),
                 metadata: mediaResultMetadata("derived", {
-                    ...videoMetadata(uploaded), prompt: pendingChild.metadata?.prompt, status: NODE_STATUS_SUCCESS,
+                    ...live.metadata, ...videoMetadata(uploaded), processingLabel: undefined, status: NODE_STATUS_SUCCESS,
                     videoCrop: normalizedCrop, videoCropSourceNodeId: node.id, workflowOperation: pendingChild.metadata?.workflowOperation,
                 }),
             };
@@ -145,7 +147,7 @@ export function useCanvasVideoTools({
                 ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: details },
             } : item));
         }
-    }, [beginMediaOperation, pageUi, projectId, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, nodesRef, pageUi, projectId, persistMediaNodes, setConnections, setNodes]);
 
     const runDepthCaptureForTarget = useCallback(async (
         originalProjectId: string, targetNodeId: string, resourceId: string, clientOperationId: string, frozenInputKey: string,
@@ -225,7 +227,7 @@ export function useCanvasVideoTools({
         const connection = { id: nanoid(), fromNodeId: node.id, toNodeId: childId };
         const pendingChild: CanvasNodeData = {
             id: childId, type: CanvasNodeType.Video, title: `${node.title || "视频"} · 深度动作捕捉`,
-            position: { x: node.position.x + node.width + 96, y: node.position.y }, width: node.width, height: node.height,
+            position: derivedResultPosition(nodesRef.current, node, node), width: node.width, height: node.height,
             metadata: mediaResultMetadata("derived", {
                 status: NODE_STATUS_LOADING, processingLabel: "检查深度处理组件", taskStage: "检查深度处理组件", taskProgress: 0,
                 prompt: `从「${node.title || "视频"}」生成深度动作参考`, depthSourceNodeId: node.id,
@@ -537,10 +539,9 @@ export function useCanvasVideoTools({
             ));
             operation.run(() => progress.update("保存剪辑结果", 4));
             const uploaded = await operation.wait(uploadMediaFile(output, "video"));
-            const existingTrimCount = nodesRef.current.filter((item) => item.metadata?.videoTrimSourceNodeId === node.id).length;
             const child: CanvasNodeData = {
                 id: nanoid(), type: CanvasNodeType.Video, title: `${node.title || "视频"} · 剪辑片段`,
-                position: { x: node.position.x + node.width + 96, y: node.position.y + existingTrimCount * 48 },
+                position: derivedResultPosition(nodesRef.current, node, node),
                 width: node.width, height: node.height,
                 metadata: mediaResultMetadata("derived", {
                     ...applyInlineVideoTrimMetadata(node.metadata || {}, videoMetadata(uploaded), range),
@@ -627,7 +628,7 @@ export function useCanvasVideoTools({
                 audioExtractSourceNodeId: node.id, audioExtractStartMs: 0, audioExtractEndMs: resolvedDurationMs > 0 ? resolvedDurationMs : undefined,
             }));
             audioNode.title = `${node.title || "视频"} · 音轨`;
-            const outputs = [silentVideo, audioNode];
+            const outputs = placeNewResultGroup(nodesRef.current, [silentVideo, audioNode]);
             const outputIds = new Set(outputs.map((item) => item.id));
             const links = outputs.map((item) => ({ id: nanoid(), fromNodeId: node.id, toNodeId: item.id }));
             const updatedCurrent = resolvedDurationMs > 0 && !node.metadata?.durationMs

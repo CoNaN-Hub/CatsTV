@@ -4,6 +4,9 @@
 .canvas-provider-row p { overflow-wrap: anywhere; }
 .canvas-provider-row-action { display: grid; justify-items: end; text-align: end; align-items: start; min-width: 48px; font-size: 13px; }
 .canvas-provider-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.canvas-provider-row.browser-connection { grid-template-columns: minmax(0, 1fr); }
+.browser-connection .bridge-help { font-size: 13px; margin-top: 8px; }
+.browser-connection .bridge-help summary { cursor: pointer; }
 .canvas-provider-authorization { margin-top: 8px; padding: 12px; border: 1px solid var(--account-dialog-border); border-radius: 10px; }
 .canvas-provider-billing { padding: 10px 0; }
 .canvas-provider-billing summary { cursor: pointer; color: var(--user-ink-muted); }

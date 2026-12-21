@@ -4,13 +4,32 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
+
+	"infinite-canvas/backend/internal/mediatools"
 )
+
+// The verified Mac v1 worker is installed independently of the app. Adapt
+// its export in memory without replacing files in the installed component.
+//
+//go:embed preview_videotoolbox.py
+var videoToolboxWorker string
+
+func workerEntry(goos string) (string, string) {
+	if goos == "darwin" {
+		ffmpeg, err := mediatools.ResolveFFmpeg()
+		if err == nil && !mediatools.SupportsFFmpegEncoder(ffmpeg, "libx264") && mediatools.SupportsFFmpegEncoder(ffmpeg, "h264_videotoolbox") {
+			return "-c", videoToolboxWorker
+		}
+	}
+	return "-m", "depth_capture"
+}
 
 func hasNVIDIACandidate(ctx context.Context, goos string) bool {
 	if goos != "windows" {
@@ -63,7 +82,8 @@ func runCommand(ctx context.Context, python, toolDir, modelRuntime, device, inpu
 			return err
 		}
 	}
-	command := exec.CommandContext(ctx, python, "-m", "depth_capture", inputPath,
+	mode, entry := workerEntry(goos)
+	command := exec.CommandContext(ctx, python, mode, entry, inputPath,
 		"--output-dir", outputDir, "--runtime-dir", modelRuntime, "--device", device,
 		"--input-size", "280", "--max-resolution", "960", "--output-resolution", "source",
 		"--max-seconds", "15", "--low-percentile", "2", "--high-percentile", "98", "--gamma", "1.25")

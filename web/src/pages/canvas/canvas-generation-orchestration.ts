@@ -7,6 +7,7 @@ import type { CanvasHistoryTask } from "@/lib/canvas/canvas-generation-history";
 import { applyGenerationTaskResultToNodes, applyMaterializedGenerationTaskResultToNodes, generationTaskMode } from "@/lib/canvas/canvas-generation-task-sync";
 import { failedImageBatchChildren, markImageBatchRetrying, reconcileImageBatchRoot, restoreUnsubmittedImageBatchChild } from "@/lib/canvas/canvas-image-batch-retry";
 import { bindMissingCanvasResourceAssets, canvasNodesMissingResourceAssetBinding } from "@/lib/canvas/canvas-node-asset";
+import { placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
 import { isDepthCaptureResultNode } from "@/lib/canvas/canvas-depth-capture";
@@ -124,6 +125,7 @@ export function createImageNodeFromTextSource(input: {
         },
     );
     imageNode.title = "图片生成";
+    imageNode.position = placeNewResultGroup(input.nodes, [imageNode])[0].position;
     const connection = { id: input.connectionId || nanoid(), fromNodeId: sourceNode.id, toNodeId: imageNode.id };
     const nextNodes = input.nodes.map((item) => (item.id === sourceNode.id ? { ...item, metadata: { ...item.metadata, content: prompt, richText: undefined, prompt, status: NODE_STATUS_SUCCESS } } : item)).concat(imageNode);
     return { ok: true, imageNode, connection, nextNodes, nextConnections: [...input.connections, connection] };
@@ -203,9 +205,11 @@ export async function insertCanvasGenerationHistoryTask(input: {
         if (input.canContinueWrite && !input.canContinueWrite()) return { node: inserted, nextNodes: [], abandoned: true };
         insertedNodes.push(inserted);
     }
-    const nextNodes = insertedNodes.reduce((nodes, inserted) => rebaseInsertedCanvasNode(nodes, inserted), input.readLiveNodes());
+    const live = input.readLiveNodes();
+    const placed = placeNewResultGroup(live, insertedNodes, 2);
+    const nextNodes = placed.reduce((nodes, inserted) => rebaseInsertedCanvasNode(nodes, inserted), live);
     await input.persist(nextNodes);
-    return { node: insertedNodes[0], nextNodes, insertedNodes };
+    return { node: placed[0], nextNodes, insertedNodes: placed };
 }
 
 export async function runOwnedCanvasHistoryInsert(input: {

@@ -126,7 +126,7 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
                         return;
                     }
                     const operation = createCanvasMediaOperation(lifetime, projectId, () => canvasIdRef.current, () => mountedRef.current);
-                    void createFileNode(file, { x: contentNode.position.x - 180, y: contentNode.position.y + columnIndex * 90 }).then((insertedId) => {
+                    void createFileNode(file, { x: contentNode.position.x - 180, y: contentNode.position.y + columnIndex * 90 }, undefined, "nearest").then((insertedId) => {
                         if (!operation.isCurrent() || !insertedId) return;
                         const currentRow = nodesRef.current.find((item) => item.id === contentNode.id)?.metadata?.batchTable?.rows.find((item) => item.id === rowId);
                         const ids = [...(currentRow?.inputNodeIds || [])];

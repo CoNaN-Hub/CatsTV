@@ -111,20 +111,21 @@ test("引用图片生成视频时，提交和恢复放大占位框都避开源�
     }
 });
 
-test("解码后的宽屏视频需要更大空间时保留相邻已排版的素材", () => {
+test("已有宽屏视频解码时保留视频和相邻手记两者的原位置", () => {
     const video = createCanvasNode(CanvasNodeType.Video, center, { content: "result.mp4" }, { width: 360, height: 270 });
     const right = { ...note, position: { x: 603, y: 277.5 } };
     const [decoded, fixed] = edit([video, right],
         node => node.id === video.id ? fitImageNodeToDecodedSize(node, 1920, 1080) : node, "decode");
     expect(fixed.position).toEqual(right.position);
     expect(decoded).toMatchObject({ width: 720, height: 405 });
-    expectClear(fixed, decoded);
+    expect(decoded.position).toEqual(video.position);
 });
 
 test("拖动、手动缩放、组内与批量布局不参与自动避让", () => {
     const image = createCanvasNode(CanvasNodeType.Image, { ...center, x: 693 }, {}, getCanvasStarterSize(CanvasNodeType.Image));
     for (const update of [
         {},
+        { width: 720, metadata: { manualPosition: true } },
         { width: 720, metadata: { manualSize: true } },
         { width: 720, metadata: { freeResize: true } },
         { width: 720, parentId: "frame" },

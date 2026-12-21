@@ -67,6 +67,19 @@ function mockIO() {
 }
 
 describe("buildGenerationTaskNodeResult history reuse", () => {
+    test("image and video results retain a pending card's drop point when only its position was edited", async () => {
+        const { io } = mockIO();
+        for (const type of [CanvasNodeType.Image, CanvasNodeType.Video] as const) {
+            const pending = { ...mediaNode(type), position: { x: -284, y: 660 }, metadata: { manualPosition: true, status: "loading" as const } };
+            const output = { dataUrl: "blob:pending", storageKey: type + ":local-1", width: 720, height: 1280 };
+            const finished = await buildGenerationTaskNodeResult(pending,
+                task("canvas_" + type, type === CanvasNodeType.Image ? { images: [output] } : { video: output }), undefined, io);
+            expect(finished.position).toEqual(pending.position);
+            expect(finished.metadata?.storageKey).toBe(output.storageKey);
+            expect(finished.metadata?.manualPosition).toBe(true);
+        }
+    });
+
     test("reuses image:/video:/audio: IndexedDB keys without upload even when the blob URL is expired", async () => {
         const { io, resolveImageCalls, resolveMediaCalls, uploaded, storedVideo, storedAudio, fetched } = mockIO();
         const image = await buildGenerationTaskNodeResult(

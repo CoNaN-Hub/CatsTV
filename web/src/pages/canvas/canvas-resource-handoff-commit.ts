@@ -31,6 +31,7 @@ export async function commitOwnedCanvasAssetHandoff<T extends { id: string }>(in
     getAttemptKey?: () => string;
     searchParams: URLSearchParams;
     createdNodes: T[];
+    placeCreated?: (live: T[], created: T[]) => T[];
     readLiveNodes: () => T[];
     persist: (nodes: T[]) => Promise<void>;
     consumeUrl: (searchParams: URLSearchParams) => void;
@@ -45,10 +46,11 @@ export async function commitOwnedCanvasAssetHandoff<T extends { id: string }>(in
     const currentNodes = input.readLiveNodes();
     if (!canPersist()) return "abandoned";
     try {
+        const createdNodes = input.placeCreated?.(currentNodes, input.createdNodes) ?? input.createdNodes;
         const finalized = await finalizeCanvasAssetHandoff({
             searchParams: input.searchParams,
             currentNodes,
-            createdNodes: input.createdNodes,
+            createdNodes,
             persist: async (nodes) => {
                 if (!canPersist()) throw new CanvasOwnerAbandonedError();
                 await input.persist(nodes);
@@ -58,7 +60,7 @@ export async function commitOwnedCanvasAssetHandoff<T extends { id: string }>(in
             ? input.stillOwnsPage()
             : canvasOwnerEpochMatches(input.owner, input.getLiveCanvasId(), liveUser(), liveLifetime());
         if (!stillOwns) return "abandoned";
-        input.applyCreated(input.createdNodes);
+        input.applyCreated(createdNodes);
         input.consumeUrl(finalized.searchParams);
         return "committed";
     } catch (error) {

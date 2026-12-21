@@ -100,6 +100,24 @@ function persistDeps(overrides: Partial<PersistOwnedCanvasMediaNodesDeps> & Pick
 }
 
 describe("persistOwnedCanvasMediaNodes interior ownership", () => {
+    test("asset registration cannot undo a live move, resize or lock on a pending result", async () => {
+        const media = imageNode("result");
+        let live = media;
+        let saved: CanvasNodeData[] = [];
+        await persistOwnedCanvasMediaNodes({ canvasId: "proj-a", mediaNodes: [media] }, persistDeps({
+            ensureCanvasNodeAsset: async () => {
+                live = { ...media, position: { x: 480, y: -160 }, width: 300, height: 200, parentId: "frame",
+                    metadata: { ...media.metadata, locked: true, manualSize: true } };
+                return { assetId: "bound", created: true, linkedToProject: true, confirmed: true };
+            },
+            getLiveProjectId: () => "proj-a",
+            getLiveNodes: () => [live],
+            updateProject: (_, patch) => { saved = patch.nodes; },
+        }));
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({ ...live, metadata: { ...live.metadata, assetId: "bound" } });
+    });
+
     test("project switch while ensure is awaiting does not overlay live nodes, setNodes, or ack save", async () => {
         const restore = switchScope("owner-a");
         const entered = deferred();

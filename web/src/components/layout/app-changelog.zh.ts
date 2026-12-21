@@ -1,6 +1,27 @@
 /** 应用内只记录 Cat’s TV 的产品更新。发布流程使用仓库根目录的 CHANGELOG.md。 */
 export const appChangelogZh: { version: string; changes: { title: string; text: string }[] }[] = [
     {
+        version: "v1.0.3",
+        changes: [
+            {
+                title: "连接总览",
+                text: "在设置中集中查看账号、网页服务、本地模型和 API 的状态。点击一行即可前往对应的管理页。",
+            },
+            {
+                title: "画布节点自动避让",
+                text: "新生成的结果会避开已有节点和等待中的结果。生成期间拖动图片或视频，完成后仍会保留你调整的位置。",
+            },
+            {
+                title: "深度动作捕捉",
+                text: "修复 Apple 芯片 Mac 上的模型组件定位和 MP4 导出问题。选中 15 秒以内的视频，在「更多操作」中选择「深度动作捕捉」，生成后可在画布播放或下载。",
+            },
+            {
+                title: "浏览器扩展",
+                text: "随包提供 0.1.48 版浏览器桥接。首次使用时，在「设置 → CLI 接入 → Gemini 网页」中点击「一键绑定」。",
+            },
+        ],
+    },
+    {
         version: "v1.0.2",
         changes: [
             {

@@ -1,3 +1,4 @@
+import { derivedResultPosition } from "@/lib/canvas/canvas-generation-layout";
 import { isAIUpscaleTask, isDefinitePreAdmissionClientReject, isVideoSubtitleEraseTask, unknownSubmissionMetadata, upscaleObservationFailureMetadata, UPSCALE_OBSERVATION_TIMEOUT_MS } from "@/lib/canvas/canvas-ai-upscale-task";
 import { recoverUpscaleTask } from "@/services/api/media-upscale";
 import { createVideoSubtitleEraseTask, recoverVideoSubtitleEraseTask, SMART_ERASE_MODE_SPECS, type SmartEraseType } from "@/services/api/video-subtitle-erase";
@@ -284,12 +285,11 @@ export function useCanvasMediaTools({
             VIDEO_NODE_MAX_SIZE.width,
             VIDEO_NODE_MAX_SIZE.height,
         );
-        const outputCount = connectionsRef.current.filter(connection => connection.fromNodeId === node.id).length;
         const pendingChild: CanvasNodeData = {
             id: childId,
             type: CanvasNodeType.Video,
             title: `${node.title || "视频"} · ${modeTitle}`,
-            position: { x: node.position.x + node.width + 96, y: node.position.y + (outputCount % 4) * (size.height + 32) },
+            position: derivedResultPosition(nodesRef.current, node, size),
             width: size.width,
             height: size.height,
             metadata: mediaResultMetadata("derived", {
@@ -486,7 +486,7 @@ export function useCanvasMediaTools({
             id: childId,
             type: CanvasNodeType.Panorama,
             title: `${node.title || "图片"} · 全景`,
-            position: { x: node.position.x + node.width + 96, y: node.position.y },
+            position: derivedResultPosition(nodesRef.current, node, panoramaSpec),
             width: panoramaSpec.width,
             height: panoramaSpec.height,
             metadata: {
@@ -499,7 +499,7 @@ export function useCanvasMediaTools({
                 },
             },
         };
-        setNodes((current) => [...current, childNode]);
+        setNodes((current) => [...current, { ...childNode, position: derivedResultPosition(current, node, childNode) }]);
         setConnections((current) => {
             const linkTargets = new Set<string>([node.id]);
             config.referenceImages.forEach((reference) => linkTargets.add(reference.id));
@@ -514,7 +514,7 @@ export function useCanvasMediaTools({
         pageUi.getState().setDialogNodeId(null);
         setPanoramaConfigNodeId(null);
         message.success(config.sourceMode === "image" ? "已创建全景查看节点" : "已创建全景生成节点");
-    }, [pageUi, projectId, message, setConnections, setNodes]);
+    }, [pageUi, projectId, message, nodesRef, setConnections, setNodes]);
 
     const addPanoramaCaptureNode = useCallback(async (node: CanvasNodeData, dataUrl: string, title: string) => {
         const operation = beginMediaOperation();
@@ -522,25 +522,26 @@ export function useCanvasMediaTools({
         try {
             const image = await operation.wait(uploadImage(dataUrl));
             const size = fitNodeSize(image.width || 720, image.height || 405);
-            // 已有导出时按列错开，避免多张截图叠在同一位置。
-            const outputCount = connectionsRef.current.filter((connection) => connection.fromNodeId === node.id).length;
             const childNode: CanvasNodeData = {
                 id: nanoid(),
                 type: CanvasNodeType.Image,
                 title,
-                position: { x: node.position.x + node.width + 96, y: node.position.y + (outputCount % 5) * (size.height + 32) },
+                position: derivedResultPosition(nodesRef.current, node, size),
                 width: size.width,
                 height: size.height,
                 metadata: mediaResultMetadata("derived", { ...imageMetadata(image), prompt: node.metadata?.prompt, generatedFromNodeId: node.id }),
             };
-            setNodes((current) => [...current, childNode]);
-            setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childNode.id }]);
-            await operation.wait(persistMediaNodes([childNode], [], {}));
+            const connection = { id: nanoid(), fromNodeId: node.id, toNodeId: childNode.id };
+            nodesRef.current = [...nodesRef.current, childNode];
+            connectionsRef.current = [...connectionsRef.current, connection];
+            setNodes(nodesRef.current);
+            setConnections(connectionsRef.current);
+            await operation.wait(persistMediaNodes([childNode], [connection], {}));
             message.success(`已导出「${title}」`);
         } catch (error) {
             if (operation.isCurrent()) throw error;
         }
-    }, [beginMediaOperation, connectionsRef, message, persistMediaNodes, setConnections, setNodes]);
+    }, [beginMediaOperation, connectionsRef, message, nodesRef, persistMediaNodes, setConnections, setNodes]);
 
     const extractPureAudioNodeFromVideo = useCallback(async (node: CanvasNodeData) => {
         const operation = beginMediaOperation();
@@ -562,6 +563,7 @@ export function useCanvasMediaTools({
             const updatedCurrent = durationMs > 0 && !node.metadata?.durationMs
                 ? nodesRef.current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, durationMs } } : item))
                 : nodesRef.current;
+            audioNode.position = derivedResultPosition(updatedCurrent, node, audioNode);
             const nextNodes = [...updatedCurrent, audioNode];
             const nextConnections = [...connectionsRef.current, connection];
             const selection = new Set([audioNode.id]);

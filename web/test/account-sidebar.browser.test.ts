@@ -539,13 +539,15 @@ test("Gemini API management opens from both Google web settings without browser 
     }
 }, 30000);
 
-test("desktop pairing waits for extension confirmation and checks Gemini only on request", async () => {
+test("desktop pairing waits for extension confirmation and checks all three websites only on request", async () => {
     const page = await newPage();
-    let connected = false, checks = 0;
+    let connected = false;
+    const checks: string[] = [];
     try {
         await page.route("**/assistant/local-creation/**", async route => {
             const path = new URL(route.request().url()).pathname;
-            if (path.endsWith("/browser/check/gemini-web")) checks++;
+            if (path.includes("/browser/check/")) checks.push(path.split("/").pop()!);
+            if (path.endsWith("/browser/disconnect")) connected = false;
             const data = path.endsWith("/browser/begin") ? { code: "a".repeat(64) } : {
                 available: true, connected, browserOffline: !connected, detail: "已保存配对，尚未收到扩展连接。",
             };
@@ -564,39 +566,91 @@ test("desktop pairing waits for extension confirmation and checks Gemini only on
         await modal.getByText(/已保存配对，尚未收到扩展连接/).waitFor();
         await modal.getByRole("button", { name: "一键绑定" }).click();
         await page.locator('body[data-opened="yes"]').waitFor();
-        expect(checks).toBe(0);
+        expect(checks).toEqual([]);
         connected = true;
         await modal.getByText("浏览器已绑定。请在本地客户端选择模型。").waitFor({ timeout: 11000 });
-        expect(checks).toBe(0);
-        await modal.getByRole("button", { name: "检查网页", exact: true }).click();
-        await modal.getByText("网页检查通过，可以开始创作。").waitFor({ timeout: 11000 });
-        expect(checks).toBe(1);
+        expect(checks).toEqual([]);
+        for (const name of ["检查 Gemini", "检查 Flow", "检查 Flow Music"]) {
+            await modal.getByRole("button", { name, exact: true }).click();
+            await modal.getByText("网页检查通过，可以开始创作。").waitFor();
+        }
+        expect(checks).toEqual(["gemini-web", "google-flow", "flow-music"]);
+        await modal.getByRole("button", { name: "断开共享连接" }).click();
+        await modal.getByRole("button", { name: "一键绑定" }).waitFor();
     } finally { await page.close(); }
 }, 20000);
 
-test("connections center shows accounts, local models and one shared browser binding", async () => {
+test("connection overview routes to one CLI or API management view without inline account controls", async () => {
     const page = await newPage();
     try {
         await page.goto(server.url.toString());
         await openSettings(page);
         await page.evaluate(() => Object.assign(window, { go: { main: { DesktopApp: {
-            LocalOllamaModels: async () => ["fixture-local"],
+            LocalOllamaModels: async () => document.body.dataset.ollamaReady ? ["local1", "local2"] : ["fixture-local"],
             RevealBrowserExtension: async () => { document.body.dataset.revealed = "yes"; },
         } } } }) && true);
         const modal = page.locator(".account-settings-modal");
-        await modal.getByRole("button", { name: "账号与订阅" }).click();
-        await modal.getByText(/fixture-local/).waitFor({timeout:3000});
-        expect(await modal.getByRole("button", { name: "一键绑定" }).count()).toBe(1);
+        const overview = modal.getByRole("button", { name: "连接总览" });
+        await overview.click();
+        await modal.getByText(/1 个本地模型/).waitFor({timeout:3000});
+        await page.evaluate(() => { document.body.dataset.ollamaReady = "yes"; });
+        await modal.getByRole("button", { name: "重新检测 Ollama" }).click();
+        await modal.getByText(/2 个本地模型/).waitFor();
+        expect(await modal.getByRole("button", { name: "一键绑定" }).count()).toBe(0);
+        expect(await modal.locator("button.connection-row").count()).toBe(9);
         for (const name of ["Codex", "Antigravity"]) {
             const row = modal.locator("button.connection-row").filter({ hasText: name });
             await row.filter({ hasText: "已连接" }).click({ timeout: 3500 });
             await modal.getByText(new RegExp("fixture-" + name.toLowerCase())).first().waitFor({timeout:3000});
-            await row.click();
+            expect(await modal.locator(".account-settings-content").getAttribute("data-section")).toBe("cli");
+            await overview.click();
         }
+        await modal.getByRole("button", { name: /浏览器扩展/ }).click();
+        await modal.getByRole("button", { name: "一键绑定" }).waitFor();
         await modal.getByText("还没安装扩展？").click();
         await modal.getByRole("button", { name: "定位扩展" }).click();
         await page.locator('body[data-revealed="yes"]').waitFor({timeout:2000});
-        await modal.getByRole("button", { name: "配置 Ollama" }).click();
+        await overview.click();
+        await modal.getByRole("button", { name: /开发者 API/ }).click();
+        expect(await modal.locator(".account-settings-content").getAttribute("data-section")).toBe("channels");
+        await overview.click();
+        await modal.locator("button.connection-row").filter({ hasText: "Ollama" }).click();
         await page.locator(".model-service-connection-modal").locator('input[value="http://127.0.0.1:11434/v1"]').first().waitFor({timeout:4000});
+    } finally { await page.close(); }
+}, 20000);
+
+test("connection overview keeps zero credit balances and fits desktop and narrow windows in both themes", async () => {
+    const page = await newPage({ viewport: { width: 1200, height: 840 }, reducedMotion: "reduce" });
+    try {
+        await page.route("**/local-creation/providers/pippit", route => route.fulfill({ json: { code: 0, data: {
+            connected: true, catalogReady: true, credits: 0, imageModels: ["test1", "test2"], videoModels: ["test2"],
+        } } }));
+        await page.goto(server.url.toString());
+        for (const theme of ["dark", "light"]) {
+            if (theme === "light") {
+                const menu = await openMenu(page);
+                await menu.getByRole("button", { name: "外观", exact: true }).hover();
+                await menu.getByRole("button", { name: "亮色" }).click();
+                await page.reload();
+            }
+            await page.waitForFunction(value => document.documentElement.style.colorScheme === value, theme);
+            await openSettings(page);
+            const modal = page.locator(".account-settings-modal");
+            await modal.getByRole("button", { name: "连接总览" }).click();
+            await modal.getByRole("button", { name: /小云雀 CLI.*2 个模型可用.*0 积分/ }).waitFor();
+            for (const width of [1200, 760, 375]) {
+                await page.setViewportSize({ width, height: 840 });
+                const result = await modal.locator(".account-settings-content").evaluate(content => {
+                    const rows = [...content.querySelectorAll(".connection-row")];
+                    const frame = content.getBoundingClientRect();
+                    return rows.length === 9 && content.scrollWidth <= content.clientWidth + 1 &&
+                        rows.every(row => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= frame.right);
+                });
+                expect(result).toBe(true);
+            }
+            await page.setViewportSize({ width: 1200, height: 840 });
+            await modal.getByRole("button", { name: "关闭全局设置" }).click();
+            await modal.waitFor({ state: "hidden" });
+        }
     } finally { await page.close(); }
 }, 20000);

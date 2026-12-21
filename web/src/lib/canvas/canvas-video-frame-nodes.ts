@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 
+import { derivedResultPosition } from "@/lib/canvas/canvas-generation-layout";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
@@ -13,7 +14,6 @@ type UploadedVideoFrame = {
 };
 
 const FRAME_NODE_GAP = 24;
-const FRAME_NODE_OFFSET = 96;
 const FRAME_GRID_MAX_COLUMNS = 3;
 
 export function buildVideoFrameNodes(source: CanvasNodeData, frames: UploadedVideoFrame[], existingNodes: CanvasNodeData[] = []): CanvasNodeData[] {
@@ -22,18 +22,10 @@ export function buildVideoFrameNodes(source: CanvasNodeData, frames: UploadedVid
     const cellWidth = Math.max(...sizes.map((size) => size.width));
     const cellHeight = Math.max(...sizes.map((size) => size.height));
     const columns = Math.min(FRAME_GRID_MAX_COLUMNS, Math.max(1, Math.ceil(Math.sqrt(frames.length))));
-    const startX = source.position.x + source.width + FRAME_NODE_OFFSET;
-    let startY = source.position.y;
-    const priorFrames = existingNodes.filter((node) => node.metadata?.videoFrameSourceNodeId === source.id);
     const rows = Math.ceil(frames.length / columns);
     const groupWidth = columns * cellWidth + (columns - 1) * FRAME_NODE_GAP;
     const groupHeight = rows * cellHeight + (rows - 1) * FRAME_NODE_GAP;
-    while (priorFrames.some((node) => rectanglesOverlap(
-        { x: startX, y: startY, width: groupWidth, height: groupHeight },
-        { x: node.position.x, y: node.position.y, width: node.width, height: node.height },
-    ))) {
-        startY += cellHeight + FRAME_NODE_GAP;
-    }
+    const { x: startX, y: startY } = derivedResultPosition(existingNodes, source, { width: groupWidth, height: groupHeight });
 
     return frames.map(({ timeMs, image }, index) => {
         const size = sizes[index];
@@ -60,11 +52,4 @@ export function buildVideoFrameNodes(source: CanvasNodeData, frames: UploadedVid
             }),
         } satisfies CanvasNodeData;
     });
-}
-
-function rectanglesOverlap(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
-    return a.x < b.x + b.width
-        && a.x + a.width > b.x
-        && a.y < b.y + b.height
-        && a.y + a.height > b.y;
 }

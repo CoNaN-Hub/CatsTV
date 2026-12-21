@@ -9,6 +9,8 @@ import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-pa
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { applyNodeConfigPatch } from "@/lib/canvas/canvas-project-domain";
 import { SettingsModelCatalog, useExternalModelCounts } from "@/pages/settings/settings-model-catalog";
+import { CliConnections } from "@/pages/settings/canvas-feature-settings";
+import type { CanvasProviderSection } from "@/lib/creation-channels";
 import { ConnectionCenter } from "@/pages/settings/connection-center";
 import { CanvasAssistantGenerationPreferences } from "@/pages/canvas/canvas-assistant-generation-preferences";
 import { defaultConfig } from "@/stores/use-config-store";
@@ -40,10 +42,14 @@ function Harness() {
     });
     const [submission, submit] = useState<unknown>(null);
     const [provider, open] = useState("");
+    const [current, select] = useState<CanvasProviderSection>();
     const graph = buildReferenceGraph(node, references);
     const source = graph.referenceNodes[1];
     if (source?.metadata) source.metadata.externalCreation = { provider: "lovart", runId: "fixture-job" };
-    if (params.has("center")) return <main><ConnectionCenter manageChannels={() => {}} openOllama={() => {}} /></main>;
+    if (params.has("center")) return <main>{current
+        ? <CliConnections provider={current} select={select} manageChannels={() => {}} />
+        : <ConnectionCenter channels={config.channels} openProvider={select} manageChannels={() => {}} openOllama={() => {}} />}
+    </main>;
     if (params.has("assistant")) return <main>生成偏好
         <CanvasAssistantGenerationPreferences canvasId="fixture" sessionId={null} onClose={() => {}} allowLocal
             defaults={{ video: { model: "local-libtv::Lib Video" } }} onExternal={item => open(item ?? "")} />

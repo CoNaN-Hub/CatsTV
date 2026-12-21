@@ -293,7 +293,12 @@ export function useCanvasSelectionController({
                 const draggedNodeIds = new Set(dragRef.current.draggedNodeIds);
                 const positioned = clientX == null || clientY == null ? nodesRef.current : nodesRef.current.map((node) => {
                     const initial = initialById.get(node.id);
-                    return initial ? { ...node, position: { x: initial.x + dx, y: initial.y + dy } } : node;
+                    if (!initial) return node;
+                    const media = node.type === "image" || node.type === "video";
+                    return {
+                        ...node, position: { x: initial.x + dx, y: initial.y + dy },
+                        ...(media && (dx || dy) ? { metadata: { ...node.metadata, manualPosition: true } } : {}),
+                    };
                 });
                 const targetId = findFrameDropTargetFromIndex(frameDropIndexRef.current, draggedNodesRef.current, draggedNodeIds, { x: dx, y: dy });
                 const target = targetId ? positioned.find((node) => node.id === targetId) : undefined;

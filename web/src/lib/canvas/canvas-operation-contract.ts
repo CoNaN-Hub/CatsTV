@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { removeCanvasNodes } from "./canvas-project-domain";
+import { placeNewResultGroup } from "./canvas-generation-layout";
 import { isFrameNode } from "./canvas-frame";
 
 import { getNodeSpec } from "@/constant/canvas";
@@ -340,7 +341,10 @@ export function applyCanvasOperations(snapshot: CanvasSnapshot, ops?: CanvasOper
                 height: op.height || spec.height,
                 metadata: { ...spec.metadata, ...op.metadata, ...(definition.plugin ? { pluginId: definition.plugin.pluginId, pluginNodeId: nodeType } : {}) },
             };
-            nodes = [...nodes, node];
+            // Respect positions supplied in an Agent plan. Only its implicit
+            // fallback location is ours to resolve against earlier operations.
+            const explicit = op.position || op.x !== undefined || op.y !== undefined;
+            nodes = explicit ? [...nodes, node] : [...nodes, ...placeNewResultGroup(nodes, [node])];
             selectedNodeIds = [node.id];
         }
         if (op.type === "update_node") {

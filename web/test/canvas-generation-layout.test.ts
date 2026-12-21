@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { canGenerateImageInPlace, canGenerateMediaInPlace, canGenerateTextInPlace, findAvailableGenerationGroupPosition, generationFailureNodeStatus, imageGenerationGroupSize, planTextGenerationTargets } from "../src/lib/canvas/canvas-generation-layout";
+import { derivedResultPosition, placeNewResultGroup, canGenerateImageInPlace, canGenerateMediaInPlace, canGenerateTextInPlace, findAvailableGenerationGroupPosition, generationFailureNodeStatus, imageGenerationGroupSize, planTextGenerationTargets } from "../src/lib/canvas/canvas-generation-layout";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 
 function node(id: string, x: number, y: number, width = 340, height = 240): CanvasNodeData {
@@ -74,5 +74,55 @@ describe("canGenerateImageInPlace", () => {
         const video = { ...node("video-copy", 0, 0), type: CanvasNodeType.Video, metadata: { content: "video-url", generationResultPlacement: "replace-node" as const } };
         expect(canGenerateMediaInPlace(video, CanvasNodeType.Video)).toBe(true);
         expect(canGenerateMediaInPlace({ ...video, metadata: { ...video.metadata, generationResultPlacement: "new-version" } }, CanvasNodeType.Video)).toBe(false);
+    });
+});
+
+function separated(a: CanvasNodeData, b: CanvasNodeData) {
+    return a.position.x + a.width + 36 <= b.position.x || b.position.x + b.width + 36 <= a.position.x
+        || a.position.y + a.height + 36 <= b.position.y || b.position.y + b.height + 36 <= a.position.y;
+}
+
+describe("new automatic canvas outputs", () => {
+    test("consecutive mixed-size jobs reserve pending positions without changing existing overlaps", () => {
+        const source = node("source", 35, -120, 800, 450);
+        const old = [source, { ...node("locked", 931, -120, 640, 450), metadata: { locked: true } }, node("manual", 931, -120)];
+        const snapshot = structuredClone(old);
+        const nodes = [...old];
+        for (let i = 0; i < 12; i++) {
+            const result = node("result-" + i, 0, 0, i % 2 ? 160 : 800, i % 2 ? 580 : 450);
+            result.metadata = { status: "loading" };
+            result.position = derivedResultPosition(nodes, source, result);
+            expect(nodes.every(other => separated(result, other))).toBe(true);
+            nodes.push(result);
+        }
+        expect(old).toEqual(snapshot);
+    });
+
+    test("use the live source after a move and skip a hidden batch member", () => {
+        const source = node("source", 0, 0);
+        const moved = { ...source, position: { x: 400, y: -10 }, width: 500 };
+        const hidden = { ...node("hidden", 996, -10), metadata: { batchRootId: "source" } };
+        expect(derivedResultPosition([moved, hidden], source, source)).toEqual({ x: 996, y: -10 });
+        expect(derivedResultPosition([{ ...moved, metadata: { imageBatchExpanded: true } }, hidden], source, source)).not.toEqual(hidden.position);
+    });
+
+    test("returned layers use actual sizes, preserve order and avoid an obstacle under the last cell", () => {
+        const group = [node("a", 10, 50), node("b", 390, 50, 650, 300), node("c", 10, 350), node("d", 390, 350, 720, 410)];
+        const occupied = [node("under-d", 1340, 800)];
+        const placed = placeNewResultGroup(occupied, group, 2);
+        expect(placed.map(card => card.id)).toEqual(["a", "b", "c", "d"]);
+        expect(placed[0].position.x).toEqual(placed[2].position.x);
+        expect(placed[2].position.y).toEqual(placed[3].position.y);
+        placed.forEach((card, index) => expect([...occupied, ...placed.slice(0, index)].every(other => separated(card, other))).toBe(true));
+        expect(group[0].position).toEqual({ x: 10, y: 50 });
+    });
+
+    test("explicit groups, locked nodes and existing results keep their coordinates", () => {
+        const existing = node("old", 0, 0);
+        const fresh = node("new", 0, 0);
+        for (const protectedCard of [existing, { ...fresh, parentId: "frame" }, { ...fresh, metadata: { locked: true } }]) {
+            const original = [protectedCard, node("second", 0, 0)];
+            expect(placeNewResultGroup([existing], original, 2)).toBe(original);
+        }
     });
 });

@@ -1,3 +1,4 @@
+import { placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { App } from "antd";
 import { nanoid } from "nanoid";
@@ -260,10 +261,10 @@ export function useCanvasBatchTable({pageUi,  projectId, nodesRef, connectionsRe
             };
             const output = existingIndex >= 0
                 ? { ...nextNodes[existingIndex], metadata }
-                : createCanvasNode(CanvasNodeType.Image, { x: latestSourceNode.position.x + latestSourceNode.width + 120 + imageSpec.width / 2, y: latestSourceNode.position.y + index * (imageSpec.height + 32) + imageSpec.height / 2 }, metadata);
+                : createCanvasNode(CanvasNodeType.Image, { x: latestSourceNode.position.x + latestSourceNode.width + 120 + imageSpec.width / 2, y: latestSourceNode.position.y + index * (imageSpec.height + 36) + imageSpec.height / 2 }, metadata);
             output.title = `${latestTable.operation === "try_on" ? "换装" : "创意"} · ${index + 1}`;
             if (existingIndex >= 0) nextNodes[existingIndex] = output;
-            else nextNodes.push(output);
+            else nextNodes.push(...placeNewResultGroup(nextNodes, [output]));
             nextConnections = nextConnections.filter((connection) => connection.toNodeId !== output.id);
             row.inputNodeIds.filter(Boolean).forEach((inputNodeId) => nextConnections.push({ id: nanoid(), fromNodeId: inputNodeId, toNodeId: output.id }));
             nextConnections.push({ id: nanoid(), fromNodeId: latestSourceNode.id, toNodeId: output.id, relation: "batch-output", storyboardRowId: row.id });

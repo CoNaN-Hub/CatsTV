@@ -192,7 +192,7 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
             type: CanvasNodeType.Image,
             width: imageSize.width,
             height: imageSize.height,
-            position: { x: node.position.x + node.width / 2 - imageSize.width / 2, y: node.position.y + node.height / 2 - imageSize.height / 2 },
+            position: node.metadata?.manualPosition ? node.position : { x: node.position.x + node.width / 2 - imageSize.width / 2, y: node.position.y + node.height / 2 - imageSize.height / 2 },
             metadata: nextImageHistory?.length ? { ...baseMetadata, imageHistory: nextImageHistory } : baseMetadata,
         };
     }
@@ -218,7 +218,7 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
             : {
                   width: videoSize.width,
                   height: videoSize.height,
-                  position: { x: node.position.x + node.width / 2 - videoSize.width / 2, y: node.position.y + node.height / 2 - videoSize.height / 2 },
+                  position: node.metadata?.manualPosition ? node.position : { x: node.position.x + node.width / 2 - videoSize.width / 2, y: node.position.y + node.height / 2 - videoSize.height / 2 },
               };
         const lastFrameSource = result.video?.lastFrame?.url || result.video?.lastFrame?.dataUrl || "";
         const lastFrameKey = reuseGeneratedMediaStorageKey(result.video?.lastFrame?.storageKey, lastFrameSource) || result.video?.lastFrame?.storageKey;

@@ -7,6 +7,8 @@ import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { resolveProjectCanvasStyle } from "@/lib/canvas/canvas-style-catalog";
 import { refreshCanvasCharacterReferenceNodes } from "@/lib/canvas/canvas-character-reference";
 import { canvasAssetHandoffIds, consumeCanvasAssetHandoff } from "@/lib/canvas/canvas-asset-handoff";
+import { placeNewResultGroup } from "@/lib/canvas/canvas-generation-layout";
+import { BATCH_UPLOAD_COLUMNS } from "./canvas-upload-asset-payload";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { createStyleProfileSnapshot, resolveStyleProfile, serializeStyleProfile } from "@/lib/canvas/style-profile";
 import { getProject } from "@/services/api/projects";
@@ -151,7 +153,7 @@ export function useCanvasResourceHandoff({
         node.title = `项目画风 · ${profile.title}`;
         node.width = 420;
         node.height = 240;
-        setNodes((currentNodes) => [...currentNodes, node]);
+        setNodes((currentNodes) => [...currentNodes, ...placeNewResultGroup(currentNodes, [node])]);
     }, [getCanvasCenter, linkedProjectQuery.data?.project, nodesRef, projectLoaded, setNodes]);
 
     useEffect(() => {
@@ -241,6 +243,7 @@ export function useCanvasResourceHandoff({
                     getAttemptKey: () => assetHandoffRef.current,
                     searchParams,
                     createdNodes,
+                    placeCreated: (live, created) => placeNewResultGroup(live, created, BATCH_UPLOAD_COLUMNS),
                     readLiveNodes: () => readOwnedCanvasNodes({
                         owner,
                         liveCanvasId: projectIdRef.current,

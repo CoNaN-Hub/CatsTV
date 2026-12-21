@@ -6,7 +6,7 @@ import { nanoid } from "nanoid";
 import { localCreationStatusOptions } from "@/hooks/use-local-creation-status";
 import { localCreationChannelId } from "@/lib/creation-channels";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
-import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { derivedResultPosition } from "@/lib/canvas/canvas-generation-layout";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelCompatibilityError } from "@/lib/model-selection";
@@ -386,7 +386,7 @@ export function useCanvasGenerationOrchestration({
                 id: nanoid(),
                 type: CanvasNodeType.Video,
                 title: `${node.title || "样片"} (${resolution.toUpperCase()} 成片)`.slice(0, 36),
-                position: { x: node.position.x + node.width + 96, y: node.position.y },
+                position: derivedResultPosition(nodesRef.current, node, node),
                 width: node.width,
                 height: node.height,
                 metadata: {
@@ -461,7 +461,7 @@ export function useCanvasGenerationOrchestration({
                 id: nanoid(),
                 type: CanvasNodeType.Video,
                 title: `${node.title || "视频"} · ${label}`.slice(0, 36),
-                position: findAvailableGenerationGroupPosition(nodesRef.current, { x: node.position.x + node.width + 96, y: node.position.y }, node),
+                position: derivedResultPosition(nodesRef.current, node, node),
                 width: node.width,
                 height: node.height,
                 metadata: {

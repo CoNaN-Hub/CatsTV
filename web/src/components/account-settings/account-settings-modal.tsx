@@ -30,7 +30,7 @@ const ChannelSettingsPane = lazy(() => import("@/pages/settings/channel-settings
 
 const sections = [
     { id: "general", label: "通用设置", icon: Settings2 },
-    { id: "connections", label: "账号与订阅", icon: CircleUserRound },
+    { id: "connections", label: "连接总览", icon: CircleUserRound },
     { id: "canvas-features", label: "画布功能", icon: Grid2X2 },
     { id: "channels", label: "API 接入", icon: Plug },
     { id: "cli", label: "CLI 接入", icon: SquareTerminal },
@@ -42,7 +42,7 @@ const sections = [
 export type AccountSettingsSection = typeof sections[number]["id"] | "prompts";
 
 const sectionEnglish: Record<AccountSettingsSection, string> = {
-    connections: "Accounts & subscriptions", general: "General", "canvas-features": "Canvas features", channels: "API connections", cli: "CLI connections",
+    connections: "Connection overview", general: "General", "canvas-features": "Canvas features", channels: "API connections", cli: "CLI connections",
     text: "Chat", image: "Images", video: "Video", "3d": "3D", music: "Music", soundEffect: "Sound effects", speech: "Voice", storage: "Storage",
     network: "Network", diagnostics: "Diagnostics", prompts: "Prompt preferences",
 };
@@ -81,6 +81,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
     const [startOllama, setStartOllama] = useState(false);
     const manageChannels = (id?: string, model?: string) => { setStartOllama(false); setChannelId(id); setChannelModel(model); setActive("channels"); };
     const openChannelList = () => manageChannels();
+    const openProvider = (id: CanvasProviderSection) => { setProvider(id); setActive("cli"); };
     const activeCategory = active === "prompts" ? "general" : active;
     const title = english ? sectionEnglish[active] : active === "prompts" ? "提示词与反推指令" : sections.find((section) => section.id === activeCategory)?.label;
     const settingsLabel = english ? "Global settings" : "全局设置";
@@ -100,7 +101,7 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
                 tabIndex={active === "canvas-features" || active === "cli" ? undefined : 0}>
                 <header className="account-settings-section-header"><h2>{title}</h2>{actions}</header>
                 {catalogSection && <SettingsModelCatalog key={catalogSection} section={catalogSection} config={config} models={catalogs[catalogSection]} onManage={manageChannels}
-                    onManageExternal={provider => { setProvider(provider); setActive("cli"); }} />}
+                    onManageExternal={openProvider} />}
                 {catalogSection === "text" && <details className="account-model-role-settings">
                     <summary>{english ? "Assistant model assignments" : "助手与审片模型"}</summary>
                     <AssistantDefaultGrid config={config} modelKeys={["assistantModel", "mediaReviewModel"]}
@@ -108,11 +109,8 @@ export function AccountSettingsModal({ open, onClose, initialSection = "general"
                 </details>}
                 {open && active === "canvas-features" && <CanvasFeatureSettings config={config} onClose={onClose} />}
                 {open && active === "cli" && <CliConnections provider={provider} select={setProvider} manageChannels={openChannelList} />}
-                {open && active === "connections" && <ConnectionCenter manageChannels={openChannelList} openOllama={() => {
-                    const saved = config.channels.find(c => c.baseUrl?.replace(/\/$/, "") === "http://127.0.0.1:11434/v1");
-                    manageChannels(saved?.id);
-                    setStartOllama(!saved);
-                }} />}
+                {open && active === "connections" && <ConnectionCenter channels={config.channels} openProvider={openProvider}
+                    manageChannels={openChannelList} openOllama={id => { manageChannels(id); setStartOllama(!id); }} />}
                 {open && active === "network" && <NetworkSettings />}
                 {active === "general" ? <>
                     <ModelWaitSetting />

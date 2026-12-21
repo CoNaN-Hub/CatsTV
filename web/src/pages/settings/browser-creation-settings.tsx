@@ -29,13 +29,13 @@ async function requestPairing() {
     });
 }
 
-export function BrowserCreationSettings({ provider, shared }: { provider: BrowserCreationProvider; shared?: boolean }) {
+export function BrowserCreationSettings({ provider }: { provider: BrowserCreationProvider }) {
     const status = useLocalCreationStatus(provider);
     const client = useQueryClient();
     const [busy, setBusy] = useState(false);
     const [waiting, setWaiting] = useState(false);
     const [detail, setDetail] = useState("");
-    const connected = Boolean(status.data?.connected);
+    const connected = Boolean(status.data?.connected || status.data?.projectSessions);
     const refresh = status.refetch;
     const offline = status.data?.browserOffline === true;
     const upgrade = status.data?.browserUpgradeRequired === true;
@@ -86,18 +86,20 @@ export function BrowserCreationSettings({ provider, shared }: { provider: Browse
             await disconnectBrowserCreation();
             await Promise.all((["gemini-web", "google-flow"] as const).map(id =>
                 client.invalidateQueries({ queryKey: localCreationStatusKey(id) })));
-            setDetail("已断开 Gemini 网页和 Google Flow 的共享连接。");
+            setDetail("已断开 Gemini 网页、Google Flow 和 Flow Music 的共享连接。");
         } catch (error) {
             setDetail(error instanceof Error ? error.message : "无法取消连接。");
         } finally { setBusy(false); }
     }
 
-    return <section className="canvas-provider-row" aria-label="绑定浏览器">
+    return <section className="canvas-provider-row browser-connection" aria-label="绑定浏览器">
         <div><h4>{connected ? "已连接浏览器" : "绑定浏览器"}</h4>
-            <p role="status">{detail || (connected ? "Gemini 网页与 Google Flow 共用此连接。" :
-                offline || upgrade ? status.data?.detail : "首次使用请在 Chrome 或 Edge 启用 Cat’s TV 扩展。绑定一次即可连接 Gemini 和 Flow，无需 API Key。")}</p>
+            <p role="status">{detail || (status.isError ? "暂时无法读取浏览器状态，请重试。" :
+                offline || upgrade || (connected && !status.data?.connected) ? status.data?.detail :
+                connected ? "Gemini 网页、Google Flow 和 Flow Music 共用此连接。" :
+                "首次使用请在 Chrome 或 Edge 启用 Cat’s TV 扩展。绑定一次即可连接 Gemini 网页、Google Flow 和 Flow Music，无需 API Key。")}</p>
             {oldFlow && <p><BrowserBridgeHint issue="reload" /></p>}
-            {(shared || (!connected && provider === "google-flow")) && <p>首次检查 Flow 可能创建空项目，不会提交生成任务。</p>}
+            <p>首次检查 Flow 可能创建空项目，不会提交生成任务。</p>
             {!oldFlow && <details className="bridge-help">
                 <summary>{connected || offline || upgrade ? "更新或定位扩展" : "还没安装扩展？"}</summary>
                 <p>仅网页接入需要扩展。Mac 版请先把应用移入「应用程序」，再点「定位扩展」。</p>
@@ -110,12 +112,12 @@ export function BrowserCreationSettings({ provider, shared }: { provider: Browse
         </div>
         <div className="canvas-provider-row-action canvas-provider-buttons">
             <Button type="primary" loading={busy} disabled={status.isPending} onClick={() => {
-                if (upgrade) void refresh();
+                if (upgrade || status.isError) void refresh();
                 else if (connected) void check(provider);
                 else { setWaiting(false); void connect(); }
-            }}>{upgrade ? "刷新状态" : connected ? shared ? "检查 Gemini" : "检查网页" : waiting ? "重新绑定" : "一键绑定"}</Button>
-            {connected && shared && <Button disabled={busy} onClick={() => void check("google-flow")}>检查 Flow</Button>}
-            {connected && (shared || provider === "google-flow") && <Button disabled={busy} onClick={() => void check("flow-music")}>检查 Flow Music</Button>}
+            }}>{upgrade || status.isError ? "刷新状态" : connected ? provider === "gemini-web" ? "检查 Gemini" : "检查网页" : waiting ? "重新绑定" : "一键绑定"}</Button>
+            {connected && provider === "gemini-web" && <Button disabled={busy} onClick={() => void check("google-flow")}>检查 Flow</Button>}
+            {connected && <Button disabled={busy} onClick={() => void check("flow-music")}>检查 Flow Music</Button>}
             {connected && <Button disabled={busy} onClick={() => void disconnect()}>断开共享连接</Button>}
         </div>
     </section>;

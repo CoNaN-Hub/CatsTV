@@ -159,6 +159,20 @@ export async function persistOwnedCanvasMediaNodes(
     const latestConnections = new Map((storedAfterOpen?.connections || []).map((connection) => [connection.id, connection]));
     for (const connection of deps.getLiveConnections()) latestConnections.set(connection.id, connection);
     for (const connection of mediaConnections) latestConnections.set(connection.id, connection);
+    // A pending result may have been placed, dragged, grouped or locked
+    // while asset registration was running. Save its latest layout.
+    const mediaIds = new Set(input.mediaNodes.map(node => node.id));
+    for (const live of deps.getLiveNodes()) {
+        if (!mediaIds.has(live.id)) continue;
+        const output = latestNodes.get(live.id);
+        if (!output || output === live) continue;
+        const fixed = live.metadata?.manualSize || live.metadata?.freeResize || live.metadata?.locked;
+        latestNodes.set(live.id, {
+            ...output, position: live.position, parentId: live.parentId,
+            ...(fixed ? { width: live.width, height: live.height } : {}),
+            metadata: { ...output.metadata, manualPosition: live.metadata?.manualPosition, locked: live.metadata?.locked, manualSize: live.metadata?.manualSize, freeResize: live.metadata?.freeResize },
+        });
+    }
     const snapshot = { nodes: [...latestNodes.values()], connections: [...latestConnections.values()] };
     deps.updateProject(originalProjectId, snapshot);
     try {

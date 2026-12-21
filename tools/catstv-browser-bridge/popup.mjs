@@ -125,7 +125,7 @@ async function refresh() {
 
     description.textContent = current.pending
         ? '确认后，客户端可通过此浏览器使用 Gemini 和 Google Flow。仅确认你刚发起的请求。'
-        : '在客户端打开「设置 → 账号与订阅」，点击「一键绑定」，再回到这里确认。';
+        : '在客户端打开「设置 → CLI 接入 → Gemini 网页」，点击「一键绑定」，再回到这里确认。';
     detail.textContent = current.active ? '任务进行中，完成后可切换绑定。' : '';
 }
 async function inspect() {

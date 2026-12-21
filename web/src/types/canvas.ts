@@ -599,6 +599,8 @@ export type CanvasNodeMetadata = {
     generatedFromProcessingNodeId?: string;
     /** 用户手动拉伸过尺寸；图片按真实比例自动适配时避让它。 */
     manualSize?: boolean;
+    /** 手动拖过的位置优先于后续自动回填。 */
+    manualPosition?: boolean;
     storyboard?: StoryboardData;
     storyboardVisibleColumnsCustomized?: boolean;
     storyboardShotDuration?: StoryboardShotDuration;

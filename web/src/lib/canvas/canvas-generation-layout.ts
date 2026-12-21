@@ -75,7 +75,7 @@ export function repairOverlappingImageBatches(nodes: CanvasNodeData[]): CanvasNo
         if (!root.metadata?.isBatchRoot) continue;
         const children = (root.metadata.batchChildIds || []).map(id => nodeById.get(id)).filter((node): node is CanvasNodeData => Boolean(node && node.metadata?.batchRootId === root.id));
         const group = [root, ...children];
-        if (!children.length || group.some(node => node.metadata?.locked || node.metadata?.workflowSlot)) continue;
+        if (!children.length || group.some(node => node.metadata?.manualPosition || node.metadata?.locked || node.metadata?.workflowSlot)) continue;
         const overlaps = group.some((node, i) => group.slice(i + 1).some(other => (
             node.position.x < other.position.x + other.width - 1 && node.position.x + node.width > other.position.x + 1
             && node.position.y < other.position.y + other.height - 1 && node.position.y + node.height > other.position.y + 1
@@ -115,6 +115,41 @@ export function findAvailableGenerationGroupPosition(nodes: CanvasNodeData[], pr
     return downDistance <= rightDistance ? down : right;
 }
 
+/** Only call for new tool outputs. Existing nodes, including pending results,
+ * are obstacles. A source may have moved while the tool was running. */
+export function derivedResultPosition(nodes: CanvasNodeData[], source: CanvasNodeData, size: Size): Position {
+    const live = nodes.find(node => node.id === source.id) ?? source;
+    return findAvailableGenerationGroupPosition(visibleCanvasNodes(nodes), {
+        x: live.position.x + live.width + 96, y: live.position.y,
+    }, size);
+}
+
+/** Keep prearranged outputs together. Tool-shelf returns request a grid
+ * after decoding, when the actual card sizes are known. Never apply this
+ * to a document snapshot, a drop position or members of an existing graph. */
+export function placeNewResultGroup(nodes: CanvasNodeData[], results: CanvasNodeData[], gridColumns?: number) {
+    if (!results.length) return results;
+    const live = new Set(nodes.map(node => node.id));
+    if (results.some(node => live.has(node.id) || node.parentId || node.metadata?.manualPosition || node.metadata?.locked || node.metadata?.workflowSlot)) return results;
+    if (gridColumns && gridColumns > 0 && results.length > 1) {
+        const { x, y } = results[0].position;
+        const strideX = Math.max(...results.map(node => node.width)) + BATCH_CHILD_GAP;
+        const strideY = Math.max(...results.map(node => node.height)) + BATCH_ROW_GAP;
+        results = results.map((node, index) => ({
+            ...node, position: { x: x + (index % gridColumns) * strideX, y: y + Math.floor(index / gridColumns) * strideY },
+        }));
+    }
+    const x = Math.min(...results.map(node => node.position.x));
+    const y = Math.min(...results.map(node => node.position.y));
+    const width = Math.max(...results.map(node => node.position.x + node.width)) - x;
+    const height = Math.max(...results.map(node => node.position.y + node.height)) - y;
+    const origin = findAvailableGenerationGroupPosition(visibleCanvasNodes(nodes), { x, y }, { width, height });
+    if (origin.x === x && origin.y === y) return results;
+    return results.map(node => ({
+        ...node, position: { x: origin.x + (node.position.x - x), y: origin.y + (node.position.y - y) },
+    }));
+}
+
 /** Standalone cards can also move left or up, e.g. when the card to their right is already placed. */
 export function placeCanvasCard(occupied: CanvasNodeData[], card: CanvasNodeData): CanvasNodeData {
     const preferred = card.position;
@@ -139,8 +174,11 @@ export function placeGrowingMedia(previous: CanvasNodeData[], next: CanvasNodeDa
         if (node === old || old.id !== node.id || (node.width <= old.width && node.height <= old.height)) continue;
         if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) continue;
         const meta = node.metadata;
-        if (node.parentId || meta?.manualSize || meta?.freeResize || meta?.locked ||
+        if (node.parentId || old.metadata?.manualPosition || meta?.manualPosition || meta?.manualSize || meta?.freeResize || meta?.locked ||
             meta?.workflowSlot || meta?.isBatchRoot || meta?.batchRootId) continue;
+        // Decoding a saved photo or video is not an insertion. Only a new
+        // placeholder may need to reserve more room as its size resolves.
+        if (old.metadata?.content || old.metadata?.storageKey) continue;
         if (nativeOnly && !isNativeCanvasCreationActive(meta?.nativeCreation)) continue;
         growing.add(node.id);
     }

@@ -132,7 +132,7 @@ export function fitNativeMediaPlaceholder(node: CanvasNodeData) {
     const run = meta?.nativeCreation;
     if (!run || !isNativeCanvasCreationActive(run) || run.kind !== node.type ||
         (run.kind !== "image" && run.kind !== "video") || hasMediaResource(node) ||
-        meta.manualSize || meta.freeResize || meta.locked || meta.workflowSlot || meta.isBatchRoot || meta.batchRootId) return node;
+        meta.manualPosition || meta.manualSize || meta.freeResize || meta.locked || meta.workflowSlot || meta.isBatchRoot || meta.batchRootId) return node;
     const frame = nativeMediaFrame(run);
     if (!frame) return node;
     const stage = NODE_DEFAULT_SIZE[run.kind];

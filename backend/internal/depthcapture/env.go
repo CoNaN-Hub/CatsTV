@@ -41,7 +41,12 @@ func workerEnv(toolDir, platform string, environ []string, getenv func(string) s
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	env := append(append([]string{}, environ...), "PYTORCH_ENABLE_MPS_FALLBACK=1", "CATSTV_VDA_SOURCE="+filepath.Join(filepath.Dir(toolDir), "vda"))
+	source := filepath.Join(filepath.Dir(toolDir), "vda")
+	env := append(append([]string{}, environ...), "PYTORCH_ENABLE_MPS_FALLBACK=1", "CATSTV_VDA_SOURCE="+source, "PYTHONUNBUFFERED=1")
+	if platform == "darwin" {
+		// The signed v1 worker reads the old variable or tries to clone the repository.
+		env = append(env, "BEEFTV_VDA_SOURCE="+source, "PYTHONDONTWRITEBYTECODE=1")
+	}
 	if platform == "windows" {
 		env = append(env, "PYTHONIOENCODING=utf-8", "PATH="+filepath.Join(filepath.Dir(toolDir), "bin")+string(os.PathListSeparator)+getenv("PATH"))
 	}
