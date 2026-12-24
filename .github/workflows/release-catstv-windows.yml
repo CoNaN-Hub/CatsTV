@@ -137,6 +137,23 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-catstv-windows-release.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify CatsTV installer lifecycle before signing
+        shell: pwsh
+        run: |
+          $version = '${{ steps.meta.outputs.version }}'
+          if (!(Test-Path -LiteralPath "backend\cmd\desktop\build\bin\CatsTV.exe" -PathType Leaf)) {
+            throw "CatsTV.exe payload is missing"
+          }
+          if (!(Test-Path -LiteralPath "dist\CatsTV-$version-windows-amd64-setup.exe" -PathType Leaf)) {
+            throw "CatsTV installer is missing"
+          }
+          python scripts/smoke-desktop-installer.py `
+            --product catstv `
+            --platform windows-amd64 `
+            --installer "dist\CatsTV-$version-windows-amd64-setup.exe" `
+            --payload backend\cmd\desktop\build\bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Sign and verify the CatsTV-only update feed
         working-directory: backend
         env:

@@ -7,25 +7,11 @@ import shutil
 import subprocess
 import tempfile
 
+from desktop_installer_products import PRODUCTS
+
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {'darwin-arm64': '.dmg', 'darwin-amd64': '.dmg',
             'windows-amd64': '-setup.exe', 'linux-amd64': '.deb'}
-PRODUCTS = {
-    'beeftv': {
-        'name': 'BeefTV',
-        'windows_exe': 'BeefTV.exe',
-        'windows_exe_lower': 'beeftv.exe',
-        'windows_cli': 'beeftv.exe',
-        'scheme': 'beeftv',
-    },
-    'catstv': {
-        'name': 'CatsTV',
-        'windows_exe': 'CatsTV.exe',
-        'windows_exe_lower': 'catstv.exe',
-        'windows_cli': 'beeftv.exe',
-        'scheme': 'catstv',
-    },
-}
 
 
 def installer_name(version, platform, product='beeftv'):

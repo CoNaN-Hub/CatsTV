@@ -12,14 +12,155 @@ import secrets
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
+
+from desktop_installer_products import (
+    DEFAULT_PRODUCT,
+    PRODUCTS,
+    product_spec,
+    sanitized_environment,
+    windows_layout,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+BEEFTV = PRODUCTS['beeftv']
 
 
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def repository_version():
+    return (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+
+
+def snapshot_tree(root):
+    root = Path(root)
+    return {str(path.relative_to(root)): digest(path) for path in sorted(root.rglob('*')) if path.is_file()}
+
+
+def registry_values(key_path):
+    import winreg
+    values = {}
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+        while True:
+            try:
+                name, value, kind = winreg.EnumValue(key, len(values))
+            except OSError:
+                return values
+            values[name] = (kind, value)
+
+
+def registry_key_exists(key_path):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path):
+            return True
+    except FileNotFoundError:
+        return False
+
+
+class BeefTVSentinels:
+    """Fake BeefTV installation, data, cache, shortcuts and registry entries.
+
+    A CatsTV run must leave every snapshot byte-for-byte unchanged. The fixture
+    only exists on a disposable CI runner; creation refuses to overwrite an
+    existing BeefTV path or registry key.
+    """
+
+    def __init__(self, local_app_data, real_app_data, temp_app_data, user_profile):
+        install_dir = Path(local_app_data) / 'Programs' / BEEFTV['name']
+        start_menu = Path(real_app_data) / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / BEEFTV['name']
+        self.trees = {
+            install_dir: {BEEFTV['windows_exe']: b'BeefTV installation sentinel'},
+            Path(real_app_data) / BEEFTV['name']: {'keep.txt': b'BeefTV project sentinel'},
+            Path(real_app_data) / BEEFTV['webview_profile_name']: {'cache-sentinel': b'BeefTV webview sentinel'},
+            Path(temp_app_data) / BEEFTV['name']: {'keep.txt': b'BeefTV isolated project sentinel'},
+            Path(temp_app_data) / BEEFTV['webview_profile_name']: {'cache-sentinel': b'BeefTV isolated webview sentinel'},
+        }
+        self.shortcuts = {
+            Path(user_profile) / 'Desktop' / f'{BEEFTV["name"]}.lnk': b'BeefTV desktop shortcut sentinel',
+            start_menu / f'{BEEFTV["name"]}.lnk': b'BeefTV start menu shortcut sentinel',
+            start_menu / 'Uninstall.lnk': b'BeefTV uninstall shortcut sentinel',
+        }
+        self.registry = {
+            BEEFTV['registry_key']: {
+                'DisplayName': ('REG_SZ', BEEFTV['name']),
+                'DisplayVersion': ('REG_SZ', '0.0.0-sentinel'),
+                'InstallLocation': ('REG_SZ', str(install_dir)),
+                'UninstallString': ('REG_SZ', f'"{install_dir}\\Uninstall.exe"'),
+                'QuietUninstallString': ('REG_SZ', f'"{install_dir}\\Uninstall.exe" /S'),
+                'DisplayIcon': ('REG_SZ', str(install_dir / BEEFTV['windows_exe'])),
+            },
+            BEEFTV['protocol_key']: {
+                '': ('REG_SZ', BEEFTV['protocol_description']),
+                'URL Protocol': ('REG_SZ', ''),
+            },
+            BEEFTV['protocol_key'] + r'\shell\open\command': {
+                '': ('REG_SZ', f'"{install_dir}\\{BEEFTV["windows_exe"]}" "%1"'),
+            },
+        }
+        self.expected_trees = {}
+        self.expected_shortcuts = {}
+        self.expected_registry = {}
+
+    def create(self):
+        import winreg
+        kinds = {'REG_SZ': winreg.REG_SZ}
+        for tree in self.trees:
+            if tree.exists():
+                raise RuntimeError(f'Unexpected existing BeefTV path on disposable CI runner: {tree}')
+        for path in self.shortcuts:
+            if path.exists():
+                raise RuntimeError(f'Unexpected existing BeefTV shortcut on disposable CI runner: {path}')
+        for key_path in self.registry:
+            if registry_key_exists(key_path):
+                raise RuntimeError(f'Unexpected existing BeefTV registry key on disposable CI runner: {key_path}')
+        for tree, files in self.trees.items():
+            for relative, body in files.items():
+                path = tree / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body)
+        for path, body in self.shortcuts.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+        for key_path, values in self.registry.items():
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_WRITE) as key:
+                for value_name, (kind_name, value) in values.items():
+                    winreg.SetValueEx(key, value_name, 0, kinds[kind_name], value)
+        self.expected_trees = {tree: snapshot_tree(tree) for tree in self.trees}
+        self.expected_shortcuts = {path: path.read_bytes() for path in self.shortcuts}
+        self.expected_registry = {key_path: registry_values(key_path) for key_path in self.registry}
+        return self
+
+    def verify(self):
+        for tree, expected in self.expected_trees.items():
+            assert tree.is_dir(), f'CatsTV removed BeefTV directory: {tree}'
+            assert snapshot_tree(tree) == expected, f'CatsTV changed the BeefTV directory: {tree}'
+        for path, expected in self.expected_shortcuts.items():
+            assert path.is_file() and path.read_bytes() == expected, f'CatsTV changed the BeefTV shortcut: {path}'
+        for key_path, expected in self.expected_registry.items():
+            assert registry_key_exists(key_path), f'CatsTV removed the BeefTV registry key: {key_path}'
+            assert registry_values(key_path) == expected, f'CatsTV changed the BeefTV registry key: {key_path}'
+
+    def remove(self):
+        import winreg
+        for path in self.shortcuts:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        for tree in self.trees:
+            shutil.rmtree(tree, ignore_errors=True)
+        for key_path in reversed(list(self.registry)):
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
+            except OSError:
+                pass
 
 
 def cleanup_process(process):
@@ -36,7 +177,7 @@ def cleanup_process(process):
         process.wait(timeout=10)
 
 
-def launch(exe, env, data, log_path, cleanup):
+def launch(exe, env, data, log_path, cleanup, profile=None):
     token = secrets.token_hex(24)
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
@@ -55,12 +196,20 @@ def launch(exe, env, data, log_path, cleanup):
                     result = json.load(response)
                     if result.get('code') == 0 and result.get('data', {}).get('ready') is True and (data / 'open_ai_canvas.db').is_file():
                         if os.name == 'nt':
-                            process.webview_profile = Path(env['APPDATA']) / 'BeefTV.exe'
+                            if profile is None:
+                                raise RuntimeError('Windows launch requires the expected WebView profile directory')
+                            process.webview_profile = Path(profile)
                             deadline_webview = time.monotonic() + 45
                             while not webview_profile_running(process.webview_profile, process.pid):
                                 if time.monotonic() >= deadline_webview:
-                                    raise RuntimeError('Production WebView did not open the expected profile')
+                                    raise RuntimeError(f'Production WebView did not open the expected profile: {process.webview_profile}')
                                 time.sleep(.5)
+                            webview_dir = process.webview_profile / 'EBWebView'
+                            deadline_webview_dir = time.monotonic() + 10
+                            while not webview_dir.is_dir():
+                                if time.monotonic() >= deadline_webview_dir:
+                                    raise RuntimeError(f'Production WebView did not create {webview_dir}')
+                                time.sleep(.2)
                         return process
             except (OSError, ValueError):
                 pass
@@ -149,10 +298,10 @@ def build_cache_probe(helper):
                    cwd=Path(__file__).resolve().parent.parent / 'backend', check=True, timeout=180)
 
 
-def probe_self_test():
+def probe_self_test(spec):
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.name != 'nt':
         raise RuntimeError('WebView probe self-test requires a disposable Windows CI runner')
-    with tempfile.TemporaryDirectory(prefix='beeftv-probe-') as directory, ExitStack() as cleanup:
+    with tempfile.TemporaryDirectory(prefix=spec['probe_temp_prefix']) as directory, ExitStack() as cleanup:
         root = Path(directory)
         helper = root / 'webview-cache-probe.exe'
         build_cache_probe(helper)
@@ -161,23 +310,24 @@ def probe_self_test():
         print('PASS: isolated WebView probe writes, closes fully, reopens and reads committed IndexedDB')
         # Exercise the real NSIS failure branch with a tiny payload before the
         # expensive desktop build. This fixture is never a published artifact.
-        installed = Path(os.environ['LOCALAPPDATA']) / 'Programs/BeefTV'
+        installed = Path(os.environ['LOCALAPPDATA']) / 'Programs' / spec['name']
         if installed.exists():
             raise RuntimeError('Unexpected existing app on disposable CI runner')
         payload = root / 'fixture-payload'
         payload.mkdir()
-        (payload / 'BeefTV.exe').write_bytes(b'installer fixture payload')
-        version = (Path(__file__).resolve().parent.parent / 'VERSION').read_text().strip()
-        installer = root / 'fixture-output' / f'BeefTV-{version}-windows-amd64-setup.exe'
-        subprocess.run(['python', str(Path(__file__).with_name('package-desktop-installer.py')), '--platform', 'windows-amd64',
+        (payload / spec['windows_exe']).write_bytes(b'installer fixture payload')
+        version = repository_version()
+        installer = root / 'fixture-output' / f'{spec["name"]}-{version}-windows-amd64-setup.exe'
+        subprocess.run([sys.executable, str(Path(__file__).with_name('package-desktop-installer.py')), '--platform', 'windows-amd64',
+                        '--product', spec['slug'],
                         '--input', str(payload), '--output-dir', str(installer.parent)], check=True, timeout=90)
         try:
             subprocess.run([str(installer), '/S'], check=True, timeout=90)
-            (installed / 'BeefTV.exe').write_bytes(b'previous app must survive failed replacement')
-            locked_windows_upgrade(installer, installed)
-            concurrent_windows_install(installer, installed)
-            locked_windows_upgrade(installer, installed, release_after_failure=True)
-            assert (installed / 'BeefTV.exe').read_bytes() == b'installer fixture payload'
+            (installed / spec['windows_exe']).write_bytes(b'previous app must survive failed replacement')
+            locked_windows_upgrade(installer, installed, spec)
+            concurrent_windows_install(installer, installed, spec)
+            locked_windows_upgrade(installer, installed, spec, release_after_failure=True)
+            assert (installed / spec['windows_exe']).read_bytes() == b'installer fixture payload'
         finally:
             if (installed / 'Uninstall.exe').is_file():
                 subprocess.run([str(installed / 'Uninstall.exe'), '/S'], check=True, timeout=90)
@@ -185,14 +335,16 @@ def probe_self_test():
                 while installed.exists() and time.monotonic() < deadline:
                     time.sleep(.5)
                 assert not installed.exists(), 'fixture uninstall did not finish'
-        print('PASS: native NSIS rejects a proven directory lock and preserves different previous bytes')
+        print(f'PASS [{spec["name"]}]: native NSIS rejects a proven directory lock and preserves different previous bytes')
 
 
-def windows_custom_install_dir(installer, root):
+def windows_custom_install_dir(installer, root, spec):
     import winreg
-    key = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV'
+    name = spec['name']
+    exe = spec['windows_exe']
+    key = spec['registry_key']
     custom = root / 'Custom'
-    installed = custom / 'BeefTV'
+    installed = custom / name
 
     def install_location():
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
@@ -204,42 +356,42 @@ def windows_custom_install_dir(installer, root):
 
     result = run('/S', '/D=' + str(custom))
     assert result.returncode == 0, f'chosen-location install failed with {result.returncode}'
-    assert (installed / 'BeefTV.exe').is_file()
+    assert (installed / exe).is_file()
     assert (installed / '.installed-root-files.txt').is_file()
     assert install_location() == str(installed), install_location()
 
     # An upgrade without /D must reuse the registered location.
     result = run('/S')
     assert result.returncode == 0, f'upgrade without /D failed with {result.returncode}'
-    assert (installed / 'BeefTV.exe').is_file()
+    assert (installed / exe).is_file()
     assert install_location() == str(installed), install_location()
 
     # Choosing a folder that already holds other files installs into its own
-    # BeefTV subfolder and leaves those files alone.
+    # product subfolder and leaves those files alone.
     apps = root / 'Apps'
     apps.mkdir()
     (apps / 'other.txt').write_bytes(b'other app')
     result = run('/S', '/D=' + str(apps))
     assert result.returncode == 0, f'install under a shared folder failed with {result.returncode}'
-    assert (apps / 'BeefTV' / 'BeefTV.exe').is_file()
+    assert (apps / name / exe).is_file()
     assert (apps / 'other.txt').read_bytes() == b'other app'
-    assert install_location() == str(apps / 'BeefTV'), install_location()
-    assert not (installed / 'BeefTV.exe').exists(), 'moving the install left the old executable behind'
+    assert install_location() == str(apps / name), install_location()
+    assert not (installed / exe).exists(), 'moving the install left the old executable behind'
     assert not (installed / 'Uninstall.exe').exists(), 'moving the install left a stale uninstaller behind'
-    subprocess.run([str(apps / 'BeefTV' / 'Uninstall.exe'), '/S'], check=True, timeout=90)
+    subprocess.run([str(apps / name / 'Uninstall.exe'), '/S'], check=True, timeout=90)
     deadline = time.monotonic() + 90
-    while (apps / 'BeefTV').exists() and time.monotonic() < deadline:
+    while (apps / name).exists() and time.monotonic() < deadline:
         time.sleep(.5)
-    assert not (apps / 'BeefTV').exists(), 'uninstall under a shared folder left files behind'
+    assert not (apps / name).exists(), 'uninstall under a shared folder left files behind'
     assert (apps / 'other.txt').read_bytes() == b'other app'
     result = run('/S', '/D=' + str(custom))
     assert result.returncode == 0, f'reinstall into the chosen folder failed with {result.returncode}'
 
-    # A portable BeefTV folder (with BeefTV.exe but no installer manifest yet)
-    # can be upgraded in place while keeping unknown user files inside it.
-    portable_dir = root / 'PortableUpgrade' / 'BeefTV'
+    # A portable product folder (with the product EXE but no installer manifest
+    # yet) can be upgraded in place while keeping unknown user files inside it.
+    portable_dir = root / 'PortableUpgrade' / name
     portable_dir.mkdir(parents=True)
-    (portable_dir / 'BeefTV.exe').write_bytes(b'old portable exe')
+    (portable_dir / exe).write_bytes(b'old portable exe')
     (portable_dir / 'user-note.txt').write_bytes(b'keep user note')
     result = run('/S', '/D=' + str(portable_dir))
     assert result.returncode == 0, f'portable folder upgrade failed with {result.returncode}'
@@ -248,12 +400,12 @@ def windows_custom_install_dir(installer, root):
     assert install_location() == str(portable_dir), install_location()
     result = run('/S', '/D=' + str(custom))
     assert result.returncode == 0, f'reinstall into the chosen folder failed with {result.returncode}'
-    assert not (portable_dir / 'BeefTV.exe').exists(), 'moving from portable upgrade left old executable behind'
+    assert not (portable_dir / exe).exists(), 'moving from portable upgrade left old executable behind'
     assert (portable_dir / 'user-note.txt').read_bytes() == b'keep user note'
 
-    # A non-empty BeefTV folder that is not a BeefTV install must be refused
-    # without touching its files.
-    foreign = root / 'Foreign' / 'BeefTV'
+    # A non-empty folder with the product name that is not a product install
+    # must be refused without touching its files.
+    foreign = root / 'Foreign' / name
     foreign.mkdir(parents=True)
     (foreign / 'keep.txt').write_bytes(b'keep foreign file')
     result = run('/S', '/D=' + str(foreign))
@@ -272,8 +424,8 @@ def windows_custom_install_dir(installer, root):
     except FileNotFoundError:
         pass
     else:
-        raise AssertionError('uninstall left the BeefTV registry key')
-    print('PASS: chosen install folder, upgrade reuse, portable upgrade, foreign-folder refusal and custom uninstall')
+        raise AssertionError(f'uninstall left the {name} registry key')
+    print(f'PASS [{name}]: chosen install folder, upgrade reuse, portable upgrade, foreign-folder refusal and custom uninstall')
 
 
 def verify_data(data):
@@ -284,29 +436,29 @@ def verify_data(data):
         assert (data / name).read_bytes() == b'preserve installer data'
 
 
-def concurrent_windows_install(installer, installed):
+def concurrent_windows_install(installer, installed, spec):
     import ctypes
     from ctypes import wintypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
     kernel.CreateMutexW.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.CreateMutexW(None, False, r'Local\BeefTV.Installation')
+    handle = kernel.CreateMutexW(None, False, spec['mutex'])
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
-    before = digest(installed / 'BeefTV.exe')
+    before = digest(installed / spec['windows_exe'])
     try:
         result = subprocess.run([str(installer), '/S'], timeout=60)
         assert result.returncode == 2, 'a second installer bypassed installation mutex'
         result = subprocess.run([str(installed / 'Uninstall.exe'), '/S', '_?=' + str(installed)], timeout=60)
         assert result.returncode == 2, 'uninstaller bypassed installation mutex'
-        assert digest(installed / 'BeefTV.exe') == before
+        assert digest(installed / spec['windows_exe']) == before
     finally:
         kernel.CloseHandle(handle)
-    print('PASS: installer and uninstaller refuse concurrent changes')
+    print(f'PASS [{spec["name"]}]: installer and uninstaller refuse concurrent changes')
 
 
-def locked_windows_upgrade(installer, installed, release_after_failure=False):
+def locked_windows_upgrade(installer, installed, spec, release_after_failure=False):
     import ctypes
     from ctypes import wintypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -318,7 +470,7 @@ def locked_windows_upgrade(installer, installed, release_after_failure=False):
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     before = {str(path.relative_to(installed)): digest(path) for path in installed.rglob('*') if path.is_file()}
-    logs = Path(os.environ['LOCALAPPDATA']) / 'BeefTV/Installer'
+    logs = Path(os.environ['LOCALAPPDATA']) / spec['name'] / 'Installer'
     previous_logs = set(logs.glob('*.log'))
     process = None
     try:
@@ -372,34 +524,81 @@ def smoke(args):
     # Never install into or uninstall from a developer's real machine.
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise RuntimeError('Native installer lifecycle is restricted to disposable GitHub runners')
+    spec = args.spec
+    if args.platform not in spec['supported_platforms']:
+        raise ValueError(f'{spec["name"]} installer acceptance does not support {args.platform}')
     installer = args.installer.resolve()
     payload = args.payload.resolve()
-    with tempfile.TemporaryDirectory(prefix='beeftv-installer-') as directory, ExitStack() as cleanup:
+    with tempfile.TemporaryDirectory(prefix=spec['temp_prefix']) as directory, ExitStack() as cleanup:
         root = Path(directory)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(('CANVAS_', 'BEEFTV_'))}
+        env = sanitized_environment(os.environ)
         home = root / 'home'
         home.mkdir()
         env['HOME'] = str(home)
         env['LIBGL_ALWAYS_SOFTWARE'] = '1'
+        profile = None
         if args.platform == 'windows-amd64':
             env['APPDATA'] = str(home / 'AppData/Roaming')
-            data = Path(env['APPDATA']) / 'BeefTV'
-            installed = Path(os.environ['LOCALAPPDATA']) / 'Programs/BeefTV'
-            relative_exe = Path('BeefTV.exe')
-            profile = Path(env['APPDATA']) / 'BeefTV.exe'
+            local_app_data = Path(os.environ['LOCALAPPDATA'])
+            real_app_data = Path(os.environ['APPDATA'])
+            user_profile = Path(os.environ['USERPROFILE'])
+            layout = windows_layout(spec, local_app_data, real_app_data, user_profile)
+            app_layout = windows_layout(spec, local_app_data, Path(env['APPDATA']), user_profile)
+            data = app_layout['data_dir']
+            installed = layout['install_dir']
+            relative_exe = Path(spec['windows_exe'])
+            profile = app_layout['webview_profile']
+            cache = app_layout['cache_sentinel']
+            version = repository_version().lstrip('v')
             helper = root / 'webview-cache-probe.exe'
             build_cache_probe(helper)
-            windows_custom_install_dir(installer, root)
+            sentinels = None
+            if spec['slug'] == 'catstv':
+                sentinels = BeefTVSentinels(local_app_data, real_app_data, env['APPDATA'], user_profile).create()
+                cleanup.callback(sentinels.remove)
+
+            def verify_coexistence():
+                if sentinels is not None:
+                    sentinels.verify()
+
+            windows_custom_install_dir(installer, root, spec)
+            verify_coexistence()
+
+            def assert_registered():
+                import winreg
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, layout['registry_uninstall_key']) as key:
+                    assert winreg.QueryValueEx(key, 'DisplayName')[0] == spec['name']
+                    assert winreg.QueryValueEx(key, 'DisplayVersion')[0] == version
+                    assert winreg.QueryValueEx(key, 'InstallLocation')[0] == str(installed)
+                    assert winreg.QueryValueEx(key, 'UninstallString')[0] == f'"{installed}\\Uninstall.exe"'
+                    assert winreg.QueryValueEx(key, 'QuietUninstallString')[0] == f'"{installed}\\Uninstall.exe" /S'
+                    assert winreg.QueryValueEx(key, 'DisplayIcon')[0] == str(installed / relative_exe)
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, layout['protocol_key']) as key:
+                    assert winreg.QueryValueEx(key, '')[0] == layout['protocol_description']
+                    assert winreg.QueryValueEx(key, 'URL Protocol')[0] == ''
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, layout['protocol_key'] + r'\shell\open\command') as key:
+                    assert winreg.QueryValueEx(key, '')[0] == layout['protocol_open_command']
+                for shortcut in (layout['start_menu_shortcut'], layout['start_menu_uninstall_shortcut'], layout['desktop_shortcut']):
+                    assert shortcut.is_file(), f'missing shortcut {shortcut}'
+
+            def assert_unregistered():
+                import winreg
+                for key_path in (layout['protocol_key'], layout['protocol_key'] + r'\shell\open\command', layout['registry_uninstall_key']):
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path):
+                            pass
+                    except FileNotFoundError:
+                        continue
+                    raise AssertionError(f'uninstall left registry key {key_path}')
+                for shortcut in (layout['start_menu_shortcut'], layout['start_menu_uninstall_shortcut'], layout['desktop_shortcut']):
+                    assert not shortcut.exists(), f'uninstall left shortcut {shortcut}'
+                assert not layout['start_menu_dir'].exists(), 'uninstall left the Start Menu folder'
+
             def install():
                 subprocess.run([str(installer), '/S'], check=True, timeout=180)
-                import winreg
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV') as key:
-                    assert winreg.QueryValueEx(key, 'InstallLocation')[0] == str(installed)
-                menu = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs/BeefTV'
-                assert (menu / 'BeefTV.lnk').is_file()
-                assert (menu / 'Uninstall.lnk').is_file()
-                desktop = Path(os.environ['USERPROFILE']) / 'Desktop/BeefTV.lnk'
-                assert desktop.is_file()
+                assert_registered()
+                verify_coexistence()
+
             def uninstall():
                 # Normal NSIS uninstall runs a temporary copy so it can delete itself.
                 subprocess.run([str(installed / 'Uninstall.exe'), '/S'], check=True, timeout=90)
@@ -407,10 +606,13 @@ def smoke(args):
                 while installed.exists() and time.monotonic() < deadline:
                     time.sleep(.5)
                 assert not installed.exists(), 'uninstall left shipped files or runtime directories'
+                assert_unregistered()
+                verify_coexistence()
         elif args.platform.startswith('darwin-'):
             data = home / 'Library/Application Support/BeefTV'
             installed = root / 'Applications/BeefTV.app'
             relative_exe = Path('Contents/MacOS/BeefTV')
+            cache = home / BEEFTV['webview_profile_name'] / 'cache-sentinel'
             def install():
                 mount = root / 'mounted'
                 subprocess.run(['hdiutil', 'attach', '-readonly', '-nobrowse', '-mountpoint', str(mount), str(installer)], check=True)
@@ -430,6 +632,7 @@ def smoke(args):
             data = home / '.config/BeefTV'
             installed = Path('/opt/beeftv/BeefTV-linux')
             relative_exe = Path('BeefTV')
+            cache = home / BEEFTV['webview_profile_name'] / 'cache-sentinel'
             def install():
                 subprocess.run(['sudo', 'apt-get', 'install', '-y', '--reinstall', str(installer)], check=True, timeout=240)
                 assert (installed / '.package-managed').read_text() == 'deb\n'
@@ -441,9 +644,10 @@ def smoke(args):
 
         portable = root / ('BeefTV.app' if args.platform.startswith('darwin-') else 'portable')
         shutil.copytree(payload, portable, symlinks=True)
-        process = launch(portable / relative_exe, env, data, root / 'portable.log', cleanup)
+        process = launch(portable / relative_exe, env, data, root / 'portable.log', cleanup, profile)
         stop(process)
         if args.platform == 'windows-amd64':
+            verify_coexistence()
             probe_cache(helper, profile, 'write', env, root, cleanup)
         with closing(sqlite3.connect(data / 'open_ai_canvas.db')) as db, db:
             db.execute("INSERT INTO projects (id,user_id,name,description,status,revision) VALUES ('installer-project','installer-user','Keep my project','Migration acceptance','draft',7)")
@@ -453,7 +657,6 @@ def smoke(args):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'preserve installer data')
         # Existing WebView draft storage must also survive installer operations.
-        cache = Path(env.get('APPDATA', str(home))) / 'BeefTV.exe/cache-sentinel'
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(b'keep webview cache')
         install()
@@ -462,46 +665,56 @@ def smoke(args):
             for source in payload.rglob('*'):
                 if source.is_file() and not source.is_symlink():
                     assert digest(source) == digest(installed / source.relative_to(payload)), str(source)
-            process = launch(installed / relative_exe, env, data, root / f'installed-{iteration}.log', cleanup)
+            process = launch(installed / relative_exe, env, data, root / f'installed-{iteration}.log', cleanup, profile)
             if iteration == 0 and args.platform == 'windows-amd64':
-                # Installing while BeefTV is open must automatically close the
+                # Installing while the app is open must automatically close the
                 # running instance and complete the upgrade cleanly.
                 install()
                 process.wait(timeout=30)
             stop(process)
             if args.platform == 'windows-amd64':
+                verify_coexistence()
                 probe_cache(helper, profile, 'read', env, root, cleanup)
             verify_data(data)
             assert cache.read_bytes() == b'keep webview cache'
             if iteration == 0:
                 if args.platform == 'windows-amd64':
-                    locked_windows_upgrade(installer, installed)
+                    locked_windows_upgrade(installer, installed, spec)
                 else:
                     install()
         uninstall()
+        assert data.is_dir(), 'uninstall removed the user data directory'
         verify_data(data)
         assert cache.read_bytes() == b'keep webview cache'
         install()
-        process = launch(installed / relative_exe, env, data, root / 'reinstalled.log', cleanup)
+        process = launch(installed / relative_exe, env, data, root / 'reinstalled.log', cleanup, profile)
         stop(process)
         if args.platform == 'windows-amd64':
+            verify_coexistence()
             probe_cache(helper, profile, 'read', env, root, cleanup)
         verify_data(data)
         uninstall()
+        assert data.is_dir(), 'final uninstall removed the user data directory'
+        assert cache.read_bytes() == b'keep webview cache'
         verify_data(data)
-        print('PASS: portable migration, native installed startup, full payload, overwrite, uninstall and reinstall preserve project rows, settings, files and draft sentinels; no paid generation')
+        print(f'PASS [{spec["name"]}]: portable migration, native installed startup, full payload, overwrite, uninstall and reinstall preserve project rows, settings, files and draft sentinels; no paid generation')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--product', choices=tuple(PRODUCTS), default=DEFAULT_PRODUCT,
+                        help='desktop product identity to verify (default: beeftv)')
     parser.add_argument('--probe-only', action='store_true', help='Check the Windows CI probe before the full desktop build')
     parser.add_argument('--platform')
     parser.add_argument('--installer', type=Path)
     parser.add_argument('--payload', type=Path)
     args = parser.parse_args()
+    args.spec = product_spec(args.product)
     if args.probe_only:
-        probe_self_test()
+        probe_self_test(args.spec)
     else:
         if not all([args.platform, args.installer, args.payload]):
             parser.error('native lifecycle requires --platform, --installer and --payload')
+        if args.platform not in args.spec['supported_platforms']:
+            parser.error(f'{args.spec["name"]} installer acceptance does not support {args.platform}')
         smoke(args)

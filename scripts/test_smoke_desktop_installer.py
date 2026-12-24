@@ -1,6 +1,7 @@
 import errno
 import importlib.util
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import subprocess
 import sys
 import urllib.error
 import unittest
@@ -103,9 +104,83 @@ class WindowsInstallerContractTests(unittest.TestCase):
             self.assertNotIn('warning', result.stdout.lower())
             self.assertIn('Command line defined: "APP_NAME=CatsTV"', result.stdout)
             self.assertIn('Command line defined: "APP_EXE=CatsTV.exe"', result.stdout)
+            self.assertIn('Command line defined: "APP_EXE_LOWER=catstv.exe"', result.stdout)
+            self.assertIn('Command line defined: "APP_CLI_EXE=beeftv.exe"', result.stdout)
             self.assertIn('Command line defined: "APP_SCHEME=catstv"', result.stdout)
             output = out_dir / f'CatsTV-v{Path(__file__).resolve().parents[1].joinpath("VERSION").read_text().strip()[1:]}-windows-amd64-setup.exe'
             self.assertTrue(output.is_file() and output.stat().st_size > 0)
+
+
+class DesktopProductContractTests(unittest.TestCase):
+    def setUp(self):
+        self.local = PureWindowsPath(r'C:\Users\ci\AppData\Local')
+        self.roaming = PureWindowsPath(r'C:\Users\ci\AppData\Roaming')
+        self.profile = PureWindowsPath(r'C:\Users\ci')
+
+    def layout(self, slug):
+        return smoke.windows_layout(smoke.product_spec(slug), self.local, self.roaming, self.profile)
+
+    def test_default_product_is_beeftv_and_unknown_products_fail(self):
+        self.assertEqual(smoke.product_spec()['slug'], 'beeftv')
+        with self.assertRaisesRegex(ValueError, 'Unsupported desktop product'):
+            smoke.product_spec('mystery')
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name('smoke-desktop-installer.py')), '--product', 'mystery', '--probe-only'],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('invalid choice', result.stderr)
+
+    def test_catstv_windows_layout_never_uses_beeftv_paths(self):
+        cats = self.layout('catstv')
+        beef = self.layout('beeftv')
+        install_dir = self.local / 'Programs' / 'CatsTV'
+        self.assertEqual(cats['install_dir'], install_dir)
+        self.assertEqual(cats['executable'], install_dir / 'CatsTV.exe')
+        self.assertEqual(cats['uninstaller'], install_dir / 'Uninstall.exe')
+        self.assertEqual(cats['log_dir'], self.local / 'CatsTV' / 'Installer')
+        self.assertEqual(cats['data_dir'], self.roaming / 'CatsTV')
+        self.assertEqual(cats['webview_profile'], self.roaming / 'CatsTV.exe')
+        self.assertEqual(cats['webview_dir'], self.roaming / 'CatsTV.exe' / 'EBWebView')
+        self.assertEqual(cats['cache_sentinel'], self.roaming / 'CatsTV.exe' / 'cache-sentinel')
+        self.assertEqual(cats['start_menu_dir'], self.roaming / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'CatsTV')
+        self.assertEqual(cats['start_menu_shortcut'], cats['start_menu_dir'] / 'CatsTV.lnk')
+        self.assertEqual(cats['start_menu_uninstall_shortcut'], cats['start_menu_dir'] / 'Uninstall.lnk')
+        self.assertEqual(cats['desktop_shortcut'], self.profile / 'Desktop' / 'CatsTV.lnk')
+        self.assertEqual(cats['registry_uninstall_key'], r'Software\Microsoft\Windows\CurrentVersion\Uninstall\CatsTV')
+        self.assertEqual(cats['protocol_key'], r'Software\Classes\catstv')
+        self.assertEqual(cats['protocol_description'], 'URL:CatsTV skill link')
+        self.assertEqual(cats['protocol_open_command'], f'"{install_dir}\\CatsTV.exe" "%1"')
+        self.assertEqual(cats['mutex'], r'Local\CatsTV.Installation')
+        for key, value in cats.items():
+            self.assertNotIn('beef', str(value).lower(), key)
+            self.assertNotEqual(value, beef[key], key)
+        self.assertIs(smoke.PRODUCTS['catstv'], smoke.product_spec('catstv'))
+
+    def test_beeftv_layout_keeps_upstream_defaults(self):
+        beef = self.layout('beeftv')
+        install_dir = self.local / 'Programs' / 'BeefTV'
+        self.assertEqual(beef['install_dir'], install_dir)
+        self.assertEqual(beef['executable'], install_dir / 'BeefTV.exe')
+        self.assertEqual(beef['data_dir'], self.roaming / 'BeefTV')
+        self.assertEqual(beef['webview_profile'], self.roaming / 'BeefTV.exe')
+        self.assertEqual(beef['webview_dir'], self.roaming / 'BeefTV.exe' / 'EBWebView')
+        self.assertEqual(beef['registry_uninstall_key'], r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV')
+        self.assertEqual(beef['protocol_key'], r'Software\Classes\beeftv')
+        self.assertEqual(beef['mutex'], r'Local\BeefTV.Installation')
+
+    def test_environment_cleanup_removes_all_product_namespaces(self):
+        source = {
+            'PATH': 'keep',
+            'OTHER_CATSTV_SUFFIX': 'keep',
+            'CANVAS_DESKTOP_DATA_DIR': r'C:\real\data',
+            'BEEFTV_UPDATER_PUBLIC_KEY': 'beef-key',
+            'BEEFTV_EXTRA_LDFLAGS': '-X example',
+            'CATSTV_UPDATER_PRIVATE_KEY': 'cats-key',
+            'CATSTV_UPDATER_FEED_URL': 'https://updates.example/catstv/feed.json',
+            'catstv_lowercase_namespace': 'lower',
+        }
+        self.assertEqual(smoke.sanitized_environment(source), {'PATH': 'keep', 'OTHER_CATSTV_SUFFIX': 'keep'})
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'native macOS disk image verification')

@@ -1,0 +1,233 @@
+name: CatsTV Windows CI
+
+# Pull-request and manual acceptance for the CatsTV Windows product:
+# installer contracts, updater policy, native build, real install, overwrite
+# upgrade, BeefTV coexistence and uninstall/reinstall. This workflow never
+# references CatsTV release secrets; CI builds keep automatic updates disabled.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/catstv-windows-ci.yml'
+      - '.github/workflows/release-catstv-windows.yml'
+      - 'VERSION'
+      - 'scripts/desktop_installer_products.py'
+      - 'scripts/package-desktop-installer.py'
+      - 'scripts/smoke-desktop-installer.py'
+      - 'scripts/test_smoke_desktop_installer.py'
+      - 'scripts/smoke-webview-cache.mjs'
+      - 'scripts/webview-cache-probe_windows.go'
+      - 'scripts/build-catstv-windows-release.ps1'
+      - 'scripts/build-beeftv-windows-release.ps1'
+      - 'scripts/assert-windows-dwarf5-cgo.ps1'
+      - 'scripts/installers/**'
+      - 'scripts/package-agent-host*'
+      - 'scripts/package-media-runtime-windows.ps1'
+      - 'scripts/test-media-runtime-windows.ps1'
+      - 'scripts/assert-media-runtime-windows.ps1'
+      - 'scripts/test-media-runtime-integrity-windows.ps1'
+      - 'scripts/distribution-notices.mjs'
+      - 'backend/go.mod'
+      - 'backend/go.sum'
+      - 'backend/cmd/desktop/**'
+      - 'backend/cmd/update-release/**'
+      - 'backend/internal/desktopupdate/**'
+      - 'backend/internal/desktopstorage/**'
+      - 'backend/internal/productidentity/**'
+      - 'backend/internal/webviewlock/**'
+  workflow_dispatch:
+
+concurrency:
+  group: catstv-windows-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  windows-contract:
+    name: CatsTV Windows contracts and updater policy
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Test installer product contracts
+        shell: pwsh
+        run: |
+          python -m unittest discover -s scripts -p 'test_smoke_desktop_installer.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test CatsTV updater and Windows lock policy
+        working-directory: backend
+        shell: pwsh
+        run: |
+          go test ./internal/desktopupdate ./cmd/update-release ./internal/webviewlock -count=1 -timeout=5m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem -LiteralPath scripts -Filter '*.ps1' | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              $errors | ForEach-Object { Write-Host "$($_.Extent.File): $($_.Message)" }
+            }
+          }
+          if ($failed) { throw 'PowerShell syntax validation failed' }
+
+      - name: Validate workflow YAML
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pyyaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import pathlib, yaml; [yaml.safe_load(pathlib.Path(p).read_text(encoding='utf-8')) for p in ('.github/workflows/catstv-windows-ci.yml', '.github/workflows/release-catstv-windows.yml')]; print('PASS workflow YAML')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  windows-lifecycle:
+    name: CatsTV Windows install, upgrade and coexistence
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          architecture: x64
+
+      - name: Select bundled Node runtime
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+
+      - name: Install MSYS2 UCRT64 GCC
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          release: true
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils
+
+      - name: Assert DWARF 5 CGO compiler
+        env:
+          MSYSTEM_PREFIX: ${{ steps.msys2.outputs.msys2-location }}\ucrt64
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\assert-windows-dwarf5-cgo.ps1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify native WebView probe and NSIS lock handling
+        shell: pwsh
+        run: |
+          python scripts/smoke-desktop-installer.py --probe-only --product catstv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build CatsTV with automatic updates disabled
+        env:
+          CGO_ENABLED: '1'
+        shell: pwsh
+        run: |
+          foreach ($name in 'CATSTV_UPDATER_FEED_URL','CATSTV_UPDATER_PUBLIC_KEY','CATSTV_UPDATER_PRIVATE_KEY') {
+            Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-catstv-windows-release.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify CatsTV Windows artifacts
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          $expected = @(
+            'backend\cmd\desktop\build\bin\CatsTV.exe',
+            "dist\CatsTV-$version-windows-amd64-setup.exe",
+            "dist\CatsTV-$version-windows-amd64.zip"
+          )
+          foreach ($path in $expected) {
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing CatsTV Windows artifact: $path" }
+            $size = (Get-Item -LiteralPath $path).Length
+            if ($size -le 0) { throw "Empty CatsTV Windows artifact: $path" }
+            Write-Host "artifact: $path ($size bytes)"
+          }
+
+      - name: Verify CatsTV install, overwrite upgrade, coexistence and uninstall
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          python scripts/smoke-desktop-installer.py `
+            --product catstv `
+            --platform windows-amd64 `
+            --installer "dist\CatsTV-$version-windows-amd64-setup.exe" `
+            --payload backend\cmd\desktop\build\bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect installer logs
+        if: always()
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:LOCALAPPDATA 'CatsTV\Installer'
+          $target = Join-Path $env:RUNNER_TEMP 'catstv-installer-logs'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          if (Test-Path -LiteralPath $source) {
+            Copy-Item -Path (Join-Path $source '*.log') -Destination $target -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Preserve CatsTV CI artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catstv-windows-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            dist/CatsTV-*-windows-amd64-setup.exe
+            dist/CatsTV-*-windows-amd64.zip
+            backend/cmd/desktop/build/bin/CatsTV.exe
+            ${{ runner.temp }}/catstv-installer-logs/*.log

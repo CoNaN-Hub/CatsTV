@@ -59,6 +59,7 @@ const roots = [
 const allowedRootDocs = new Set([
   "docs/index.md",
   "docs/desktop-install.md",
+  "docs/cats-windows-build.md",
   "docs/linux-install.md",
   "docs/desktop-local-development.md",
   "docs/desktop-release.md",

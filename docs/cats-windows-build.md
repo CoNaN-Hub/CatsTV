@@ -59,9 +59,27 @@ NSIS 模板由 BeefTV 与 CatsTV 共用，产品参数由打包脚本传入。Ca
 
 安装器按当前用户运行，不请求管理员权限，支持覆盖升级、保留用户项目、卸载和自定义目录。它只关闭或清理 CatsTV 与随包 CLI，不读取、迁移或删除 BeefTV 的安装和数据。
 
+## 持续集成与真实生命周期验收
+
+`.github/workflows/catstv-windows-ci.yml` 是 CatsTV Windows 的独立 CI，支持 `pull_request` 路径触发和 `workflow_dispatch` 手动触发：
+
+- `windows-contract`：在 Windows runner 上运行 `scripts/test_smoke_desktop_installer.py`（编译 BeefTV 与 CatsTV 两套 NSIS 安装包并校验产品契约）、`go test ./internal/desktopupdate ./cmd/update-release ./internal/webviewlock`、PowerShell 语法校验和工作流 YAML 校验。
+- `windows-lifecycle`：先用 `--probe-only --product catstv` 验证 WebView2 缓存探针、NSIS 目录锁重试与安装互斥量；随后在不注入任何 CatsTV 更新配置的情况下构建 `CatsTV.exe`、NSIS 安装包和便携 ZIP，再运行完整的安装生命周期验收。
+
+真实生命周期验收只在干净的 Windows runner 上执行（脚本要求 `GITHUB_ACTIONS=true`，不会在开发者本机自动安装或卸载）：
+
+1. 启动便携版，确认 SQLite 数据位于 `%APPDATA%\CatsTV`，并确认真实 CatsTV 使用 `%APPDATA%\CatsTV.exe\EBWebView`。
+2. 在 `%LOCALAPPDATA%\Programs\BeefTV`、`%APPDATA%\BeefTV`、`%APPDATA%\BeefTV.exe`、桌面与开始菜单快捷方式、BeefTV 卸载项和 `beeftv://` 协议下创建 BeefTV 哨兵快照。
+3. 静默安装 CatsTV，校验卸载项、快捷方式、`catstv://` 协议和安装目录中的完整载荷哈希。
+4. 启动已安装的 CatsTV；在程序运行时再次执行安装，确认旧实例自动退出并完成覆盖升级。
+5. 持有安装目录锁时验证升级失败不改变旧程序，释放后重试成功；持有 `Local\CatsTV.Installation` 互斥量时，安装器与卸载器都拒绝并发执行。
+6. 卸载后确认 CatsTV 程序文件、快捷方式、协议和卸载项被清除，而 `%APPDATA%\CatsTV`、WebView 缓存以及全部 BeefTV 哨兵逐字节保持不变。重新安装、启动并最终卸载后，用户项目和草稿仍然保留。
+
+CI 不读取 `CATSTV_UPDATER_PRIVATE_KEY`、`CATSTV_UPDATER_PUBLIC_KEY` 或 `CATSTV_UPDATER_FEED_URL`，PR 构建的自动更新保持关闭。`release-catstv-windows.yml` 在生成签名清单之前也会运行同一个 CatsTV 生命周期脚本。维护者可在 Actions 页面手动触发 `CatsTV Windows CI`。
+
 ## 发布前检查
 
-脚本成功只证明本机完成了编译和归档。正式交付前还必须在干净的 Windows 环境验证：
+CatsTV Windows CI 已自动覆盖以下安装、升级与共存检查；正式交付前仍需在干净的 Windows 环境补充人工确认：
 
 1. 安装到默认目录，确认开始菜单、桌面快捷方式和 `catstv://` 注册正确。
 2. 启动 `CatsTV.exe`，确认窗口、数据目录、WebView2 目录和版本资源都显示 CatsTV。
