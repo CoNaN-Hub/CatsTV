@@ -231,7 +231,7 @@ func BuildDeltaZip(platform, fromVersion, toVersion, fromZipPath, toZipPath, out
 	if err := os.MkdirAll(filepath.Dir(outputZipPath), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(outputZipPath), ".beeftv-delta-*.zip")
+	tmp, err := os.CreateTemp(filepath.Dir(outputZipPath), "."+updaterProductSlug+"-delta-*.zip")
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func BuildDeltaZip(platform, fromVersion, toVersion, fromZipPath, toZipPath, out
 	}
 
 	// Self-verify by reconstructing toZip from fromZip + tmpName in an isolated temp directory.
-	verifyRoot, err := os.MkdirTemp("", "beeftv-delta-verify-*")
+	verifyRoot, err := os.MkdirTemp("", updaterProductSlug+"-delta-verify-*")
 	if err != nil {
 		return err
 	}
@@ -440,4 +440,3 @@ func verifyReconstructedMatchesArchive(reconstructed string, expected []zipEntry
 	}
 	return nil
 }
-

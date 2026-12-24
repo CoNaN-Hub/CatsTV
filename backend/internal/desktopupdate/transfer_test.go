@@ -63,6 +63,7 @@ func (f *transferFixture) partial() string {
 // serve with its 1-based call number.
 func newTransferFixture(t *testing.T, idle time.Duration, serve func(w http.ResponseWriter, r *http.Request, zip []byte, call int)) *transferFixture {
 	t.Helper()
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)

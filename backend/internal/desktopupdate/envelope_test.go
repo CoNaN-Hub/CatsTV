@@ -23,7 +23,7 @@ func TestVerifyEnvelopeRejectsInvalidSignatureAndTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := verifyEnvelope(raw, key); err != nil {
+	if _, _, err := verifyEnvelopeForProductFeed(raw, key, productBeefTV, defaultFeed); err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,14 +35,14 @@ func TestVerifyEnvelopeRejectsInvalidSignatureAndTamper(t *testing.T) {
 	payloadBytes[0] ^= 0xff
 	env.Payload = base64.StdEncoding.EncodeToString(payloadBytes)
 	tampered, _ := json.Marshal(env)
-	if _, _, err := verifyEnvelope(tampered, key); !errors.Is(err, ErrInvalidSignature) {
+	if _, _, err := verifyEnvelopeForProductFeed(tampered, key, productBeefTV, defaultFeed); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("tamper = %v", err)
 	}
 
 	env.Signature = base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
 	env.Payload = base64.StdEncoding.EncodeToString(mustMarshal(t, payload))
 	badSig, _ := json.Marshal(env)
-	if _, _, err := verifyEnvelope(badSig, key); !errors.Is(err, ErrInvalidSignature) {
+	if _, _, err := verifyEnvelopeForProductFeed(badSig, key, productBeefTV, defaultFeed); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("bad signature = %v", err)
 	}
 }
@@ -58,7 +58,7 @@ func TestVerifyEnvelopeRejectsUnstableVersionAndShortCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := verifyEnvelope(raw, pub); err == nil {
+	if _, _, err := verifyEnvelopeForProductFeed(raw, pub, productBeefTV, defaultFeed); err == nil {
 		t.Fatal("expected unstable version to fail")
 	}
 	payload = testPayload("v1.6.0-beta.1", "darwin-arm64", "https://example.com/a.zip", strings.Repeat("ab", 32), 12, "")
@@ -66,7 +66,7 @@ func TestVerifyEnvelopeRejectsUnstableVersionAndShortCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := verifyEnvelope(raw, pub); err == nil {
+	if _, _, err := verifyEnvelopeForProductFeed(raw, pub, productBeefTV, defaultFeed); err == nil {
 		t.Fatal("expected prerelease to fail")
 	}
 	payload = testPayload("v1.6.0", "darwin-arm64", "https://example.com/a.zip", strings.Repeat("ab", 32), 12, "")
@@ -75,7 +75,7 @@ func TestVerifyEnvelopeRejectsUnstableVersionAndShortCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := verifyEnvelope(raw, pub); err == nil {
+	if _, _, err := verifyEnvelopeForProductFeed(raw, pub, productBeefTV, defaultFeed); err == nil {
 		t.Fatal("expected short commit to fail")
 	}
 }
@@ -128,7 +128,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _, err := verifyEnvelope(raw, key)
+	got, _, err := verifyEnvelopeForProductFeed(raw, key, productBeefTV, defaultFeed)
 	if err != nil {
 		t.Fatalf("verify valid v2 envelope: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := verifyEnvelope(signed, key); err == nil {
+			if _, _, err := verifyEnvelopeForProductFeed(signed, key, productBeefTV, defaultFeed); err == nil {
 				t.Fatalf("expected %s to fail verification", tc.name)
 			}
 		})
@@ -236,7 +236,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := verifyEnvelope(signedUnknown, key); !errors.Is(err, ErrInvalidSignature) {
+	if _, _, err := verifyEnvelopeForProductFeed(signedUnknown, key, productBeefTV, defaultFeed); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("unknown field in v2 payload = %v, want ErrInvalidSignature", err)
 	}
 }
@@ -297,11 +297,11 @@ func TestSourceOrderingByMainlandChinaLocaleAndTimezone(t *testing.T) {
 	input := []string{r2URL, cnbURL}
 
 	cases := []struct {
-		name           string
-		locale         string
-		timezone       string
-		wantFirst      string
-		wantSecond     string
+		name       string
+		locale     string
+		timezone   string
+		wantFirst  string
+		wantSecond string
 	}{
 		{"zh-CN locale with UTC timezone", "zh-CN", "UTC", cnbURL, r2URL},
 		{"zh_CN.UTF-8 locale with America/New_York", "zh_CN.UTF-8", "America/New_York", cnbURL, r2URL},

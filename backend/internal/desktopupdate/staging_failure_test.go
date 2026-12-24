@@ -10,6 +10,7 @@ import (
 )
 
 func TestRepeatedInvalidInstallerNeverExitsOrAccumulatesPayloads(t *testing.T) {
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)

@@ -46,6 +46,7 @@ type multiSourceConfig struct {
 
 func newMultiSourceFixture(t *testing.T, cfg multiSourceConfig) *multiSourceFixture {
 	t.Helper()
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)

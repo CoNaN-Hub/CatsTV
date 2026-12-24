@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"infinite-canvas/backend/internal/desktopupdate"
 )
 
 const (
@@ -20,6 +22,8 @@ const (
 	defaultDownloadHost = "https://updates.beefapi.com/beeftv"
 	defaultDomesticHost = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download"
 	updaterImportPath   = "infinite-canvas/backend/internal/desktopupdate"
+	catstvDownloadEnv   = "CATSTV_UPDATER_DOWNLOAD_BASE"
+	catstvFeedEnv       = "CATSTV_UPDATER_FEED_URL"
 )
 
 type payload struct {
@@ -51,6 +55,7 @@ type envelope struct {
 
 func cmdSign(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("sign", stderr)
+	productName := fs.String("product", "beeftv", "desktop product: beeftv or catstv")
 	schema := fs.Int("schema", payloadSchema, "manifest schema version (1 for desktop-update.json, 2 for desktop-update-v2.json)")
 	fromEnvelope := fs.String("from-envelope", "", "verified schema-1 desktop-update.json to derive schema-2 metadata from")
 	version := fs.String("version", "", "stable version such as v1.6.0")
@@ -61,14 +66,19 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	privatePath := fs.String("private-key", "", "path to the base64 private key file")
 	expectPublic := fs.String("expect-public-key", "", "base64 public key that must match the private key")
 	output := fs.String("output", "", "output path for desktop-update.json")
-	downloadBase := fs.String("download-base", defaultDownloadHost, "prefix for per-version asset URLs")
+	downloadBase := fs.String("download-base", "", "prefix for per-version asset URLs (required for catstv; defaults to the BeefTV host)")
 	domesticBase := fs.String("domestic-download-base", "", "optional domestic mirror prefix for schema-2 asset URLs")
+	feedURL := fs.String("feed-url", "", "HTTPS updater feed URL whose origin and directory CatsTV is built to trust")
 	requirePlatforms := fs.String("require-platforms", "", "comma-separated platforms that must all be present")
 	var assets assetFlags
 	fs.Var(&assets, "asset", "platform=path, repeatable (example: darwin-arm64=/tmp/BeefTV-v1.6.0-darwin-arm64.zip)")
 	var deltas deltaFlags
 	fs.Var(&deltas, "delta", "platform=fromVersion=path, repeatable (schema 2 only)")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	product, err := archiveProductByName(*productName)
+	if err != nil {
 		return err
 	}
 	if *schema != payloadSchema && *schema != payloadSchemaV2 {
@@ -80,8 +90,43 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	if *schema == payloadSchema && len(deltas.values) > 0 {
 		return fmt.Errorf("--delta requires --schema 2")
 	}
+	if product.slug == "catstv" && strings.TrimSpace(*domesticBase) != "" {
+		return fmt.Errorf("--domestic-download-base is not supported for catstv; CatsTV trusts only its own feed origin and directory")
+	}
 
-	private, err := loadPrivateKey(*privatePath)
+	download := strings.TrimSpace(*downloadBase)
+	if product.slug == "catstv" {
+		if download == "" {
+			download = strings.TrimSpace(os.Getenv(catstvDownloadEnv))
+		}
+		if download == "" {
+			return fmt.Errorf("catstv signing requires --download-base or %s", catstvDownloadEnv)
+		}
+	} else if download == "" {
+		download = defaultDownloadHost
+	}
+	download = strings.TrimRight(download, "/")
+
+	feed := strings.TrimSpace(*feedURL)
+	if feed == "" {
+		if product.slug == "catstv" {
+			feed = strings.TrimSpace(os.Getenv(catstvFeedEnv))
+		} else {
+			feed = defaultFeedURL
+		}
+	}
+	if product.slug == "catstv" && feed == "" {
+		return fmt.Errorf("catstv signing requires --feed-url or %s", catstvFeedEnv)
+	}
+	if strings.TrimSpace(feed) != "" {
+		normalized, err := desktopupdate.NormalizeFeedURLForProduct(product.slug, feed)
+		if err != nil {
+			return fmt.Errorf("invalid --feed-url: %w", err)
+		}
+		feed = normalized
+	}
+
+	private, err := loadPrivateKeyForProduct(product, *privatePath)
 	if err != nil {
 		return err
 	}
@@ -92,7 +137,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		if !derivedPublicEquals(private, public) {
-			return fmt.Errorf("private key does not match --expect-public-key / BEEFTV_UPDATER_PUBLIC_KEY")
+			return fmt.Errorf("private key does not match --expect-public-key / %s", keyEnvironmentForProduct(product).public)
 		}
 	}
 
@@ -109,7 +154,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		if len(assets.values) > 0 {
 			return fmt.Errorf("--from-envelope cannot be combined with --asset")
 		}
-		srcBody, err := verifyEnvelopeFile(*fromEnvelope, derivedPublic)
+		srcBody, err := verifyEnvelopeFileForProduct(*fromEnvelope, derivedPublic, product, feed)
 		if err != nil {
 			return fmt.Errorf("verify --from-envelope: %w", err)
 		}
@@ -119,7 +164,14 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		if strings.TrimSpace(*commit) != "" && !strings.EqualFold(strings.TrimSpace(*commit), srcBody.Commit) {
 			return fmt.Errorf("--commit does not match source envelope commit")
 		}
-		built, err := buildSchema2AssetsFromSource(srcBody.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), srcBody.Platforms)
+		if product.slug == "catstv" {
+			for platform := range srcBody.Platforms {
+				if err := product.requirePlatform(platform); err != nil {
+					return err
+				}
+			}
+		}
+		built, err := buildSchema2AssetsFromSource(product, feed, srcBody.Version, download, strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), srcBody.Platforms)
 		if err != nil {
 			return err
 		}
@@ -143,7 +195,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		built, err := buildPlatformAssets(*schema, parsedVersion.String(), strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), assets.values)
+		built, err := buildPlatformAssets(product, feed, *schema, parsedVersion.String(), download, strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), assets.values)
 		if err != nil {
 			return err
 		}
@@ -156,7 +208,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	if err := attachDeltaAssets(body.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), body.Platforms, deltas.values); err != nil {
+	if err := attachDeltaAssets(product, feed, body.Version, download, strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), body.Platforms, deltas.values); err != nil {
 		return err
 	}
 
@@ -174,7 +226,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		Payload:   base64.StdEncoding.EncodeToString(payloadBytes),
 		Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, payloadBytes)),
 	}
-	if _, err := verifyEnvelope(mustMarshalCanonical(env), derivedPublic); err != nil {
+	if _, err := verifyEnvelopeForProduct(mustMarshalCanonical(env), derivedPublic, product, feed); err != nil {
 		return err
 	}
 	outBytes, err := marshalCanonical(env)
@@ -200,20 +252,40 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 
 func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("verify", stderr)
+	productName := fs.String("product", "beeftv", "desktop product whose trust and key policy is applied")
 	envelopePath := fs.String("envelope", "", "path to desktop-update.json")
 	publicPath := fs.String("public-key", "", "path to the base64 public key file")
 	publicInline := fs.String("public-key-text", "", "base64 public key")
+	feedURL := fs.String("feed-url", "", "HTTPS feed URL trusted by CatsTV downloads")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	product, err := archiveProductByName(*productName)
+	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(*envelopePath) == "" {
 		return fmt.Errorf("verify requires --envelope")
 	}
-	public, err := loadPublicKey(*publicPath, *publicInline)
+	feed := strings.TrimSpace(*feedURL)
+	if feed == "" && product.slug == "catstv" {
+		feed = strings.TrimSpace(os.Getenv(catstvFeedEnv))
+	}
+	if product.slug == "catstv" && feed == "" {
+		return fmt.Errorf("catstv verification requires --feed-url or %s", catstvFeedEnv)
+	}
+	if feed != "" {
+		normalized, err := desktopupdate.NormalizeFeedURLForProduct(product.slug, feed)
+		if err != nil {
+			return fmt.Errorf("invalid --feed-url: %w", err)
+		}
+		feed = normalized
+	}
+	public, err := loadPublicKeyForProduct(product, *publicPath, *publicInline)
 	if err != nil {
 		return err
 	}
-	body, err := verifyEnvelopeFile(*envelopePath, public)
+	body, err := verifyEnvelopeFileForProduct(*envelopePath, public, product, feed)
 	if err != nil {
 		return err
 	}
@@ -223,26 +295,42 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 
 func cmdPrintLdflags(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("print-ldflags", stderr)
+	productName := fs.String("product", "beeftv", "desktop product: beeftv or catstv")
 	publicInline := fs.String("public-key", "", "base64 32-byte public key")
-	feedURL := fs.String("feed-url", defaultFeedURL, "HTTPS updater feed URL baked into release binaries")
+	feedURL := fs.String("feed-url", "", "HTTPS updater feed URL baked into release binaries")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	product, err := archiveProductByName(*productName)
+	if err != nil {
 		return err
 	}
 	publicText := strings.TrimSpace(*publicInline)
 	if publicText == "" {
-		publicText = strings.TrimSpace(os.Getenv(publicKeyEnv))
+		publicText = strings.TrimSpace(os.Getenv(keyEnvironmentForProduct(product).public))
 	}
 	if _, err := parsePublicKey(publicText); err != nil {
 		return fmt.Errorf("print-ldflags: %w; unsigned desktop builds cannot publish an updater feed", err)
 	}
 	feed := strings.TrimSpace(*feedURL)
-	if envFeed := strings.TrimSpace(os.Getenv("BEEFTV_UPDATER_FEED_URL")); envFeed != "" && feed == defaultFeedURL {
-		feed = envFeed
+	if feed == "" {
+		if product.slug == "catstv" {
+			feed = strings.TrimSpace(os.Getenv(catstvFeedEnv))
+		} else {
+			feed = defaultFeedURL
+			if envFeed := strings.TrimSpace(os.Getenv("BEEFTV_UPDATER_FEED_URL")); envFeed != "" {
+				feed = envFeed
+			}
+		}
 	}
-	if !strings.HasPrefix(feed, "https://") {
-		return fmt.Errorf("feed URL must be HTTPS")
+	if feed == "" {
+		return fmt.Errorf("catstv requires --feed-url or %s", catstvFeedEnv)
 	}
-	fmt.Fprintln(stdout, formatLdflags(feed, publicText))
+	normalized, err := desktopupdate.NormalizeFeedURLForProduct(product.slug, feed)
+	if err != nil {
+		return fmt.Errorf("feed URL must be an HTTPS feed URL with a directory for CatsTV")
+	}
+	fmt.Fprintln(stdout, formatLdflags(normalized, publicText))
 	return nil
 }
 
@@ -251,11 +339,15 @@ func formatLdflags(feedURL, publicKey string) string {
 }
 
 func verifyEnvelopeFile(path string, public ed25519.PublicKey) (payload, error) {
+	return verifyEnvelopeFileForProduct(path, public, archiveProducts["beeftv"], defaultFeedURL)
+}
+
+func verifyEnvelopeFileForProduct(path string, public ed25519.PublicKey, product archiveProduct, feedURL string) (payload, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return payload{}, err
 	}
-	return verifyEnvelope(data, public)
+	return verifyEnvelopeForProduct(data, public, product, feedURL)
 }
 
 func decodeJSONStrict(data []byte, dest any) error {
@@ -271,6 +363,10 @@ func decodeJSONStrict(data []byte, dest any) error {
 }
 
 func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
+	return verifyEnvelopeForProduct(data, public, archiveProducts["beeftv"], defaultFeedURL)
+}
+
+func verifyEnvelopeForProduct(data []byte, public ed25519.PublicKey, product archiveProduct, feedURL string) (payload, error) {
 	var env envelope
 	if err := decodeJSONStrict(data, &env); err != nil {
 		return payload{}, fmt.Errorf("envelope JSON: %w", err)
@@ -310,16 +406,24 @@ func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
 		if err := validatePlatform(platform); err != nil {
 			return payload{}, err
 		}
+		if err := product.requirePlatform(platform); err != nil {
+			return payload{}, err
+		}
 		switch body.Schema {
 		case payloadSchema:
 			if len(asset.URLs) > 0 || len(asset.Deltas) > 0 || !strings.HasPrefix(asset.URL, "https://") {
 				return payload{}, fmt.Errorf("platform %s schema-1 url must be HTTPS without urls or deltas", platform)
 			}
+			if product.slug == "catstv" {
+				if err := desktopupdate.ValidateArtifactURLForProduct(product.slug, asset.URL, feedURL); err != nil {
+					return payload{}, fmt.Errorf("platform %s: %w", platform, err)
+				}
+			}
 		case payloadSchemaV2:
 			if strings.TrimSpace(asset.URL) != "" || len(asset.URLs) == 0 {
 				return payload{}, fmt.Errorf("platform %s schema-2 requires urls without legacy url", platform)
 			}
-			if err := validateSchema2URLList(platform, asset.URLs); err != nil {
+			if err := validateSchema2URLListForProduct(product, feedURL, platform, asset.URLs); err != nil {
 				return payload{}, err
 			}
 			for fromVer, delta := range asset.Deltas {
@@ -330,7 +434,7 @@ func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
 				if len(delta.URLs) == 0 {
 					return payload{}, fmt.Errorf("platform %s delta %s requires urls", platform, fromVer)
 				}
-				if err := validateSchema2URLList(platform+" delta "+fromVer, delta.URLs); err != nil {
+				if err := validateSchema2URLListForProduct(product, feedURL, platform+" delta "+fromVer, delta.URLs); err != nil {
 					return payload{}, err
 				}
 				if len(delta.SHA256) != 64 || delta.Size <= 0 {
@@ -349,13 +453,17 @@ func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
 }
 
 func validateSchema2URLList(label string, urls []string) error {
+	return validateSchema2URLListForProduct(archiveProducts["beeftv"], defaultFeedURL, label, urls)
+}
+
+func validateSchema2URLListForProduct(product archiveProduct, feedURL, label string, urls []string) error {
 	seen := make(map[string]struct{}, len(urls))
 	for _, u := range urls {
 		if _, dup := seen[u]; dup {
 			return fmt.Errorf("%s has duplicate url %s", label, u)
 		}
 		seen[u] = struct{}{}
-		if err := validateSchema2URL(u); err != nil {
+		if err := validateSchema2URLForProduct(product, feedURL, u); err != nil {
 			return fmt.Errorf("%s: %w", label, err)
 		}
 	}
@@ -363,9 +471,19 @@ func validateSchema2URLList(label string, urls []string) error {
 }
 
 func validateSchema2URL(raw string) error {
+	return validateSchema2URLForProduct(archiveProducts["beeftv"], defaultFeedURL, raw)
+}
+
+func validateSchema2URLForProduct(product archiveProduct, feedURL, raw string) error {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("url %q must be clean HTTPS", raw)
+	}
+	if product.slug == "catstv" {
+		if err := desktopupdate.ValidateArtifactURLForProduct(product.slug, raw, feedURL); err != nil {
+			return fmt.Errorf("%w: %s", err, parsed.Hostname())
+		}
+		return nil
 	}
 	switch strings.ToLower(parsed.Hostname()) {
 	case "updates.beefapi.com":
@@ -407,7 +525,7 @@ func resolveNotes(inline, notesFile, changelog, version string) (string, error) 
 	}
 }
 
-func buildSchema2URLs(version, name, downloadBase, domesticBase string) ([]string, error) {
+func buildSchema2URLs(product archiveProduct, feedURL, version, name, downloadBase, domesticBase string) ([]string, error) {
 	if !strings.HasPrefix(downloadBase, "https://") {
 		return nil, fmt.Errorf("download base must be HTTPS")
 	}
@@ -421,21 +539,21 @@ func buildSchema2URLs(version, name, downloadBase, domesticBase string) ([]strin
 	}
 	urls = append(urls, r2URL)
 	for _, u := range urls {
-		if err := validateSchema2URL(u); err != nil {
+		if err := validateSchema2URLForProduct(product, feedURL, u); err != nil {
 			return nil, err
 		}
 	}
 	return urls, nil
 }
 
-func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, src map[string]platformAsset) (map[string]platformAsset, error) {
+func buildSchema2AssetsFromSource(product archiveProduct, feedURL, version, downloadBase, domesticBase string, src map[string]platformAsset) (map[string]platformAsset, error) {
 	built := make(map[string]platformAsset, len(src))
 	for platform, asset := range src {
-		if err := validatePlatform(platform); err != nil {
+		if err := product.requirePlatform(platform); err != nil {
 			return nil, err
 		}
-		name := artifactFileName(version, platform)
-		urls, err := buildSchema2URLs(version, name, downloadBase, domesticBase)
+		name := product.artifactFileName(version, platform)
+		urls, err := buildSchema2URLs(product, feedURL, version, name, downloadBase, domesticBase)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", platform, err)
 		}
@@ -443,8 +561,8 @@ func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, sr
 		if len(asset.Deltas) > 0 {
 			deltas = make(map[string]deltaAsset, len(asset.Deltas))
 			for fromVer, d := range asset.Deltas {
-				dName := deltaArtifactFileName(version, platform, fromVer)
-				dURLs, err := buildSchema2URLs(version, dName, downloadBase, domesticBase)
+				dName := product.deltaArtifactFileName(version, platform, fromVer)
+				dURLs, err := buildSchema2URLs(product, feedURL, version, dName, downloadBase, domesticBase)
 				if err != nil {
 					return nil, fmt.Errorf("%s delta %s: %w", platform, fromVer, err)
 				}
@@ -465,7 +583,7 @@ func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, sr
 	return built, nil
 }
 
-func buildPlatformAssets(schema int, version, downloadBase, domesticBase string, assets map[string]string) (map[string]platformAsset, error) {
+func buildPlatformAssets(product archiveProduct, feedURL string, schema int, version, downloadBase, domesticBase string, assets map[string]string) (map[string]platformAsset, error) {
 	if len(assets) == 0 {
 		return nil, fmt.Errorf("sign requires at least one --asset platform=path")
 	}
@@ -474,25 +592,25 @@ func buildPlatformAssets(schema int, version, downloadBase, domesticBase string,
 	}
 	built := make(map[string]platformAsset, len(assets))
 	for platform, path := range assets {
-		if err := validatePlatform(platform); err != nil {
+		if err := product.requirePlatform(platform); err != nil {
 			return nil, err
 		}
 		if _, exists := built[platform]; exists {
 			return nil, fmt.Errorf("duplicate --asset for %s", platform)
 		}
-		if err := validateArchive(platform, path); err != nil {
+		if err := validateArchiveForProduct(product, platform, path); err != nil {
 			return nil, fmt.Errorf("%s: %w", platform, err)
 		}
 		sum, size, err := fileSHA256AndSize(path)
 		if err != nil {
 			return nil, err
 		}
-		name := artifactFileName(version, platform)
+		name := product.artifactFileName(version, platform)
 		if filepath.Base(path) != name {
 			return nil, fmt.Errorf("%s artifact must be named %s", platform, name)
 		}
 		if schema == payloadSchemaV2 {
-			urls, err := buildSchema2URLs(version, name, downloadBase, domesticBase)
+			urls, err := buildSchema2URLs(product, feedURL, version, name, downloadBase, domesticBase)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", platform, err)
 			}
@@ -502,8 +620,14 @@ func buildPlatformAssets(schema int, version, downloadBase, domesticBase string,
 				Size:   size,
 			}
 		} else {
+			artifactURL := downloadBase + "/" + version + "/" + name
+			if product.slug == "catstv" {
+				if err := desktopupdate.ValidateArtifactURLForProduct(product.slug, artifactURL, feedURL); err != nil {
+					return nil, fmt.Errorf("%s: %w", platform, err)
+				}
+			}
 			built[platform] = platformAsset{
-				URL:    downloadBase + "/" + version + "/" + name,
+				URL:    artifactURL,
 				SHA256: sum,
 				Size:   size,
 			}

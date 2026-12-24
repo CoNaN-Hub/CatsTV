@@ -142,6 +142,7 @@ func TestBuildAndValidateDeltaZipOperations(t *testing.T) {
 }
 
 func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +222,7 @@ func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
 }
 
 func TestEngineIncrementalUpdateAndFallbacks(t *testing.T) {
+	requireBeefTVRuntime(t)
 	_, v2Zip, deltaZip, v1AppDir := makeDeltaTestBundles(t)
 	fullBytes, err := os.ReadFile(v2Zip)
 	if err != nil {
@@ -551,15 +553,25 @@ func TestWindowsEngineIncrementalUpdateAndFallback(t *testing.T) {
 	deltaBytes, _ := os.ReadFile(deltaZip)
 	deltaSum := sha256.Sum256(deltaBytes)
 
-	const (
-		fullURL  = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64.zip"
-		deltaURL = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip"
-	)
+	fullURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64.zip"
+	deltaURL := "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip"
+	feedURL := "https://updates.beefapi.com/beeftv/desktop-update-v2.json"
+	feedPath := "/beeftv/desktop-update-v2.json"
+	fullPath := "/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64.zip"
+	deltaPath := "/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip"
+	if updaterProductSlug == productCatsTV {
+		feedURL = "https://updates.example.org/catstv/desktop-update-v2.json"
+		fullURL = "https://updates.example.org/catstv/v2.1.1/CatsTV-v2.1.1-windows-amd64.zip"
+		deltaURL = "https://updates.example.org/catstv/v2.1.1/CatsTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip"
+		feedPath = "/catstv/desktop-update-v2.json"
+		fullPath = "/catstv/v2.1.1/CatsTV-v2.1.1-windows-amd64.zip"
+		deltaPath = "/catstv/v2.1.1/CatsTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip"
+	}
 
 	makeServer := func(onDelta, onFull func()) *httptest.Server {
 		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/beeftv/desktop-update-v2.json":
+			case feedPath:
 				payload := Payload{
 					Schema:  payloadSchemaV2,
 					Version: "v2.1.1",
@@ -583,12 +595,12 @@ func TestWindowsEngineIncrementalUpdateAndFallback(t *testing.T) {
 				body, _ := SignEnvelope(priv, payload)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write(body)
-			case "/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip":
+			case deltaPath:
 				if onDelta != nil {
 					onDelta()
 				}
 				serveRange(w, r, deltaBytes)
-			case "/beeftv-downloads/desktop/-/releases/download/v2.1.1/BeefTV-v2.1.1-windows-amd64.zip":
+			case fullPath:
 				if onFull != nil {
 					onFull()
 				}
@@ -615,7 +627,7 @@ func TestWindowsEngineIncrementalUpdateAndFallback(t *testing.T) {
 			CurrentVersion: "v2.1.0",
 			DataDir:        t.TempDir(),
 			StagingRoot:    t.TempDir(),
-			FeedURL:        "https://updates.beefapi.com/beeftv/desktop-update-v2.json",
+			FeedURL:        feedURL,
 			PublicKey:      pub,
 			Platform:       "windows-amd64",
 			Locale:         "zh-CN",

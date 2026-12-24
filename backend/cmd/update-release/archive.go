@@ -34,6 +34,31 @@ var archiveProducts = map[string]archiveProduct{
 	"catstv": {slug: "catstv", windowsExecutable: "CatsTV.exe"},
 }
 
+func (p archiveProduct) displayName() string {
+	if p.slug == "catstv" {
+		return "CatsTV"
+	}
+	return "BeefTV"
+}
+
+func (p archiveProduct) artifactFileName(version, platform string) string {
+	return fmt.Sprintf("%s-%s-%s.zip", p.displayName(), version, platform)
+}
+
+func (p archiveProduct) deltaArtifactFileName(version, platform, fromVersion string) string {
+	return fmt.Sprintf("%s-%s-%s-from-%s.delta.zip", p.displayName(), version, platform, fromVersion)
+}
+
+func (p archiveProduct) requirePlatform(platform string) error {
+	if err := validatePlatform(platform); err != nil {
+		return err
+	}
+	if p.slug != "beeftv" && platform != platformWindowsAMD64 {
+		return fmt.Errorf("product %s is supported only for %s", p.slug, platformWindowsAMD64)
+	}
+	return nil
+}
+
 func archiveProductByName(name string) (archiveProduct, error) {
 	product, ok := archiveProducts[name]
 	if !ok {
@@ -74,8 +99,8 @@ func packageBundleForProduct(product archiveProduct, platform, input, output str
 	if err := validatePlatform(platform); err != nil {
 		return err
 	}
-	if product.slug != "beeftv" && platform != platformWindowsAMD64 {
-		return fmt.Errorf("product %s is supported only for %s", product.slug, platformWindowsAMD64)
+	if err := product.requirePlatform(platform); err != nil {
+		return err
 	}
 	if strings.TrimSpace(input) == "" {
 		return fmt.Errorf("package requires --input")
@@ -93,7 +118,7 @@ func packageBundleForProduct(product archiveProduct, platform, input, output str
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(output), ".beeftv-update-*.zip")
+	tmp, err := os.CreateTemp(filepath.Dir(output), "."+product.slug+"-update-*.zip")
 	if err != nil {
 		return err
 	}
@@ -510,8 +535,11 @@ func rejectUserDataDir(root string) error {
 	if strings.Contains(slash, "/Application Support/BeefTV") && !strings.Contains(slash, "BeefTV.app") {
 		return fmt.Errorf("refusing to package the macOS user data directory")
 	}
-	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(slash), "/appdata/roaming/beeftv") {
-		return fmt.Errorf("refusing to package the Windows user data directory")
+	if runtime.GOOS == "windows" {
+		lower := strings.ToLower(slash)
+		if strings.Contains(lower, "/appdata/roaming/beeftv") || strings.Contains(lower, "/appdata/roaming/catstv") {
+			return fmt.Errorf("refusing to package the Windows user data directory")
+		}
 	}
 	return nil
 }
@@ -580,4 +608,8 @@ func fileSHA256AndSize(path string) (string, int64, error) {
 
 func artifactFileName(version, platform string) string {
 	return fmt.Sprintf("BeefTV-%s-%s.zip", version, platform)
+}
+
+func artifactFileNameForProduct(product archiveProduct, version, platform string) string {
+	return product.artifactFileName(version, platform)
 }

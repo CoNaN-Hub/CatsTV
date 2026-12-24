@@ -69,4 +69,85 @@ NSIS 模板由 BeefTV 与 CatsTV 共用，产品参数由打包脚本传入。Ca
 4. 覆盖升级、卸载及删除用户数据后的重装行为符合预期。
 5. 对最终 EXE 使用 CatsTV 发布主体签名并验证 Authenticode。
 
-当前构建不注入自动更新公钥，也不会继承 BeefTV 的更新源。自动更新在拥有 CatsTV 独立更新源与签名密钥后再启用；在此之前通过安装包或便携 ZIP 手动更新。
+## 自动更新与签名发布
+
+CatsTV 与 BeefTV 使用完全分开的更新身份。CatsTV 不继承 BeefTV 的更新源、镜像域名、公钥、私钥或临时目录。
+
+### 更新信任规则
+
+- CatsTV 只有在构建时同时注入 `CATSTV_UPDATER_FEED_URL` 与 `CATSTV_UPDATER_PUBLIC_KEY` 才启用自动更新；两者都未配置时正常构建并保持更新功能关闭，只配置其一时构建脚本直接报错。
+- `CATSTV_UPDATER_FEED_URL` 必须是带目录层级的 HTTPS 地址，例如 `https://updates.example.com/catstv/desktop-update-v2.json`。
+- 清单中的安装包和增量包只能来自该 feed 的同一 HTTPS 源，且路径必须位于 feed 所在目录之下。例如上述 feed 只信任 `https://updates.example.com/catstv/...`。
+- CatsTV 不接受 `updates.beefapi.com`、`cnb.cool`、BeefTV 腾讯 COS 域名或 BeefTV 更新包文件名，即使清单签名本身有效。
+- CatsTV 提供 Windows 平台更新，安装包必须是包含 `CatsTV.exe` 的便携 ZIP；产物命名为 `CatsTV-vX.Y.Z-windows-amd64.zip`，增量包命名为 `CatsTV-vX.Y.Z-windows-amd64-from-vOLD.delta.zip`。
+- Windows 更新器使用 `.CatsTV.update.lock`、`.catstv-update-*`、`CatsTV-update-helper.exe`、`.catstv-failed` 和 `%APPDATA%\CatsTV`，不会扫描、加锁或清理 BeefTV 的文件。
+
+### 独立密钥与变量
+
+签名工具按产品选择环境变量，不会在 CatsTV 缺少自己的私钥时回退读取 BeefTV 私钥。
+
+| 用途 | CatsTV 名称 | BeefTV 名称（不得混用） |
+| --- | --- | --- |
+| 签名私钥 | `CATSTV_UPDATER_PRIVATE_KEY` | `BEEFTV_UPDATER_PRIVATE_KEY` |
+| 验签公钥 | `CATSTV_UPDATER_PUBLIC_KEY` | `BEEFTV_UPDATER_PUBLIC_KEY` |
+| 更新 feed | `CATSTV_UPDATER_FEED_URL` | `BEEFTV_UPDATER_FEED_URL` |
+| 下载前缀 | `CATSTV_UPDATER_DOWNLOAD_BASE` | `UPDATER_DOWNLOAD_BASE` |
+
+维护者在自己的受控机器或密钥系统中生成 CatsTV 专用 Ed25519 密钥对：
+
+```powershell
+Set-Location backend
+go run ./cmd/update-release gen-key `
+  --private-key D:\secure\catstv-updater.private `
+  --public-key D:\secure\catstv-updater.public
+```
+
+私钥文件只保存到受控密钥存储或 GitHub Environment Secret，不提交到仓库，也不上传为构建产物。仓库和测试只使用临时生成的测试密钥。
+
+### 手工发布工作流
+
+`.github/workflows/release-catstv-windows.yml` 是独立的 CatsTV 发布入口，只支持从 `main` 手工触发，并要求输入与 `VERSION` 相同的 `confirm_version`。
+
+维护者需要在 GitHub 仓库设置中完成以下配置：
+
+1. 新建名为 `cats-release` 的 Environment，并配置 Required reviewers。审批在作业读取 CatsTV 私钥之前生效。
+2. 在 `cats-release` 中设置 Environment Secret `CATSTV_UPDATER_PRIVATE_KEY`，值为 CatsTV 专用私钥全文。
+3. 在 `cats-release` 中设置三个 Environment Variables：`CATSTV_UPDATER_PUBLIC_KEY`、`CATSTV_UPDATER_FEED_URL`、`CATSTV_UPDATER_DOWNLOAD_BASE`。
+4. 保护 `main` 分支，防止未审查的改动改变构建脚本或工作流后直接取得签名资格。
+
+工作流执行顺序：
+
+1. 校验版本、HTTPS 地址、公钥格式和 CatsTV 专用私钥是否存在。
+2. 在 Windows runner 上构建原生载荷、NSIS 安装包和便携 ZIP，并把 CatsTV feed 与公钥注入程序。
+3. 生成 schema 2 的 CatsTV 更新清单并用 CatsTV 私钥签名，再立即使用 CatsTV 公钥和 feed 策略验签。
+4. 只上传 Actions artifact 供维护者下载、复验和人工审批发布。
+
+该工作流不会自动创建 GitHub Release、激活公网 feed、上传 R2/CNB/COS，也不会调用任何 BeefTV 发布脚本。实际对外发布和 feed 切换由维护者在产物验收后通过 CatsTV 自己的发布流程完成。
+
+### 手工签名命令
+
+维护者本地或受控发布机可以显式指定 CatsTV 产品：
+
+```powershell
+Set-Location backend
+go run ./cmd/update-release sign `
+  --product catstv `
+  --schema 2 `
+  --version v1.6.0 `
+  --commit <完整 Git SHA> `
+  --changelog ..\CHANGELOG.md `
+  --feed-url https://updates.example.com/catstv/desktop-update-v2.json `
+  --download-base https://updates.example.com/catstv `
+  --expect-public-key $env:CATSTV_UPDATER_PUBLIC_KEY `
+  --require-platforms windows-amd64 `
+  --asset windows-amd64=..\dist\CatsTV-v1.6.0-windows-amd64.zip `
+  --output ..\dist\CatsTV-v1.6.0-windows-amd64-desktop-update-v2.json
+
+go run ./cmd/update-release verify `
+  --product catstv `
+  --feed-url https://updates.example.com/catstv/desktop-update-v2.json `
+  --public-key-text $env:CATSTV_UPDATER_PUBLIC_KEY `
+  --envelope ..\dist\CatsTV-v1.6.0-windows-amd64-desktop-update-v2.json
+```
+
+上述 `example.com` 仅用于说明格式。正式 CatsTV 域名由维护者在启用自动更新前配置；本仓库不内置、不猜测 CatsTV 生产域名。

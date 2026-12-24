@@ -404,7 +404,7 @@ func TestInstallUpdateRealSubprocessTimeoutKillsAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+		if strings.HasPrefix(entry.Name(), updateWorkDirPrefix()) {
 			t.Fatalf("workDir leaked after subprocess kill: %s", entry.Name())
 		}
 	}
@@ -416,7 +416,7 @@ func TestInstallUpdateEarlyHelperExitLogsReasonBeforeCleanup(t *testing.T) {
 	sum := sha256.Sum256(data)
 
 	// Hold the install lock so the real spawned helper exits immediately before creating prepared.
-	unlock, err := lockInstall(filepath.Join(root, ".BeefTV.update.lock"))
+	unlock, err := lockInstall(filepath.Join(root, installLockName()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestInstallUpdateEarlyHelperExitLogsReasonBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+		if strings.HasPrefix(entry.Name(), updateWorkDirPrefix()) {
 			t.Fatalf("workDir was not cleaned up: %s", entry.Name())
 		}
 	}

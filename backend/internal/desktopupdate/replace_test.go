@@ -423,7 +423,7 @@ func TestWindowsRestoreExecutablePreservesTargetWithoutDeletingFirst(t *testing.
 	if err != nil || string(got) != "MZ-OLD" {
 		t.Fatalf("restored exe = %q, err = %v", got, err)
 	}
-	if pathExists(targetExe + ".beeftv-failed") {
-		t.Fatal("stale .beeftv-failed file was not cleaned up")
+	if pathExists(targetExe + "." + windowProductArtifactSlug() + "-failed") {
+		t.Fatal("stale Windows failed-executable file was not cleaned up")
 	}
 }

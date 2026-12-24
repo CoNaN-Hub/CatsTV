@@ -1,0 +1,182 @@
+name: Release CatsTV Windows
+
+# This workflow produces a signed CatsTV Windows feed and build artifacts for
+# maintainer review. It never creates a public GitHub Release, uploads to a
+# BeefTV bucket, or writes to any BeefTV update feed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_version:
+        description: Must match VERSION, for example v1.6.0
+        required: true
+        type: string
+
+concurrency:
+  group: cats-release-${{ inputs.confirm_version }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-and-sign:
+    name: Build, sign, and verify CatsTV Windows
+    runs-on: windows-2022
+    timeout-minutes: 120
+    environment:
+      name: cats-release
+    env:
+      CATSTV_UPDATER_PUBLIC_KEY: ${{ vars.CATSTV_UPDATER_PUBLIC_KEY }}
+      CATSTV_UPDATER_FEED_URL: ${{ vars.CATSTV_UPDATER_FEED_URL }}
+      CATSTV_UPDATER_DOWNLOAD_BASE: ${{ vars.CATSTV_UPDATER_DOWNLOAD_BASE }}
+      GOTOOLCHAIN: local
+
+    steps:
+      - name: Require main, matching version, and CatsTV-only variables
+        shell: pwsh
+        env:
+          CONFIRM_VERSION: ${{ inputs.confirm_version }}
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw "CatsTV release builds can only be dispatched from main. Current ref: $env:GITHUB_REF"
+          }
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($version -ne $env:CONFIRM_VERSION) {
+            throw "confirm_version '$env:CONFIRM_VERSION' does not match VERSION '$version'"
+          }
+          if ($version -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "VERSION must be a stable vMAJOR.MINOR.PATCH value, got '$version'"
+          }
+          foreach ($name in @('CATSTV_UPDATER_PUBLIC_KEY','CATSTV_UPDATER_FEED_URL','CATSTV_UPDATER_DOWNLOAD_BASE')) {
+            if ([string]::IsNullOrWhiteSpace([string][Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing CatsTV release configuration variable: $name"
+            }
+          }
+          if (-not $env:CATSTV_UPDATER_FEED_URL.StartsWith('https://') -or -not $env:CATSTV_UPDATER_DOWNLOAD_BASE.StartsWith('https://')) {
+            throw "CATSTV_UPDATER_FEED_URL and CATSTV_UPDATER_DOWNLOAD_BASE must be HTTPS"
+          }
+          if ($env:CATSTV_UPDATER_FEED_URL -match 'beefapi\.com|beeftv-downloads|myqcloud\.com') {
+            throw "CatsTV must not use a BeefTV update feed"
+          }
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$version`n", [Text.UTF8Encoding]::new($false))
+        id: meta
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          architecture: x64
+
+      - name: Select bundled Node runtime
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `BEEFTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+
+      - name: Install MSYS2 UCRT64 GCC
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          release: true
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils
+
+      - name: Assert DWARF 5 CGO compiler
+        env:
+          MSYSTEM_PREFIX: ${{ steps.msys2.outputs.msys2-location }}\ucrt64
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\assert-windows-dwarf5-cgo.ps1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Require CatsTV private signing key
+        shell: pwsh
+        env:
+          CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace([string]$env:CATSTV_UPDATER_PRIVATE_KEY)) {
+            throw "Missing environment secret CATSTV_UPDATER_PRIVATE_KEY. CatsTV must have its own Ed25519 private key; BeefTV keys and feed defaults are never used."
+          }
+          Write-Host "CatsTV signing secret is present; value is intentionally hidden."
+
+      - name: Test updater signing and verification
+        working-directory: backend
+        run: |
+          go test ./cmd/update-release -count=1 -timeout=5m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build CatsTV payload, installer, and portable ZIP
+        env:
+          CGO_ENABLED: "1"
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-catstv-windows-release.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign and verify the CatsTV-only update feed
+        working-directory: backend
+        env:
+          CATSTV_UPDATER_PRIVATE_KEY: ${{ secrets.CATSTV_UPDATER_PRIVATE_KEY }}
+        shell: pwsh
+        run: |
+          $version = '${{ steps.meta.outputs.version }}'
+          $commit = (git -C .. rev-parse HEAD).Trim()
+          $archive = "../dist/CatsTV-$version-windows-amd64.zip"
+          $exe = "../dist/CatsTV-$version-windows-amd64-setup.exe"
+          if (!(Test-Path -LiteralPath $archive -PathType Leaf) -or !(Test-Path -LiteralPath $exe -PathType Leaf)) {
+            throw "CatsTV build did not produce both the portable ZIP and NSIS installer"
+          }
+          go run ./cmd/update-release sign `
+            --product catstv `
+            --schema 2 `
+            --version $version `
+            --commit $commit `
+            --changelog ../CHANGELOG.md `
+            --feed-url $env:CATSTV_UPDATER_FEED_URL `
+            --download-base $env:CATSTV_UPDATER_DOWNLOAD_BASE `
+            --expect-public-key $env:CATSTV_UPDATER_PUBLIC_KEY `
+            --require-platforms windows-amd64 `
+            --asset "windows-amd64=$archive" `
+            --output "../dist/CatsTV-$version-windows-amd64-desktop-update-v2.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go run ./cmd/update-release verify `
+            --product catstv `
+            --feed-url $env:CATSTV_UPDATER_FEED_URL `
+            --public-key-text $env:CATSTV_UPDATER_PUBLIC_KEY `
+            --envelope "../dist/CatsTV-$version-windows-amd64-desktop-update-v2.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload approval artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatsTV-${{ steps.meta.outputs.version }}-windows-amd64
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/CatsTV-${{ steps.meta.outputs.version }}-windows-amd64-setup.exe
+            dist/CatsTV-${{ steps.meta.outputs.version }}-windows-amd64.zip
+            dist/CatsTV-${{ steps.meta.outputs.version }}-windows-amd64-desktop-update-v2.json

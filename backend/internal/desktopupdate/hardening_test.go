@@ -195,14 +195,14 @@ func TestPostPrepareAbandonedWorkDirReclaimedOnQuitFailAndHelperStop(t *testing.
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), ".beeftv-update-") {
+			if strings.HasPrefix(entry.Name(), updateWorkDirPrefix()) {
 				t.Fatalf("workDir leaked after quit failure: %s", entry.Name())
 			}
 		}
 	})
 
 	t.Run("monitor-reclaims-without-backup-and-preserves-with-backup", func(t *testing.T) {
-		noBackupDir := filepath.Join(t.TempDir(), ".beeftv-update-nobackup")
+		noBackupDir := filepath.Join(t.TempDir(), updateWorkDirPrefix()+"nobackup")
 		if err := os.MkdirAll(filepath.Join(noBackupDir, "payload"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestPostPrepareAbandonedWorkDirReclaimedOnQuitFailAndHelperStop(t *testing.
 			t.Fatalf("monitorHelper lost structured result.json metadata before cleanup:\n%s", rawLog)
 		}
 
-		withBackupDir := filepath.Join(t.TempDir(), ".beeftv-update-withbackup")
+		withBackupDir := filepath.Join(t.TempDir(), updateWorkDirPrefix()+"withbackup")
 		backupMarker := filepath.Join(withBackupDir, "backup", "old-program")
 		if err := os.MkdirAll(filepath.Dir(backupMarker), 0o700); err != nil {
 			t.Fatal(err)

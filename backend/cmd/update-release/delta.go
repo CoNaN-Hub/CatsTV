@@ -11,6 +11,7 @@ import (
 
 func cmdBuildDelta(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("build-delta", stderr)
+	productName := fs.String("product", "beeftv", "desktop product: beeftv or catstv")
 	platform := fs.String("platform", "", "darwin-arm64, darwin-amd64, windows-amd64, or linux-amd64")
 	fromVersion := fs.String("from-version", "", "source stable version such as v2.0.6")
 	toVersion := fs.String("to-version", "", "target stable version such as v2.1.0")
@@ -20,7 +21,11 @@ func cmdBuildDelta(args []string, stdout, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := validatePlatform(*platform); err != nil {
+	product, err := archiveProductByName(*productName)
+	if err != nil {
+		return err
+	}
+	if err := product.requirePlatform(*platform); err != nil {
 		return err
 	}
 	parsedFrom, err := parseStableVersion(*fromVersion)
@@ -37,10 +42,13 @@ func cmdBuildDelta(args []string, stdout, stderr io.Writer) error {
 	if strings.TrimSpace(*fromZip) == "" || strings.TrimSpace(*toZip) == "" || strings.TrimSpace(*output) == "" {
 		return fmt.Errorf("build-delta requires --from-zip, --to-zip, and --output")
 	}
-	if err := validateArchive(*platform, *toZip); err != nil {
+	if err := validateArchiveForProduct(product, *platform, *fromZip); err != nil {
+		return fmt.Errorf("--from-zip: %w", err)
+	}
+	if err := validateArchiveForProduct(product, *platform, *toZip); err != nil {
 		return fmt.Errorf("--to-zip: %w", err)
 	}
-	expectedName := deltaArtifactFileName(parsedTo.String(), *platform, parsedFrom.String())
+	expectedName := product.deltaArtifactFileName(parsedTo.String(), *platform, parsedFrom.String())
 	if filepath.Base(*output) != expectedName {
 		return fmt.Errorf("delta output must be named %s", expectedName)
 	}
@@ -57,6 +65,7 @@ func cmdBuildDelta(args []string, stdout, stderr io.Writer) error {
 
 func cmdVerifyDelta(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("verify-delta", stderr)
+	productName := fs.String("product", "beeftv", "desktop product: beeftv or catstv")
 	platform := fs.String("platform", "", "darwin-arm64, darwin-amd64, windows-amd64, or linux-amd64")
 	fromVersion := fs.String("from-version", "", "expected source version")
 	toVersion := fs.String("to-version", "", "expected target version")
@@ -64,7 +73,11 @@ func cmdVerifyDelta(args []string, stdout, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := validatePlatform(*platform); err != nil {
+	product, err := archiveProductByName(*productName)
+	if err != nil {
+		return err
+	}
+	if err := product.requirePlatform(*platform); err != nil {
 		return err
 	}
 	if strings.TrimSpace(*input) == "" {
@@ -130,6 +143,7 @@ func (d *deltaFlags) Set(value string) error {
 }
 
 func attachDeltaAssets(
+	product archiveProduct, feedURL string,
 	version, downloadBase, domesticBase string,
 	built map[string]platformAsset,
 	deltas map[string]map[string]string,
@@ -154,7 +168,7 @@ func attachDeltaAssets(
 			if err != nil || targetVer.compare(parsedFrom) <= 0 {
 				return fmt.Errorf("%s: invalid delta fromVersion %s for release %s", platform, fromVer, version)
 			}
-			expectedName := deltaArtifactFileName(version, platform, parsedFrom.String())
+			expectedName := product.deltaArtifactFileName(version, platform, parsedFrom.String())
 			if filepath.Base(path) != expectedName {
 				return fmt.Errorf("%s delta artifact must be named %s", platform, expectedName)
 			}
@@ -169,7 +183,7 @@ func attachDeltaAssets(
 			if err != nil {
 				return err
 			}
-			urls, err := buildSchema2URLs(version, expectedName, downloadBase, domesticBase)
+			urls, err := buildSchema2URLs(product, feedURL, version, expectedName, downloadBase, domesticBase)
 			if err != nil {
 				return fmt.Errorf("%s delta: %w", platform, err)
 			}

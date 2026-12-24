@@ -92,6 +92,14 @@ func decodeJSONStrict(data []byte, dest any) error {
 }
 
 func verifyEnvelope(raw []byte, key ed25519.PublicKey) (Payload, []byte, error) {
+	return verifyEnvelopeForFeed(raw, key, FeedURL)
+}
+
+func verifyEnvelopeForFeed(raw []byte, key ed25519.PublicKey, feedURL string) (Payload, []byte, error) {
+	return verifyEnvelopeForProductFeed(raw, key, updaterProductSlug, feedURL)
+}
+
+func verifyEnvelopeForProductFeed(raw []byte, key ed25519.PublicKey, product, feedURL string) (Payload, []byte, error) {
 	var envelope Envelope
 	if err := decodeJSONStrict(raw, &envelope); err != nil {
 		return Payload{}, nil, ErrInvalidSignature
@@ -111,7 +119,7 @@ func verifyEnvelope(raw []byte, key ed25519.PublicKey) (Payload, []byte, error) 
 	if err := decodeJSONStrict(payloadBytes, &payload); err != nil {
 		return Payload{}, nil, ErrInvalidSignature
 	}
-	if err := validatePayload(payload); err != nil {
+	if err := validatePayloadForProductFeed(payload, product, feedURL); err != nil {
 		return Payload{}, nil, err
 	}
 	for platform, artifact := range payload.Platforms {
@@ -133,6 +141,14 @@ func verifyEnvelope(raw []byte, key ed25519.PublicKey) (Payload, []byte, error) 
 }
 
 func validatePayload(payload Payload) error {
+	return validatePayloadForFeed(payload, FeedURL)
+}
+
+func validatePayloadForFeed(payload Payload, feedURL string) error {
+	return validatePayloadForProductFeed(payload, updaterProductSlug, feedURL)
+}
+
+func validatePayloadForProductFeed(payload Payload, product, feedURL string) error {
 	if payload.Schema != payloadSchema && payload.Schema != payloadSchemaV2 {
 		return ErrInvalidSignature
 	}
@@ -149,7 +165,10 @@ func validatePayload(payload Payload) error {
 		if !knownPlatform(platform) {
 			continue
 		}
-		if err := validateArtifactForSchema(artifact, payload.Schema, payload.Version); err != nil {
+		if product == productCatsTV && platform != "windows-amd64" {
+			return fmt.Errorf("更新包平台不受支持")
+		}
+		if err := validateArtifactForSchemaForProduct(artifact, payload.Schema, payload.Version, product, feedURL); err != nil {
 			return err
 		}
 	}
@@ -166,19 +185,27 @@ func knownPlatform(platform string) bool {
 }
 
 func validateArtifactForSchema(artifact PlatformArtifact, schema int, targetVersion string) error {
+	return validateArtifactForSchemaForProduct(artifact, schema, targetVersion, updaterProductSlug, FeedURL)
+}
+
+func validateArtifactForSchemaForProduct(artifact PlatformArtifact, schema int, targetVersion, product, feedURL string) error {
 	switch schema {
 	case payloadSchema:
 		if len(artifact.URLs) > 0 || len(artifact.Deltas) > 0 || strings.TrimSpace(artifact.URL) == "" {
 			return fmt.Errorf("更新包地址无效")
 		}
-		if err := validateArtifactURL(artifact.URL, false); err != nil {
+		if product == productCatsTV {
+			if err := validateProductArtifactURL(product, artifact.URL, feedURL); err != nil {
+				return err
+			}
+		} else if err := validateArtifactURL(artifact.URL, false); err != nil {
 			return err
 		}
 	case payloadSchemaV2:
 		if strings.TrimSpace(artifact.URL) != "" || len(artifact.URLs) == 0 {
 			return fmt.Errorf("更新包地址无效")
 		}
-		if err := validateURLList(artifact.URLs, true); err != nil {
+		if err := validateURLListForProduct(artifact.URLs, true, product, feedURL); err != nil {
 			return err
 		}
 		for fromVer, delta := range artifact.Deltas {
@@ -189,7 +216,7 @@ func validateArtifactForSchema(artifact PlatformArtifact, schema int, targetVers
 			if len(delta.URLs) == 0 {
 				return fmt.Errorf("更新包地址无效")
 			}
-			if err := validateURLList(delta.URLs, true); err != nil {
+			if err := validateURLListForProduct(delta.URLs, true, product, feedURL); err != nil {
 				return err
 			}
 			if err := validateArtifactDigestAndSize(delta.ToPlatformArtifact()); err != nil {
@@ -203,6 +230,10 @@ func validateArtifactForSchema(artifact PlatformArtifact, schema int, targetVers
 }
 
 func validateURLList(urls []string, requireKnownDomain bool) error {
+	return validateURLListForProduct(urls, requireKnownDomain, updaterProductSlug, FeedURL)
+}
+
+func validateURLListForProduct(urls []string, requireKnownDomain bool, product, feedURL string) error {
 	seen := make(map[string]struct{}, len(urls))
 	for _, rawURL := range urls {
 		trimmed := strings.TrimSpace(rawURL)
@@ -210,7 +241,11 @@ func validateURLList(urls []string, requireKnownDomain bool) error {
 			return fmt.Errorf("更新包地址重复")
 		}
 		seen[trimmed] = struct{}{}
-		if err := validateArtifactURL(trimmed, requireKnownDomain); err != nil {
+		if requireKnownDomain {
+			if err := validateProductArtifactURL(product, trimmed, feedURL); err != nil {
+				return err
+			}
+		} else if err := validateArtifactURL(trimmed, false); err != nil {
 			return err
 		}
 	}
@@ -258,19 +293,21 @@ func isKnownArtifactURL(parsed *url.URL) bool {
 	if parsed == nil {
 		return false
 	}
-	switch strings.ToLower(parsed.Hostname()) {
-	case "updates.beefapi.com":
-		return strings.HasPrefix(parsed.Path, "/beeftv/")
-	case "cnb.cool":
-		return strings.HasPrefix(parsed.Path, "/beeftv-downloads/desktop/-/releases/download/")
-	case "beeftv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
-		return strings.HasPrefix(parsed.Path, "/beeftv/")
-	default:
-		return false
+	if updaterProductSlug == productCatsTV {
+		return isCatsTVArtifactURL(parsed, FeedURL)
 	}
+	return isBeefTVArtifactURL(parsed)
 }
 
 func isKnownDownloadHost(host string) bool {
+	if updaterProductSlug == productCatsTV {
+		feed, err := url.Parse(strings.TrimSpace(FeedURL))
+		return err == nil && feed.Scheme == "https" && strings.EqualFold(host, feed.Hostname())
+	}
+	return isBeefTVDLHost(host)
+}
+
+func isBeefTVDLHost(host string) bool {
 	switch strings.ToLower(strings.TrimSpace(host)) {
 	case "updates.beefapi.com", "cnb.cool", "beeftv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
 		return true
@@ -280,7 +317,10 @@ func isKnownDownloadHost(host string) bool {
 }
 
 func isKnownRedirectHost(host string) bool {
-	return isKnownDownloadHost(host) || strings.EqualFold(strings.TrimSpace(host), "asset.cnb.cool")
+	if isKnownDownloadHost(host) {
+		return true
+	}
+	return updaterProductSlug == productBeefTV && strings.EqualFold(strings.TrimSpace(host), "asset.cnb.cool")
 }
 
 func platformArtifact(payload Payload, platform string) (PlatformArtifact, error) {

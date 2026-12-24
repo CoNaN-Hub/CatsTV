@@ -1,4 +1,4 @@
-// Command update-release packages and signs BeefTV desktop updater artifacts.
+// Command update-release packages and signs BeefTV and CatsTV desktop updater artifacts.
 // It is a standalone maintainer CLI and does not import the desktop runtime.
 package main
 
@@ -12,21 +12,26 @@ const usageText = `usage: update-release <command> [flags]
 
 Commands:
   gen-key            Generate an Ed25519 updater keypair into explicit files
-  public-key         Print the base64 public key derived from a private key
-  package            Zip a built desktop bundle with a safe updater layout
-  build-delta        Build a self-verified incremental .delta.zip from two release zips
-  verify-delta       Verify a .delta.zip archive structure and internal digests
-  sign               Write a signed desktop-update.json envelope
-  verify             Verify a signed envelope against a public key
+  public-key         Print the base64 public key derived from a private key (--product)
+  package            Zip a built desktop bundle with a safe updater layout (--product)
+  build-delta        Build a self-verified incremental .delta.zip (--product)
+  verify-delta       Verify a .delta.zip archive structure and internal digests (--product)
+  sign               Write a signed desktop-update.json envelope (--product)
+  verify             Verify a signed envelope and its product URL policy (--product)
   changelog          Extract ## VERSION notes from CHANGELOG.md
   validate-version   Check a stable vMAJOR.MINOR.PATCH release version
-  print-ldflags      Print Wails/Go ldflags that inject feed URL and public key
+  print-ldflags      Print Wails/Go ldflags that inject feed URL and public key (--product)
   sign-depth         Sign a Windows depth runtime manifest
   verify-depth       Verify a signed Windows depth runtime manifest
 
 The private key is never written to stdout or stderr. Generate it only to an
-explicit file with mode 0600. Production publishing uses GitHub secret
-BEEFTV_UPDATER_PRIVATE_KEY and repository variable BEEFTV_UPDATER_PUBLIC_KEY.
+explicit file with mode 0600.
+
+BeefTV uses BEEFTV_UPDATER_PRIVATE_KEY / BEEFTV_UPDATER_PUBLIC_KEY and its
+existing release hosts. CatsTV uses CATSTV_UPDATER_PRIVATE_KEY /
+CATSTV_UPDATER_PUBLIC_KEY, an explicit HTTPS CATSTV_UPDATER_FEED_URL and
+CATSTV_UPDATER_DOWNLOAD_BASE, and trusts downloads only below that feed's
+same-origin directory. The two products never share keys, defaults or hosts.
 `
 
 func main() {

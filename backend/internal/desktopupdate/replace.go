@@ -84,7 +84,7 @@ func swapWindows(req HelperRequest) error {
 	return nil
 }
 
-// windowsSidecarEntries 是 BeefTV.exe 旁边随包发行的资源：升级要整组换，回滚要整组还原。
+// windowsSidecarEntries 是 CatsTV.exe 旁边随包发行的资源：升级要整组换，回滚要整组还原。
 var windowsSidecarEntries = []string{pluginDirName, "agent-host", cliDirName, "media-runtime"}
 
 func restoreWindows(req HelperRequest) error {
@@ -125,7 +125,7 @@ func restoreWindows(req HelperRequest) error {
 }
 
 func restoreWindowsExecutable(targetExe, backupExe string) error {
-	failedExe := targetExe + ".beeftv-failed"
+	failedExe := targetExe + "." + windowProductArtifactSlug() + "-failed"
 	err := retryIO(func() error {
 		if pathExists(targetExe) {
 			_ = os.RemoveAll(failedExe)

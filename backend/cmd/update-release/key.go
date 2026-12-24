@@ -12,9 +12,23 @@ import (
 )
 
 const (
-	privateKeyEnv = "BEEFTV_UPDATER_PRIVATE_KEY"
-	publicKeyEnv  = "BEEFTV_UPDATER_PUBLIC_KEY"
+	privateKeyEnv    = "BEEFTV_UPDATER_PRIVATE_KEY"
+	publicKeyEnv     = "BEEFTV_UPDATER_PUBLIC_KEY"
+	catstvPrivateEnv = "CATSTV_UPDATER_PRIVATE_KEY"
+	catstvPublicEnv  = "CATSTV_UPDATER_PUBLIC_KEY"
 )
+
+type keyEnvironment struct {
+	private string
+	public  string
+}
+
+func keyEnvironmentForProduct(product archiveProduct) keyEnvironment {
+	if product.slug == "catstv" {
+		return keyEnvironment{private: catstvPrivateEnv, public: catstvPublicEnv}
+	}
+	return keyEnvironment{private: privateKeyEnv, public: publicKeyEnv}
+}
 
 func cmdGenKey(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("gen-key", stderr)
@@ -63,10 +77,15 @@ func cmdGenKey(args []string, stdout, stderr io.Writer) error {
 func cmdPublicKey(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("public-key", stderr)
 	privatePath := fs.String("private-key", "", "path to the base64 private key file")
+	productName := fs.String("product", "beeftv", "desktop product whose key environment is used: beeftv or catstv")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	private, err := loadPrivateKey(*privatePath)
+	product, err := archiveProductByName(*productName)
+	if err != nil {
+		return err
+	}
+	private, err := loadPrivateKeyForProduct(product, *privatePath)
 	if err != nil {
 		return err
 	}
@@ -90,7 +109,11 @@ func writeKeyFile(path, contents string, mode os.FileMode) error {
 }
 
 func loadPrivateKey(path string) (ed25519.PrivateKey, error) {
-	raw, err := readKeyMaterial("private key", path, privateKeyEnv)
+	return loadPrivateKeyForProduct(archiveProducts["beeftv"], path)
+}
+
+func loadPrivateKeyForProduct(product archiveProduct, path string) (ed25519.PrivateKey, error) {
+	raw, err := readKeyMaterial("private key", path, keyEnvironmentForProduct(product).private)
 	if err != nil {
 		return nil, err
 	}
@@ -98,10 +121,14 @@ func loadPrivateKey(path string) (ed25519.PrivateKey, error) {
 }
 
 func loadPublicKey(path, inline string) (ed25519.PublicKey, error) {
+	return loadPublicKeyForProduct(archiveProducts["beeftv"], path, inline)
+}
+
+func loadPublicKeyForProduct(product archiveProduct, path, inline string) (ed25519.PublicKey, error) {
 	if strings.TrimSpace(inline) != "" {
 		return parsePublicKey(strings.TrimSpace(inline))
 	}
-	raw, err := readKeyMaterial("public key", path, publicKeyEnv)
+	raw, err := readKeyMaterial("public key", path, keyEnvironmentForProduct(product).public)
 	if err != nil {
 		return nil, err
 	}

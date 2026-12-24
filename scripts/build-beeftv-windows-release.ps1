@@ -451,8 +451,31 @@ if ($Product -eq "BeefTV" -and -not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPD
         Set-Location $previousLocation
     }
 }
-if ($Product -eq "CatsTV" -and -not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPDATER_PUBLIC_KEY)) {
-    Write-Step "Ignoring BeefTV updater key for CatsTV; CatsTV builds without an update source until its own updater is configured"
+if ($Product -eq "CatsTV") {
+    $catsUpdaterFeed = ([string]$env:CATSTV_UPDATER_FEED_URL).Trim()
+    $catsUpdaterKey = ([string]$env:CATSTV_UPDATER_PUBLIC_KEY).Trim()
+    if ([string]::IsNullOrWhiteSpace($catsUpdaterFeed) -ne [string]::IsNullOrWhiteSpace($catsUpdaterKey)) {
+        throw "CatsTV updater configuration is incomplete: set both CATSTV_UPDATER_FEED_URL and CATSTV_UPDATER_PUBLIC_KEY, or leave both unset to build with automatic updates disabled."
+    }
+    if (-not [string]::IsNullOrWhiteSpace($catsUpdaterFeed)) {
+        Write-Step "Injecting CatsTV-only desktop updater FeedURL and PublicKey ldflags"
+        $previousLocation = Get-Location
+        Set-Location (Join-Path $repoRoot "backend")
+        try {
+            $ldflagsResult = Invoke-NativeExecutable -FilePath "go" -ArgumentList @("run", "./cmd/update-release", "print-ldflags", "--product", "catstv", "--feed-url", $catsUpdaterFeed, "--public-key", $catsUpdaterKey) -CaptureOutput -FailureMessage "update-release print-ldflags failed for CatsTV. Set CATSTV_UPDATER_FEED_URL and CATSTV_UPDATER_PUBLIC_KEY to the CatsTV-only feed and base64 32-byte Ed25519 public key."
+            $updaterLdflags = ([string]$ldflagsResult.Output).Trim()
+            if ([string]::IsNullOrWhiteSpace($updaterLdflags)) {
+                throw "update-release print-ldflags produced no output for CatsTV"
+            }
+            $ldflags = "$ldflags $updaterLdflags"
+        }
+        finally {
+            Set-Location $previousLocation
+        }
+    }
+    else {
+        Write-Step "Building CatsTV with automatic updates disabled (no CatsTV updater feed or public key configured)"
+    }
 }
 if (-not [string]::IsNullOrWhiteSpace($env:BEEFTV_EXTRA_LDFLAGS)) {
     $ldflags = "$ldflags $($env:BEEFTV_EXTRA_LDFLAGS.Trim())"

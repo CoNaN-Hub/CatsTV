@@ -126,7 +126,7 @@ func DarwinZipFiles(marker string) (map[string][]byte, map[string]bool) {
 
 func WindowsZipFiles(marker string) (map[string][]byte, map[string]bool) {
 	files := map[string][]byte{
-		"BeefTV.exe":                             []byte("MZ-" + marker),
+		windowsExeName:                           []byte("MZ-" + marker),
 		"cli/beeftv.exe":                         []byte("MZ-cli-" + marker),
 		"plugin-packages/official.beeftv-plugin": []byte("official-" + marker),
 	}

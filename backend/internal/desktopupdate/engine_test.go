@@ -33,6 +33,7 @@ func TestEngineDisabledKeepsCurrentVersion(t *testing.T) {
 }
 
 func TestCheckDownloadInstallHappyPath(t *testing.T) {
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)
@@ -156,6 +157,7 @@ func TestCheckDownloadInstallHappyPath(t *testing.T) {
 }
 
 func TestCheckRejectsDowngradeEqualWrongPlatformTimeoutAndHash(t *testing.T) {
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)
@@ -246,6 +248,7 @@ func TestCheckRejectsDowngradeEqualWrongPlatformTimeoutAndHash(t *testing.T) {
 }
 
 func TestConcurrentCallsRejectedAndStatusReadableDuringDownload(t *testing.T) {
+	requireBeefTVRuntime(t)
 	pub, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)

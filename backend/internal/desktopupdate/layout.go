@@ -133,7 +133,7 @@ func validateWindowsLayout(root string) error {
 	}
 	if err := requireRegularFile(exe, false); err != nil {
 		if errors.Is(err, errLayoutFileMissing) {
-			return fmt.Errorf("更新包缺少 BeefTV.exe")
+			return fmt.Errorf("更新包缺少 %s", windowsExeName)
 		}
 		return err
 	}
