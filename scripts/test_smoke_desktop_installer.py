@@ -41,8 +41,11 @@ class WindowsInstallerContractTests(unittest.TestCase):
         self.assertNotIn('MUI_PAGE_WELCOME', text)
         self.assertNotIn('MUI_PAGE_COMPONENTS', text)
         self.assertNotIn('StageDir', text)
-        self.assertIn('!define MUI_FINISHPAGE_RUN "$INSTDIR\\BeefTV.exe"', text)
-        self.assertIn('CreateShortcut "$DESKTOP\\BeefTV.lnk" "$INSTDIR\\BeefTV.exe"', text)
+        self.assertIn('!define APP_NAME "BeefTV"', text)
+        self.assertIn('!define APP_EXE "BeefTV.exe"', text)
+        self.assertIn('!define MUI_FINISHPAGE_RUN "$INSTDIR\\${APP_EXE}"', text)
+        self.assertIn('CreateShortcut "$DESKTOP\\${APP_NAME}.lnk" "$INSTDIR\\${APP_EXE}"', text)
+        self.assertIn('Software\\Classes\\${APP_SCHEME}', text)
         self.assertIn('taskkill.exe', text)
         self.assertIn('reclaim-webview.ps1', text)
         self.assertNotIn("''", text)
@@ -69,13 +72,40 @@ class WindowsInstallerContractTests(unittest.TestCase):
             (payload / 'BeefTV.exe').write_bytes(b'fixture')
             out_dir = root / 'dist'
             result = subprocess.run(
-                ['python3', str(packager_path), '--platform', 'windows-amd64',
+                [sys.executable, str(packager_path), '--platform', 'windows-amd64',
                  '--input', str(payload), '--output-dir', str(out_dir)],
                 capture_output=True, text=True, check=True,
             )
             self.assertIn('(UTF8)', result.stdout)
             self.assertNotIn('warning', result.stdout.lower())
             self.assertEqual(len(list(out_dir.glob('BeefTV-*-windows-amd64-setup.exe'))), 1)
+
+    def test_packager_builds_catstv_installer_without_warnings(self):
+        import shutil
+        import subprocess
+        import tempfile
+        makensis = shutil.which('makensis') or r'C:\Program Files (x86)\NSIS\makensis.exe'
+        if not Path(makensis).is_file():
+            return
+        packager_path = Path(__file__).with_name('package-desktop-installer.py')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = root / 'payload'
+            payload.mkdir()
+            (payload / 'CatsTV.exe').write_bytes(b'fixture')
+            out_dir = root / 'dist'
+            result = subprocess.run(
+                [sys.executable, str(packager_path), '--platform', 'windows-amd64', '--product', 'catstv',
+                 '--input', str(payload), '--output-dir', str(out_dir)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertIn('(UTF8)', result.stdout)
+            self.assertNotIn('warning', result.stdout.lower())
+            self.assertIn('Command line defined: "APP_NAME=CatsTV"', result.stdout)
+            self.assertIn('Command line defined: "APP_EXE=CatsTV.exe"', result.stdout)
+            self.assertIn('Command line defined: "APP_SCHEME=catstv"', result.stdout)
+            output = out_dir / f'CatsTV-v{Path(__file__).resolve().parents[1].joinpath("VERSION").read_text().strip()[1:]}-windows-amd64-setup.exe'
+            self.assertTrue(output.is_file() and output.stat().st_size > 0)
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'native macOS disk image verification')

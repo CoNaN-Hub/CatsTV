@@ -1,11 +1,13 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Native Windows amd64 release entrypoint for the BeefTV Wails desktop app.
+    Native Windows amd64 payload builder for the CatsTV Wails desktop app.
+    The BeefTV product profile remains the default for the shared upstream
+    release pipeline.
 
 .DESCRIPTION
     Builds the same desktop source as scripts/build-beeftv-release.sh, packages
-    official *.beeftv-plugin archives next to BeefTV.exe, and fails loudly when
+    official *.beeftv-plugin archives next to the product executable, and fails loudly when
     CGO/go-sqlite3 compiler prerequisites are missing.
 
     This script does not install compilers, Bun, Go, Git, WebView2, or NSIS.
@@ -21,11 +23,15 @@
     - Go 1.25+ Windows CGO DWARF 5 / binutils 2.37+: https://go.dev/wiki/MinimumRequirements#cgo
 
 .OUTPUTS
-    backend\cmd\desktop\build\bin\BeefTV.exe
+    backend\cmd\desktop\build\bin\BeefTV.exe (default product profile)
+    backend\cmd\desktop\build\bin\CatsTV.exe (CatsTV product profile)
     backend\cmd\desktop\build\bin\plugin-packages\*.beeftv-plugin
 #>
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet("BeefTV", "CatsTV")]
+    [string]$Product = "BeefTV"
+)
 
 $ErrorActionPreference = "Stop"
 # Windows PowerShell 5.1 turns native stderr into ErrorRecords. PowerShell 7.4+
@@ -41,7 +47,29 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $desktopDir = Join-Path $repoRoot "backend\cmd\desktop"
 $pluginSourceDir = Join-Path $repoRoot "plugin-packages"
 $binDir = Join-Path $desktopDir "build\bin"
-$exePath = Join-Path $binDir "BeefTV.exe"
+$productConfig = switch ($Product) {
+    "BeefTV" {
+        @{
+            ExecutableName = "BeefTV.exe"
+            DataDirName = "BeefTV"
+            InfoProductName = "BeefTV"
+            InfoCompanyName = "BeefTV Contributors"
+            ProtocolScheme = "beeftv"
+            ProtocolDescription = "BeefTV skill link"
+        }
+    }
+    "CatsTV" {
+        @{
+            ExecutableName = "CatsTV.exe"
+            DataDirName = "CatsTV"
+            InfoProductName = "CatsTV"
+            InfoCompanyName = "CatsTV Contributors"
+            ProtocolScheme = "catstv"
+            ProtocolDescription = "CatsTV skill link"
+        }
+    }
+}
+$exePath = Join-Path $binDir $productConfig.ExecutableName
 $pluginResourceDir = Join-Path $binDir "plugin-packages"
 $versionFile = Join-Path $repoRoot "VERSION"
 $wailsModule = "github.com/wailsapp/wails/v2/cmd/wails@v2.16.0"
@@ -407,7 +435,7 @@ if ([string]::IsNullOrWhiteSpace($env:CANVAS_BUILD_TIME)) {
 $env:CANVAS_BUILD_VERSION = $versionValue
 $env:BEEFTV_DIST_PLATFORM = "windows-amd64"
 $ldflags = "-X infinite-canvas/backend/internal/buildinfo.Version=$versionValue -X infinite-canvas/backend/internal/buildinfo.Commit=$commitValue -X infinite-canvas/backend/internal/buildinfo.BuildTime=$($env:CANVAS_BUILD_TIME)"
-if (-not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPDATER_PUBLIC_KEY)) {
+if ($Product -eq "BeefTV" -and -not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPDATER_PUBLIC_KEY)) {
     Write-Step "Injecting desktop updater FeedURL and PublicKey ldflags"
     $previousLocation = Get-Location
     Set-Location (Join-Path $repoRoot "backend")
@@ -423,11 +451,14 @@ if (-not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPDATER_PUBLIC_KEY)) {
         Set-Location $previousLocation
     }
 }
+if ($Product -eq "CatsTV" -and -not [string]::IsNullOrWhiteSpace($env:BEEFTV_UPDATER_PUBLIC_KEY)) {
+    Write-Step "Ignoring BeefTV updater key for CatsTV; CatsTV builds without an update source until its own updater is configured"
+}
 if (-not [string]::IsNullOrWhiteSpace($env:BEEFTV_EXTRA_LDFLAGS)) {
     $ldflags = "$ldflags $($env:BEEFTV_EXTRA_LDFLAGS.Trim())"
 }
 
-Write-Step "Building BeefTV $versionValue ($commitValue) for windows/amd64"
+Write-Step "Building $Product $versionValue ($commitValue) for windows/amd64"
 $appIconSource = Join-Path $repoRoot "assets\app-icon.png"
 $buildDir = Join-Path $desktopDir "build"
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
@@ -436,6 +467,34 @@ $generatedWindowsIcon = Join-Path $buildDir "windows\icon.ico"
 if (Test-Path -LiteralPath $generatedWindowsIcon) {
     Remove-Item -LiteralPath $generatedWindowsIcon -Force
 }
+
+# Wails reads product and executable metadata from wails.json during the
+# Windows resource compilation. Keep the checked-in BeefTV macOS/Linux project
+# untouched and restore the exact bytes as soon as this native build ends.
+$wailsConfigPath = Join-Path $desktopDir "wails.json"
+$originalWailsConfig = $null
+if ($Product -eq "CatsTV") {
+    $originalWailsConfig = [IO.File]::ReadAllBytes($wailsConfigPath)
+    try {
+        $wailsConfig = Get-Content -LiteralPath $wailsConfigPath -Raw | ConvertFrom-Json
+        $wailsConfig.name = $productConfig.InfoProductName
+        $wailsConfig.outputfilename = $productConfig.InfoProductName
+        $wailsConfig.info | Add-Member -NotePropertyName "productName" -NotePropertyValue $productConfig.InfoProductName -Force
+        $wailsConfig.info | Add-Member -NotePropertyName "companyName" -NotePropertyValue $productConfig.InfoCompanyName -Force
+        foreach ($protocol in @($wailsConfig.info.protocols)) {
+            $protocol.scheme = $productConfig.ProtocolScheme
+            $protocol.description = $productConfig.ProtocolDescription
+        }
+        $temporaryWailsConfig = $wailsConfig | ConvertTo-Json -Depth 20
+        [IO.File]::WriteAllText($wailsConfigPath, $temporaryWailsConfig, (New-Object System.Text.UTF8Encoding($false)))
+    }
+    catch {
+        [IO.File]::WriteAllBytes($wailsConfigPath, $originalWailsConfig)
+        $originalWailsConfig = $null
+        throw
+    }
+}
+
 Push-Location $desktopDir
 try {
     $wailsArgs = @(
@@ -450,10 +509,17 @@ try {
         "-m",
         "-ldflags", $ldflags
     )
+    if ($Product -eq "CatsTV") {
+        $wailsArgs += @("-o", $productConfig.ExecutableName)
+    }
     [void](Invoke-NativeExecutable -FilePath "go" -ArgumentList $wailsArgs -FailureMessage "wails build failed")
 }
 finally {
     Pop-Location
+    if ($null -ne $originalWailsConfig) {
+        [IO.File]::WriteAllBytes($wailsConfigPath, $originalWailsConfig)
+        $originalWailsConfig = $null
+    }
 }
 
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
@@ -484,8 +550,8 @@ Invoke-NativeExecutable -FilePath "bun" -ArgumentList @((Join-Path $repoRoot "sc
 # Cursor) connect through it with their own client credential, so the installed
 # app must carry it; it is not expected on the user PATH.
 #
-# It goes in a cli subdirectory, not directly next to BeefTV.exe: Windows file
-# names are case-insensitive, so beeftv.exe beside BeefTV.exe is the same name.
+# It goes in a cli subdirectory, not directly next to a desktop executable
+# with a BeefTV-style name: Windows file names are case-insensitive.
 $cliDir = Join-Path $binDir "cli"
 New-Item -ItemType Directory -Force -Path $cliDir | Out-Null
 $cliPath = Join-Path $cliDir "beeftv.exe"
@@ -503,7 +569,7 @@ if (-not (Test-Path -LiteralPath $cliPath -PathType Leaf)) {
 Write-Host "Release executable: $exePath"
 Write-Host "Bundled agent CLI: $cliPath"
 Write-Host "Official plugins: $pluginResourceDir ($($copied.Count) packages)"
-Write-Host "Launch data directory (unless CANVAS_DESKTOP_DATA_DIR is set): %AppData%\BeefTV"
+Write-Host "Launch data directory (unless CANVAS_DESKTOP_DATA_DIR is set): %AppData%\$($productConfig.DataDirName)"
 Write-Host "Official plugins are loaded from the executable directory, not from the process working directory."
 Write-Host "WebView2 is required at runtime; Windows 11 usually already has it. Missing runtimes use Wails -webview2 download. See https://wails.io/docs/guides/windows"
-Write-Host "This machine still has to launch BeefTV.exe before the Windows build is accepted. NSIS installer output is not produced."
+Write-Host "This script produced the native payload only. Launch $($productConfig.ExecutableName) and package the payload before accepting a Windows release."

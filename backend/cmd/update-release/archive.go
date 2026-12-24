@@ -24,15 +24,38 @@ const (
 	pluginSuffix         = ".beeftv-plugin"
 )
 
+type archiveProduct struct {
+	slug              string
+	windowsExecutable string
+}
+
+var archiveProducts = map[string]archiveProduct{
+	"beeftv": {slug: "beeftv", windowsExecutable: windowsExecutable},
+	"catstv": {slug: "catstv", windowsExecutable: "CatsTV.exe"},
+}
+
+func archiveProductByName(name string) (archiveProduct, error) {
+	product, ok := archiveProducts[name]
+	if !ok {
+		return archiveProduct{}, fmt.Errorf("unsupported product %q (want beeftv or catstv)", name)
+	}
+	return product, nil
+}
+
 func cmdPackage(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("package", stderr)
 	platform := fs.String("platform", "", "darwin-arm64, darwin-amd64, windows-amd64, or linux-amd64")
-	input := fs.String("input", "", "BeefTV.app, BeefTV-linux, or a Windows bin directory with BeefTV.exe")
+	input := fs.String("input", "", "BeefTV.app, BeefTV-linux, or a Windows bin directory with the product executable")
 	output := fs.String("output", "", "output zip path")
+	productName := fs.String("product", "beeftv", "desktop product to package: beeftv or catstv")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := packageBundle(*platform, *input, *output); err != nil {
+	product, err := archiveProductByName(*productName)
+	if err != nil {
+		return err
+	}
+	if err := packageBundleForProduct(product, *platform, *input, *output); err != nil {
 		return err
 	}
 	sum, size, err := fileSHA256AndSize(*output)
@@ -44,8 +67,15 @@ func cmdPackage(args []string, stdout, stderr io.Writer) error {
 }
 
 func packageBundle(platform, input, output string) error {
+	return packageBundleForProduct(archiveProducts["beeftv"], platform, input, output)
+}
+
+func packageBundleForProduct(product archiveProduct, platform, input, output string) error {
 	if err := validatePlatform(platform); err != nil {
 		return err
+	}
+	if product.slug != "beeftv" && platform != platformWindowsAMD64 {
+		return fmt.Errorf("product %s is supported only for %s", product.slug, platformWindowsAMD64)
 	}
 	if strings.TrimSpace(input) == "" {
 		return fmt.Errorf("package requires --input")
@@ -53,7 +83,7 @@ func packageBundle(platform, input, output string) error {
 	if strings.TrimSpace(output) == "" {
 		return fmt.Errorf("package requires --output")
 	}
-	root, err := resolveBundleRoot(platform, input)
+	root, err := resolveBundleRoot(product, platform, input)
 	if err != nil {
 		return err
 	}
@@ -87,7 +117,7 @@ func packageBundle(platform, input, output string) error {
 			return err
 		}
 	case platformWindowsAMD64:
-		if err := addWindowsLayout(zw, root, visited); err != nil {
+		if err := addWindowsLayout(zw, product, root, visited); err != nil {
 			_ = zw.Close()
 			return err
 		}
@@ -98,7 +128,7 @@ func packageBundle(platform, input, output string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := validateArchive(platform, tmpName); err != nil {
+	if err := validateArchiveForProduct(product, platform, tmpName); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpName, output); err != nil {
@@ -107,7 +137,7 @@ func packageBundle(platform, input, output string) error {
 	return nil
 }
 
-func resolveBundleRoot(platform, input string) (string, error) {
+func resolveBundleRoot(product archiveProduct, platform, input string) (string, error) {
 	abs, err := filepath.Abs(input)
 	if err != nil {
 		return "", err
@@ -135,24 +165,24 @@ func resolveBundleRoot(platform, input string) (string, error) {
 		}
 		return "", fmt.Errorf("macOS package input must be BeefTV.app or a directory containing BeefTV.app")
 	case platformWindowsAMD64:
-		if info.Mode().IsRegular() && strings.EqualFold(filepath.Base(abs), windowsExecutable) {
+		if info.Mode().IsRegular() && strings.EqualFold(filepath.Base(abs), product.windowsExecutable) {
 			return filepath.Dir(abs), nil
 		}
 		if info.IsDir() {
-			exe := filepath.Join(abs, windowsExecutable)
+			exe := filepath.Join(abs, product.windowsExecutable)
 			if st, err := os.Stat(exe); err == nil && st.Mode().IsRegular() {
 				return abs, nil
 			}
 		}
-		return "", fmt.Errorf("Windows package input must contain BeefTV.exe")
+		return "", fmt.Errorf("Windows package input must contain %s", product.windowsExecutable)
 	default:
 		return "", fmt.Errorf("unsupported platform %q", platform)
 	}
 }
 
-func addWindowsLayout(zw *zip.Writer, root string, visited map[string]struct{}) error {
-	exe := filepath.Join(root, windowsExecutable)
-	if err := addTree(zw, root, exe, windowsExecutable, visited); err != nil {
+func addWindowsLayout(zw *zip.Writer, product archiveProduct, root string, visited map[string]struct{}) error {
+	exe := filepath.Join(root, product.windowsExecutable)
+	if err := addTree(zw, root, exe, product.windowsExecutable, visited); err != nil {
 		return err
 	}
 	pluginDir := filepath.Join(root, pluginDirName)
@@ -291,6 +321,10 @@ func addRegularFile(zw *zip.Writer, absPath, zipName string, mode os.FileMode) e
 }
 
 func validateArchive(platform, zipPath string) error {
+	return validateArchiveForProduct(archiveProducts["beeftv"], platform, zipPath)
+}
+
+func validateArchiveForProduct(product archiveProduct, platform, zipPath string) error {
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return fmt.Errorf("open packaged zip: %w", err)
@@ -377,7 +411,7 @@ func validateArchive(platform, zipPath string) error {
 			if file.Mode()&0o111 == 0 {
 				return fmt.Errorf("BeefTV.app/%s must retain executable mode", macExecutableRel)
 			}
-		case name == windowsExecutable:
+		case name == product.windowsExecutable:
 			hasWinExec = true
 		case strings.HasPrefix(name, pluginDirName+"/"):
 			rel := strings.TrimPrefix(name, pluginDirName+"/")
@@ -420,7 +454,7 @@ func validateArchive(platform, zipPath string) error {
 		}
 	case platformDarwinARM64, platformDarwinAMD64:
 		if hasWinExec {
-			return fmt.Errorf("macOS archive must not contain %s", windowsExecutable)
+			return fmt.Errorf("macOS archive must not contain %s", product.windowsExecutable)
 		}
 		if !hasMacExec {
 			return fmt.Errorf("macOS archive must contain BeefTV.app/%s", macExecutableRel)
@@ -433,7 +467,7 @@ func validateArchive(platform, zipPath string) error {
 			return fmt.Errorf("Windows archive must not contain BeefTV.app")
 		}
 		if !hasWinExec {
-			return fmt.Errorf("Windows archive must contain %s at the zip root", windowsExecutable)
+			return fmt.Errorf("Windows archive must contain %s at the zip root", product.windowsExecutable)
 		}
 		if pluginCount == 0 {
 			return fmt.Errorf("Windows archive must contain %s/*%s", pluginDirName, pluginSuffix)

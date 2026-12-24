@@ -165,6 +165,12 @@ func TestFilterOrphanWebViewHoldersProtectsLiveParentAndReportsAccessDenied(t *t
 	if !liveProtected || len(liveOnly) != 0 {
 		t.Fatalf("expected live host holder to report sawLiveHost=true without orphans, got sawLiveHost=%v orphans=%+v", liveProtected, liveOnly)
 	}
+	cliOnly, cliProtected := classifyLockHolders([]lockHolder{{pid: 7777, imageName: "beeftv.exe"}}, snap, 555, func(uint32, windows.Filetime) (bool, windows.Filetime) {
+		return false, windows.Filetime{}
+	})
+	if cliProtected || len(cliOnly) != 0 {
+		t.Fatalf("beefTV CLI was mistaken for the CatsTV desktop host, got sawLiveHost=%v orphans=%+v", cliProtected, cliOnly)
+	}
 
 	// Verify high-integrity residual returning ERROR_ACCESS_DENIED surfaces ErrElevatedWebViewResidual.
 	profileDir := t.TempDir()
@@ -231,20 +237,20 @@ func TestUnreadableLockfileAndRestartManagerFailureFailClosed(t *testing.T) {
 		t.Fatalf("expected ErrWebViewProfileBusy when held lockfile has zero Rm holders, got %v", err)
 	}
 
-	// 4a. A live pre-lease BeefTV.exe window owning the profile for a DIFFERENT workspace
+	// 4a. A live pre-lease CatsTV.exe window owning the profile for a DIFFERENT workspace
 	// (sameWorkspaceActive=false, so Wails will NOT forward) must return ErrWebViewProfileBusy.
 	findLockHoldersFn = func(string) ([]lockHolder, error) {
-		return []lockHolder{{pid: 4242, imageName: "BeefTV.exe"}}, nil
+		return []lockHolder{{pid: 4242, imageName: "CatsTV.exe"}}, nil
 	}
 	if _, err := PrepareAndLeaseProfile(profileDir, false, 10*time.Millisecond, 10*time.Millisecond); !errors.Is(err, ErrWebViewProfileBusy) {
-		t.Fatalf("expected ErrWebViewProfileBusy when different-workspace pre-lease BeefTV.exe holds profile, got %v", err)
+		t.Fatalf("expected ErrWebViewProfileBusy when different-workspace pre-lease CatsTV.exe holds profile, got %v", err)
 	}
 
-	// 4b. A live pre-lease BeefTV.exe window owning the profile for the SAME workspace
+	// 4b. A live pre-lease CatsTV.exe window owning the profile for the SAME workspace
 	// (sameWorkspaceActive=true) must return nil so Wails SingleInstanceLock can forward.
 	releaseLive, err := PrepareAndLeaseProfile(profileDir, true, 10*time.Millisecond, 10*time.Millisecond)
 	if err != nil {
-		t.Fatalf("expected nil when same-workspace BeefTV.exe owns profile so Wails can forward, got %v", err)
+		t.Fatalf("expected nil when same-workspace CatsTV.exe owns profile so Wails can forward, got %v", err)
 	}
 	releaseLive()
 

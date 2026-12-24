@@ -148,6 +148,39 @@ func TestPackageWindowsLayout(t *testing.T) {
 	}
 }
 
+func TestPackageCatsTVWindowsPortableLayout(t *testing.T) {
+	bin := writeFakeWindowsBin(t, t.TempDir())
+	if err := os.Rename(filepath.Join(bin, "BeefTV.exe"), filepath.Join(bin, "CatsTV.exe")); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "CatsTV-v2.4.2-windows-amd64.zip")
+	var stdout bytes.Buffer
+	if err := run([]string{"package", "--product", "catstv", "--platform", "windows-amd64", "--input", bin, "--output", out}, &stdout, ioDiscard{}); err != nil {
+		t.Fatal(err)
+	}
+	names := zipNames(t, out)
+	if !names["CatsTV.exe"] || names["BeefTV.exe"] {
+		t.Fatalf("CatsTV portable zip has wrong desktop executable: %v", names)
+	}
+	if !names["cli/beeftv.exe"] || !names["plugin-packages/core.beeftv-plugin"] || !names["agent-host/runtime/node.exe"] {
+		t.Fatalf("CatsTV portable zip is missing bundled resources: %v", names)
+	}
+	if !strings.Contains(stdout.String(), "sha256=") {
+		t.Fatalf("package should report archive checksum, got %q", stdout.String())
+	}
+}
+
+func TestPackageCatsTVRejectsBeefTVPayloadAndOtherPlatforms(t *testing.T) {
+	bin := writeFakeWindowsBin(t, t.TempDir())
+	out := filepath.Join(t.TempDir(), "CatsTV-v2.4.2-windows-amd64.zip")
+	if err := run([]string{"package", "--product", "catstv", "--platform", "windows-amd64", "--input", bin, "--output", out}, ioDiscard{}, ioDiscard{}); err == nil || !strings.Contains(err.Error(), "CatsTV.exe") {
+		t.Fatalf("BeefTV.exe-only payload was accepted for CatsTV: %v", err)
+	}
+	if err := run([]string{"package", "--product", "catstv", "--platform", "linux-amd64", "--input", t.TempDir(), "--output", out}, ioDiscard{}, ioDiscard{}); err == nil || !strings.Contains(err.Error(), "only for windows-amd64") {
+		t.Fatalf("CatsTV product was accepted for a non-Windows platform: %v", err)
+	}
+}
+
 func TestPackageWindowsMediaRuntime(t *testing.T) {
 	bin := writeFakeWindowsBin(t, t.TempDir())
 	media := filepath.Join(bin, "media-runtime")

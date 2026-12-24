@@ -10,17 +10,39 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {'darwin-arm64': '.dmg', 'darwin-amd64': '.dmg',
             'windows-amd64': '-setup.exe', 'linux-amd64': '.deb'}
+PRODUCTS = {
+    'beeftv': {
+        'name': 'BeefTV',
+        'windows_exe': 'BeefTV.exe',
+        'windows_exe_lower': 'beeftv.exe',
+        'windows_cli': 'beeftv.exe',
+        'scheme': 'beeftv',
+    },
+    'catstv': {
+        'name': 'CatsTV',
+        'windows_exe': 'CatsTV.exe',
+        'windows_exe_lower': 'catstv.exe',
+        'windows_cli': 'beeftv.exe',
+        'scheme': 'catstv',
+    },
+}
 
 
-def installer_name(version, platform):
-    return f'BeefTV-{version}-{platform}{SUFFIXES[platform]}'
+def installer_name(version, platform, product='beeftv'):
+    return f'{PRODUCTS[product]["name"]}-{version}-{platform}{SUFFIXES[platform]}'
 
 
-def package(version, platform, payload, output):
+def package(version, platform, payload, output, product='beeftv'):
     if not re.fullmatch(r'v\d+\.\d+\.\d+', version):
         raise ValueError('Installers require a stable repository version')
+    if product not in PRODUCTS:
+        raise ValueError(f'Unsupported installer product: {product}')
+    if product != 'beeftv' and platform != 'windows-amd64':
+        raise ValueError(f'{PRODUCTS[product]["name"]} installers currently support windows-amd64 only')
+    profile = PRODUCTS[product]
     payload, output = payload.resolve(), output.resolve()
-    exe = payload / ('Contents/MacOS/BeefTV' if platform.startswith('darwin-') else 'BeefTV.exe' if platform == 'windows-amd64' else 'BeefTV')
+    exe = payload / ('Contents/MacOS/BeefTV' if platform.startswith('darwin-')
+                     else profile['windows_exe'] if platform == 'windows-amd64' else 'BeefTV')
     if not exe.is_file():
         raise ValueError('Release payload executable is missing')
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -36,11 +58,16 @@ def package(version, platform, payload, output):
                             '-fs', 'HFS+', '-nospotlight', '-format', 'UDZO', '-verbose', '-ov', str(output)], check=True)
     elif platform == 'windows-amd64':
         compiler = shutil.which('makensis') or r'C:\Program Files (x86)\NSIS\makensis.exe'
-        with tempfile.TemporaryDirectory(prefix='beeftv-nsis-') as directory:
+        with tempfile.TemporaryDirectory(prefix=f'{product}-nsis-') as directory:
             manifest = Path(directory) / 'installed-root-files.txt'
             manifest.write_text(''.join(path.name + '\n' for path in sorted(payload.iterdir()) if path.is_file()), encoding='utf-8')
             subprocess.run([compiler, '-INPUTCHARSET', 'UTF8', f'-DPAYLOAD={payload}', f'-DOUTPUT={output}',
                             f'-DROOTFILES={manifest}', f'-DVERSION={version[1:]}',
+                            f'-DAPP_NAME={profile["name"]}',
+                            f'-DAPP_EXE={profile["windows_exe"]}',
+                            f'-DAPP_EXE_LOWER={profile["windows_exe_lower"]}',
+                            f'-DAPP_CLI_EXE={profile["windows_cli"]}',
+                            f'-DAPP_SCHEME={profile["scheme"]}',
                             str(ROOT / 'scripts/installers/windows.nsi')], check=True)
     else:
         with tempfile.TemporaryDirectory(prefix='beeftv-deb-') as directory:
@@ -81,6 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', default=(ROOT / 'VERSION').read_text().strip())
     parser.add_argument('--platform', choices=SUFFIXES, required=True)
+    parser.add_argument('--product', choices=PRODUCTS, default='beeftv')
     parser.add_argument('--input', type=Path)
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'dist')
     args = parser.parse_args()
@@ -90,7 +118,7 @@ def main():
             payload /= 'BeefTV.app'
         elif args.platform == 'linux-amd64':
             payload /= 'BeefTV-linux'
-    package(args.version, args.platform, payload, args.output_dir / installer_name(args.version, args.platform))
+    package(args.version, args.platform, payload, args.output_dir / installer_name(args.version, args.platform, args.product), args.product)
 
 
 if __name__ == '__main__':

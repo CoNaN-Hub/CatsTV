@@ -20,7 +20,7 @@ const (
 	cchRmMaxSvcName   = 63
 	errorMoreData     = windows.ERROR_MORE_DATA
 	webviewExeName    = "msedgewebview2.exe"
-	desktopExeName    = "beeftv.exe"
+	desktopExeName    = "catstv.exe"
 	hostLeaseFileName = ".beeftv-host.lock"
 )
 
@@ -285,7 +285,7 @@ func hasLiveHostAncestor(
 		}
 		parentEntry, hasParent := snap[parentPID]
 		if !hasParent || parentEntry.exeName != webviewExeName {
-			// Reached a live non-WebView2 host ancestor (such as BeefTV.exe).
+			// Reached a live non-WebView2 host ancestor (such as CatsTV.exe).
 			return true
 		}
 		curPID = parentPID
