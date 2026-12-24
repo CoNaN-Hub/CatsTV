@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"infinite-canvas/backend/internal/productidentity"
 )
 
 const locationFile = "storage-location.json"
@@ -30,7 +32,7 @@ func DefaultRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Clean(filepath.Join(root, "BeefTV")), nil
+	return filepath.Clean(filepath.Join(root, productidentity.DataDirName(runtime.GOOS))), nil
 }
 
 // The pointer stays in the system profile, independent of the selected data volume.
@@ -205,7 +207,7 @@ func replaceLocationFile(tempPath, targetPath string) error {
 func canonical(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if !filepath.IsAbs(path) || filepath.Dir(filepath.Clean(path)) == filepath.Clean(path) {
-		return "", errors.New("请选择磁盘中的文件夹，例如 D:\\BeefTV")
+		return "", fmt.Errorf("请选择磁盘中的文件夹，例如 D:\\%s", productidentity.DesktopName(runtime.GOOS))
 	}
 	path = filepath.Clean(path)
 	missing := []string{}

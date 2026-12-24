@@ -12,6 +12,7 @@ import (
 
 	"infinite-canvas/backend/internal/desktopstorage"
 	"infinite-canvas/backend/internal/desktopupdate"
+	"infinite-canvas/backend/internal/productidentity"
 	"infinite-canvas/backend/internal/webviewlock"
 
 	"github.com/wailsapp/wails/v2"
@@ -47,8 +48,9 @@ func main() {
 	app := newDesktopApp(dataDir)
 	app.storageRoot = storageRoot
 	app.usePlatformDownloads = true
+	protocolPrefix := productidentity.Protocol(runtime.GOOS) + ":"
 	for _, arg := range os.Args[1:] {
-		if strings.HasPrefix(arg, "beeftv:") {
+		if strings.HasPrefix(arg, protocolPrefix) {
 			app.queueSkillLink(arg)
 		}
 	}
@@ -105,7 +107,7 @@ func desktopAppOptions(app *DesktopApp) *options.App {
 		}
 	}
 	opts := &options.App{
-		Title:            "BeefTV",
+		Title:            productidentity.DesktopName(runtime.GOOS),
 		Width:            1440,
 		Height:           960,
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 18, A: 255},
@@ -137,7 +139,7 @@ func desktopAppOptions(app *DesktopApp) *options.App {
 			UniqueId: skillInstanceID(app.dataDir),
 			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
 				for _, arg := range data.Args {
-					if strings.HasPrefix(arg, "beeftv:") {
+					if strings.HasPrefix(arg, productidentity.Protocol(runtime.GOOS)+":") {
 						app.queueSkillLink(arg)
 					}
 				}

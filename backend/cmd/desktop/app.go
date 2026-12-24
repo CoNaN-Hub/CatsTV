@@ -17,6 +17,7 @@ import (
 	"infinite-canvas/backend/internal/desktopstorage"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/plugins"
+	"infinite-canvas/backend/internal/productidentity"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -168,7 +169,7 @@ func (a *DesktopApp) OpenBeefTVGitHub() error {
 	if err != nil {
 		return err
 	}
-	wailsruntime.BrowserOpenURL(ctx, "https://github.com/glanderness/BeefTV")
+	wailsruntime.BrowserOpenURL(ctx, productidentity.RepositoryURL(runtime.GOOS))
 	return nil
 }
 
@@ -177,7 +178,7 @@ func (a *DesktopApp) OpenBeefTVWebsite() error {
 	if err != nil {
 		return err
 	}
-	wailsruntime.BrowserOpenURL(ctx, "https://beeftv.app/")
+	wailsruntime.BrowserOpenURL(ctx, productidentity.WebsiteURL(runtime.GOOS))
 	return nil
 }
 
@@ -186,7 +187,7 @@ func (a *DesktopApp) OpenBeefTVX() error {
 	if err != nil {
 		return err
 	}
-	wailsruntime.BrowserOpenURL(ctx, "https://x.com/beefnoode")
+	wailsruntime.BrowserOpenURL(ctx, productidentity.SocialURL(runtime.GOOS))
 	return nil
 }
 

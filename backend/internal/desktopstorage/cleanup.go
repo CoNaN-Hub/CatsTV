@@ -11,7 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"infinite-canvas/backend/internal/productidentity"
 )
 
 // Snapshot contains hashes only, never file contents or credentials.
@@ -136,7 +139,7 @@ func CleanupPrevious(root, current string, acquireLock func(string) (*os.File, e
 	// retain the receipt so cleanup can be retried after those handles close.
 	if err = os.RemoveAll(filepath.Join(location.PreviousDir, "cache", "tmp")); err != nil {
 		if fileInUse(err) {
-			return fmt.Errorf("临时文件仍在使用中，请重启 BeefTV 后再次清理。当前存储目录不受影响\n\n%w", err)
+			return fmt.Errorf("临时文件仍在使用中，请重启 %s 后再次清理。当前存储目录不受影响\n\n%w", productidentity.DesktopName(runtime.GOOS), err)
 		}
 		return fmt.Errorf("临时文件未能清理，当前存储目录不受影响。请检查原目录的访问权限和磁盘状态\n\n%w", err)
 	}

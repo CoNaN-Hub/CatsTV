@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"runtime"
 	"strings"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"infinite-canvas/backend/internal/productidentity"
 	"infinite-canvas/backend/internal/skillhub"
 )
 
@@ -15,7 +17,7 @@ import (
 // downloads a package, connects an account or confirms an installation.
 func skillLinkRoute(raw string) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 1024 || u.Scheme != "beeftv" || u.Host != "skills" || u.Path != "/install" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+	if err != nil || len(raw) > 1024 || u.Scheme != productidentity.Protocol(runtime.GOOS) || u.Host != "skills" || u.Path != "/install" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return "", fmt.Errorf("技能链接无效")
 	}
 	q, err := url.ParseQuery(u.RawQuery)
@@ -55,7 +57,7 @@ func (a *DesktopApp) ConsumeSkillLink() string {
 }
 
 func skillInstanceID(dataDir string) string {
-	return fmt.Sprintf("beeftv-%x", sha256.Sum256([]byte(dataDir)))
+	return fmt.Sprintf("%s-%x", productidentity.InstanceNamespace(runtime.GOOS), sha256.Sum256([]byte(dataDir)))
 }
 
 func validSkillWebsite(raw string) bool {
@@ -63,7 +65,7 @@ func validSkillWebsite(raw string) bool {
 	if err != nil || u.User != nil || u.Fragment != "" || len(raw) > 2048 || strings.Contains(u.Path, "\\") || path.Clean(u.Path) != u.Path || (u.Path != "/skills" && !strings.HasPrefix(u.Path, "/skills/")) {
 		return false
 	}
-	if u.Scheme == "https" && u.Host == "beeftv.app" {
+	if host := productidentity.SkillWebsiteHost(runtime.GOOS); host != "" && u.Scheme == "https" && u.Host == host {
 		return true
 	}
 	// Loopback is the existing SkillHub integration fixture transport.
@@ -72,7 +74,7 @@ func validSkillWebsite(raw string) bool {
 
 func (a *DesktopApp) OpenSkillMarketURL(raw string) error {
 	if !validSkillWebsite(raw) {
-		return fmt.Errorf("只能打开 BeefTV 技能页面")
+		return fmt.Errorf("只能打开 %s 技能页面", productidentity.DesktopName(runtime.GOOS))
 	}
 	ctx, err := a.dialogContext()
 	if err != nil {

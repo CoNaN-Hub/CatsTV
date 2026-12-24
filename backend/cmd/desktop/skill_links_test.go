@@ -1,9 +1,19 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"runtime"
+	"testing"
+
+	"infinite-canvas/backend/internal/productidentity"
+)
+
+func currentSkillLink(id string, version string) string {
+	return fmt.Sprintf("%s://skills/install?id=%s&version=%s", productidentity.Protocol(runtime.GOOS), id, version)
+}
 
 func TestSkillLinkOnlyQueuesExactVersion(t *testing.T) {
-	link := "beeftv://skills/install?id=official-storyboard-text&version=r_123"
+	link := currentSkillLink("official-storyboard-text", "r_123")
 	route, err := skillLinkRoute(link)
 	if err != nil || route != "/skills?releaseId=r_123&skillId=official-storyboard-text" {
 		t.Fatalf("%q %v", route, err)
@@ -25,7 +35,8 @@ func TestSkillLinkOnlyQueuesExactVersion(t *testing.T) {
 }
 
 func TestSkillLinkRejectsAmbiguousOrExecutableInput(t *testing.T) {
-	for _, raw := range []string{"https://skills/install?id=a&version=b", "beeftv://evil/install?id=a&version=b", "beeftv://skills/install?id=a", "beeftv://skills/install?id=a&version=b&version=c", "beeftv://skills/install?id=a&version=b&install=true", "beeftv://skills/install?id=..%2fa&version=b", "beeftv://skills/install?id=a&version=b#auto", "beeftv://user@skills/install?id=a&version=b", "beeftv://skills/install?id=a&version=", "beeftv://skills/install?id=a&version=b%00"} {
+	scheme := productidentity.Protocol(runtime.GOOS)
+	for _, raw := range []string{"https://skills/install?id=a&version=b", scheme + "://evil/install?id=a&version=b", scheme + "://skills/install?id=a", scheme + "://skills/install?id=a&version=b&version=c", scheme + "://skills/install?id=a&version=b&install=true", scheme + "://skills/install?id=..%2fa&version=b", scheme + "://skills/install?id=a&version=b#auto", scheme + "://user@skills/install?id=a&version=b", scheme + "://skills/install?id=a&version=", scheme + "://skills/install?id=a&version=b%00"} {
 		if _, err := skillLinkRoute(raw); err == nil {
 			t.Errorf("accepted %q", raw)
 		}
@@ -36,12 +47,31 @@ func TestSkillLinkRejectsAmbiguousOrExecutableInput(t *testing.T) {
 }
 
 func TestSkillWebsiteLinksStayOnTheSkillSite(t *testing.T) {
-	for _, raw := range []string{"https://beeftv.app/skills/mine", "https://beeftv.app/skills/authorize?user_code=ABCDE", "http://127.0.0.1:4186/skills/submissions/d_1"} {
+	accepted := []string{"http://127.0.0.1:4186/skills/submissions/d_1"}
+	host := productidentity.SkillWebsiteHost(runtime.GOOS)
+	if host != "" {
+		accepted = append(accepted, "https://"+host+"/skills/mine", "https://"+host+"/skills/authorize?user_code=ABCDE")
+	}
+	for _, raw := range accepted {
 		if !validSkillWebsite(raw) {
 			t.Errorf("rejected %q", raw)
 		}
 	}
-	for _, raw := range []string{"https://evil.test/skills", "https://beeftv.app.evil.test/skills", "https://beeftv.app/account", "javascript:alert(1)", "https://user@beeftv.app/skills", "file:///skills", "https://beeftv.app/skills/../account", "https://beeftv.app/skills/%2e%2e/account", "https://beeftv.app/skills/%5c..%5caccount"} {
+	rejected := []string{"https://evil.test/skills", "javascript:alert(1)", "file:///skills"}
+	rejectedHost := host
+	if rejectedHost == "" {
+		rejectedHost = "beeftv.app"
+		rejected = append(rejected, "https://beeftv.app/skills/mine")
+	}
+	rejected = append(rejected,
+		"https://"+rejectedHost+".evil.test/skills",
+		"https://"+rejectedHost+"/account",
+		"https://user@"+rejectedHost+"/skills",
+		"https://"+rejectedHost+"/skills/../account",
+		"https://"+rejectedHost+"/skills/%2e%2e/account",
+		"https://"+rejectedHost+"/skills/%5c..%5caccount",
+	)
+	for _, raw := range rejected {
 		if validSkillWebsite(raw) {
 			t.Errorf("accepted %q", raw)
 		}

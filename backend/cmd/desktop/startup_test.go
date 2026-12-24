@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"infinite-canvas/backend/internal/bootstrap"
+	"infinite-canvas/backend/internal/productidentity"
 	"infinite-canvas/backend/internal/runtimeinfo"
 	"infinite-canvas/backend/internal/webviewlock"
 )
@@ -26,7 +27,7 @@ func TestSecondLaunchReachesWailsWhilePrimaryOwnsWorkspace(t *testing.T) {
 	t.Cleanup(func() { primary.stop(context.Background()) })
 	primaryOptions := desktopAppOptions(primary)
 	secondary := newDesktopApp(primary.dataDir)
-	link := "beeftv://skills/install?id=official-interview-outline&version=official-interview-outline-1.0.0"
+	link := productidentity.Protocol(runtime.GOOS) + "://skills/install?id=official-interview-outline&version=official-interview-outline-1.0.0"
 	enteredWails := false
 	err := runDesktopApp(secondary, func(opts *options.App) error {
 		enteredWails = true

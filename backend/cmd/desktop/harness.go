@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"infinite-canvas/backend/internal/bootstrap"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/productidentity"
 	httptransport "infinite-canvas/backend/internal/transport/http"
 )
 
@@ -52,7 +54,7 @@ func handleHarnessCommand(args []string) (bool, error) {
 	if !hasHarnessFlag(args) {
 		return false, nil
 	}
-	flags := flag.NewFlagSet("BeefTV harness runtime", flag.ContinueOnError)
+	flags := flag.NewFlagSet(productidentity.DesktopName(runtime.GOOS)+" harness runtime", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	flags.Bool("harness-runtime", false, "run or attach the local workspace backend")
 	attachOnly := flags.Bool("harness-attach-only", false, "attach without opening a workspace backend")
@@ -77,7 +79,7 @@ func handleHarnessCommand(args []string) (bool, error) {
 		return true, json.NewEncoder(os.Stdout).Encode(config)
 	}
 	if *attachOnly {
-		return true, errors.New("本机 BeefTV 尚未就绪，请先启动桌面应用")
+		return true, errors.New("本机 " + productidentity.DesktopName(runtime.GOOS) + " 尚未就绪，请先启动桌面应用")
 	}
 	// Readiness is the only stdout record. Backend diagnostics belong on stderr.
 	gin.DefaultWriter = os.Stderr
